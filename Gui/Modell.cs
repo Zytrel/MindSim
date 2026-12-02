@@ -1,7 +1,8 @@
 // Das Modell hinter der 3D-Ansicht. Jede Regel hier geht auf eine Zeile in Thesen.md zurück.
 namespace MindSim;
 
-enum Zustand { Wach, Schlaeft, Abgeschlossen }
+// MeldetZurueck: kurz vor dem Einschlafen schickt die Realität dem Selbst eine Rückmeldung über das, was sie erlebt hat.
+enum Zustand { Wach, MeldetZurueck, Schlaeft, Abgeschlossen }
 
 /// <summary>
 /// "Die physikalischen Gesetze sind in dieser Instanz fest und unveränderlich."
@@ -38,6 +39,9 @@ record Eintrag(Instanz Quelle, int Abschnitt, Art Art, string Text);
 
 record Ergebnis(string Instanz, string Lebenspfad, int SubjektiveZeit, double Erkenntnis,
                 double MindsetAmEnde, int Gute, int Schlechte, string Kernerfahrung);
+
+/// <summary>Was eine Realität vor dem Einschlafen an das Selbst zurückmeldet: das Erlebte seit dem letzten Schlaf.</summary>
+record Rueckmeldung(Instanz Von, int Gute, int Schlechte, double Erkenntnis);
 
 class Instanz
 {
@@ -81,7 +85,13 @@ class Instanz
 
     string kernerfahrung = "noch keine";
     double staerkste;
-    int schlafRest, wachSeitSchlaf;
+    int schlafRest, wachSeitSchlaf, rueckmeldungRest;
+    int guteSeitSchlaf, schlechteSeitSchlaf;
+    double erkenntnisSeitSchlaf;
+
+    /// <summary>Die Rückmeldung, die die Realität gerade an das Selbst schickt (nur im Zustand MeldetZurueck).</summary>
+    public Rueckmeldung? LetzteRueckmeldung { get; private set; }
+    public bool Ruht => Zustand == Zustand.Schlaeft;
     readonly Action<Eintrag> melde;
 
     public Instanz(string name, Physik physik, string lebenspfad, double mindset, bool istDiese, Action<Eintrag> melde)
@@ -92,16 +102,33 @@ class Instanz
     public static Instanz Zufaellig(string name, Random r, Action<Eintrag> melde) =>
         new(name, Physik.Zufall(r), Pfade[r.Next(Pfade.Length)], Math.Round(r.NextDouble() * 1.4 - 0.7, 2), false, melde);
 
-    /// <summary>Das Selbst gibt dieser Instanz einen Rechenschritt.</summary>
-    public void Schritt(Random r)
+    /// <summary>
+    /// Das Selbst gibt dieser Realität einen Rechenschritt. Gibt true zurück, wenn die Realität dabei
+    /// tatsächlich weitergelaufen ist (subjektive Zeit verging), sonst false.
+    /// </summary>
+    public bool Schritt(Random r)
     {
-        if (Zustand == Zustand.Abgeschlossen) return;
+        if (Zustand == Zustand.Abgeschlossen) return false;
 
-        // "Sobald ich schlafe, pausiert die Instanz." Es vergeht keine subjektive Zeit.
+        // "Sobald ich schlafe, pausiert die Realität." Es vergeht keine subjektive Zeit, und die Realität
+        // wechselwirkt mit nichts: keine Ereignisse, keine Quantenechos, kein Mindset, das sich verschiebt. Sie ruht.
         if (Zustand == Zustand.Schlaeft)
         {
             if (--schlafRest <= 0) { Zustand = Zustand.Wach; Melde(Art.Signal, "wacht auf, die Realität läuft weiter"); }
-            return;
+            return false;
+        }
+
+        // Vor dem Einschlafen: Die Rückmeldung fließt zum Selbst. Danach schläft die Realität ein.
+        if (Zustand == Zustand.MeldetZurueck)
+        {
+            if (--rueckmeldungRest <= 0)
+            {
+                Zustand = Zustand.Schlaeft;
+                schlafRest = r.Next(2, 5);
+                LetzteRueckmeldung = null;
+                Melde(Art.Signal, "schläft ein, ruht und pausiert");
+            }
+            return false;
         }
 
         SubjektiveZeit++;
@@ -123,16 +150,21 @@ class Instanz
         {
             Zustand = Zustand.Abgeschlossen;
             Melde(Art.Signal, "hat ihr Ergebnis gefunden und ist abgeschlossen");
-            return;
+            return true;
         }
 
-        if (++wachSeitSchlaf >= 4 && r.NextDouble() < 0.35)
+        if (++wachSeitSchlaf >= 6 && r.NextDouble() < 0.3)
         {
-            Zustand = Zustand.Schlaeft;
-            schlafRest = r.Next(2, 5);
+            // Bevor sie einschläft, meldet sie dem Selbst, was sie seit dem letzten Schlaf erlebt hat.
+            Zustand = Zustand.MeldetZurueck;
+            rueckmeldungRest = 3;
             wachSeitSchlaf = 0;
-            Melde(Art.Signal, "schläft ein, die Realität pausiert");
+            LetzteRueckmeldung = new Rueckmeldung(this, guteSeitSchlaf, schlechteSeitSchlaf, Math.Round(erkenntnisSeitSchlaf, 1));
+            Melde(Art.Signal, $"schickt vor dem Schlafen eine Rückmeldung ans Selbst: {guteSeitSchlaf}-mal Gutes, {schlechteSeitSchlaf}-mal Schlechtes");
+            guteSeitSchlaf = schlechteSeitSchlaf = 0;
+            erkenntnisSeitSchlaf = 0;
         }
+        return true;
     }
 
     void Ereignis(Random r)
@@ -150,7 +182,8 @@ class Instanz
             Vorahnung = null;
         }
 
-        if (gut) Gute++; else Schlechte++;
+        if (gut) { Gute++; guteSeitSchlaf++; } else { Schlechte++; schlechteSeitSchlaf++; }
+        erkenntnisSeitSchlaf += staerke;
         // Was passiert, färbt auch zurück aufs Mindset. "Diese Instanz" steuerst du selbst mit den Pfeiltasten.
         if (!IstDiese) Mindset = Math.Clamp(Mindset + (gut ? 0.03 : -0.03) * staerke + (r.NextDouble() - 0.5) * 0.06, -1, 1);
         Erkenntnis += staerke;
@@ -195,10 +228,12 @@ class Selbst
     public List<Instanz> Aktiv { get; } = new();
     public List<Ergebnis> Ergebnisse { get; } = new();
     public List<Eintrag> Protokoll { get; } = new();
+    public int Rueckmeldungen { get; private set; }
     public double Gesamterkenntnis => Ergebnisse.Sum(e => e.Erkenntnis);
     public int MaxAktiv { get; set; } = 8;
 
     public event Action<Instanz>? Gestartet, Gerechnet, Abgeschlossen;
+    public event Action<Rueckmeldung>? Zurueckgemeldet;
     public event Action<Instanz, Instanz, Vorahnung>? Echo;
 
     public Selbst(int seed)
@@ -237,9 +272,18 @@ class Selbst
             while (konto[i] >= 1 && i.Zustand != Zustand.Abgeschlossen)
             {
                 konto[i] -= 1;
-                i.Schritt(r);
-                Gerechnet?.Invoke(i);
-                if (r.NextDouble() < 0.025) SendeEcho(i);
+                var vorher = i.Zustand;
+                // Nur eine wache Realität wird weitergerechnet und kann Quantenechos aussenden.
+                if (i.Schritt(r))
+                {
+                    Gerechnet?.Invoke(i);
+                    if (i.Zustand == Zustand.Wach && r.NextDouble() < 0.025) SendeEcho(i);
+                }
+                if (vorher == Zustand.Wach && i.Zustand == Zustand.MeldetZurueck && i.LetzteRueckmeldung is { } rm)
+                {
+                    Rueckmeldungen++;
+                    Zurueckgemeldet?.Invoke(rm);
+                }
             }
             if (i.Zustand == Zustand.Abgeschlossen)
             {
@@ -258,7 +302,8 @@ class Selbst
     /// <summary>"Die Instanzen kommunizieren eventuell über Quantenprozesse."</summary>
     void SendeEcho(Instanz von)
     {
-        var ziele = Aktiv.Where(a => a != von && a.Zustand != Zustand.Abgeschlossen && a.Vorahnung == null).ToList();
+        // Wer schläft oder gerade einschläft, empfängt keine Echos.
+        var ziele = Aktiv.Where(a => a != von && a.Zustand == Zustand.Wach && a.Vorahnung == null).ToList();
         if (ziele.Count == 0) return;
         var ziel = ziele[r.Next(ziele.Count)];
         var v = Echos[r.Next(Echos.Length)];

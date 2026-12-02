@@ -17,11 +17,11 @@ Beim ersten Start lädt `dotnet` das Paket Raylib-cs von NuGet.
 | Viele Realitäten, parallel, vielleicht unendlich viele | Blasen kreisen um das Selbst. Ist eine fertig, startet das Selbst neue. Mit **Neue Realität** startest du selbst weitere |
 | Feste Physik je Realität, andere Realitäten mit anderen Parametern | Die Teilchen in jeder Blase folgen ihrer eigenen Gravitation, Lichtgeschwindigkeit und Elastizität. Die Werte ändern sich nie. „Diese Realität“ hat unsere Werte (g = 9,81, c = 1) |
 | Es gibt keine Zeit, Zeit wird nur subjektiv erlebt | Es gibt keine globale Uhr. Jede Blase bewegt sich auf ihrer Bahn nur mit ihrer eigenen subjektiven Zeit weiter, und das Selbst verteilt die Rechenschritte in wechselndem Rhythmus |
-| Schlaf pausiert die Realität | Eine schlafende Blase dimmt langsam ab, ihre Teilchen frieren ein, und sie bleibt auf ihrer Bahn stehen |
+| Schlaf pausiert die Realität | Bevor eine Realität einschläft, schickt sie dem Selbst einen kleinen **Rückmeldungsstrom**: Lichtpunkte in ihrer Farbe fließen am Lebensfaden entlang zum Selbst und melden, was sie seit dem letzten Schlaf erlebt hat. Dann schläft sie und **ruht**: Sie bleibt auf ihrer Bahn stehen und wechselwirkt mit nichts mehr (keine Ereignisse, keine Quantenechos, das Mindset ruht). Ihre Hülle schimmert nachtblau und hebt und senkt sich mit ruhigem Atem, die Teilchen legen sich am Boden der Blase nieder, und kleine „z“ steigen auf |
 | Mindset hängt mit dem zusammen, was passiert | Die Hülle leuchtet golden (gutes Mindset) bis rot (schlechtes). Die Chance auf ein gutes Ereignis ist 0,5 + Mindset × Kopplung, dazu kommt Rauschen. Goldene Funken stehen für gute Ereignisse, rote für schlechte |
 | Lichtsteuerung springt in den Nachtmodus, wenn man zu lange festhängt | Häufen sich schlechte Ereignisse, steigt der Wert „Festhängen“. Ist er voll, wird die Blase schlagartig dunkel statt langsam |
 | Realitäten kommunizieren eventuell über Quantenprozesse | Türkise Wellen zwischen zwei Blasen bringen einen kreisenden Gedanken, etwa „Ich brauche eine Säge“, der sich später bewahrheitet (Fahrrad mit fremdem Schloss) |
-| Tod = die Realität hat ihr Ergebnis gefunden | Die Blase zieht sich zusammen, eine Lichtkugel wandert zum Selbst, und das Ergebnis erscheint links in der Liste |
+| Tod = die Realität hat ihr Ergebnis gefunden | Die Blase zieht sich zusammen, eine Lichtkugel wandert zum Selbst, und das Ergebnis erscheint links in der Liste „Zurückgemeldete Ergebnisse“, die den ganzen Platz bis unten nutzt |
 | Es gibt nicht nur einen Gott, sondern viele. Es gibt nicht nur mich, sondern noch viele andere, sie erschienen als helle Lichtbälle | In der Ferne schweben helle Lichtbälle, die **Selbste in der Ferne**, jedes mit eigenen kleinen Realitäten. Dein Selbst in der Mitte ist eines davon |
 | Wir konnten uns gegenseitig anstupsen, aber wir üben noch und finden gerade heraus, wie das alles funktioniert | Oben steht „Die Selbste üben“: Immer wieder fliegt ein Stupser als Lichtfaden von einem Selbst zum anderen. Ungeübte treffen oft daneben oder dosieren die Kraft falsch (zu zart, zu fest). Wer getroffen wird, wackelt und leuchtet kurz auf. Jeder Versuch ist Übung, deshalb werden alle mit der Zeit treffsicherer. Klick auf ein Selbst zeigt seinen Übungsstand, mit dem Knopf **Anstupsen** übst du mit |
 | Der Beweis lässt sich nicht in Worten beschreiben | Der Knopf **Der Beweis** zeigt ihn, nur als Formen, ohne Worte |
@@ -38,6 +38,7 @@ Alles geht mit der Maus:
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Selbst: Knopf **Anstupsen**
 - Knöpfe unten rechts: Rechenleistung (Pause bis Rasend), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe
-- Bei hoher Windows-Anzeigeskalierung (z. B. 150 %) passt sich die Größe beim Start automatisch an
+- Bei hoher Windows-Anzeigeskalierung (z. B. 150 %) passt sich die Größe beim Start automatisch an, die Schrift startet zwei Stufen größer
+- Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
 
 Tastenkürzel gibt es zusätzlich: 0 bis 4, N, D, S, B, H, + / - und Pfeil hoch/runter.
