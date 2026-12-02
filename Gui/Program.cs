@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         vorlauf = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf" oder "hilfe" für Vorschaubilder
+        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied" oder "hilfe" für Vorschaubilder
     }
 
 new Ansicht().Laufen(screenshot, vorlauf, fokus);
@@ -27,6 +27,8 @@ namespace MindSim
         public float Licht = 1, Groesse = 0, Puls;
         public float Schlaf;          // 0 = wach, 1 = ruht ganz (weicher Übergang für die Ruhe-Animation)
         public float StromTakt;       // bis zum nächsten Lichtpunkt des Rückmeldungsstroms
+        public float StromRest;       // wie lange der kurze Rückmeldungsstrom noch fließt (Sekunden)
+        public bool Verpufft;         // beim Abschied: Die Blase hat sich ganz zusammengezogen
         public float ZeichenTakt;     // bis zum nächsten aufsteigenden "z" im Schlaf
         public Vector3 Position;
         public Vector3[] Teilchen = new Vector3[36];
@@ -59,6 +61,7 @@ namespace MindSim
         Vector3[] ballOrt = Array.Empty<Vector3>(), wackel = Array.Empty<Vector3>(), wackelTempo = Array.Empty<Vector3>();
         float[] ballBlitz = Array.Empty<float>();
         int[] ballMonde = Array.Empty<int>();
+        float[] ballWinkel = Array.Empty<float>(), ballAbstand = Array.Empty<float>(), ballHoehe = Array.Empty<float>(), ballDrift = Array.Empty<float>();
         int? gewaehlterBall;
 
         // Schrift: Für jede Pixelgröße wird ein eigener Satz Buchstaben mit Hinting erzeugt (siehe Schrift.cs).
@@ -78,8 +81,13 @@ namespace MindSim
         float gier = 0.6f, nick = 0.35f, abstand = 26f, selbstPuls;
         Blase? gewaehlt;
         Vector2 klickStart;
-        int stufe = 2;
-        readonly double[] leistung = { 0, 0.6, 1.5, 4, 10 };
+        // Rechenleistung des Selbst: stufenlos und exponentiell. 1× ist der Standard (zwei Stufen langsamer als früher "Normal").
+        const double TempoStandard = 0.24, TempoMin = 0.02, TempoMax = 4, TempoSchritt = 1.25;
+        static readonly double[] tempoTasten = { 0.1, 0.24, 0.6, 1.6 };
+        double tempo = TempoStandard;
+        bool pausiert;
+        double Leistung => pausiert ? 0 : tempo;
+        string TempoText => pausiert ? "Pause" : $"{tempo / TempoStandard:0.0#}×";
         bool beweis, hilfe = true;
         float zeitAnsicht;
 
@@ -90,7 +98,7 @@ namespace MindSim
             selbst.Abgeschlossen += i => { if (blasen.TryGetValue(i, out var b)) { b.Rueckkehr = true; if (gewaehlt == b) gewaehlt = null; } };
             selbst.Echo += (von, zu, _) => { if (blasen.TryGetValue(von, out var a) && blasen.TryGetValue(zu, out var b)) quanten.Add(new(a, b, 0)); };
             // Vor dem Einschlafen: Der erste Lichtpunkt des Rückmeldungsstroms startet sofort.
-            selbst.Zurueckgemeldet += rm => { if (blasen.TryGetValue(rm.Von, out var b)) b.StromTakt = 1; };
+            selbst.Zurueckgemeldet += rm => { if (blasen.TryGetValue(rm.Von, out var b)) { b.StromTakt = 1; b.StromRest = 0.8f; } };
             foreach (var i in selbst.Aktiv) NeueBlase(i);
 
             for (int i = 0; i < 700; i++)
@@ -103,12 +111,16 @@ namespace MindSim
             gemeinschaft = new Gemeinschaft(r, 6);
             int n = gemeinschaft.Baelle.Count;
             ballOrt = new Vector3[n]; wackel = new Vector3[n]; wackelTempo = new Vector3[n]; ballBlitz = new float[n]; ballMonde = new int[n];
+            ballWinkel = new float[n]; ballAbstand = new float[n]; ballHoehe = new float[n]; ballDrift = new float[n];
             for (int i = 1; i < n; i++)
             {
-                float a = i * MathF.Tau / (n - 1) + 0.4f, d = Rnd(36, 50);
-                ballOrt[i] = new Vector3(MathF.Cos(a) * d, Rnd(-12, 12), MathF.Sin(a) * d);
+                ballWinkel[i] = i * MathF.Tau / (n - 1) + 0.4f;
+                ballAbstand[i] = Rnd(36, 50);
+                ballHoehe[i] = Rnd(-10, 10);
+                ballDrift[i] = Rnd(0.012f, 0.03f) * (r.Next(2) == 0 ? -1 : 1);
                 ballMonde[i] = r.Next(3, 9);
             }
+            BewegeLichtbaelle(0);
         }
 
         float Rnd(float a, float b) => a + (float)r.NextDouble() * (b - a);
@@ -152,12 +164,13 @@ namespace MindSim
                 // Auf Wunsch weiterrechnen, bis eine Realität gerade zurückmeldet oder schläft, und sie zeigen.
                 Blase? Gesucht() => fokus switch
                 {
-                    "rueckmeldung" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Zustand == Zustand.MeldetZurueck && rueckfluesse.Count(f => f.Von == b) >= 26),
+                    "rueckmeldung" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Zustand == Zustand.MeldetZurueck && rueckfluesse.Count(f => f.Von == b) >= 5),
+                    "abschied" => blasen.Values.FirstOrDefault(b => b.Rueckkehr && b.RueckkehrT > 0.3f),
                     "schlaf" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Ruht && b.Schlaf > 0.95f && schlafzeichen.Count(a => a.Von == b) >= 2),
                     _ => null,
                 };
                 for (int f = 0; fokus != null && f < 120 * 60 && Gesucht() == null; f++) Aktualisiere(1 / 60f);
-                if (Gesucht() is { } g) { gewaehlt = g; abstand = fokus == "schlaf" ? 16 : 22; kamera.Target = g.Position * 0.6f; Aktualisiere(0); }
+                if (Gesucht() is { } g) { gewaehlt = g.Rueckkehr ? null : g; abstand = fokus == "schlaf" ? 16 : 22; kamera.Target = g.Position * 0.6f; Aktualisiere(0); }
                 hilfe = fokus == "hilfe";
                 if (hilfe) gewaehlt = null;
                 for (int f = 0; f < 3; f++) Zeichne();
@@ -249,7 +262,8 @@ namespace MindSim
             if (ziehtKamera && Raylib.IsMouseButtonReleased(MouseButton.Left) && Vector2.Distance(klickStart, Raylib.GetMousePosition()) < 5) Waehle();
             if (!beweis) abstand = Math.Clamp(abstand - Raylib.GetMouseWheelMove() * 3f, 6, 140);
 
-            for (int k = 0; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) stufe = k;
+            if (Raylib.IsKeyPressed(KeyboardKey.Zero) || Raylib.IsKeyPressed(KeyboardKey.Space)) pausiert = !pausiert;
+            for (int k = 1; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) { tempo = tempoTasten[k - 1]; pausiert = false; }
             if (Raylib.IsKeyPressed(KeyboardKey.B)) beweis = !beweis;
             if (Raylib.IsKeyPressed(KeyboardKey.H)) hilfe = !hilfe;
             if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) ui = MathF.Min(3f, ui + SchriftStufe);
@@ -275,7 +289,7 @@ namespace MindSim
             StarteFlug(gemeinschaft.Stupse(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
         }
 
-        void NeueRealitaet() { if (selbst.Aktiv.Count < 14) selbst.StarteZufaellig(); }
+        void NeueRealitaet() { if (selbst.Aktiv.Count < selbst.MaxAktiv) selbst.StarteZufaellig(); }
 
         void Waehle()
         {
@@ -301,9 +315,24 @@ namespace MindSim
             fluege.Add(new(s, von, zu, ablenkung, 0, dauer));
         }
 
+        /// <summary>Die Selbste in der Ferne schwirren langsam umher: weite, gemächliche Bahnen mit kleinen Schleifen.</summary>
+        void BewegeLichtbaelle(float dt)
+        {
+            float t = zeitAnsicht;
+            for (int i = 1; i < ballOrt.Length; i++)
+            {
+                ballWinkel[i] += dt * ballDrift[i];
+                float d = ballAbstand[i] + MathF.Sin(t * 0.07f + i * 1.3f) * 5;
+                float y = ballHoehe[i] + MathF.Sin(t * 0.05f + i * 2.1f) * 5;
+                var schleife = new Vector3(MathF.Sin(t * 0.23f + i), MathF.Sin(t * 0.19f + i * 2) * 0.6f, MathF.Cos(t * 0.21f + i)) * 1.6f;
+                ballOrt[i] = new Vector3(MathF.Cos(ballWinkel[i]) * d, y, MathF.Sin(ballWinkel[i]) * d) + schleife;
+            }
+        }
+
         void AktualisiereLichtbaelle(float dt)
         {
-            var neu = gemeinschaft.Ueben(leistung[stufe] * dt * 0.7);
+            BewegeLichtbaelle(dt);
+            var neu = gemeinschaft.Ueben(Leistung * dt * 1.8);
             if (neu != null) StarteFlug(neu);
 
             for (int k = fluege.Count - 1; k >= 0; k--)
@@ -339,7 +368,9 @@ namespace MindSim
         void Aktualisiere(float dt)
         {
             zeitAnsicht += dt;
-            if (!beweis) selbst.Rechne(leistung[stufe] * dt);
+            if (!beweis) selbst.Rechne(Leistung * dt);
+            // Etwa alle 30 Sekunden (zufällig) entsteht eine neue Realität, außer in der Pause.
+            if (!beweis && !pausiert) selbst.Entstehen(dt);
             selbstPuls = MathF.Max(0, selbstPuls - dt);
 
             AktualisiereLichtbaelle(dt);
@@ -402,9 +433,22 @@ namespace MindSim
 
             if (b.Rueckkehr)
             {
-                // Das Ergebnis wandert als Lichtkugel zum Selbst zurück.
-                b.RueckkehrT += dt * 0.5f;
-                b.Groesse = MathF.Max(0, 1 - b.RueckkehrT * 2);
+                // Abschied: Die Blase zieht sich leuchtend zusammen, ihre Teilchen wirbeln zur Mitte,
+                // dann wandert das Ergebnis als Lichtkugel zum Selbst.
+                b.RueckkehrT += dt / 3.2f;
+                float zusammen = Math.Clamp(b.RueckkehrT / 0.4f, 0, 1);
+                b.Groesse = 1 - Glatt(zusammen);
+                var drehung = Quaternion.CreateFromAxisAngle(Vector3.UnitY, dt * (1.5f + 8 * zusammen));
+                for (int k = 0; k < b.Teilchen.Length; k++) b.Teilchen[k] = Vector3.Transform(b.Teilchen[k], drehung);
+                if (zusammen >= 1 && !b.Verpufft)
+                {
+                    b.Verpufft = true;
+                    for (int k = 0; k < 26; k++)
+                    {
+                        var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
+                        funken.Add(new(b.Position, d * Rnd(1.5f, 4.5f), new Color(255, 240, 200, 255), Rnd(0.6f, 1.3f)));
+                    }
+                }
                 if (b.RueckkehrT >= 1) { blasen.Remove(i); selbstPuls = 1.2f; }
                 return;
             }
@@ -429,9 +473,10 @@ namespace MindSim
             else b.Licht += (zielLicht - b.Licht) * MathF.Min(1, dt * 0.8f);
 
             // Kurz vor dem Einschlafen: Die Rückmeldung fließt als Strom kleiner Lichtpunkte zum Selbst.
-            if (i.Zustand == Zustand.MeldetZurueck && leistung[stufe] > 0)
+            if (b.StromRest > 0 && Leistung > 0)
             {
-                b.StromTakt += dt * 22f;
+                b.StromRest -= dt;
+                b.StromTakt += dt * 9f;
                 var farbe = Raylib.ColorFromHSV(i.Physik.Farbton, 0.35f, 1f);
                 while (b.StromTakt >= 1)
                 {
@@ -508,7 +553,7 @@ namespace MindSim
 
             foreach (var b in blasen.Values)
             {
-                if (b.Rueckkehr) continue;
+                if (b.Groesse <= 0.01f) continue;
                 // Lebensfaden: das Selbst rechnet diese Instanz.
                 Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Instanz.Physik.Farbton, 0.4f, 0.9f), 0.18f + b.Licht * 0.15f));
                 // Teilchen
@@ -528,23 +573,33 @@ namespace MindSim
                 if (f.Von.Rueckkehr) continue;
                 var pos = RueckflussOrt(f, f.T);
                 float sichtbar = MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6));
-                Raylib.DrawLine3D(RueckflussOrt(f, f.T - 0.06f), pos, Alpha(f.Farbe, 0.5f * sichtbar));
-                Raylib.DrawSphereEx(pos, 0.08f, 6, 6, Alpha(Hell(f.Farbe, 1.15f), sichtbar));
+                Raylib.DrawLine3D(RueckflussOrt(f, f.T - 0.05f), pos, Alpha(f.Farbe, 0.25f * sichtbar));
+                Raylib.DrawSphereEx(pos, 0.06f, 6, 6, Alpha(f.Farbe, 0.65f * sichtbar));
             }
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
             foreach (var f in rueckfluesse)
                 if (!f.Von.Rueckkehr)
-                    Raylib.DrawSphereEx(RueckflussOrt(f, f.T), 0.17f, 6, 6, Alpha(f.Farbe, 0.18f * MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6))));
+                    Raylib.DrawSphereEx(RueckflussOrt(f, f.T), 0.13f, 6, 6, Alpha(f.Farbe, 0.08f * MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6))));
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
 
-            // Rückkehrende Ergebnisse
+            // Rückkehrende Ergebnisse: erst ein Aufleuchten, wo die Blase war, dann die Lichtkugel auf dem Weg zum Selbst.
             foreach (var b in blasen.Values.Where(b => b.Rueckkehr))
             {
-                var pos = Vector3.Lerp(b.Position, Vector3.Zero, Glatt(b.RueckkehrT));
-                Raylib.DrawSphereEx(pos, 0.35f, 10, 10, Color.White);
-                Raylib.DrawLine3D(b.Position, pos, new Color(255, 255, 255, 120));
+                float zusammen = Math.Clamp(b.RueckkehrT / 0.4f, 0, 1);
+                float blitz = zusammen < 1 ? zusammen * zusammen : MathF.Max(0, 1 - (b.RueckkehrT - 0.4f) * 4);
+                float weg = Glatt(Math.Clamp((b.RueckkehrT - 0.35f) / 0.65f, 0, 1));
+                var pos = Vector3.Lerp(b.Position, Vector3.Zero, weg);
+                float kugel = 0.1f + 0.25f * MathF.Min(1, zusammen * 1.3f);
+                Raylib.DrawSphereEx(pos, kugel, 10, 10, Color.White);
+                if (weg > 0) Raylib.DrawLine3D(b.Position, pos, new Color(255, 255, 255, (int)(120 * (1 - weg))));
+                Rlgl.DisableDepthMask();
+                Raylib.BeginBlendMode(BlendMode.Additive);
+                Raylib.DrawSphereEx(b.Position, Blase.Radius * (0.4f + 0.9f * blitz), 14, 14, new Color(255, 235, 200, (int)(90 * blitz)));
+                Raylib.DrawSphereEx(pos, kugel * 3, 10, 10, new Color(255, 240, 210, 50));
+                Raylib.EndBlendMode();
+                Rlgl.EnableDepthMask();
             }
 
             // Quantenechos: verschränkte Wellenlinie zwischen zwei Instanzen ("eventuell").
@@ -570,7 +625,7 @@ namespace MindSim
             Rlgl.DisableDepthMask();
             foreach (var b in blasen.Values.OrderByDescending(b => Vector3.Distance(kamera.Position, b.Position)))
             {
-                if (b.Rueckkehr || b.Groesse <= 0) continue;
+                if (b.Groesse <= 0.01f) continue;
                 var i = b.Instanz;
                 // Im Schlaf hebt und senkt sich die Hülle sanft mit dem Atem.
                 float atem = Atem(b) * b.Schlaf;
@@ -832,6 +887,32 @@ namespace MindSim
             return Geklickt(f);
         }
 
+        /// <summary>Stufenloser Regler für die Rechenleistung, exponentiell: jede gleiche Strecke verdoppelt (bzw. vervielfacht) das Tempo.</summary>
+        void TempoRegler(float x, float y, float w)
+        {
+            var f = new Rectangle(x - 8, y - 10, w + 16, 28);
+            uiFlaechenNeu.Add(f);
+            bool ueber = Raylib.CheckCollisionPointRec(Maus, f);
+            if (ueber) zeigerHand = true;
+            double spanne = Math.Log(TempoMax / TempoMin);
+            if (druckAufUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(druckStart, f))
+            {
+                double anteil = Math.Clamp((Maus.X - x) / w, 0, 1);
+                tempo = TempoMin * Math.Exp(anteil * spanne);
+                pausiert = false;
+                zeigerHand = true;
+            }
+            float a = (float)(Math.Log(tempo / TempoMin) / spanne);
+            var farbe = pausiert ? new Color(110, 115, 140, 255) : new Color(110, 150, 240, 255);
+            Raylib.DrawRectangleRec(new Rectangle(x, y, w, 8), new Color(40, 42, 60, 255));
+            Raylib.DrawRectangleRec(new Rectangle(x, y, w * a, 8), farbe);
+            // Markierung beim Standard 1×
+            float s = x + w * (float)(Math.Log(TempoStandard / TempoMin) / spanne);
+            Raylib.DrawRectangleRec(new Rectangle(s - 1, y - 3, 2, 14), new Color(200, 205, 230, 255));
+            Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), ueber ? 9 : 8, Color.White);
+            Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), ueber ? 6 : 5, farbe);
+        }
+
         /// <summary>Ein Schieberegler von -1 bis +1, den man mit der Maus ziehen kann.</summary>
         double Regler(float x, float y, float w, double wert, Color farbe)
         {
@@ -900,7 +981,7 @@ namespace MindSim
                 $"Abgeschlossene Realitäten: {selbst.Ergebnisse.Count}",
                 $"Rückmeldungen vor dem Schlaf: {selbst.Rueckmeldungen}",
                 $"Gesammelte Erkenntnis: {selbst.Gesamterkenntnis:0.0}",
-                $"Rechenleistung: {stufen[stufe]}",
+                $"Rechenleistung: {TempoText}",
             })
             {
                 Text(Kuerze(z, 17, innen), x + 14, zy, 17, Weiss);
@@ -1042,15 +1123,18 @@ namespace MindSim
             if (Geklickt(f)) hilfe = false;
         }
 
-        static readonly string[] stufen = { "Pause", "Langsam", "Normal", "Schnell", "Rasend" };
 
         /// <summary>Alle Aktionen als Knöpfe, damit nur die Maus nötig ist.</summary>
         void ZeichneKnopfleiste(float x, float y)
         {
             Panel(x, y, KnopfBreite, KnopfHoehe);
             Text("Rechenleistung des Selbst", x + 14, y + 8, 14, Grau);
-            for (int k = 0; k < stufen.Length; k++)
-                if (Knopf(x + 14 + k * 81, y + 28, 77, 28, stufen[k], stufe == k)) stufe = k;
+            string wert = TempoText;
+            Text(wert, x + KnopfBreite - 14 - TextBreite(wert, 14), y + 8, 14, pausiert ? Gold : Weiss);
+            if (Knopf(x + 14, y + 28, 77, 28, "Pause", pausiert)) pausiert = !pausiert;
+            if (Knopf(x + 98, y + 28, 30, 28, "−")) { tempo = Math.Max(TempoMin, tempo / TempoSchritt); pausiert = false; }
+            TempoRegler(x + 144, y + 38, KnopfBreite - 144 - 60);
+            if (Knopf(x + KnopfBreite - 44, y + 28, 30, 28, "+")) { tempo = Math.Min(TempoMax, tempo * TempoSchritt); pausiert = false; }
 
             if (Knopf(x + 14, y + 66, 130, 28, "Neue Realität")) NeueRealitaet();
             bool duAktiv = gewaehlt?.Instanz.IstDiese == true;

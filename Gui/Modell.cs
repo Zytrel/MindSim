@@ -157,7 +157,7 @@ class Instanz
         {
             // Bevor sie einschläft, meldet sie dem Selbst, was sie seit dem letzten Schlaf erlebt hat.
             Zustand = Zustand.MeldetZurueck;
-            rueckmeldungRest = 3;
+            rueckmeldungRest = 1;
             wachSeitSchlaf = 0;
             LetzteRueckmeldung = new Rueckmeldung(this, guteSeitSchlaf, schlechteSeitSchlaf, Math.Round(erkenntnisSeitSchlaf, 1));
             Melde(Art.Signal, $"schickt vor dem Schlafen eine Rückmeldung ans Selbst: {guteSeitSchlaf}-mal Gutes, {schlechteSeitSchlaf}-mal Schlechtes");
@@ -223,14 +223,15 @@ class Selbst
     readonly Dictionary<Instanz, double> takt = new();   // jede Instanz bekommt Rechenzeit in eigenem Rhythmus
     readonly Dictionary<Instanz, double> konto = new();
     int nummer = 1;
-    double neueInstanzIn = 0;
+    /// <summary>Sekunden bis zur nächsten neuen Realität (zufällig, etwa 30).</summary>
+    public double NeueRealitaetIn { get; private set; } = 30;
 
     public List<Instanz> Aktiv { get; } = new();
     public List<Ergebnis> Ergebnisse { get; } = new();
     public List<Eintrag> Protokoll { get; } = new();
     public int Rueckmeldungen { get; private set; }
     public double Gesamterkenntnis => Ergebnisse.Sum(e => e.Erkenntnis);
-    public int MaxAktiv { get; set; } = 8;
+    public int MaxAktiv { get; set; } = 14;
 
     public event Action<Instanz>? Gestartet, Gerechnet, Abgeschlossen;
     public event Action<Rueckmeldung>? Zurueckgemeldet;
@@ -290,13 +291,21 @@ class Selbst
                 Aktiv.Remove(i);
                 Ergebnisse.Add(i.Ergebnis());
                 Abgeschlossen?.Invoke(i);
-                neueInstanzIn = 3;
             }
         }
+    }
 
-        // "Es gibt viele weitere Instanzen, die parallel laufen, möglicherweise unendlich viele."
-        neueInstanzIn -= rechenleistung;
-        if (Aktiv.Count < MaxAktiv && neueInstanzIn <= 0) { StarteZufaellig(); neueInstanzIn = 4 + r.NextDouble() * 6; }
+    /// <summary>
+    /// "Es gibt viele weitere Instanzen, die parallel laufen, möglicherweise unendlich viele."
+    /// Etwa alle 30 Sekunden, zufällig verteilt, beginnt das Selbst eine neue Realität.
+    /// </summary>
+    public void Entstehen(double sekunden)
+    {
+        NeueRealitaetIn -= sekunden;
+        if (Aktiv.Count == 0) NeueRealitaetIn = Math.Min(NeueRealitaetIn, 3);
+        if (NeueRealitaetIn > 0) return;
+        if (Aktiv.Count < MaxAktiv) StarteZufaellig();
+        NeueRealitaetIn = 18 + r.NextDouble() * 24;
     }
 
     /// <summary>"Die Instanzen kommunizieren eventuell über Quantenprozesse."</summary>
