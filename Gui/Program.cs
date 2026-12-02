@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         vorlauf = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied", "hilfe" oder "beweis" für Vorschaubilder
+        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied", "fremd", "dunkel", "hilfe" oder "beweis" für Vorschaubilder
     }
 
 new Ansicht().Laufen(screenshot, vorlauf, fokus);
@@ -35,6 +35,7 @@ namespace MindSim
         public Vector3[] Tempo = new Vector3[36];
         public Vector3[] Ruheplatz = new Vector3[36];   // wo sich die Teilchen im Schlaf niederlegen
         public bool Rueckkehr; public float RueckkehrT;
+        public bool Bluescreen;       // Abbruch: Die Blase friert ein, wird blau und erlischt. Nichts wandert zum Selbst.
         public const float Radius = 1.5f;
     }
 
@@ -68,7 +69,7 @@ namespace MindSim
         readonly Dictionary<int, Schriftsatz?> saetze = new();
         readonly Dictionary<int, Font> schriften = new();   // Notlösung, falls FreeType fehlt
         string? schriftPfad;
-        static readonly int[] zeichen = Enumerable.Range(32, 95).Concat("äöüÄÖÜß„“…·–−×→↑↓≈∞%".Select(c => (int)c)).Distinct().ToArray();
+        static readonly int[] zeichen = Enumerable.Range(32, 95).Concat("äöüÄÖÜß„“…·–−×→↑↓≈∞%ΞΨΩЖ".Select(c => (int)c)).Distinct().ToArray();
         float ui = 1;   // Skalierung der Oberfläche (folgt der Windows-Anzeigeskalierung, mit Schrift −/+ änderbar)
         const float SchriftStufe = 0.1f;
 
@@ -133,6 +134,14 @@ namespace MindSim
             selbst.Gestartet += NeueBlase;
             selbst.Gerechnet += i => { if (blasen.TryGetValue(i, out var b)) { pulse.Add(new(b, 0, true)); b.Puls = 1; } };
             selbst.Abgeschlossen += i => { if (blasen.TryGetValue(i, out var b)) { b.Rueckkehr = true; if (gewaehlt == b) gewaehlt = null; } };
+            selbst.Abgebrochen += i =>
+            {
+                if (!blasen.TryGetValue(i, out var b)) return;
+                b.Rueckkehr = b.Bluescreen = true;
+                b.StromRest = 0;
+                rueckfluesse.RemoveAll(f => f.Von == b);
+                if (gewaehlt == b) gewaehlt = null;
+            };
             selbst.Echo += (von, zu, _) => { if (blasen.TryGetValue(von, out var a) && blasen.TryGetValue(zu, out var b)) quanten.Add(new(a, b, 0)); };
             // Vor dem Einschlafen: Der erste Lichtpunkt des Rückmeldungsstroms startet sofort.
             selbst.Zurueckgemeldet += rm => { if (blasen.TryGetValue(rm.Von, out var b)) { b.StromTakt = 1; b.StromRest = 0.8f; } };
@@ -176,13 +185,17 @@ namespace MindSim
             {
                 // Für Vorschaubilder: eine Weile vorrechnen, dann ein Bild speichern.
                 gewaehlt = blasen.Values.First(b => b.Instanz.IstDiese);
+                if (fokus == "bluescreen") Instanz.AbbruchChance = 0.05;   // nur fürs Vorschaubild
                 for (int f = 0; f < vorlauf * 60; f++) Aktualisiere(1 / 60f);
                 if (fokus == "reset") { Zuruecksetzen(); for (int f = 0; f < 5 * 60; f++) Aktualisiere(1 / 60f); }
                 // Auf Wunsch weiterrechnen, bis eine Realität gerade zurückmeldet oder schläft, und sie zeigen.
                 Blase? Gesucht() => fokus switch
                 {
                     "rueckmeldung" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Zustand == Zustand.MeldetZurueck && rueckfluesse.Count(f => f.Von == b) >= 5),
-                    "abschied" => blasen.Values.FirstOrDefault(b => b.Rueckkehr && b.RueckkehrT > 0.3f),
+                    "abschied" => blasen.Values.FirstOrDefault(b => b.Rueckkehr && !b.Bluescreen && b.RueckkehrT > 0.3f),
+                    "bluescreen" => blasen.Values.FirstOrDefault(b => b.Bluescreen && b.RueckkehrT > 0.3f),
+                    "fremd" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Pfad.Art == Pfadart.Fremd && b.Instanz.Phase >= 1),
+                    "dunkel" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Pfad.Art == Pfadart.Dunkel && b.Instanz.Phase >= 3),
                     "schlaf" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Ruht && b.Schlaf > 0.95f && schlafzeichen.Count(a => a.Von == b) >= 2),
                     _ => null,
                 };
@@ -449,6 +462,16 @@ namespace MindSim
         {
             var i = b.Instanz;
 
+            if (b.Bluescreen)
+            {
+                // Bluescreen: Alles friert ein (die Teilchen bewegen sich nicht mehr), die Blase wird blau,
+                // am Ende fällt sie zusammen wie ein alter Bildschirm, der ausgeht. Kein Licht wandert zum Selbst.
+                b.RueckkehrT += dt / 3.6f;
+                b.Groesse = b.RueckkehrT < 0.75f ? 1 : MathF.Max(0, 1 - Glatt((b.RueckkehrT - 0.75f) / 0.25f));
+                if (b.RueckkehrT >= 1) blasen.Remove(i);
+                return;
+            }
+
             if (b.Rueckkehr)
             {
                 // Abschied: Die Blase zieht sich leuchtend zusammen, ihre Teilchen wirbeln zur Mitte,
@@ -573,7 +596,9 @@ namespace MindSim
             {
                 if (b.Groesse <= 0.01f) continue;
                 // Lebensfaden: das Selbst rechnet diese Instanz.
-                Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Instanz.Physik.Farbton, 0.4f, 0.9f), 0.18f + b.Licht * 0.15f));
+                // Beim Bluescreen ist er gerissen.
+                if (!b.Bluescreen)
+                    Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Instanz.Physik.Farbton, 0.4f, 0.9f), 0.18f + b.Licht * 0.15f));
                 // Teilchen
                 var tf = Hell(Raylib.ColorFromHSV(b.Instanz.Physik.Farbton, 0.7f, 1f), 0.25f + 0.75f * b.Licht);
                 foreach (var t in b.Teilchen) Raylib.DrawSphereEx(b.Position + t * b.Groesse, 0.06f * b.Groesse, 4, 5, tf);
@@ -603,7 +628,7 @@ namespace MindSim
             Rlgl.EnableDepthMask();
 
             // Rückkehrende Ergebnisse: erst ein Aufleuchten, wo die Blase war, dann die Lichtkugel auf dem Weg zum Selbst.
-            foreach (var b in blasen.Values.Where(b => b.Rueckkehr))
+            foreach (var b in blasen.Values.Where(b => b.Rueckkehr && !b.Bluescreen))
             {
                 float zusammen = Math.Clamp(b.RueckkehrT / 0.4f, 0, 1);
                 float blitz = zusammen < 1 ? zusammen * zusammen : MathF.Max(0, 1 - (b.RueckkehrT - 0.4f) * 4);
@@ -645,6 +670,15 @@ namespace MindSim
             {
                 if (b.Groesse <= 0.01f) continue;
                 var i = b.Instanz;
+                if (b.Bluescreen)
+                {
+                    // Flackern in den ersten Augenblicken, dann stehendes Blau.
+                    float flacker = b.RueckkehrT < 0.08f && ((int)(zeitAnsicht * 30) & 1) == 0 ? 0.3f : 1f;
+                    float rb = Blase.Radius * b.Groesse;
+                    Raylib.DrawSphereEx(b.Position, rb, 18, 18, Alpha(BluescreenBlau, 0.55f * flacker));
+                    Raylib.DrawSphereWires(b.Position, rb * 1.02f, 8, 12, Alpha(new Color(150, 190, 255, 255), 0.5f * flacker));
+                    continue;
+                }
                 // Im Schlaf hebt und senkt sich die Hülle sanft mit dem Atem.
                 float atem = Atem(b) * b.Schlaf;
                 float rad = Blase.Radius * b.Groesse * (1 + b.Puls * 0.04f + atem * 0.05f);
@@ -678,6 +712,44 @@ namespace MindSim
         }
 
         static float Glatt(float t) => t * t * (3 - 2 * t);
+
+        static readonly Color BluescreenBlau = new(0, 90, 200, 255);
+
+        /// <summary>
+        /// Der Bluescreen über einer abgebrochenen Realität: ein blaues Bild mit ":(" und Störstreifen.
+        /// Zum Schluss zieht es sich zu einem Strich und einem Punkt zusammen, wie ein alter Röhrenbildschirm beim Ausschalten.
+        /// </summary>
+        void ZeichneBluescreen(Blase b)
+        {
+            if (Vector3.Dot(b.Position - kamera.Position, kamera.Target - kamera.Position) < 0) return;
+            var mitte = AufBildschirm(b.Position);
+            var rechts = Vector3.Normalize(Vector3.Cross(kamera.Target - kamera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+            float r = Vector2.Distance(mitte, AufBildschirm(b.Position + rechts * Blase.Radius));
+            float t = b.RueckkehrT;
+            float auf = Glatt(Math.Clamp(t / 0.1f, 0, 1));                          // Bild springt an
+            float hoehe = t < 0.75f ? 1 : MathF.Max(0.012f, 1 - Glatt((t - 0.75f) / 0.15f));   // zum Strich
+            float breite = t < 0.9f ? 1 : MathF.Max(0, 1 - Glatt((t - 0.9f) / 0.1f));          // zum Punkt
+            float w = 2.1f * r * auf * breite, h = 1.4f * r * auf * hoehe;
+            if (w < 1 || h < 0.5f) return;
+            var rect = new Rectangle(mitte.X - w / 2, mitte.Y - h / 2, w, h);
+            Raylib.DrawRectangleRec(rect, Alpha(BluescreenBlau, 0.92f));
+            // Störstreifen, die über das Bild laufen.
+            var zufall = new Random((int)(zeitAnsicht * 12) + b.Instanz.GetHashCode());
+            for (int k = 0; k < 4; k++)
+            {
+                float sy = rect.Y + (float)zufall.NextDouble() * h, sh = 1 + (float)zufall.NextDouble() * 3;
+                float versatz = ((float)zufall.NextDouble() - 0.5f) * w * 0.15f;
+                Raylib.DrawRectangleRec(new Rectangle(rect.X + versatz, sy, w, MathF.Min(sh, rect.Y + h - sy)), new Color(120, 170, 255, 70));
+            }
+            if (hoehe > 0.6f && breite > 0.99f && r > 14)
+            {
+                int gross = (int)Math.Clamp(r * 0.55f, 12, 40), klein = (int)Math.Clamp(r * 0.16f, 9, 13);
+                Text(":(", rect.X + w * 0.1f, rect.Y + h * 0.1f, gross, Color.White);
+                Text("Realität angehalten", rect.X + w * 0.1f, rect.Y + h * 0.1f + gross * 1.2f, klein, new Color(225, 235, 255, 255));
+                Text("kein Ergebnis", rect.X + w * 0.1f, rect.Y + h * 0.1f + gross * 1.2f + klein * 1.4f, klein, new Color(190, 210, 255, 255));
+            }
+            if (breite < 1) Raylib.DrawCircleV(mitte, 2.5f * (1 - breite) + 1, new Color(220, 235, 255, (int)(255 * breite)));
+        }
 
         /// <summary>Ruhiger Atem einer schlafenden Realität, etwa alle viereinhalb Sekunden, von −1 bis 1.</summary>
         float Atem(Blase b) => MathF.Sin(zeitAnsicht * MathF.Tau / 4.5f + b.Phase);
@@ -851,6 +923,8 @@ namespace MindSim
 
         void ZeichneBeschriftungen()
         {
+            foreach (var b in blasen.Values)
+                if (b.Bluescreen) ZeichneBluescreen(b);
             foreach (var a in schlafzeichen)
             {
                 if (a.Von.Rueckkehr || Vector3.Dot(a.Von.Position - kamera.Position, kamera.Target - kamera.Position) < 0) continue;
@@ -873,7 +947,7 @@ namespace MindSim
                 };
                 var farbe = i.IstDiese ? Blau : new Color(220, 220, 235, 220);
                 Text(i.Name + zusatz, s.X - 40, s.Y - 18, 16, farbe);
-                Text($"Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
+                Text($"Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer} · {i.PhaseName}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
             }
         }
 
@@ -988,7 +1062,7 @@ namespace MindSim
             float innen = w - 28;
             var uhr = Umbrechen("Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Das Selbst verteilt Rechenschritte in wechselndem Rhythmus.", 14, innen);
             var ferne = Umbrechen("Die hellen Lichtbälle: Selbste in der Ferne.", 14, innen);
-            float h = 182 + uhr.Count * 17 + 6 + ferne.Count * 17 + 8;
+            float h = 204 + uhr.Count * 17 + 6 + ferne.Count * 17 + 8;
             Panel(x, y, w, h);
             Text("Das Selbst", x + 14, y + 10, 26, Gold);
             Text(Kuerze("Das eigentliche Ich, das alle Realitäten rechnet.", 14, innen), x + 14, y + 42, 14, Grau);
@@ -998,6 +1072,7 @@ namespace MindSim
                 $"Laufende Realitäten: {selbst.Aktiv.Count}",
                 $"Abgeschlossene Realitäten: {selbst.Ergebnisse.Count}",
                 $"Rückmeldungen vor dem Schlaf: {selbst.Rueckmeldungen}",
+                $"Bluescreens: {selbst.Abbrueche}",
                 $"Gesammelte Erkenntnis: {selbst.Gesamterkenntnis:0.0}",
                 $"Geschwindigkeit: {TempoText}",
             })
@@ -1005,7 +1080,7 @@ namespace MindSim
                 Text(Kuerze(z, 17, innen), x + 14, zy, 17, Weiss);
                 zy += 22;
             }
-            zy = y + 182;
+            zy = y + 204;
             foreach (var z in uhr) { Text(z, x + 14, zy, 14, Grau); zy += 17; }
             zy += 6;
             foreach (var z in ferne) { Text(z, x + 14, zy, 14, Grau); zy += 17; }
@@ -1174,43 +1249,65 @@ namespace MindSim
         }
 
         /// <summary>Rechts: die gewählte Realität. Der Verlauf füllt den Platz bis zu den Knöpfen.</summary>
+        static Color PfadFarbe(Pfadart art) => art switch
+        {
+            Pfadart.Dunkel => new Color(240, 120, 110, 255),
+            Pfadart.Wende => new Color(120, 220, 200, 255),
+            Pfadart.Fremd => new Color(200, 150, 255, 255),
+            _ => new Color(255, 215, 140, 255),
+        };
+
         void ZeichneInstanzPanel(Instanz i, float x, float y, float h)
         {
             float w = RechtsBreite, innen = w - 28;
-            h = MathF.Max(h, 360);
+            h = MathF.Max(h, 382);
             Panel(x, y, w, h);
             Text(i.Name, x + 14, y + 10, 26, i.IstDiese ? Blau : Weiss);
-            Text(i.IstDiese ? "Die Realität, die du gerade erlebst" : $"Lebenspfad: {i.Lebenspfad}", x + 14, y + 40, 15, Grau);
+            if (i.IstDiese) Text("Die Realität, die du gerade erlebst", x + 14, y + 40, 15, Grau);
+            else
+            {
+                Text("Lebenspfad: ", x + 14, y + 40, 15, Grau);
+                float lw = TextBreite("Lebenspfad: ", 15);
+                Text(Kuerze(i.Lebenspfad, 15, innen - lw), x + 14 + lw, y + 40, 15, PfadFarbe(i.Pfad.Art));
+            }
+            // Die aktuelle Stufe des Lebenspfads, von Baby bis Rente.
+            string stufe = i.Stufe == "" ? $"Lebensphase: {i.PhaseName}" : $"{i.PhaseName}: {i.Stufe}";
+            // Lange Stufen brechen in eine zweite Zeile um, alles darunter rutscht dann ein Stück nach unten.
+            var stufenZeilen = Umbrechen(stufe, 16, innen, 2);
+            for (int z = 0; z < stufenZeilen.Count; z++)
+                Text(stufenZeilen[z], x + 14 + (z > 0 ? 12 : 0), y + 62 + z * 20, 16, PfadFarbe(i.IstDiese ? Pfadart.Hell : i.Pfad.Art));
+            if (stufenZeilen.Count > 1) { y += 20; h -= 20; }
             string zustand = i.Zustand switch
             {
                 Zustand.Schlaeft => "schläft, ruht und wechselwirkt mit nichts",
                 Zustand.MeldetZurueck => "wird müde, meldet sich beim Selbst zurück",
                 Zustand.Abgeschlossen => "abgeschlossen",
+                Zustand.Abgebrochen => "Bluescreen, ohne Ergebnis abgebrochen",
                 _ => i.Nachtmodus > 0 ? "wach, Licht im Nachtmodus" : "wach",
             };
-            Text(Kuerze($"Zustand: {zustand}", 16, innen), x + 14, y + 64, 16, Weiss);
-            Text(Kuerze($"Subjektive Zeit: {i.SubjektiveZeit} von {i.Physik.Lebensdauer} Zyklen", 16, innen), x + 14, y + 86, 16, Weiss);
+            Text(Kuerze($"Zustand: {zustand}", 16, innen), x + 14, y + 86, 16, Weiss);
+            Text(Kuerze($"Subjektive Zeit: {i.SubjektiveZeit} von {i.Physik.Lebensdauer} Zyklen", 16, innen), x + 14, y + 108, 16, Weiss);
 
-            Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 112, 16, Weiss);
+            Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 134, 16, Weiss);
             // Das Mindset deiner eigenen Realität kannst du mit der Maus verschieben. Im Schlaf ruht es.
-            if (i.IstDiese && !i.Ruht) i.Mindset = Regler(x + 150, y + 118, 220, i.Mindset, MindsetFarbe(i.Mindset));
-            else Balken(x + 150, y + 118, 220, i.Mindset, MindsetFarbe(i.Mindset));
-            Text("Festhängen", x + 14, y + 134, 16, Weiss);
-            Balken(x + 150, y + 140, 220, i.Festhaengen, new Color(120, 140, 255, 255));
+            if (i.IstDiese && !i.Ruht) i.Mindset = Regler(x + 150, y + 140, 220, i.Mindset, MindsetFarbe(i.Mindset));
+            else Balken(x + 150, y + 140, 220, i.Mindset, MindsetFarbe(i.Mindset));
+            Text("Festhängen", x + 14, y + 156, 16, Weiss);
+            Balken(x + 150, y + 162, 220, i.Festhaengen, new Color(120, 140, 255, 255));
 
-            Text(Kuerze($"Gute Ereignisse: {i.Gute}   Schlechte: {i.Schlechte}   Erkenntnis: {i.Erkenntnis:0.0}", 15, innen), x + 14, y + 160, 15, Weiss);
+            Text(Kuerze($"Gute Ereignisse: {i.Gute}   Schlechte: {i.Schlechte}   Erkenntnis: {i.Erkenntnis:0.0}", 15, innen), x + 14, y + 182, 15, Weiss);
 
             var ph = i.Physik;
-            Text(i.IstDiese ? "Physik (fest, unsere Werte)" : "Physik (fest, nur in dieser Realität)", x + 14, y + 188, 17, Gold);
-            Text(Kuerze($"Gravitation {ph.Gravitation:0.00} · Lichtgeschw. {ph.Lichtgeschwindigkeit:0.00} c", 15, innen), x + 14, y + 210, 15, Grau);
-            Text(Kuerze($"Elastizität {ph.Elastizitaet:0.00} · Rauschen {ph.Rauschen:0.00}", 15, innen), x + 14, y + 228, 15, Grau);
-            Text(Kuerze($"Mindset-Kopplung {ph.MindsetKopplung:0.00} · Ereignisdichte {ph.Ereignisdichte:0.00}", 15, innen), x + 14, y + 246, 15, Grau);
+            Text(i.IstDiese ? "Physik (fest, unsere Werte)" : "Physik (fest, nur in dieser Realität)", x + 14, y + 210, 17, Gold);
+            Text(Kuerze($"Gravitation {ph.Gravitation:0.00} · Lichtgeschw. {ph.Lichtgeschwindigkeit:0.00} c", 15, innen), x + 14, y + 232, 15, Grau);
+            Text(Kuerze($"Elastizität {ph.Elastizitaet:0.00} · Rauschen {ph.Rauschen:0.00}", 15, innen), x + 14, y + 250, 15, Grau);
+            Text(Kuerze($"Mindset-Kopplung {ph.MindsetKopplung:0.00} · Ereignisdichte {ph.Ereignisdichte:0.00}", 15, innen), x + 14, y + 268, 15, Grau);
             double chance = Math.Clamp(0.5 + i.Mindset * ph.MindsetKopplung, 0, 1);
-            Text($"Chance auf Gutes gerade: etwa {chance:P0}", x + 14, y + 268, 15, Weiss);
-            if (i.Vorahnung != null) Text(Kuerze($"Kreisender Gedanke: „{i.Vorahnung.Gedanke}“", 15, innen), x + 14, y + 288, 15, new Color(130, 220, 240, 255));
+            Text($"Chance auf Gutes gerade: etwa {chance:P0}", x + 14, y + 290, 15, Weiss);
+            if (i.Vorahnung != null) Text(Kuerze($"Kreisender Gedanke: „{i.Vorahnung.Gedanke}“", 15, innen), x + 14, y + 310, 15, new Color(130, 220, 240, 255));
 
-            Text("Verlauf", x + 14, y + 314, 17, Gold);
-            float ly = y + 338;
+            Text("Verlauf", x + 14, y + 336, 17, Gold);
+            float ly = y + 360;
             int platz = Math.Max(1, (int)((y + h - 8 - ly) / 19));
             foreach (var e in i.Verlauf.TakeLast(platz).Reverse())
             {

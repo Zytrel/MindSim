@@ -2,7 +2,8 @@
 namespace MindSim;
 
 // MeldetZurueck: kurz vor dem Einschlafen schickt die Realität dem Selbst eine Rückmeldung über das, was sie erlebt hat.
-enum Zustand { Wach, MeldetZurueck, Schlaeft, Abgeschlossen }
+// Abgebrochen: "Suizid ist ein Bluescreen." Die Realität endet ohne Ergebnis, nichts kehrt zum Selbst zurück.
+enum Zustand { Wach, MeldetZurueck, Schlaeft, Abgeschlossen, Abgebrochen }
 
 /// <summary>
 /// "Die physikalischen Gesetze sind in dieser Instanz fest und unveränderlich."
@@ -45,9 +46,6 @@ record Rueckmeldung(Instanz Von, int Gute, int Schlechte, double Erkenntnis);
 
 class Instanz
 {
-    static readonly string[] Pfade =
-        { "Musiker", "Handwerkerin", "Forscher", "Gärtnerin", "Programmierer", "Lehrerin", "Reisender", "Köchin", "Malerin", "Bergsteiger" };
-
     // "Bei gutem Mindset passieren oft viele gute Dinge, auf die ich eigentlich keinen Einfluss habe."
     static readonly string[] Gutes =
     {
@@ -68,8 +66,16 @@ class Instanz
         "Ein Streit entsteht aus dem Nichts",
     };
 
+    /// <summary>Chance je Zyklus, dass eine Realität abbricht (selten: etwa jede zwanzigste erlebt es irgendwann).</summary>
+    public static double AbbruchChance = 0.001;
+
     public string Name { get; }
-    public string Lebenspfad { get; }
+    public Lebenslauf Pfad { get; }
+    public string Lebenspfad => Pfad.Name;
+    /// <summary>Lebensphase 0 bis 4: Baby, Kindheit, Jugend, Erwachsenenalter, Rente (bei fremden Pfaden eigene Phasen).</summary>
+    public int Phase { get; private set; }
+    public string PhaseName => Pfad.Phasen[Phase];
+    public string Stufe => Pfad.Stufen[Phase];
     public Physik Physik { get; }
     public bool IstDiese { get; }               // die Instanz, die gerade "du" bist
     public Zustand Zustand { get; private set; } = Zustand.Wach;
@@ -94,13 +100,20 @@ class Instanz
     public bool Ruht => Zustand == Zustand.Schlaeft;
     readonly Action<Eintrag> melde;
 
-    public Instanz(string name, Physik physik, string lebenspfad, double mindset, bool istDiese, Action<Eintrag> melde)
+    public Instanz(string name, Physik physik, Lebenslauf pfad, double mindset, bool istDiese, Action<Eintrag> melde, int startZeit = 0)
     {
-        Name = name; Physik = physik; Lebenspfad = lebenspfad; Mindset = mindset; IstDiese = istDiese; this.melde = melde;
+        Name = name; Physik = physik; Pfad = pfad; Mindset = mindset; IstDiese = istDiese; this.melde = melde;
+        SubjektiveZeit = startZeit;
+        Phase = Lebenslauf.PhaseBei(startZeit, physik.Lebensdauer);
     }
 
-    public static Instanz Zufaellig(string name, Random r, Action<Eintrag> melde) =>
-        new(name, Physik.Zufall(r), Pfade[r.Next(Pfade.Length)], Math.Round(r.NextDouble() * 1.4 - 0.7, 2), false, melde);
+    /// <summary>Eine neue Realität mit zufälliger Physik und zufälligem Lebenspfad. Das Mindset startet in der Grundstimmung des Pfads.</summary>
+    public static Instanz Zufaellig(string name, Random r, Action<Eintrag> melde)
+    {
+        var pfad = Lebenslauf.Zufall(r);
+        double mindset = Math.Round(Math.Clamp(pfad.Stimmung[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
+        return new(name, Physik.Zufall(r), pfad, mindset, false, melde);
+    }
 
     /// <summary>
     /// Das Selbst gibt dieser Realität einen Rechenschritt. Gibt true zurück, wenn die Realität dabei
@@ -108,7 +121,7 @@ class Instanz
     /// </summary>
     public bool Schritt(Random r)
     {
-        if (Zustand == Zustand.Abgeschlossen) return false;
+        if (Zustand is Zustand.Abgeschlossen or Zustand.Abgebrochen) return false;
 
         // "Sobald ich schlafe, pausiert die Realität." Es vergeht keine subjektive Zeit, und die Realität
         // wechselwirkt mit nichts: keine Ereignisse, keine Quantenechos, kein Mindset, das sich verschiebt. Sie ruht.
@@ -134,6 +147,15 @@ class Instanz
         SubjektiveZeit++;
         if (Nachtmodus > 0) Nachtmodus--;
 
+        // Der Lebenspfad entwickelt sich in Stufen, von Baby bis Rente. Jede Stufe färbt das Mindset neu.
+        int phase = Lebenslauf.PhaseBei(SubjektiveZeit, Physik.Lebensdauer);
+        if (phase != Phase)
+        {
+            Phase = phase;
+            if (!IstDiese) Mindset = Math.Clamp(Mindset * 0.5 + Pfad.Stimmung[phase] * 0.5, -1, 1);
+            Melde(Art.Signal, Pfad.Uebergang(phase));
+        }
+
         int anzahl = (int)Physik.Ereignisdichte + (r.NextDouble() < Physik.Ereignisdichte % 1 ? 1 : 0);
         for (int i = 0; i < anzahl; i++) Ereignis(r);
 
@@ -143,6 +165,15 @@ class Instanz
             Nachtmodus = 3;
             Festhaengen = 0;
             Melde(Art.Signal, "Zu lange festgehangen: Die Lichtsteuerung springt direkt in den Nachtmodus");
+        }
+
+        // "Suizid ist ein Bluescreen": Selten bricht eine Realität ab, bevor sie ihr Ergebnis gefunden hat.
+        // Dann ist sie wertlos: kein Ergebnis und keine Rückmeldung ans Selbst. Deine eigene Realität ist davon ausgenommen.
+        if (!IstDiese && Phase >= 2 && r.NextDouble() < AbbruchChance)
+        {
+            Zustand = Zustand.Abgebrochen;
+            Melde(Art.Signal, "Bluescreen: Die Realität bricht ab, ohne Ergebnis und ohne Rückmeldung ans Selbst");
+            return true;
         }
 
         // "Der Tod ist kein Ende, sondern bedeutet, dass die Instanz ihr Ergebnis gefunden hat."
@@ -173,7 +204,7 @@ class Instanz
         double chanceGut = Math.Clamp(0.5 + Mindset * Physik.MindsetKopplung + (r.NextDouble() - 0.5) * Physik.Rauschen, 0, 1);
         bool gut = r.NextDouble() < chanceGut;
         double staerke = 0.2 + r.NextDouble() * 0.8;
-        string text = gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)];
+        string text = Pfad.Ereignistext(Phase, gut, r) ?? (gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)]);
 
         // Eine Vorahnung (vielleicht über den Quantenkanal einer anderen Instanz) bewahrheitet sich.
         if (Vorahnung != null && Vorahnung.Gut == gut)
@@ -230,17 +261,19 @@ class Selbst
     public List<Ergebnis> Ergebnisse { get; } = new();
     public List<Eintrag> Protokoll { get; } = new();
     public int Rueckmeldungen { get; private set; }
+    public int Abbrueche { get; private set; }
     public double Gesamterkenntnis => Ergebnisse.Sum(e => e.Erkenntnis);
     public int MaxAktiv { get; set; } = 14;
 
-    public event Action<Instanz>? Gestartet, Gerechnet, Abgeschlossen;
+    public event Action<Instanz>? Gestartet, Gerechnet, Abgeschlossen, Abgebrochen;
     public event Action<Rueckmeldung>? Zurueckgemeldet;
     public event Action<Instanz, Instanz, Vorahnung>? Echo;
 
     public Selbst(int seed)
     {
         r = new Random(seed);
-        Starte(new Instanz("Diese Realität", Physik.Unsere, "du", 0.2, true, Notiere));
+        // Deine eigene Realität beginnt nicht bei null: Du bist schon erwachsen.
+        Starte(new Instanz("Diese Realität", Physik.Unsere, Lebenslauf.Du, 0.2, true, Notiere, startZeit: 160));
         for (int i = 0; i < 6; i++) StarteZufaellig();
     }
 
@@ -270,7 +303,7 @@ class Selbst
         foreach (var i in Aktiv.ToList())
         {
             konto[i] += rechenleistung * takt[i] * (0.3 + r.NextDouble() * 1.4);
-            while (konto[i] >= 1 && i.Zustand != Zustand.Abgeschlossen)
+            while (konto[i] >= 1 && i.Zustand is not (Zustand.Abgeschlossen or Zustand.Abgebrochen))
             {
                 konto[i] -= 1;
                 var vorher = i.Zustand;
@@ -292,6 +325,13 @@ class Selbst
                 Ergebnisse.Add(i.Ergebnis());
                 Abgeschlossen?.Invoke(i);
             }
+            else if (i.Zustand == Zustand.Abgebrochen)
+            {
+                // Bluescreen: Die Realität verschwindet, ihr Wert geht verloren.
+                Aktiv.Remove(i);
+                Abbrueche++;
+                Abgebrochen?.Invoke(i);
+            }
         }
     }
 
@@ -311,8 +351,8 @@ class Selbst
     /// <summary>"Die Instanzen kommunizieren eventuell über Quantenprozesse."</summary>
     void SendeEcho(Instanz von)
     {
-        // Wer schläft oder gerade einschläft, empfängt keine Echos.
-        var ziele = Aktiv.Where(a => a != von && a.Zustand == Zustand.Wach && a.Vorahnung == null).ToList();
+        // Wer schläft oder gerade einschläft, empfängt keine Echos. Fremdartige Realitäten verstehen unsere Gedanken nicht.
+        var ziele = Aktiv.Where(a => a != von && a.Zustand == Zustand.Wach && a.Vorahnung == null && a.Pfad.Art != Pfadart.Fremd).ToList();
         if (ziele.Count == 0) return;
         var ziel = ziele[r.Next(ziele.Count)];
         var v = Echos[r.Next(Echos.Length)];
