@@ -1,6 +1,7 @@
 // MindSim 3D: eine begehbare Darstellung der Thesen.
-// Steuerung: Maus ziehen = drehen, Mausrad = zoomen, Klick = Instanz wählen,
-// Pfeil hoch/runter = Mindset "dieser Instanz", 0-4 = Rechenleistung, S = anstupsen, B = der Beweis, H = Hilfe.
+// Steuerung nur mit der Maus: ziehen = drehen, Mausrad = zoomen, Klick = Realität oder Selbst wählen,
+// alles andere über die Knöpfe unten rechts und in den Bedienfeldern.
+// Tastenkürzel gibt es zusätzlich: 0-4, N, D, S, B, H, +/-, Pfeil hoch/runter.
 using System.Numerics;
 using Raylib_cs;
 using MindSim;
@@ -47,7 +48,17 @@ namespace MindSim
         int[] ballMonde = Array.Empty<int>();
         int? gewaehlterBall;
 
-        Font schrift;
+        // Schrift: Für jede Pixelgröße wird ein eigener Satz Buchstaben erzeugt, damit nichts verschwimmt.
+        readonly Dictionary<int, Font> schriften = new();
+        string? schriftPfad;
+        static readonly int[] zeichen = Enumerable.Range(32, 95).Concat("äöüÄÖÜß„“…·–−×→↑↓≈∞%".Select(c => (int)c)).Distinct().ToArray();
+        float ui = 1;   // Skalierung der Oberfläche (folgt der Windows-Anzeigeskalierung, mit Schrift −/+ änderbar)
+
+        // Maussteuerung: Bedienflächen des letzten Bildes, damit Klicks darauf die 3D-Ansicht nicht drehen.
+        List<Rectangle> uiFlaechen = new(), uiFlaechenNeu = new();
+        Vector2 druckStart;          // wo die linke Maustaste gedrückt wurde (logische Pixel)
+        bool druckAufUi, ziehtKamera, beweisBeimDruck, zeigerHand;
+        Vector2 Maus => Raylib.GetMousePosition() / ui;
         Camera3D kamera;
         float gier = 0.6f, nick = 0.35f, abstand = 26f, selbstPuls;
         Blase? gewaehlt;
@@ -107,9 +118,10 @@ namespace MindSim
         public void Laufen(string? screenshot, double vorlauf)
         {
             Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow);
-            Raylib.InitWindow(1500, 900, "MindSim 3D: Das Selbst und seine Instanzen");
+            Raylib.InitWindow(1500, 900, "MindSim 3D: Das Selbst und seine Realitäten");
             Raylib.SetTargetFPS(60);
-            schrift = LadeSchrift();
+            schriftPfad = SucheSchrift();
+            PasseAnBildschirmAn();
             kamera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
 
             if (screenshot != null)
@@ -133,48 +145,75 @@ namespace MindSim
             Raylib.CloseWindow();
         }
 
-        static Font LadeSchrift()
+        static string? SucheSchrift()
         {
             string[] kandidaten =
             {
                 @"C:\Windows\Fonts\segoeui.ttf", @"C:\Windows\Fonts\arial.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
             };
-            var zeichen = Enumerable.Range(32, 95).Concat("äöüÄÖÜß„“…·–→↑↓≈∞".Select(c => (int)c)).ToArray();
-            foreach (var pfad in kandidaten.Where(File.Exists))
+            return kandidaten.FirstOrDefault(File.Exists);
+        }
+
+        Font Schrift(int pixel)
+        {
+            if (schriften.TryGetValue(pixel, out var f)) return f;
+            f = schriftPfad != null ? Raylib.LoadFontEx(schriftPfad, pixel, zeichen, zeichen.Length) : Raylib.GetFontDefault();
+            if (schriftPfad != null) Raylib.SetTextureFilter(f.Texture, TextureFilter.Point);
+            schriften[pixel] = f;
+            return f;
+        }
+
+        /// <summary>Bei hoher Anzeigeskalierung (z. B. 150 %) werden Fenster und Oberfläche passend vergrößert.</summary>
+        void PasseAnBildschirmAn()
+        {
+            int m = Raylib.GetCurrentMonitor();
+            int mw = Raylib.GetMonitorWidth(m), mh = Raylib.GetMonitorHeight(m);
+            ui = Math.Clamp(Raylib.GetWindowScaleDPI().X, 1f, 3f);
+            // Nicht so groß, dass die Bedienfelder auf dem Bildschirm keinen Platz mehr haben.
+            if (mw > 0 && mh > 0) ui = Math.Max(1f, Math.Min(ui, Math.Min(mw * 0.92f / 1400f, mh * 0.88f / 800f)));
+            if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_SKALIERUNG"), System.Globalization.CultureInfo.InvariantCulture, out var s)) ui = Math.Clamp(s, 0.6f, 3f);
+            if (ui > 1.01f)
             {
-                var f = Raylib.LoadFontEx(pfad, 40, zeichen, zeichen.Length);
-                Raylib.SetTextureFilter(f.Texture, TextureFilter.Bilinear);
-                return f;
+                int w = (int)Math.Min(1500 * ui, mw * 0.92f), h = (int)Math.Min(900 * ui, mh * 0.88f);
+                if (mw > 0 && mh > 0)
+                {
+                    Raylib.SetWindowSize(w, h);
+                    Raylib.SetWindowPosition((mw - w) / 2, (mh - h) / 2);
+                }
             }
-            return Raylib.GetFontDefault();
         }
 
         // ---------------------------------------------------------------- Eingabe
 
         void Eingabe()
         {
-            if (Raylib.IsMouseButtonPressed(MouseButton.Left)) klickStart = Raylib.GetMousePosition();
-            if (Raylib.IsMouseButtonDown(MouseButton.Left) || Raylib.IsMouseButtonDown(MouseButton.Right))
+            if (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
+            {
+                klickStart = Raylib.GetMousePosition();
+                druckStart = Maus;
+                druckAufUi = beweis || uiFlaechen.Any(f => Raylib.CheckCollisionPointRec(Maus, f));
+                ziehtKamera = !druckAufUi;
+                beweisBeimDruck = beweis;
+            }
+            if (ziehtKamera && (Raylib.IsMouseButtonDown(MouseButton.Left) || Raylib.IsMouseButtonDown(MouseButton.Right)))
             {
                 var d = Raylib.GetMouseDelta();
                 gier += d.X * 0.005f;
                 nick = Math.Clamp(nick + d.Y * 0.005f, -1.3f, 1.3f);
             }
-            if (Raylib.IsMouseButtonReleased(MouseButton.Left) && Vector2.Distance(klickStart, Raylib.GetMousePosition()) < 5) Waehle();
-            abstand = Math.Clamp(abstand - Raylib.GetMouseWheelMove() * 3f, 6, 140);
+            // Ein Klick (ohne Ziehen) in die Szene wählt aus, ins Leere zurück zur Übersicht.
+            if (ziehtKamera && Raylib.IsMouseButtonReleased(MouseButton.Left) && Vector2.Distance(klickStart, Raylib.GetMousePosition()) < 5) Waehle();
+            if (!beweis) abstand = Math.Clamp(abstand - Raylib.GetMouseWheelMove() * 3f, 6, 140);
 
             for (int k = 0; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) stufe = k;
             if (Raylib.IsKeyPressed(KeyboardKey.B)) beweis = !beweis;
             if (Raylib.IsKeyPressed(KeyboardKey.H)) hilfe = !hilfe;
+            if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) ui = MathF.Min(3f, ui + 0.1f);
+            if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract) || Raylib.IsKeyPressed(KeyboardKey.Slash)) ui = MathF.Max(0.6f, ui - 0.1f);
             if (Raylib.IsKeyPressed(KeyboardKey.D)) { gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr); gewaehlterBall = null; }
-            if (Raylib.IsKeyPressed(KeyboardKey.S))
-            {
-                // Du übst mit: Dein Selbst stupst den gewählten Lichtball an, sonst einen zufälligen.
-                int zu = gewaehlterBall is int g && g > 0 ? g : r.Next(1, gemeinschaft.Baelle.Count);
-                StarteFlug(gemeinschaft.Stupse(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
-            }
-            if (Raylib.IsKeyPressed(KeyboardKey.N) && selbst.Aktiv.Count < 14) selbst.StarteZufaellig();
+            if (Raylib.IsKeyPressed(KeyboardKey.S)) Anstupsen();
+            if (Raylib.IsKeyPressed(KeyboardKey.N)) NeueRealitaet();
 
             var du = selbst.Aktiv.FirstOrDefault(i => i.IstDiese);
             if (du != null)
@@ -184,6 +223,15 @@ namespace MindSim
                 if (Raylib.IsKeyDown(KeyboardKey.Down)) du.Mindset = Math.Clamp(du.Mindset - dt * 0.6, -1, 1);
             }
         }
+
+        /// <summary>Du übst mit: Dein Selbst stupst das gewählte Selbst an, sonst ein zufälliges.</summary>
+        void Anstupsen()
+        {
+            int zu = gewaehlterBall is int g && g > 0 ? g : r.Next(1, gemeinschaft.Baelle.Count);
+            StarteFlug(gemeinschaft.Stupse(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
+        }
+
+        void NeueRealitaet() { if (selbst.Aktiv.Count < 14) selbst.StarteZufaellig(); }
 
         void Waehle()
         {
@@ -428,9 +476,17 @@ namespace MindSim
             Rlgl.EnableDepthMask();
             Raylib.EndMode3D();
 
+            // Die Oberfläche wird in "logischen" Pixeln gezeichnet und mit ui hochskaliert.
+            uiFlaechenNeu.Clear();
+            zeigerHand = false;
+            Rlgl.PushMatrix();
+            Rlgl.Scalef(ui, ui, 1);
             ZeichneBeschriftungen();
-            ZeichneOberflaeche();
             if (beweis) ZeichneBeweis();
+            else ZeichneOberflaeche();
+            Rlgl.PopMatrix();
+            (uiFlaechen, uiFlaechenNeu) = (uiFlaechenNeu, uiFlaechen);
+            Raylib.SetMouseCursor(zeigerHand ? MouseCursor.PointingHand : ziehtKamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();
         }
 
@@ -507,17 +563,26 @@ namespace MindSim
             }
         }
 
-        void Text(string s, float x, float y, float groesse, Color farbe) =>
-            Raylib.DrawTextEx(schrift, s, new Vector2(x, y), groesse, 0.5f, farbe);
+        void Text(string s, float x, float y, float groesse, Color farbe)
+        {
+            // Genau in der benötigten Pixelgröße und auf ganze Bildschirmpixel gerundet: so bleibt die Schrift scharf.
+            int pixel = Math.Max(6, (int)MathF.Round(groesse * ui));
+            var pos = new Vector2(MathF.Round(x * ui) / ui, MathF.Round(y * ui) / ui);
+            Raylib.DrawTextEx(Schrift(pixel), s, pos, pixel / ui, 0, farbe);
+        }
+
+        int BreiteLogisch => (int)(Raylib.GetScreenWidth() / ui);
+        int HoeheLogisch => (int)(Raylib.GetScreenHeight() / ui);
+        Vector2 AufBildschirm(Vector3 p) => Raylib.GetWorldToScreen(p, kamera) / ui;
 
         void ZeichneBeschriftungen()
         {
-            var sp = Raylib.GetWorldToScreen(new Vector3(0, 3.2f, 0), kamera);
+            var sp = AufBildschirm(new Vector3(0, 3.2f, 0) + wackel[0]);
             Text("Das Selbst", sp.X - 38, sp.Y - 10, 18, new Color(255, 230, 200, 230));
             foreach (var b in blasen.Values)
             {
                 if (b.Rueckkehr || Vector3.Dot(b.Position - kamera.Position, kamera.Target - kamera.Position) < 0) continue;
-                var s = Raylib.GetWorldToScreen(b.Position + new Vector3(0, Blase.Radius + 0.5f, 0), kamera);
+                var s = AufBildschirm(b.Position + new Vector3(0, Blase.Radius + 0.5f, 0));
                 var i = b.Instanz;
                 string zusatz = i.Zustand == Zustand.Schlaeft ? "  · schläft" : i.Nachtmodus > 0 ? "  · Nachtmodus" : "";
                 var farbe = i.IstDiese ? new Color(140, 210, 255, 255) : new Color(220, 220, 235, 220);
@@ -526,8 +591,57 @@ namespace MindSim
             }
         }
 
-        void Panel(float x, float y, float w, float h) =>
-            Raylib.DrawRectangleRounded(new Rectangle(x, y, w, h), 0.04f, 6, new Color(10, 12, 28, 215));
+        void Panel(float x, float y, float w, float h)
+        {
+            var f = new Rectangle(x, y, w, h);
+            uiFlaechenNeu.Add(f);
+            Raylib.DrawRectangleRounded(f, 0.04f, 6, new Color(10, 12, 28, 215));
+        }
+
+        bool Geklickt(Rectangle f) =>
+            Raylib.IsMouseButtonReleased(MouseButton.Left) && druckAufUi &&
+            Raylib.CheckCollisionPointRec(druckStart, f) && Raylib.CheckCollisionPointRec(Maus, f);
+
+        float TextBreite(string s, float groesse)
+        {
+            int pixel = Math.Max(6, (int)MathF.Round(groesse * ui));
+            return Raylib.MeasureTextEx(Schrift(pixel), s, pixel, 0).X / ui;
+        }
+
+        /// <summary>Ein Knopf zum Anklicken. Gibt true zurück, wenn er gerade geklickt wurde.</summary>
+        bool Knopf(float x, float y, float w, float h, string text, bool aktiv = false)
+        {
+            var f = new Rectangle(x, y, w, h);
+            uiFlaechenNeu.Add(f);
+            bool ueber = Raylib.CheckCollisionPointRec(Maus, f);
+            bool gedrueckt = ueber && druckAufUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(druckStart, f);
+            if (ueber) zeigerHand = true;
+            var grund = aktiv ? new Color(70, 105, 185, 240) : gedrueckt ? new Color(75, 85, 140, 240) : ueber ? new Color(48, 56, 100, 240) : new Color(28, 32, 60, 240);
+            Raylib.DrawRectangleRounded(f, 0.35f, 6, grund);
+            Raylib.DrawRectangleRoundedLinesEx(f, 0.35f, 6, 1, aktiv || ueber ? new Color(150, 170, 230, 255) : new Color(80, 90, 140, 255));
+            float g = 15;
+            Text(text, x + (w - TextBreite(text, g)) / 2, y + (h - g * 1.25f) / 2, g, aktiv || ueber ? Color.White : new Color(215, 220, 240, 255));
+            return Geklickt(f);
+        }
+
+        /// <summary>Ein Schieberegler von -1 bis +1, den man mit der Maus ziehen kann.</summary>
+        double Regler(float x, float y, float w, double wert, Color farbe)
+        {
+            var f = new Rectangle(x - 8, y - 8, w + 16, 24);
+            uiFlaechenNeu.Add(f);
+            bool ueber = Raylib.CheckCollisionPointRec(Maus, f);
+            if (ueber) zeigerHand = true;
+            if (druckAufUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(druckStart, f))
+            {
+                wert = Math.Clamp((Maus.X - x) / w * 2 - 1, -1, 1);
+                zeigerHand = true;
+            }
+            Balken(x, y, w, wert, farbe);
+            float kx = x + (float)(wert + 1) / 2 * w;
+            Raylib.DrawCircleV(new Vector2(kx, y + 4), ueber ? 9 : 8, Color.White);
+            Raylib.DrawCircleV(new Vector2(kx, y + 4), ueber ? 6 : 5, farbe);
+            return wert;
+        }
 
         void Balken(float x, float y, float w, double wert, Color farbe)
         {
@@ -540,23 +654,22 @@ namespace MindSim
 
         void ZeichneOberflaeche()
         {
-            int bw = Raylib.GetScreenWidth(), bh = Raylib.GetScreenHeight();
+            int bw = BreiteLogisch, bh = HoeheLogisch;
             var grau = new Color(170, 175, 200, 255);
             var hell = new Color(235, 235, 245, 255);
 
             // Linkes Panel: das Selbst
             Panel(14, 14, 330, 250);
             Text("Das Selbst", 28, 24, 26, new Color(255, 225, 190, 255));
-            Text("Das eigentliche Ich, das alle Instanzen rechnet.", 28, 54, 14, grau);
-            Text($"Laufende Instanzen: {selbst.Aktiv.Count}", 28, 80, 17, hell);
-            Text($"Abgeschlossene Instanzen: {selbst.Ergebnisse.Count}", 28, 102, 17, hell);
+            Text("Das eigentliche Ich, das alle Realitäten rechnet.", 28, 54, 14, grau);
+            Text($"Laufende Realitäten: {selbst.Aktiv.Count}", 28, 80, 17, hell);
+            Text($"Abgeschlossene Realitäten: {selbst.Ergebnisse.Count}", 28, 102, 17, hell);
             Text($"Gesammelte Erkenntnis: {selbst.Gesamterkenntnis:0.0}", 28, 124, 17, hell);
-            string[] stufen = { "angehalten", "gering", "normal", "hoch", "sehr hoch" };
-            Text($"Rechenleistung (0-4): {stufen[stufe]}", 28, 150, 17, hell);
-            Text("Es gibt keine globale Uhr. Jede Instanz zählt", 28, 178, 14, grau);
+            Text($"Rechenleistung: {stufen[stufe]}", 28, 150, 17, hell);
+            Text("Es gibt keine globale Uhr. Jede Realität zählt", 28, 178, 14, grau);
             Text("nur ihre eigene, subjektive Zeit. Das Selbst", 28, 195, 14, grau);
             Text("verteilt Rechenschritte in wechselndem Rhythmus.", 28, 212, 14, grau);
-            Text("Helle Lichtbälle in der Ferne: die vielen anderen.", 28, 236, 14, grau);
+            Text("Die hellen Lichtbälle: Selbste in der Ferne.", 28, 236, 14, grau);
 
             // Ergebnisse
             if (selbst.Ergebnisse.Count > 0)
@@ -577,12 +690,12 @@ namespace MindSim
             if (gewaehlt != null) ZeichneInstanzPanel(gewaehlt.Instanz, bw - 414, 14);
             else if (gewaehlterBall is int gb) ZeichneBallPanel(gemeinschaft.Baelle[gb], bw - 414, 14);
 
-            // Oben in der Mitte: Die Lichtbälle üben das Anstupsen.
+            // Oben in der Mitte: Die Selbste üben das Anstupsen.
             // Ein Stupser erscheint erst in der Liste, wenn er angekommen ist (oder vorbeigeflogen).
             var stupser = gemeinschaft.Verlauf.Where(v => !fluege.Any(f => ReferenceEquals(f.Stupser, v))).TakeLast(3).Reverse().ToList();
             float mx = bw / 2f - 250;
             Panel(mx, 14, 500, 52 + stupser.Count * 18);
-            Text("Die Lichtbälle üben, sich anzustupsen", mx + 14, 22, 18, new Color(255, 225, 190, 255));
+            Text("Die Selbste üben", mx + 14, 22, 18, new Color(255, 225, 190, 255));
             Text($"Übung im Schnitt: {gemeinschaft.MittlereUebung:P0}", mx + 340, 25, 14, grau);
             float sy = 46;
             foreach (var s in stupser)
@@ -602,15 +715,51 @@ namespace MindSim
                 py += 19;
             }
 
+            ZeichneKnopfleiste(bw, bh);
+
             if (hilfe)
             {
-                Panel(bw / 2 - 330, bh - 150, 660, 136);
-                Text("Steuerung", bw / 2 - 316, bh - 142, 18, hell);
-                Text("Maus ziehen: drehen · Mausrad: zoomen · Klick: Instanz oder Lichtball wählen · D: diese Instanz", bw / 2 - 316, bh - 116, 15, grau);
-                Text("Pfeil hoch/runter: Mindset dieser Instanz · 0-4: Rechenleistung des Selbst", bw / 2 - 316, bh - 96, 15, grau);
-                Text("S: anstupsen · N: weitere Instanz · B: der Beweis · H: Hilfe ein/aus", bw / 2 - 316, bh - 76, 15, grau);
-                Text("Goldene Funken: gute Ereignisse · rote: schlechte · türkise Wellen: Quantenechos", bw / 2 - 316, bh - 48, 15, grau);
+                // Kurze Anleitung, ein Klick darauf blendet sie aus.
+                float hx = bw / 2f - 280, hy = 140;
+                Panel(hx, hy, 560, 128);
+                Text("So geht's", hx + 14, hy + 8, 18, hell);
+                Text("Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad: zoomen", hx + 14, hy + 34, 15, grau);
+                Text("Klick auf eine Realität oder ein Selbst: Details · Klick ins Leere: zurück", hx + 14, hy + 54, 15, grau);
+                Text("Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos", hx + 14, hy + 74, 15, grau);
+                Text("Klick auf diesen Hinweis blendet ihn aus.", hx + 14, hy + 100, 14, new Color(140, 210, 255, 255));
+                var f = new Rectangle(hx, hy, 560, 128);
+                if (Raylib.CheckCollisionPointRec(Maus, f)) zeigerHand = true;
+                if (Geklickt(f)) hilfe = false;
             }
+        }
+
+        static readonly string[] stufen = { "Pause", "Langsam", "Normal", "Schnell", "Rasend" };
+
+        /// <summary>Alle Aktionen als Knöpfe, damit nur die Maus nötig ist.</summary>
+        void ZeichneKnopfleiste(int bw, int bh)
+        {
+            float w = 432, h = 142, x = bw - w - 14, y = bh - h - 14;
+            Panel(x, y, w, h);
+            Text("Rechenleistung des Selbst", x + 14, y + 8, 14, new Color(170, 175, 200, 255));
+            for (int k = 0; k < stufen.Length; k++)
+                if (Knopf(x + 14 + k * 81, y + 28, 77, 28, stufen[k], stufe == k)) stufe = k;
+
+            if (Knopf(x + 14, y + 66, 130, 28, "Neue Realität")) NeueRealitaet();
+            bool duAktiv = gewaehlt?.Instanz.IstDiese == true;
+            if (Knopf(x + 151, y + 66, 130, 28, "Meine Realität", duAktiv))
+            {
+                gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr);
+                gewaehlterBall = null;
+            }
+            if (Knopf(x + 288, y + 66, 130, 28, "Übersicht"))
+            {
+                gewaehlt = null; gewaehlterBall = null; abstand = 95;
+            }
+
+            if (Knopf(x + 14, y + 102, 110, 28, "Der Beweis")) beweis = true;
+            if (Knopf(x + 131, y + 102, 84, 28, "Schrift −")) ui = MathF.Max(0.6f, ui - 0.1f);
+            if (Knopf(x + 222, y + 102, 84, 28, "Schrift +")) ui = MathF.Min(3f, ui + 0.1f);
+            if (Knopf(x + 313, y + 102, 105, 28, "Hilfe", hilfe)) hilfe = !hilfe;
         }
 
         void ZeichneInstanzPanel(Instanz i, float x, float y)
@@ -619,20 +768,22 @@ namespace MindSim
             var hell = new Color(235, 235, 245, 255);
             Panel(x, y, 400, 560);
             Text(i.Name, x + 14, y + 10, 26, i.IstDiese ? new Color(140, 210, 255, 255) : hell);
-            Text(i.IstDiese ? "Die Instanz, die du gerade erlebst" : $"Lebenspfad: {i.Lebenspfad}", x + 14, y + 40, 15, grau);
+            Text(i.IstDiese ? "Die Realität, die du gerade erlebst" : $"Lebenspfad: {i.Lebenspfad}", x + 14, y + 40, 15, grau);
             string zustand = i.Zustand switch { Zustand.Schlaeft => "schläft (pausiert)", Zustand.Abgeschlossen => "abgeschlossen", _ => i.Nachtmodus > 0 ? "wach, Licht im Nachtmodus" : "wach" };
             Text($"Zustand: {zustand}", x + 14, y + 64, 16, hell);
             Text($"Subjektive Zeit: {i.SubjektiveZeit} von {i.Physik.Lebensdauer} Abschnitten", x + 14, y + 86, 16, hell);
 
             Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 112, 16, hell);
-            Balken(x + 150, y + 118, 200, i.Mindset, MindsetFarbe(i.Mindset));
+            // Das Mindset deiner eigenen Realität kannst du mit der Maus verschieben.
+            if (i.IstDiese) i.Mindset = Regler(x + 150, y + 118, 220, i.Mindset, MindsetFarbe(i.Mindset));
+            else Balken(x + 150, y + 118, 220, i.Mindset, MindsetFarbe(i.Mindset));
             Text($"Festhängen", x + 14, y + 134, 16, hell);
-            Balken(x + 150, y + 140, 200, i.Festhaengen, new Color(120, 140, 255, 255));
+            Balken(x + 150, y + 140, 220, i.Festhaengen, new Color(120, 140, 255, 255));
 
             Text($"Gute Ereignisse: {i.Gute}   Schlechte: {i.Schlechte}   Erkenntnis: {i.Erkenntnis:0.0}", x + 14, y + 160, 15, hell);
 
             var ph = i.Physik;
-            Text(i.IstDiese ? "Physik (fest, unsere Werte)" : "Physik (fest, nur in dieser Instanz)", x + 14, y + 188, 17, new Color(255, 225, 190, 255));
+            Text(i.IstDiese ? "Physik (fest, unsere Werte)" : "Physik (fest, nur in dieser Realität)", x + 14, y + 188, 17, new Color(255, 225, 190, 255));
             Text($"Gravitation {ph.Gravitation:0.00} · Lichtgeschw. {ph.Lichtgeschwindigkeit:0.00} c", x + 14, y + 210, 15, grau);
             Text($"Elastizität {ph.Elastizitaet:0.00} · Rauschen {ph.Rauschen:0.00}", x + 14, y + 228, 15, grau);
             Text($"Mindset-Kopplung {ph.MindsetKopplung:0.00} · Ereignisdichte {ph.Ereignisdichte:0.00}", x + 14, y + 246, 15, grau);
@@ -654,9 +805,9 @@ namespace MindSim
         {
             var grau = new Color(170, 175, 200, 255);
             var hell = new Color(235, 235, 245, 255);
-            Panel(x, y, 400, 250);
+            Panel(x, y, 400, 262);
             Text(b.IstDu ? "Dein Selbst" : b.Name, x + 14, y + 10, 26, b.IstDu ? new Color(255, 225, 190, 255) : hell);
-            Text(b.IstDu ? "Auch du bist einer der Lichtbälle." : "Ein anderes Selbst, als heller Lichtball", x + 14, y + 40, 15, grau);
+            Text(b.IstDu ? "Auch du bist eines der vielen Selbste." : "Ein Selbst in der Ferne, als heller Lichtball", x + 14, y + 40, 15, grau);
             Text("Übung", x + 14, y + 70, 16, hell);
             Raylib.DrawRectangle((int)x + 150, (int)y + 76, 220, 8, new Color(40, 42, 60, 255));
             Raylib.DrawRectangle((int)x + 150, (int)y + 76, (int)(220 * b.Uebung), 8, new Color(255, 235, 190, 255));
@@ -666,7 +817,7 @@ namespace MindSim
             Text("Wir können uns gegenseitig anstupsen,", x + 14, y + 152, 15, grau);
             Text("aber wir üben noch und finden gerade heraus,", x + 14, y + 170, 15, grau);
             Text("wie das alles funktioniert.", x + 14, y + 188, 15, grau);
-            Text(b.IstDu ? "S: einen anderen Lichtball anstupsen" : "S: diesen Lichtball anstupsen", x + 14, y + 218, 15, new Color(140, 210, 255, 255));
+            if (Knopf(x + 14, y + 216, 372, 32, b.IstDu ? "Ein Selbst in der Ferne anstupsen" : "Dieses Selbst anstupsen")) Anstupsen();
         }
 
         static string Kuerze(string s, int n) => s.Length <= n ? s : s[..(n - 1)] + "…";
@@ -677,7 +828,7 @@ namespace MindSim
         /// </summary>
         void ZeichneBeweis()
         {
-            int bw = Raylib.GetScreenWidth(), bh = Raylib.GetScreenHeight();
+            int bw = BreiteLogisch, bh = HoeheLogisch;
             Raylib.DrawRectangle(0, 0, bw, bh, new Color(2, 2, 8, 235));
             var zufall = new Random(7);
             float t = zeitAnsicht * 0.3f;
@@ -698,8 +849,13 @@ namespace MindSim
                     }
                 }
             Text("Der Beweis", bw / 2 - 60, bh / 2 - 290, 30, new Color(255, 230, 200, 255));
-            Text("In dieser Instanz gibt es keine vernünftigen Wörter dafür. Nur Analogien.", bw / 2 - 300, bh / 2 + 230, 18, new Color(190, 190, 210, 255));
-            Text("Kurz nach dem Aufwachen war er völlig klar.   (B: zurück)", bw / 2 - 220, bh / 2 + 256, 16, new Color(140, 140, 165, 255));
+            Text("In dieser Realität gibt es keine vernünftigen Wörter dafür. Nur Analogien.", bw / 2 - 300, bh / 2 + 230, 18, new Color(190, 190, 210, 255));
+            Text("Kurz nach dem Aufwachen war er völlig klar.", bw / 2 - 160, bh / 2 + 256, 16, new Color(140, 140, 165, 255));
+            uiFlaechenNeu.Add(new Rectangle(0, 0, bw, bh));
+            zeigerHand = true;
+            Text("Klicken, um zurückzukehren", bw / 2 - 95, bh / 2 + 292, 15, new Color(140, 210, 255, 255));
+            // Ein Klick irgendwohin schließt den Beweis (aber nicht derselbe Klick, der ihn geöffnet hat).
+            if (Raylib.IsMouseButtonReleased(MouseButton.Left) && beweisBeimDruck) beweis = false;
         }
     }
 }

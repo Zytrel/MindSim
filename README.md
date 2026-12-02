@@ -8,25 +8,25 @@ Doppelklick auf `build.bat`. Das Skript baut beide Versionen als eigenstaendige 
 
 ## Konsolen-Version
 
-Ein kleines, verspieltes C#-Spielzeugmodell zu den Thesen: Ein übergeordnetes **Selbst** lässt mehrere **Instanzen** laufen.
+Ein kleines, verspieltes C#-Spielzeugmodell zu den Thesen: Ein übergeordnetes **Selbst** lässt mehrere **Realitäten** laufen.
 
 | These | Im Modell |
 |---|---|
-| Das eigentliche Ich steht über allem | Klasse `Selbst` startet Instanzen und sammelt Ergebnisse |
-| Viele parallele Instanzen mit anderen Parametern | Jede Instanz bekommt eine eigene, feste `Physik` (Rauschen, Mindset-Kopplung, Ereignisdichte, Lebensdauer) |
-| Keine globale Zeit | Das Selbst besucht Instanzen in zufälliger Reihenfolge; jede zählt nur ihre subjektive Zeit |
-| Schlaf pausiert die Instanz | Im Schlaf vergeht keine subjektive Zeit, das Selbst schaut nur vorbei |
+| Das eigentliche Ich steht über allem | Klasse `Selbst` startet Realitäten und sammelt Ergebnisse |
+| Viele parallele Realitäten mit anderen Parametern | Jede Realität bekommt eine eigene, feste `Physik` (Rauschen, Mindset-Kopplung, Ereignisdichte, Lebensdauer) |
+| Keine globale Zeit | Das Selbst besucht Realitäten in zufälliger Reihenfolge; jede zählt nur ihre subjektive Zeit |
+| Schlaf pausiert die Realität | Im Schlaf vergeht keine subjektive Zeit, das Selbst schaut nur vorbei |
 | Mindset beeinflusst Zufallsereignisse | Die Chance auf ein gutes Ereignis ist `0.5 + Mindset * Kopplung` plus Rauschen |
-| Kommunikation zwischen Instanzen | Seltene "Echos" (z. B. "Ich brauche eine Säge") werden zur Vorahnung und dämpfen ein späteres schlechtes Ereignis |
-| Tod = Instanz hat ihr Ergebnis gefunden | Nach der Lebensdauer meldet die Instanz Erkenntnis, Mindset und prägendste Erfahrung zurück |
+| Kommunikation zwischen Realitäten | Seltene "Echos" (z. B. "Ich brauche eine Säge") werden zur Vorahnung und dämpfen ein späteres schlechtes Ereignis |
+| Tod = Realität hat ihr Ergebnis gefunden | Nach der Lebensdauer meldet die Realität Erkenntnis, Mindset und prägendste Erfahrung zurück |
 
 ## Starten
 
 Voraussetzung: .NET SDK 8 oder neuer.
 
 ```
-dotnet run                 # 4 Instanzen, zufälliger Seed
-dotnet run -- 6 42         # 6 Instanzen, Seed 42 (wiederholbar)
+dotnet run                 # 4 Realitäten, zufälliger Seed
+dotnet run -- 6 42         # 6 Realitäten, Seed 42 (wiederholbar)
 dotnet run -- 3 7 -v       # ausführlich: jedes Ereignis und jedes Einschlafen
 ```
 

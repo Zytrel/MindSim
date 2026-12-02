@@ -123,7 +123,7 @@ namespace InstanzSimulation
                 Zustand = Zustand.Schlaeft;
                 schlafRest = r.Next(1, 4);
                 wachSeitSchlaf = 0;
-                if (ausfuehrlich) log($"  {Name} schläft ein, die Instanz pausiert");
+                if (ausfuehrlich) log($"  {Name} schläft ein, die Realität pausiert");
             }
         }
 
@@ -185,7 +185,7 @@ namespace InstanzSimulation
 
         public void StarteInstanz()
         {
-            var i = new Instanz($"Instanz-{naechsteNummer++}", r, Console.WriteLine, ausfuehrlich);
+            var i = new Instanz($"Realität-{naechsteNummer++}", r, Console.WriteLine, ausfuehrlich);
             instanzen.Add(i);
             Console.WriteLine($"Starte {i.Name} als {i.Lebenspfad}, Mindset {i.Mindset:+0.00;-0.00; 0.00}");
             Console.WriteLine($"  Physik: {i.Physik}");
@@ -193,7 +193,7 @@ namespace InstanzSimulation
 
         public void LaufenLassen()
         {
-            Console.WriteLine("\nAlle Instanzen laufen \"gleichzeitig\": Es gibt keine gemeinsame Uhr.\n");
+            Console.WriteLine("\nAlle Realitäten laufen \"gleichzeitig\": Es gibt keine gemeinsame Uhr.\n");
             while (instanzen.Count > 0)
             {
                 // Keine globale Zeit: Das Selbst schaut in zufälliger Reihenfolge bei den Instanzen vorbei.
@@ -229,9 +229,9 @@ namespace InstanzSimulation
         public void Bilanz()
         {
             Console.WriteLine("Das Selbst wertet alle Ergebnisse aus:\n");
-            Console.WriteLine($"  {"Instanz",-11} {"Pfad",-14} {"Zeit",5} {"Gut",4} {"Schl.",5} {"Mindset",8} {"Erkenntnis",11}");
+            Console.WriteLine($"  {"Realität",-12} {"Pfad",-14} {"Zeit",5} {"Gut",4} {"Schl.",5} {"Mindset",8} {"Erkenntnis",11}");
             foreach (var e in ergebnisse.OrderByDescending(e => e.Erkenntnis))
-                Console.WriteLine($"  {e.Instanz,-11} {e.Lebenspfad,-14} {e.SubjektiveZeit,5} {e.Gute,4} {e.Schlechte,5} {e.MindsetAmEnde,8:+0.00;-0.00; 0.00} {e.Erkenntnis,11:0.0}");
+                Console.WriteLine($"  {e.Instanz,-12} {e.Lebenspfad,-14} {e.SubjektiveZeit,5} {e.Gute,4} {e.Schlechte,5} {e.MindsetAmEnde,8:+0.00;-0.00; 0.00} {e.Erkenntnis,11:0.0}");
 
             if (ergebnisse.Count == 0) return;
             double gesamt = ergebnisse.Sum(e => e.Erkenntnis);

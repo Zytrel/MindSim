@@ -100,7 +100,7 @@ class Instanz
         // "Sobald ich schlafe, pausiert die Instanz." Es vergeht keine subjektive Zeit.
         if (Zustand == Zustand.Schlaeft)
         {
-            if (--schlafRest <= 0) { Zustand = Zustand.Wach; Melde(Art.Signal, "wacht auf, die Instanz läuft weiter"); }
+            if (--schlafRest <= 0) { Zustand = Zustand.Wach; Melde(Art.Signal, "wacht auf, die Realität läuft weiter"); }
             return;
         }
 
@@ -131,7 +131,7 @@ class Instanz
             Zustand = Zustand.Schlaeft;
             schlafRest = r.Next(2, 5);
             wachSeitSchlaf = 0;
-            Melde(Art.Signal, "schläft ein, die Instanz pausiert");
+            Melde(Art.Signal, "schläft ein, die Realität pausiert");
         }
     }
 
@@ -204,7 +204,7 @@ class Selbst
     public Selbst(int seed)
     {
         r = new Random(seed);
-        Starte(new Instanz("Diese Instanz", Physik.Unsere, "du", 0.2, true, Notiere));
+        Starte(new Instanz("Diese Realität", Physik.Unsere, "du", 0.2, true, Notiere));
         for (int i = 0; i < 6; i++) StarteZufaellig();
     }
 
@@ -214,7 +214,7 @@ class Selbst
         if (Protokoll.Count > 200) Protokoll.RemoveAt(0);
     }
 
-    public void StarteZufaellig() => Starte(Instanz.Zufaellig($"Instanz {++nummer}", r, Notiere));
+    public void StarteZufaellig() => Starte(Instanz.Zufaellig($"Realität {++nummer}", r, Notiere));
 
     void Starte(Instanz i)
     {
@@ -304,7 +304,7 @@ class Gemeinschaft
         this.r = r;
         Baelle.Add(new Lichtball { Name = "dein Selbst", Farbton = 35, IstDu = true, Uebung = 0.15 });
         for (int i = 1; i <= andere; i++)
-            Baelle.Add(new Lichtball { Name = $"Lichtball {i}", Farbton = r.Next(0, 360), Uebung = r.NextDouble() * 0.3 });
+            Baelle.Add(new Lichtball { Name = $"Selbst {i}", Farbton = r.Next(0, 360), Uebung = r.NextDouble() * 0.3 });
     }
 
     /// <summary>Von Zeit zu Zeit versucht ein Lichtball, einen anderen anzustupsen.</summary>
