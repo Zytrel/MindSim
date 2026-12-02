@@ -1,0 +1,76 @@
+Das Selbst erwacht (Seed 42).
+
+Starte Instanz-1 als Handwerkerin, Mindset -0.28
+  Physik: Rauschen=0.37, Kopplung=0.07, Dichte=0.69, Dauer=43
+Starte Instanz-2 als Handwerkerin, Mindset -0.29
+  Physik: Rauschen=0.39, Kopplung=0.26, Dichte=0.76, Dauer=51
+Starte Instanz-3 als Programmierer, Mindset -0.56
+  Physik: Rauschen=0.3, Kopplung=0.16, Dichte=1.07, Dauer=34
+Starte Instanz-4 als Musiker, Mindset +0.25
+  Physik: Rauschen=0.43, Kopplung=0.29, Dichte=1.1, Dauer=30
+
+Alle Instanzen laufen "gleichzeitig": Es gibt keine gemeinsame Uhr.
+
+  ~ Echo von Instanz-2 zu Instanz-4: "Ich brauche eine Säge"
+  Instanz-1 (Abschnitt  3, Mindset -0.14): + Eine Idee fällt einem einfach zu
+  Instanz-4 (Abschnitt  3, Mindset +0.32): + Eine unerwartete Gelegenheit taucht auf
+  Instanz-1 (Abschnitt  4, Mindset -0.03): + Ein Fremder hilft im richtigen Moment
+  Instanz-2 (Abschnitt  2, Mindset -0.17): + Eine Idee fällt einem einfach zu
+  Instanz-4: Vorahnung "Ich brauche eine Säge" bewahrheitet sich -> Etwas geht aus heiterem Himmel kaputt, aber man ist vorbereitet
+  Instanz-4 (Abschnitt  9, Mindset +0.36): + Eine unerwartete Gelegenheit taucht auf
+  Instanz-1 (Abschnitt  8, Mindset -0.02): + Eine Idee fällt einem einfach zu
+  Instanz-1 (Abschnitt  9, Mindset +0.05): + Eine unerwartete Gelegenheit taucht auf
+  Instanz-2 (Abschnitt  6, Mindset  0.00): + Eine unerwartete Gelegenheit taucht auf
+  Instanz-1 (Abschnitt 11, Mindset +0.01): - Das Fahrrad ist mit einem fremden Schloss abgeschlossen
+  Instanz-3 (Abschnitt 15, Mindset -0.43): - Die Lichtsteuerung springt grundlos in den Nachtmodus
+  Instanz-2 (Abschnitt 20, Mindset +0.04): + Alles läuft einfach
+  Instanz-1 (Abschnitt 15, Mindset -0.02): + Ein Fremder hilft im richtigen Moment
+  Instanz-3 (Abschnitt 17, Mindset -0.40): + Eine unerwartete Gelegenheit taucht auf
+  ~ Echo von Instanz-4 zu Instanz-3: "Nimm den anderen Weg"
+  Instanz-3: Vorahnung "Nimm den anderen Weg" bewahrheitet sich -> Die Lichtsteuerung springt grundlos in den Nachtmodus, aber man ist vorbereitet
+
+* Instanz-4 (Musiker) ist abgeschlossen und meldet ihr Ergebnis:
+    Subjektiv erlebt: 30 Lebensabschnitte, vom Selbst 45-mal besucht
+    Ereignisse: 17 gute, 16 schlechte, Mindset am Ende +0.12
+    Erkenntnis: 16.4, prägendste Erfahrung: "Eine unerwartete Gelegenheit taucht auf"
+
+  ~ Echo von Instanz-2 zu Instanz-1: "Nimm den anderen Weg"
+  Instanz-3 (Abschnitt 31, Mindset -0.16): - Ein Plan zerfällt ohne erkennbaren Grund
+  ~ Echo von Instanz-3 zu Instanz-2: "Ruf ihn mal an"
+
+* Instanz-3 (Programmierer) ist abgeschlossen und meldet ihr Ergebnis:
+    Subjektiv erlebt: 34 Lebensabschnitte, vom Selbst 45-mal besucht
+    Ereignisse: 18 gute, 18 schlechte, Mindset am Ende -0.19
+    Erkenntnis: 17.5, prägendste Erfahrung: "Eine unerwartete Gelegenheit taucht auf"
+
+  Instanz-1: Vorahnung "Nimm den anderen Weg" bewahrheitet sich -> Das Fahrrad ist mit einem fremden Schloss abgeschlossen, aber man ist vorbereitet
+  Instanz-2: Vorahnung "Ruf ihn mal an" bewahrheitet sich -> Ein Missverständnis kostet viel Kraft, aber man ist vorbereitet
+  Instanz-2 (Abschnitt 37, Mindset +0.19): + Ein alter Freund meldet sich nach Jahren spontan
+  Instanz-1 (Abschnitt 35, Mindset -0.11): + Ein Fremder hilft im richtigen Moment
+  ~ Echo von Instanz-2 zu Instanz-1: "Bleib heute wach"
+  Instanz-1: Vorahnung "Bleib heute wach" bewahrheitet sich -> Das Fahrrad ist mit einem fremden Schloss abgeschlossen, aber man ist vorbereitet
+  Instanz-2 (Abschnitt 39, Mindset +0.11): - Ein Missverständnis kostet viel Kraft
+  Instanz-2 (Abschnitt 44, Mindset +0.09): + Eine unerwartete Gelegenheit taucht auf
+
+* Instanz-1 (Handwerkerin) ist abgeschlossen und meldet ihr Ergebnis:
+    Subjektiv erlebt: 43 Lebensabschnitte, vom Selbst 71-mal besucht
+    Ereignisse: 17 gute, 19 schlechte, Mindset am Ende -0.06
+    Erkenntnis: 17.1, prägendste Erfahrung: "Ein Fremder hilft im richtigen Moment"
+
+
+* Instanz-2 (Handwerkerin) ist abgeschlossen und meldet ihr Ergebnis:
+    Subjektiv erlebt: 51 Lebensabschnitte, vom Selbst 71-mal besucht
+    Ereignisse: 23 gute, 12 schlechte, Mindset am Ende +0.20
+    Erkenntnis: 18.0, prägendste Erfahrung: "Eine unerwartete Gelegenheit taucht auf"
+
+Das Selbst wertet alle Ergebnisse aus:
+
+  Instanz     Pfad            Zeit  Gut Schl.  Mindset  Erkenntnis
+  Instanz-2   Handwerkerin      51   23    12    +0.20        18.0
+  Instanz-3   Programmierer     34   18    18    -0.19        17.5
+  Instanz-1   Handwerkerin      43   17    19    -0.06        17.1
+  Instanz-4   Musiker           30   17    16    +0.12        16.4
+
+  Gesamterkenntnis des Selbst: 69.0
+  Abschlussreihenfolge: Instanz-4 -> Instanz-3 -> Instanz-1 -> Instanz-2
+  (Die Reihenfolge hängt nicht von einer gemeinsamen Zeit ab, nur davon, wann das Selbst wo vorbeischaut.)

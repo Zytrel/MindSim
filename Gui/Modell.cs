@@ -1,0 +1,269 @@
+// Das Modell hinter der 3D-Ansicht. Jede Regel hier geht auf eine Zeile in Thesen.md zurück.
+namespace MindSim;
+
+enum Zustand { Wach, Schlaeft, Abgeschlossen }
+
+/// <summary>
+/// "Die physikalischen Gesetze sind in dieser Instanz fest und unveränderlich."
+/// "Andere Instanzen könnten mit völlig anderen Parametern laufen."
+/// Ein Record ist unveränderlich: Einmal erzeugt, ändern sich die Gesetze einer Instanz nie wieder.
+/// </summary>
+record Physik(
+    double Gravitation,          // zieht die Teilchen in der Blase nach unten
+    double Lichtgeschwindigkeit, // Höchsttempo der Teilchen
+    double Elastizitaet,         // wie stark Teilchen von der Wand der Blase abprallen
+    double Rauschen,             // wie chaotisch Zufallsereignisse sind
+    double MindsetKopplung,      // wie stark das Mindset den Zufall färbt
+    double Ereignisdichte,       // wie viel pro Lebensabschnitt passiert
+    int Lebensdauer,             // Lebensabschnitte, bis das Ergebnis gefunden ist
+    float Farbton)
+{
+    /// <summary>Die Parameter "unserer" Instanz, normiert auf unsere Physik.</summary>
+    public static Physik Unsere => new(9.81, 1.0, 0.75, 0.30, 0.35, 1.0, 500, 205f);
+
+    public static Physik Zufall(Random r) => new(
+        Gravitation: Math.Round(r.NextDouble() * 25, 2),
+        Lichtgeschwindigkeit: Math.Round(0.3 + r.NextDouble() * 2.5, 2),
+        Elastizitaet: Math.Round(0.3 + r.NextDouble() * 0.7, 2),
+        Rauschen: Math.Round(0.1 + r.NextDouble() * 0.4, 2),
+        MindsetKopplung: Math.Round(r.NextDouble() * 0.5, 2),
+        Ereignisdichte: Math.Round(0.5 + r.NextDouble() * 1.5, 2),
+        Lebensdauer: r.Next(35, 90),
+        Farbton: r.Next(0, 360));
+}
+
+enum Art { Gut, Schlecht, Signal }
+
+record Eintrag(Instanz Quelle, int Abschnitt, Art Art, string Text);
+
+record Ergebnis(string Instanz, string Lebenspfad, int SubjektiveZeit, double Erkenntnis,
+                double MindsetAmEnde, int Gute, int Schlechte, string Kernerfahrung);
+
+class Instanz
+{
+    static readonly string[] Pfade =
+        { "Musiker", "Handwerkerin", "Forscher", "Gärtnerin", "Programmierer", "Lehrerin", "Reisender", "Köchin", "Malerin", "Bergsteiger" };
+
+    // "Bei gutem Mindset passieren oft viele gute Dinge, auf die ich eigentlich keinen Einfluss habe."
+    static readonly string[] Gutes =
+    {
+        "Ein alter Freund meldet sich nach Jahren spontan",
+        "Es läuft einfach alles",
+        "Eine unerwartete Gelegenheit taucht auf",
+        "Jemand meldet sich, an den man gerade gedacht hat",
+        "Eine Tür geht auf, an die man nicht geklopft hat",
+    };
+
+    // "Bei schlechtem Mindset kommen schlechte Dinge aus heiterem Himmel."
+    static readonly string[] Schlechtes =
+    {
+        "Etwas geht aus heiterem Himmel kaputt",
+        "Ein Plan zerfällt ohne erkennbaren Grund",
+        "Ein Termin platzt ohne Vorwarnung",
+        "Etwas geht verloren, das eben noch da war",
+        "Ein Streit entsteht aus dem Nichts",
+    };
+
+    public string Name { get; }
+    public string Lebenspfad { get; }
+    public Physik Physik { get; }
+    public bool IstDiese { get; }               // die Instanz, die gerade "du" bist
+    public Zustand Zustand { get; private set; } = Zustand.Wach;
+    public double Mindset { get; set; }         // -1 bis +1, für "diese Instanz" per Tastatur einstellbar
+    public int SubjektiveZeit { get; private set; }
+    public double Erkenntnis { get; private set; }
+    public int Gute { get; private set; }
+    public int Schlechte { get; private set; }
+    public double Festhaengen { get; private set; }  // 0..1
+    public int Nachtmodus { get; private set; }      // verbleibende Abschnitte im Nachtmodus
+    public Vorahnung? Vorahnung { get; set; }
+    public List<Eintrag> Verlauf { get; } = new();
+
+    string kernerfahrung = "noch keine";
+    double staerkste;
+    int schlafRest, wachSeitSchlaf;
+    readonly Action<Eintrag> melde;
+
+    public Instanz(string name, Physik physik, string lebenspfad, double mindset, bool istDiese, Action<Eintrag> melde)
+    {
+        Name = name; Physik = physik; Lebenspfad = lebenspfad; Mindset = mindset; IstDiese = istDiese; this.melde = melde;
+    }
+
+    public static Instanz Zufaellig(string name, Random r, Action<Eintrag> melde) =>
+        new(name, Physik.Zufall(r), Pfade[r.Next(Pfade.Length)], Math.Round(r.NextDouble() * 1.4 - 0.7, 2), false, melde);
+
+    /// <summary>Das Selbst gibt dieser Instanz einen Rechenschritt.</summary>
+    public void Schritt(Random r)
+    {
+        if (Zustand == Zustand.Abgeschlossen) return;
+
+        // "Sobald ich schlafe, pausiert die Instanz." Es vergeht keine subjektive Zeit.
+        if (Zustand == Zustand.Schlaeft)
+        {
+            if (--schlafRest <= 0) { Zustand = Zustand.Wach; Melde(Art.Signal, "wacht auf, die Instanz läuft weiter"); }
+            return;
+        }
+
+        SubjektiveZeit++;
+        if (Nachtmodus > 0) Nachtmodus--;
+
+        int anzahl = (int)Physik.Ereignisdichte + (r.NextDouble() < Physik.Ereignisdichte % 1 ? 1 : 0);
+        for (int i = 0; i < anzahl; i++) Ereignis(r);
+
+        // "Die Lichtsteuerung geht direkt in den Nachtmodus, wenn ich zu lange an etwas festhänge."
+        if (Festhaengen >= 1 && Nachtmodus == 0)
+        {
+            Nachtmodus = 3;
+            Festhaengen = 0;
+            Melde(Art.Signal, "Zu lange festgehangen: Die Lichtsteuerung springt direkt in den Nachtmodus");
+        }
+
+        // "Der Tod ist kein Ende, sondern bedeutet, dass die Instanz ihr Ergebnis gefunden hat."
+        if (SubjektiveZeit >= Physik.Lebensdauer)
+        {
+            Zustand = Zustand.Abgeschlossen;
+            Melde(Art.Signal, "hat ihr Ergebnis gefunden und ist abgeschlossen");
+            return;
+        }
+
+        if (++wachSeitSchlaf >= 4 && r.NextDouble() < 0.35)
+        {
+            Zustand = Zustand.Schlaeft;
+            schlafRest = r.Next(2, 5);
+            wachSeitSchlaf = 0;
+            Melde(Art.Signal, "schläft ein, die Instanz pausiert");
+        }
+    }
+
+    void Ereignis(Random r)
+    {
+        // "Das Mindset hängt mit dem zusammen, was passiert, auch bei Dingen, auf die ich keinen Einfluss habe."
+        double chanceGut = Math.Clamp(0.5 + Mindset * Physik.MindsetKopplung + (r.NextDouble() - 0.5) * Physik.Rauschen, 0, 1);
+        bool gut = r.NextDouble() < chanceGut;
+        double staerke = 0.2 + r.NextDouble() * 0.8;
+        string text = gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)];
+
+        // Eine Vorahnung (vielleicht über den Quantenkanal einer anderen Instanz) bewahrheitet sich.
+        if (Vorahnung != null && Vorahnung.Gut == gut)
+        {
+            text = $"{Vorahnung.Eintritt} (Vorahnung war: \"{Vorahnung.Gedanke}\")";
+            Vorahnung = null;
+        }
+
+        if (gut) Gute++; else Schlechte++;
+        // Was passiert, färbt auch zurück aufs Mindset. "Diese Instanz" steuerst du selbst mit den Pfeiltasten.
+        if (!IstDiese) Mindset = Math.Clamp(Mindset + (gut ? 0.03 : -0.03) * staerke + (r.NextDouble() - 0.5) * 0.06, -1, 1);
+        Erkenntnis += staerke;
+        Festhaengen = Math.Clamp(Festhaengen + (gut ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
+        if (staerke > staerkste) { staerkste = staerke; kernerfahrung = text; }
+        Melde(gut ? Art.Gut : Art.Schlecht, text);
+    }
+
+    void Melde(Art art, string text)
+    {
+        var e = new Eintrag(this, SubjektiveZeit, art, text);
+        Verlauf.Add(e);
+        if (Verlauf.Count > 40) Verlauf.RemoveAt(0);
+        melde(e);
+    }
+
+    public Ergebnis Ergebnis() =>
+        new(Name, Lebenspfad, SubjektiveZeit, Math.Round(Erkenntnis, 1), Math.Round(Mindset, 2), Gute, Schlechte, kernerfahrung);
+}
+
+record Vorahnung(string Gedanke, string Eintritt, bool Gut);
+
+/// <summary>"Meine wache Realität ist nur eine Simulation von einem größeren Ganzen, meinem eigentlichen Ich."</summary>
+class Selbst
+{
+    // "Auf dem Weg zur Schule kreiste in meinem Kopf der Gedanke 'Ich brauche eine Säge'.
+    //  Nach der Schule war mein Fahrrad mit einem fremden Schloss abgeschlossen."
+    public static readonly Vorahnung[] Echos =
+    {
+        new("Ich brauche eine Säge", "Das Fahrrad ist mit einem fremden Schloss abgeschlossen", false),
+        new("Ich sollte mal wieder an ihn denken", "Ein alter Freund meldet sich nach Jahren spontan", true),
+        new("Heute nimm lieber einen Schirm mit", "Ein Wolkenbruch aus heiterem Himmel", false),
+        new("Heute wird etwas gut", "Es läuft einfach alles", true),
+    };
+
+    readonly Random r;
+    readonly Dictionary<Instanz, double> takt = new();   // jede Instanz bekommt Rechenzeit in eigenem Rhythmus
+    readonly Dictionary<Instanz, double> konto = new();
+    int nummer = 1;
+    double neueInstanzIn = 0;
+
+    public List<Instanz> Aktiv { get; } = new();
+    public List<Ergebnis> Ergebnisse { get; } = new();
+    public List<Eintrag> Protokoll { get; } = new();
+    public double Gesamterkenntnis => Ergebnisse.Sum(e => e.Erkenntnis);
+    public int MaxAktiv { get; set; } = 8;
+
+    public event Action<Instanz>? Gestartet, Gerechnet, Abgeschlossen;
+    public event Action<Instanz, Instanz, Vorahnung>? Echo;
+
+    public Selbst(int seed)
+    {
+        r = new Random(seed);
+        Starte(new Instanz("Diese Instanz", Physik.Unsere, "du", 0.2, true, Notiere));
+        for (int i = 0; i < 6; i++) StarteZufaellig();
+    }
+
+    void Notiere(Eintrag e)
+    {
+        Protokoll.Add(e);
+        if (Protokoll.Count > 200) Protokoll.RemoveAt(0);
+    }
+
+    public void StarteZufaellig() => Starte(Instanz.Zufaellig($"Instanz {++nummer}", r, Notiere));
+
+    void Starte(Instanz i)
+    {
+        Aktiv.Add(i);
+        takt[i] = 0.6 + r.NextDouble();
+        konto[i] = r.NextDouble();
+        Gestartet?.Invoke(i);
+    }
+
+    /// <summary>
+    /// "Es gibt keine Zeit, alles passiert gleichzeitig." Es gibt keine gemeinsame Uhr:
+    /// Das Selbst verteilt nur Rechenschritte, jede Instanz in ihrem eigenen, schwankenden Rhythmus.
+    /// "rechenleistung" bestimmt nur, wie schnell wir als Beobachter zusehen.
+    /// </summary>
+    public void Rechne(double rechenleistung)
+    {
+        foreach (var i in Aktiv.ToList())
+        {
+            konto[i] += rechenleistung * takt[i] * (0.3 + r.NextDouble() * 1.4);
+            while (konto[i] >= 1 && i.Zustand != Zustand.Abgeschlossen)
+            {
+                konto[i] -= 1;
+                i.Schritt(r);
+                Gerechnet?.Invoke(i);
+                if (r.NextDouble() < 0.025) SendeEcho(i);
+            }
+            if (i.Zustand == Zustand.Abgeschlossen)
+            {
+                Aktiv.Remove(i);
+                Ergebnisse.Add(i.Ergebnis());
+                Abgeschlossen?.Invoke(i);
+                neueInstanzIn = 3;
+            }
+        }
+
+        // "Es gibt viele weitere Instanzen, die parallel laufen, möglicherweise unendlich viele."
+        neueInstanzIn -= rechenleistung;
+        if (Aktiv.Count < MaxAktiv && neueInstanzIn <= 0) { StarteZufaellig(); neueInstanzIn = 4 + r.NextDouble() * 6; }
+    }
+
+    /// <summary>"Die Instanzen kommunizieren eventuell über Quantenprozesse."</summary>
+    void SendeEcho(Instanz von)
+    {
+        var ziele = Aktiv.Where(a => a != von && a.Zustand != Zustand.Abgeschlossen && a.Vorahnung == null).ToList();
+        if (ziele.Count == 0) return;
+        var ziel = ziele[r.Next(ziele.Count)];
+        var v = Echos[r.Next(Echos.Length)];
+        ziel.Vorahnung = v;
+        Notiere(new Eintrag(ziel, ziel.SubjektiveZeit, Art.Signal, $"Ein Gedanke kreist im Kopf: \"{v.Gedanke}\" (Echo aus {von.Name})"));
+        Echo?.Invoke(von, ziel, v);
+    }
+}
