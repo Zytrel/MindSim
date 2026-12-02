@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         vorlauf = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied" oder "hilfe" für Vorschaubilder
+        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied", "hilfe" oder "beweis" für Vorschaubilder
     }
 
 new Ansicht().Laufen(screenshot, vorlauf, fokus);
@@ -47,14 +47,14 @@ namespace MindSim
 
     class Ansicht
     {
-        readonly Selbst selbst = new(Environment.TickCount);
+        Selbst selbst = null!;
         readonly Random r = new();
         readonly Dictionary<Instanz, Blase> blasen = new();
         readonly List<Funke> funken = new();
         readonly List<Lichtpuls> pulse = new();
         readonly List<Quantenpaar> quanten = new();
         readonly List<(Vector3 Pos, float Groesse)> sterne = new();
-        readonly Gemeinschaft gemeinschaft;
+        Gemeinschaft gemeinschaft;
         readonly List<StupsFlug> fluege = new();
         readonly List<Rueckfluss> rueckfluesse = new();
         readonly List<Schlafzeichen> schlafzeichen = new();
@@ -88,18 +88,12 @@ namespace MindSim
         bool pausiert;
         double Leistung => pausiert ? 0 : tempo;
         string TempoText => pausiert ? "Pause" : $"{tempo / TempoStandard:0.0#}×";
-        bool beweis, hilfe = true;
+        bool beweis, hilfe;   // Die Hilfe öffnet sich erst auf Wunsch.
         float zeitAnsicht;
 
         public Ansicht()
         {
-            selbst.Gestartet += NeueBlase;
-            selbst.Gerechnet += i => { if (blasen.TryGetValue(i, out var b)) { pulse.Add(new(b, 0, true)); b.Puls = 1; } };
-            selbst.Abgeschlossen += i => { if (blasen.TryGetValue(i, out var b)) { b.Rueckkehr = true; if (gewaehlt == b) gewaehlt = null; } };
-            selbst.Echo += (von, zu, _) => { if (blasen.TryGetValue(von, out var a) && blasen.TryGetValue(zu, out var b)) quanten.Add(new(a, b, 0)); };
-            // Vor dem Einschlafen: Der erste Lichtpunkt des Rückmeldungsstroms startet sofort.
-            selbst.Zurueckgemeldet += rm => { if (blasen.TryGetValue(rm.Von, out var b)) { b.StromTakt = 1; b.StromRest = 0.8f; } };
-            foreach (var i in selbst.Aktiv) NeueBlase(i);
+            NeuesSelbst();
 
             for (int i = 0; i < 700; i++)
             {
@@ -121,6 +115,28 @@ namespace MindSim
                 ballMonde[i] = r.Next(3, 9);
             }
             BewegeLichtbaelle(0);
+        }
+
+        /// <summary>Reset: Das Selbst beginnt von vorn, mit neuen Realitäten, ohne Ergebnisse und Protokoll.
+        /// Auch die Selbste in der Ferne beginnen ihr Üben von vorn. Geschwindigkeit und Schriftgröße bleiben.</summary>
+        void Zuruecksetzen()
+        {
+            blasen.Clear(); funken.Clear(); pulse.Clear(); quanten.Clear(); fluege.Clear(); rueckfluesse.Clear(); schlafzeichen.Clear();
+            gewaehlt = null; gewaehlterBall = null; selbstPuls = 1.2f;
+            NeuesSelbst();
+            gemeinschaft = new Gemeinschaft(r, gemeinschaft.Baelle.Count - 1);
+        }
+
+        void NeuesSelbst()
+        {
+            selbst = new Selbst(r.Next());
+            selbst.Gestartet += NeueBlase;
+            selbst.Gerechnet += i => { if (blasen.TryGetValue(i, out var b)) { pulse.Add(new(b, 0, true)); b.Puls = 1; } };
+            selbst.Abgeschlossen += i => { if (blasen.TryGetValue(i, out var b)) { b.Rueckkehr = true; if (gewaehlt == b) gewaehlt = null; } };
+            selbst.Echo += (von, zu, _) => { if (blasen.TryGetValue(von, out var a) && blasen.TryGetValue(zu, out var b)) quanten.Add(new(a, b, 0)); };
+            // Vor dem Einschlafen: Der erste Lichtpunkt des Rückmeldungsstroms startet sofort.
+            selbst.Zurueckgemeldet += rm => { if (blasen.TryGetValue(rm.Von, out var b)) { b.StromTakt = 1; b.StromRest = 0.8f; } };
+            foreach (var i in selbst.Aktiv) NeueBlase(i);
         }
 
         float Rnd(float a, float b) => a + (float)r.NextDouble() * (b - a);
@@ -161,6 +177,7 @@ namespace MindSim
                 // Für Vorschaubilder: eine Weile vorrechnen, dann ein Bild speichern.
                 gewaehlt = blasen.Values.First(b => b.Instanz.IstDiese);
                 for (int f = 0; f < vorlauf * 60; f++) Aktualisiere(1 / 60f);
+                if (fokus == "reset") { Zuruecksetzen(); for (int f = 0; f < 5 * 60; f++) Aktualisiere(1 / 60f); }
                 // Auf Wunsch weiterrechnen, bis eine Realität gerade zurückmeldet oder schläft, und sie zeigen.
                 Blase? Gesucht() => fokus switch
                 {
@@ -173,6 +190,7 @@ namespace MindSim
                 if (Gesucht() is { } g) { gewaehlt = g.Rueckkehr ? null : g; abstand = fokus == "schlaf" ? 16 : 22; kamera.Target = g.Position * 0.6f; Aktualisiere(0); }
                 hilfe = fokus == "hilfe";
                 if (hilfe) gewaehlt = null;
+                beweis = fokus == "beweis";
                 for (int f = 0; f < 3; f++) Zeichne();
                 Raylib.TakeScreenshot(screenshot);
                 Raylib.CloseWindow();
@@ -369,8 +387,8 @@ namespace MindSim
         {
             zeitAnsicht += dt;
             if (!beweis) selbst.Rechne(Leistung * dt);
-            // Etwa alle 30 Sekunden (zufällig) entsteht eine neue Realität, außer in der Pause.
-            if (!beweis && !pausiert) selbst.Entstehen(dt);
+            // Neue Realitäten entstehen im Takt der Geschwindigkeit: bei 1× etwa alle 30 Sekunden (zufällig).
+            if (!beweis && !pausiert) selbst.Entstehen(dt * tempo / TempoStandard);
             selbstPuls = MathF.Max(0, selbstPuls - dt);
 
             AktualisiereLichtbaelle(dt);
@@ -855,7 +873,7 @@ namespace MindSim
                 };
                 var farbe = i.IstDiese ? Blau : new Color(220, 220, 235, 220);
                 Text(i.Name + zusatz, s.X - 40, s.Y - 18, 16, farbe);
-                Text($"Abschnitt {i.SubjektiveZeit}/{i.Physik.Lebensdauer}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
+                Text($"Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
             }
         }
 
@@ -1047,7 +1065,7 @@ namespace MindSim
             foreach (var z in Umbrechen($"„{e.Kernerfahrung}“", 14, breite, 2)) { Text(z, x, zy, 14, Grau); zy += 17; }
             string rechts = $"Mindset {e.MindsetAmEnde:+0.00;-0.00;0.00}";
             float rb = TextBreite(rechts, 13);
-            Text(Kuerze($"{e.Gute} gut · {e.Schlechte} schlecht · {e.SubjektiveZeit} Abschnitte", 13, breite - rb - 10), x, zy, 13, Dunkel);
+            Text(Kuerze($"{e.Gute} gut · {e.Schlechte} schlecht · {e.SubjektiveZeit} Zyklen", 13, breite - rb - 10), x, zy, 13, Dunkel);
             Text(rechts, x + breite - rb, zy, 13, Dunkel);
         }
 
@@ -1083,7 +1101,7 @@ namespace MindSim
             {
                 var e = selbst.Protokoll[k];
                 var f = e.Art switch { Art.Gut => new Color(255, 210, 100, 255), Art.Schlecht => new Color(240, 90, 90, 255), _ => new Color(130, 220, 240, 255) };
-                var teile = Umbrechen($"{e.Quelle.Name}, Abschnitt {e.Abschnitt}: {e.Text}", 15, w - 24 - 14, 3);
+                var teile = Umbrechen($"{e.Quelle.Name}, Zyklus {e.Abschnitt}: {e.Text}", 15, w - 24 - 14, 3);
                 if (zeilen.Count + teile.Count > maxZeilen) break;
                 zeilen.InsertRange(0, teile.Select((t, j) => (t, f, j > 0)));
             }
@@ -1131,9 +1149,10 @@ namespace MindSim
             Text("Geschwindigkeit", x + 14, y + 8, 14, Grau);
             string wert = TempoText;
             Text(wert, x + KnopfBreite - 14 - TextBreite(wert, 14), y + 8, 14, pausiert ? Gold : Weiss);
-            if (Knopf(x + 14, y + 28, 77, 28, "Pause", pausiert)) pausiert = !pausiert;
-            if (Knopf(x + 98, y + 28, 30, 28, "−")) { tempo = Math.Max(TempoMin, tempo / TempoSchritt); pausiert = false; }
-            TempoRegler(x + 144, y + 38, KnopfBreite - 144 - 60);
+            if (Knopf(x + 14, y + 28, 70, 28, "Pause", pausiert)) pausiert = !pausiert;
+            if (Knopf(x + 90, y + 28, 70, 28, "Reset")) Zuruecksetzen();
+            if (Knopf(x + 166, y + 28, 30, 28, "−")) { tempo = Math.Max(TempoMin, tempo / TempoSchritt); pausiert = false; }
+            TempoRegler(x + 210, y + 38, KnopfBreite - 210 - 58);
             if (Knopf(x + KnopfBreite - 44, y + 28, 30, 28, "+")) { tempo = Math.Min(TempoMax, tempo * TempoSchritt); pausiert = false; }
 
             if (Knopf(x + 14, y + 66, 130, 28, "Neue Realität")) NeueRealitaet();
@@ -1170,7 +1189,7 @@ namespace MindSim
                 _ => i.Nachtmodus > 0 ? "wach, Licht im Nachtmodus" : "wach",
             };
             Text(Kuerze($"Zustand: {zustand}", 16, innen), x + 14, y + 64, 16, Weiss);
-            Text(Kuerze($"Subjektive Zeit: {i.SubjektiveZeit} von {i.Physik.Lebensdauer} Abschnitten", 16, innen), x + 14, y + 86, 16, Weiss);
+            Text(Kuerze($"Subjektive Zeit: {i.SubjektiveZeit} von {i.Physik.Lebensdauer} Zyklen", 16, innen), x + 14, y + 86, 16, Weiss);
 
             Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 112, 16, Weiss);
             // Das Mindset deiner eigenen Realität kannst du mit der Maus verschieben. Im Schlaf ruht es.
@@ -1226,6 +1245,8 @@ namespace MindSim
         /// "Der Beweis lässt sich mit unserer Sprache nicht beschreiben. Es helfen nur Analogien."
         /// Darum zeigt die Ansicht hier keine Wörter, sondern nur Formen.
         /// </summary>
+        void Zentriert(string s, float mitte, float y, int groesse, Color farbe) => Text(s, mitte - TextBreite(s, groesse) / 2, y, groesse, farbe);
+
         void ZeichneBeweis()
         {
             int bw = BreiteLogisch, bh = HoeheLogisch;
@@ -1248,12 +1269,11 @@ namespace MindSim
                         if (zufall.Next(3) == 0) Raylib.DrawCircleLines((int)p0.X, (int)p0.Y, 5, farbe);
                     }
                 }
-            Text("Der Beweis", bw / 2 - 60, bh / 2 - 290, 30, new Color(255, 230, 200, 255));
-            Text("In dieser Realität gibt es keine vernünftigen Wörter dafür. Nur Analogien.", bw / 2 - 300, bh / 2 + 230, 18, new Color(190, 190, 210, 255));
-            Text("Kurz nach dem Aufwachen war er völlig klar.", bw / 2 - 160, bh / 2 + 256, 16, new Color(140, 140, 165, 255));
+            Zentriert("Der Beweis", bw / 2, bh / 2 - 290, 30, new Color(255, 230, 200, 255));
+            Zentriert("In dieser Realität gibt es keine vernünftigen Wörter dafür. Nur Analogien.", bw / 2, bh / 2 + 236, 18, new Color(190, 190, 210, 255));
             uiFlaechenNeu.Add(new Rectangle(0, 0, bw, bh));
             zeigerHand = true;
-            Text("Klicken, um zurückzukehren", bw / 2 - 95, bh / 2 + 292, 15, new Color(140, 210, 255, 255));
+            Zentriert("Klicken, um zurückzukehren", bw / 2, bh / 2 + 286, 15, new Color(140, 210, 255, 255));
             // Ein Klick irgendwohin schließt den Beweis (aber nicht derselbe Klick, der ihn geöffnet hat).
             if (Raylib.IsMouseButtonReleased(MouseButton.Left) && beweisBeimDruck) beweis = false;
         }

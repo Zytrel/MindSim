@@ -14,7 +14,7 @@ Beim ersten Start lädt `dotnet` das Paket Raylib-cs von NuGet.
 | These | In der Szene |
 |---|---|
 | Meine Realität ist eine Simulation meines eigentlichen Ichs | Die leuchtende Kugel in der Mitte ist **das Selbst**. Jede Realität hängt an einem Lebensfaden, über den Lichtpulse laufen, sobald das Selbst sie einen Schritt weiterrechnet |
-| Viele Realitäten, parallel, vielleicht unendlich viele | Blasen kreisen um das Selbst. Etwa alle 30 Sekunden (zufällig) beginnt das Selbst eine neue Realität. Mit **Neue Realität** startest du selbst weitere |
+| Viele Realitäten, parallel, vielleicht unendlich viele | Blasen kreisen um das Selbst. Bei normaler Geschwindigkeit (1×) beginnt das Selbst etwa alle 30 Sekunden (zufällig) eine neue Realität; schneller oder langsamer gestellt, entstehen sie entsprechend öfter oder seltener. Mit **Neue Realität** startest du selbst weitere |
 | Feste Physik je Realität, andere Realitäten mit anderen Parametern | Die Teilchen in jeder Blase folgen ihrer eigenen Gravitation, Lichtgeschwindigkeit und Elastizität. Die Werte ändern sich nie. „Diese Realität“ hat unsere Werte (g = 9,81, c = 1) |
 | Es gibt keine Zeit, Zeit wird nur subjektiv erlebt | Es gibt keine globale Uhr. Jede Blase bewegt sich auf ihrer Bahn nur mit ihrer eigenen subjektiven Zeit weiter, und das Selbst verteilt die Rechenschritte in wechselndem Rhythmus |
 | Schlaf pausiert die Realität | Bevor eine Realität einschläft, schickt sie dem Selbst einen kurzen, sanften **Rückmeldungsstrom**: Lichtpunkte in ihrer Farbe fließen am Lebensfaden entlang zum Selbst und melden, was sie seit dem letzten Schlaf erlebt hat. Dann schläft sie und **ruht**: Sie bleibt auf ihrer Bahn stehen und wechselwirkt mit nichts mehr (keine Ereignisse, keine Quantenechos, das Mindset ruht). Ihre Hülle schimmert nachtblau und hebt und senkt sich mit ruhigem Atem, die Teilchen legen sich am Boden der Blase nieder, und kleine „z“ steigen auf |
@@ -37,7 +37,7 @@ Alles geht mit der Maus:
 - Klick ins Leere: zurück zur Übersicht
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Selbst: Knopf **Anstupsen**
-- Knöpfe unten rechts: Geschwindigkeit (Pause und ein stufenloser Regler mit − / + an beiden Seiten), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe
+- Knöpfe unten rechts: Geschwindigkeit (Pause, Reset und ein stufenloser Regler mit − / + an beiden Seiten), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe
 - Bei hoher Windows-Anzeigeskalierung (z. B. 150 %) passt sich die Größe beim Start automatisch an, die Schrift startet zwei Stufen größer
 - Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
 
