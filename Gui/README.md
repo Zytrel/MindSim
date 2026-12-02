@@ -37,7 +37,7 @@ Alles geht mit der Maus:
 - Klick ins Leere: zurück zur Übersicht
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Selbst: Knopf **Anstupsen**
-- Knöpfe unten rechts: Rechenleistung (Pause und ein stufenloser Regler mit − / + an beiden Seiten), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe
+- Knöpfe unten rechts: Geschwindigkeit (Pause und ein stufenloser Regler mit − / + an beiden Seiten), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe
 - Bei hoher Windows-Anzeigeskalierung (z. B. 150 %) passt sich die Größe beim Start automatisch an, die Schrift startet zwei Stufen größer
 - Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
 

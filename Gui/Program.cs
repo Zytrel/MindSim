@@ -81,7 +81,7 @@ namespace MindSim
         float gier = 0.6f, nick = 0.35f, abstand = 26f, selbstPuls;
         Blase? gewaehlt;
         Vector2 klickStart;
-        // Rechenleistung des Selbst: stufenlos und exponentiell. 1× ist der Standard (zwei Stufen langsamer als früher "Normal").
+        // Geschwindigkeit: stufenlos und exponentiell. 1× ist der Standard (zwei Stufen langsamer als früher "Normal").
         const double TempoStandard = 0.24, TempoMin = 0.02, TempoMax = 4, TempoSchritt = 1.25;
         static readonly double[] tempoTasten = { 0.1, 0.24, 0.6, 1.6 };
         double tempo = TempoStandard;
@@ -887,7 +887,7 @@ namespace MindSim
             return Geklickt(f);
         }
 
-        /// <summary>Stufenloser Regler für die Rechenleistung, exponentiell: jede gleiche Strecke verdoppelt (bzw. vervielfacht) das Tempo.</summary>
+        /// <summary>Stufenloser Regler für die Geschwindigkeit, exponentiell: jede gleiche Strecke verdoppelt (bzw. vervielfacht) das Tempo.</summary>
         void TempoRegler(float x, float y, float w)
         {
             var f = new Rectangle(x - 8, y - 10, w + 16, 28);
@@ -981,7 +981,7 @@ namespace MindSim
                 $"Abgeschlossene Realitäten: {selbst.Ergebnisse.Count}",
                 $"Rückmeldungen vor dem Schlaf: {selbst.Rueckmeldungen}",
                 $"Gesammelte Erkenntnis: {selbst.Gesamterkenntnis:0.0}",
-                $"Rechenleistung: {TempoText}",
+                $"Geschwindigkeit: {TempoText}",
             })
             {
                 Text(Kuerze(z, 17, innen), x + 14, zy, 17, Weiss);
@@ -1128,7 +1128,7 @@ namespace MindSim
         void ZeichneKnopfleiste(float x, float y)
         {
             Panel(x, y, KnopfBreite, KnopfHoehe);
-            Text("Rechenleistung des Selbst", x + 14, y + 8, 14, Grau);
+            Text("Geschwindigkeit", x + 14, y + 8, 14, Grau);
             string wert = TempoText;
             Text(wert, x + KnopfBreite - 14 - TextBreite(wert, 14), y + 8, 14, pausiert ? Gold : Weiss);
             if (Knopf(x + 14, y + 28, 77, 28, "Pause", pausiert)) pausiert = !pausiert;
