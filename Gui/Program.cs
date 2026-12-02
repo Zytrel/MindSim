@@ -1,6 +1,6 @@
 // MindSim 3D: eine begehbare Darstellung der Thesen.
 // Steuerung: Maus ziehen = drehen, Mausrad = zoomen, Klick = Instanz wählen,
-// Pfeil hoch/runter = Mindset "dieser Instanz", 1-4 = Rechenleistung, B = der Beweis, H = Hilfe.
+// Pfeil hoch/runter = Mindset "dieser Instanz", 0-4 = Rechenleistung, S = anstupsen, B = der Beweis, H = Hilfe.
 using System.Numerics;
 using Raylib_cs;
 using MindSim;
@@ -29,6 +29,7 @@ namespace MindSim
     record struct Funke(Vector3 Pos, Vector3 Tempo, Color Farbe, float Leben);
     record struct Lichtpuls(Blase Ziel, float T, bool Hinweg);
     record struct Quantenpaar(Blase Von, Blase Zu, float T);
+    record struct StupsFlug(Stupser Stupser, int Von, int Zu, Vector3 Ablenkung, float T, float Dauer);
 
     class Ansicht
     {
@@ -39,7 +40,12 @@ namespace MindSim
         readonly List<Lichtpuls> pulse = new();
         readonly List<Quantenpaar> quanten = new();
         readonly List<(Vector3 Pos, float Groesse)> sterne = new();
-        readonly List<(Vector3 Pos, float Farbton, int Monde)> andereSelbste = new();
+        readonly Gemeinschaft gemeinschaft;
+        readonly List<StupsFlug> fluege = new();
+        Vector3[] ballOrt = Array.Empty<Vector3>(), wackel = Array.Empty<Vector3>(), wackelTempo = Array.Empty<Vector3>();
+        float[] ballBlitz = Array.Empty<float>();
+        int[] ballMonde = Array.Empty<int>();
+        int? gewaehlterBall;
 
         Font schrift;
         Camera3D kamera;
@@ -64,11 +70,16 @@ namespace MindSim
                 var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
                 sterne.Add((d * Rnd(90, 160), Rnd(0.05f, 0.25f)));
             }
-            // "Es gibt nicht nur einen Gott, sondern viele."
-            for (int i = 0; i < 5; i++)
+            // "Es gibt nicht nur mich, sondern noch viele andere. Die sind mir als helle Lichtbälle erschienen."
+            // Lichtball 0 ist dein eigenes Selbst in der Mitte, die anderen schweben in der Ferne.
+            gemeinschaft = new Gemeinschaft(r, 6);
+            int n = gemeinschaft.Baelle.Count;
+            ballOrt = new Vector3[n]; wackel = new Vector3[n]; wackelTempo = new Vector3[n]; ballBlitz = new float[n]; ballMonde = new int[n];
+            for (int i = 1; i < n; i++)
             {
-                float a = i * MathF.Tau / 5 + 0.4f;
-                andereSelbste.Add((new Vector3(MathF.Cos(a) * Rnd(55, 75), Rnd(-18, 18), MathF.Sin(a) * Rnd(55, 75)), Rnd(0, 360), r.Next(3, 9)));
+                float a = i * MathF.Tau / (n - 1) + 0.4f, d = Rnd(36, 50);
+                ballOrt[i] = new Vector3(MathF.Cos(a) * d, Rnd(-12, 12), MathF.Sin(a) * d);
+                ballMonde[i] = r.Next(3, 9);
             }
         }
 
@@ -151,12 +162,18 @@ namespace MindSim
                 nick = Math.Clamp(nick + d.Y * 0.005f, -1.3f, 1.3f);
             }
             if (Raylib.IsMouseButtonReleased(MouseButton.Left) && Vector2.Distance(klickStart, Raylib.GetMousePosition()) < 5) Waehle();
-            abstand = Math.Clamp(abstand - Raylib.GetMouseWheelMove() * 2f, 6, 90);
+            abstand = Math.Clamp(abstand - Raylib.GetMouseWheelMove() * 3f, 6, 140);
 
             for (int k = 0; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) stufe = k;
             if (Raylib.IsKeyPressed(KeyboardKey.B)) beweis = !beweis;
             if (Raylib.IsKeyPressed(KeyboardKey.H)) hilfe = !hilfe;
-            if (Raylib.IsKeyPressed(KeyboardKey.D)) gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr);
+            if (Raylib.IsKeyPressed(KeyboardKey.D)) { gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr); gewaehlterBall = null; }
+            if (Raylib.IsKeyPressed(KeyboardKey.S))
+            {
+                // Du übst mit: Dein Selbst stupst den gewählten Lichtball an, sonst einen zufälligen.
+                int zu = gewaehlterBall is int g && g > 0 ? g : r.Next(1, gemeinschaft.Baelle.Count);
+                StarteFlug(gemeinschaft.Stupse(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
+            }
             if (Raylib.IsKeyPressed(KeyboardKey.N) && selbst.Aktiv.Count < 14) selbst.StarteZufaellig();
 
             var du = selbst.Aktiv.FirstOrDefault(i => i.IstDiese);
@@ -175,6 +192,54 @@ namespace MindSim
                 .Where(b => !b.Rueckkehr && Raylib.GetRayCollisionSphere(strahl, b.Position, Blase.Radius * b.Groesse).Hit)
                 .OrderBy(b => Vector3.Distance(kamera.Position, b.Position))
                 .FirstOrDefault();
+            gewaehlterBall = null;
+            if (gewaehlt != null) return;
+            for (int i = 0; i < ballOrt.Length; i++)
+                if (Raylib.GetRayCollisionSphere(strahl, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { gewaehlterBall = i; break; }
+        }
+
+        Vector3 BallPos(int i) => ballOrt[i] + wackel[i];
+
+        void StarteFlug(Stupser s)
+        {
+            int von = gemeinschaft.Baelle.IndexOf(s.Von), zu = gemeinschaft.Baelle.IndexOf(s.Zu);
+            // Ein Fehlversuch fliegt am Ziel vorbei.
+            var ablenkung = s.Treffer ? Vector3.Zero : Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * Rnd(6, 11);
+            float dauer = Vector3.Distance(ballOrt[von], ballOrt[zu]) / 22f;
+            fluege.Add(new(s, von, zu, ablenkung, 0, dauer));
+        }
+
+        void AktualisiereLichtbaelle(float dt)
+        {
+            var neu = gemeinschaft.Ueben(leistung[stufe] * dt * 0.7);
+            if (neu != null) StarteFlug(neu);
+
+            for (int k = fluege.Count - 1; k >= 0; k--)
+            {
+                var f = fluege[k];
+                f.T += dt / f.Dauer;
+                if (f.T >= 1)
+                {
+                    if (f.Stupser.Treffer)
+                    {
+                        // Getroffen: Der Lichtball wackelt, je nach Kraft zart oder heftig, und leuchtet kurz auf.
+                        var richtung = Vector3.Normalize(ballOrt[f.Zu] - ballOrt[f.Von] + new Vector3(0.01f, 0, 0));
+                        wackelTempo[f.Zu] += richtung * (float)f.Stupser.Staerke * 6f;
+                        ballBlitz[f.Zu] = 1;
+                        if (f.Zu == 0) selbstPuls = MathF.Max(selbstPuls, 0.6f * (float)f.Stupser.Staerke);
+                    }
+                    fluege.RemoveAt(k);
+                }
+                else fluege[k] = f;
+            }
+
+            for (int i = 0; i < wackel.Length; i++)
+            {
+                // Gedämpfte Feder: Nach dem Stups schwingt der Lichtball an seinen Platz zurück.
+                wackelTempo[i] += (-wackel[i] * 12f - wackelTempo[i] * 2.5f) * dt;
+                wackel[i] += wackelTempo[i] * dt;
+                ballBlitz[i] = MathF.Max(0, ballBlitz[i] - dt * 1.2f);
+            }
         }
 
         // ---------------------------------------------------------------- Aktualisieren
@@ -185,7 +250,8 @@ namespace MindSim
             if (!beweis) selbst.Rechne(leistung[stufe] * dt);
             selbstPuls = MathF.Max(0, selbstPuls - dt);
 
-            var ziel = gewaehlt?.Position ?? Vector3.Zero;
+            AktualisiereLichtbaelle(dt);
+            var ziel = gewaehlt?.Position ?? (gewaehlterBall is int gb ? BallPos(gb) : Vector3.Zero);
             kamera.Target = Vector3.Lerp(kamera.Target, ziel * 0.6f, MathF.Min(1, dt * 2));
             kamera.Position = kamera.Target + new Vector3(MathF.Cos(nick) * MathF.Sin(gier), MathF.Sin(nick), MathF.Cos(nick) * MathF.Cos(gier)) * abstand;
 
@@ -297,7 +363,7 @@ namespace MindSim
             Raylib.BeginMode3D(kamera);
 
             foreach (var (pos, gr) in sterne) Raylib.DrawSphereEx(pos, gr, 3, 4, new Color(180, 190, 230, 200));
-            ZeichneAndereSelbste();
+            ZeichneLichtbaelle();
             ZeichneSelbst();
 
             foreach (var b in blasen.Values)
@@ -373,37 +439,71 @@ namespace MindSim
         void ZeichneSelbst()
         {
             float p = MathF.Sin(zeitAnsicht * 1.3f) * 0.08f + selbstPuls * 0.35f;
-            Raylib.DrawSphereEx(Vector3.Zero, 2.0f + p, 32, 32, new Color(255, 245, 225, 255));
+            var o = wackel[0];
+            Raylib.DrawSphereEx(o, 2.0f + p, 32, 32, new Color(255, 245, 225, 255));
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
             for (int k = 1; k <= 4; k++)
-                Raylib.DrawSphereEx(Vector3.Zero, 2.0f + p + k * 0.35f, 24, 24, new Color(255, 190, 120, 14 - k * 3));
+                Raylib.DrawSphereEx(o, 2.0f + p + k * 0.35f, 24, 24, new Color(255, 190, 120, 14 - k * 3));
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
             for (int k = 0; k < 3; k++)
             {
                 Rlgl.PushMatrix();
                 Rlgl.Rotatef(zeitAnsicht * (8 + k * 5), k == 1 ? 1 : 0, 1, k == 2 ? 1 : 0);
-                Raylib.DrawCircle3D(Vector3.Zero, 3.2f + k * 0.5f, Vector3.UnitX, 90, new Color(255, 220, 170, 110));
+                Raylib.DrawCircle3D(o, 3.2f + k * 0.5f, Vector3.UnitX, 90, new Color(255, 220, 170, 110));
                 Rlgl.PopMatrix();
             }
+            if (ballBlitz[0] > 0 || gewaehlterBall == 0)
+                Raylib.DrawCircle3D(o, 4.8f + ballBlitz[0], Vector3.UnitX, 90, new Color(255, 255, 255, (int)(80 + 175 * ballBlitz[0])));
         }
 
-        void ZeichneAndereSelbste()
+        /// <summary>Die anderen Selbste als helle Lichtbälle, jeder mit seinen eigenen kleinen Instanzen.</summary>
+        void ZeichneLichtbaelle()
         {
-            foreach (var (pos, ton, monde) in andereSelbste)
+            for (int i = 1; i < ballOrt.Length; i++)
             {
-                var farbe = Raylib.ColorFromHSV(ton, 0.5f, 1f);
-                Raylib.DrawSphereEx(pos, 1.3f, 12, 12, farbe);
+                var pos = BallPos(i);
+                var farbe = Raylib.ColorFromHSV(gemeinschaft.Baelle[i].Farbton, 0.25f, 1f);
+                float blitz = ballBlitz[i];
+                Raylib.DrawSphereEx(pos, 1.5f + blitz * 0.4f, 16, 16, Hell(farbe, 1.1f));
+                Rlgl.DisableDepthMask();
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(pos, 2.6f, 12, 12, Alpha(farbe, 0.12f));
+                for (int k = 1; k <= 3; k++)
+                    Raylib.DrawSphereEx(pos, 1.5f + k * 0.7f + blitz, 14, 14, Alpha(farbe, (0.10f + blitz * 0.15f) / k));
                 Raylib.EndBlendMode();
-                for (int m = 0; m < monde; m++)
+                Rlgl.EnableDepthMask();
+                for (int m = 0; m < ballMonde[i]; m++)
                 {
                     float a = zeitAnsicht * (0.1f + m * 0.03f) + m * 1.7f;
-                    var mp = pos + new Vector3(MathF.Cos(a) * (3 + m), MathF.Sin(a * 0.7f + m), MathF.Sin(a) * (3 + m));
-                    Raylib.DrawSphereEx(mp, 0.25f, 6, 6, Alpha(farbe, 0.6f));
+                    var mp = pos + new Vector3(MathF.Cos(a) * (3 + m * 0.6f), MathF.Sin(a * 0.7f + m), MathF.Sin(a) * (3 + m * 0.6f));
+                    Raylib.DrawSphereEx(mp, 0.18f, 6, 6, Alpha(farbe, 0.6f));
                 }
+                if (gewaehlterBall == i) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Color.White);
+            }
+
+            // Stupser unterwegs: ein Lichtfaden mit hellem Kopf. Daneben-Versuche verblassen hinter dem Ziel.
+            foreach (var f in fluege)
+            {
+                Vector3 a = BallPos(f.Von), z = BallPos(f.Zu) + f.Ablenkung;
+                Vector3 Bahn(float u) => Vector3.Lerp(a, z, u) + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 4f;
+                float kopf = Glatt(Math.Clamp(f.T, 0, 1));
+                float ende = f.Stupser.Treffer ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
+                var farbe = Raylib.ColorFromHSV(f.Stupser.Von.Farbton, 0.3f, 1f);
+                Vector3 alt = Bahn(Math.Max(0, kopf - 0.25f));
+                for (int s = 1; s <= 12; s++)
+                {
+                    float u = Math.Max(0, kopf - 0.25f) + (kopf - Math.Max(0, kopf - 0.25f)) * s / 12f;
+                    var neu = Bahn(u);
+                    Raylib.DrawLine3D(alt, neu, Alpha(farbe, ende * s / 12f));
+                    Raylib.DrawSphereEx(neu, 0.08f + 0.22f * s / 12f, 6, 6, Alpha(farbe, ende * s / 14f));
+                    alt = neu;
+                }
+                var kopfPos = Bahn(kopf);
+                Raylib.DrawSphereEx(kopfPos, 0.5f, 10, 10, Alpha(Color.White, ende));
+                Raylib.BeginBlendMode(BlendMode.Additive);
+                Raylib.DrawSphereEx(kopfPos, 1.3f, 10, 10, Alpha(farbe, 0.25f * ende));
+                Raylib.EndBlendMode();
             }
         }
 
@@ -456,7 +556,7 @@ namespace MindSim
             Text("Es gibt keine globale Uhr. Jede Instanz zählt", 28, 178, 14, grau);
             Text("nur ihre eigene, subjektive Zeit. Das Selbst", 28, 195, 14, grau);
             Text("verteilt Rechenschritte in wechselndem Rhythmus.", 28, 212, 14, grau);
-            Text("Ferne Lichter: andere Selbste (viele Götter).", 28, 236, 14, grau);
+            Text("Helle Lichtbälle in der Ferne: die vielen anderen.", 28, 236, 14, grau);
 
             // Ergebnisse
             if (selbst.Ergebnisse.Count > 0)
@@ -475,6 +575,21 @@ namespace MindSim
 
             // Rechtes Panel: gewählte Instanz
             if (gewaehlt != null) ZeichneInstanzPanel(gewaehlt.Instanz, bw - 414, 14);
+            else if (gewaehlterBall is int gb) ZeichneBallPanel(gemeinschaft.Baelle[gb], bw - 414, 14);
+
+            // Oben in der Mitte: Die Lichtbälle üben das Anstupsen.
+            // Ein Stupser erscheint erst in der Liste, wenn er angekommen ist (oder vorbeigeflogen).
+            var stupser = gemeinschaft.Verlauf.Where(v => !fluege.Any(f => ReferenceEquals(f.Stupser, v))).TakeLast(3).Reverse().ToList();
+            float mx = bw / 2f - 250;
+            Panel(mx, 14, 500, 52 + stupser.Count * 18);
+            Text("Die Lichtbälle üben, sich anzustupsen", mx + 14, 22, 18, new Color(255, 225, 190, 255));
+            Text($"Übung im Schnitt: {gemeinschaft.MittlereUebung:P0}", mx + 340, 25, 14, grau);
+            float sy = 46;
+            foreach (var s in stupser)
+            {
+                Text(Kuerze(s.Text, 66), mx + 14, sy, 14, s.Treffer ? new Color(255, 245, 220, 255) : new Color(150, 150, 175, 255));
+                sy += 18;
+            }
 
             // Protokoll unten
             var zeilen = selbst.Protokoll.Skip(Math.Max(0, gelesen - 7)).Take(7).ToList();
@@ -491,9 +606,9 @@ namespace MindSim
             {
                 Panel(bw / 2 - 330, bh - 150, 660, 136);
                 Text("Steuerung", bw / 2 - 316, bh - 142, 18, hell);
-                Text("Maus ziehen: drehen · Mausrad: zoomen · Klick: Instanz wählen · D: diese Instanz", bw / 2 - 316, bh - 116, 15, grau);
+                Text("Maus ziehen: drehen · Mausrad: zoomen · Klick: Instanz oder Lichtball wählen · D: diese Instanz", bw / 2 - 316, bh - 116, 15, grau);
                 Text("Pfeil hoch/runter: Mindset dieser Instanz · 0-4: Rechenleistung des Selbst", bw / 2 - 316, bh - 96, 15, grau);
-                Text("N: weitere Instanz starten · B: der Beweis · H: Hilfe ein/aus", bw / 2 - 316, bh - 76, 15, grau);
+                Text("S: anstupsen · N: weitere Instanz · B: der Beweis · H: Hilfe ein/aus", bw / 2 - 316, bh - 76, 15, grau);
                 Text("Goldene Funken: gute Ereignisse · rote: schlechte · türkise Wellen: Quantenechos", bw / 2 - 316, bh - 48, 15, grau);
             }
         }
@@ -533,6 +648,25 @@ namespace MindSim
                 Text(Kuerze($"{e.Abschnitt,3}: {e.Text}", 54), x + 14, ly, 14, f);
                 ly += 19;
             }
+        }
+
+        void ZeichneBallPanel(Lichtball b, float x, float y)
+        {
+            var grau = new Color(170, 175, 200, 255);
+            var hell = new Color(235, 235, 245, 255);
+            Panel(x, y, 400, 250);
+            Text(b.IstDu ? "Dein Selbst" : b.Name, x + 14, y + 10, 26, b.IstDu ? new Color(255, 225, 190, 255) : hell);
+            Text(b.IstDu ? "Auch du bist einer der Lichtbälle." : "Ein anderes Selbst, als heller Lichtball", x + 14, y + 40, 15, grau);
+            Text("Übung", x + 14, y + 70, 16, hell);
+            Raylib.DrawRectangle((int)x + 150, (int)y + 76, 220, 8, new Color(40, 42, 60, 255));
+            Raylib.DrawRectangle((int)x + 150, (int)y + 76, (int)(220 * b.Uebung), 8, new Color(255, 235, 190, 255));
+            Text($"{b.Uebung:P0}", x + 100, y + 70, 16, hell);
+            Text($"Stupsversuche: {b.Versuche}, davon getroffen: {b.Treffer}", x + 14, y + 96, 16, hell);
+            Text($"Selbst angestupst worden: {b.Erhalten}-mal", x + 14, y + 118, 16, hell);
+            Text("Wir können uns gegenseitig anstupsen,", x + 14, y + 152, 15, grau);
+            Text("aber wir üben noch und finden gerade heraus,", x + 14, y + 170, 15, grau);
+            Text("wie das alles funktioniert.", x + 14, y + 188, 15, grau);
+            Text(b.IstDu ? "S: einen anderen Lichtball anstupsen" : "S: diesen Lichtball anstupsen", x + 14, y + 218, 15, new Color(140, 210, 255, 255));
         }
 
         static string Kuerze(string s, int n) => s.Length <= n ? s : s[..(n - 1)] + "…";

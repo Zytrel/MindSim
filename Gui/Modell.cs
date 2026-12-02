@@ -267,3 +267,73 @@ class Selbst
         Echo?.Invoke(von, ziel, v);
     }
 }
+
+/// <summary>
+/// "Es gibt nicht nur mich, sondern noch viele andere. Die sind mir als helle Lichtbälle erschienen.
+///  Wir konnten uns gegenseitig anstupsen, aber wir üben noch und finden gerade heraus, wie das alles funktioniert."
+/// </summary>
+class Lichtball
+{
+    public required string Name { get; init; }
+    public float Farbton { get; init; }
+    public bool IstDu { get; init; }        // dieses Selbst, also du
+    public double Uebung { get; set; }      // 0 = völlig ungeübt, 1 = sicher
+    public int Versuche { get; set; }
+    public int Treffer { get; set; }
+    public int Erhalten { get; set; }
+}
+
+record Stupser(Lichtball Von, Lichtball Zu, bool Treffer, double Staerke)
+{
+    public string Wie => !Treffer ? "daneben" : Staerke < 0.6 ? "getroffen, aber sehr zart"
+                       : Staerke > 1.4 ? "getroffen, etwas zu fest" : "getroffen, genau richtig";
+    public string Text => $"{Von.Name} stupst {Zu.Name} an: {Wie}";
+}
+
+class Gemeinschaft
+{
+    readonly Random r;
+    double naechsterVersuch = 2;
+
+    public List<Lichtball> Baelle { get; } = new();
+    public List<Stupser> Verlauf { get; } = new();
+    public double MittlereUebung => Baelle.Average(b => b.Uebung);
+
+    public Gemeinschaft(Random r, int andere)
+    {
+        this.r = r;
+        Baelle.Add(new Lichtball { Name = "dein Selbst", Farbton = 35, IstDu = true, Uebung = 0.15 });
+        for (int i = 1; i <= andere; i++)
+            Baelle.Add(new Lichtball { Name = $"Lichtball {i}", Farbton = r.Next(0, 360), Uebung = r.NextDouble() * 0.3 });
+    }
+
+    /// <summary>Von Zeit zu Zeit versucht ein Lichtball, einen anderen anzustupsen.</summary>
+    public Stupser? Ueben(double schritt)
+    {
+        naechsterVersuch -= schritt;
+        if (naechsterVersuch > 0) return null;
+        naechsterVersuch = 2 + r.NextDouble() * 4;
+        var von = Baelle[r.Next(Baelle.Count)];
+        var andere = Baelle.Where(b => b != von).ToList();
+        return Stupse(von, andere[r.Next(andere.Count)]);
+    }
+
+    public Stupser Stupse(Lichtball von, Lichtball zu)
+    {
+        von.Versuche++;
+        // Wer noch wenig geübt hat, trifft oft daneben ...
+        bool treffer = r.NextDouble() < 0.2 + 0.75 * von.Uebung;
+        // ... und kann die Kraft schlecht dosieren: mal zu zart, mal zu fest.
+        double staerke = Math.Max(0.15, 1 + (r.NextDouble() * 2 - 1) * (1 - von.Uebung) * 0.9);
+        if (treffer) { von.Treffer++; zu.Erhalten++; }
+
+        // Jeder Versuch ist Übung. Wer angestupst wird, lernt auch, wie es sich anfühlt.
+        von.Uebung = Math.Min(1, von.Uebung + (1 - von.Uebung) * (treffer ? 0.05 : 0.025));
+        if (treffer) zu.Uebung = Math.Min(1, zu.Uebung + (1 - zu.Uebung) * 0.015);
+
+        var s = new Stupser(von, zu, treffer, staerke);
+        Verlauf.Add(s);
+        if (Verlauf.Count > 50) Verlauf.RemoveAt(0);
+        return s;
+    }
+}
