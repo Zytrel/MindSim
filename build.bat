@@ -1,5 +1,5 @@
 @echo off
-rem Baut beide Versionen von MindSim als eigenstaendige .exe in den Ordner Release.
+rem Baut MindSim 3D als eigenstaendige .exe in den Ordner Release.
 rem Doppelklick genuegt. Mit "build.bat /nopause" laeuft es ohne Tastendruck am Ende.
 setlocal
 cd /d "%~dp0"
@@ -19,10 +19,6 @@ echo === Baue MindSim 3D ===
 dotnet publish Gui\MindSimGui.csproj %FLAGS%
 if errorlevel 1 goto fehler
 
-echo.
-echo === Baue MindSim Konsole ===
-dotnet publish InstanzSimulation.csproj %FLAGS%
-if errorlevel 1 goto fehler
 
 echo.
 echo Fertig. Die Dateien liegen in "%~dp0Release":
