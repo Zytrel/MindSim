@@ -118,16 +118,6 @@ namespace MindSim
             BewegeLichtbaelle(0);
         }
 
-        /// <summary>Reset: Das Selbst beginnt von vorn, mit neuen Realitäten, ohne Ergebnisse und Protokoll.
-        /// Auch die Selbste in der Ferne beginnen ihr Üben von vorn. Geschwindigkeit und Schriftgröße bleiben.</summary>
-        void Zuruecksetzen()
-        {
-            blasen.Clear(); funken.Clear(); pulse.Clear(); quanten.Clear(); fluege.Clear(); rueckfluesse.Clear(); schlafzeichen.Clear();
-            gewaehlt = null; gewaehlterBall = null; selbstPuls = 1.2f;
-            NeuesSelbst();
-            gemeinschaft = new Gemeinschaft(r, gemeinschaft.Baelle.Count - 1);
-        }
-
         void NeuesSelbst()
         {
             selbst = new Selbst(r.Next());
@@ -187,7 +177,6 @@ namespace MindSim
                 gewaehlt = blasen.Values.First(b => b.Instanz.IstDiese);
                 if (fokus == "bluescreen") Instanz.AbbruchChance = 0.05;   // nur fürs Vorschaubild
                 for (int f = 0; f < vorlauf * 60; f++) Aktualisiere(1 / 60f);
-                if (fokus == "reset") { Zuruecksetzen(); for (int f = 0; f < 5 * 60; f++) Aktualisiere(1 / 60f); }
                 // Auf Wunsch weiterrechnen, bis eine Realität gerade zurückmeldet oder schläft, und sie zeigen.
                 Blase? Gesucht() => fokus switch
                 {
@@ -1044,7 +1033,7 @@ namespace MindSim
             int bw = BreiteLogisch, bh = HoeheLogisch;
 
             float unterSelbst = ZeichneSelbstPanel(Rand, Rand, LinksBreite);
-            ZeichneErgebnisse(Rand, unterSelbst + Luecke, LinksBreite, bh - Rand - (unterSelbst + Luecke));
+            ZeichneStatus(Rand, unterSelbst + Luecke, LinksBreite, bh - Rand - (unterSelbst + Luecke));
 
             float rechtsX = bw - Rand - RechtsBreite, knopfOben = bh - Rand - KnopfHoehe;
             if (gewaehlt != null) ZeichneInstanzPanel(gewaehlt.Instanz, rechtsX, Rand, knopfOben - Luecke - Rand);
@@ -1090,6 +1079,71 @@ namespace MindSim
         }
 
         /// <summary>Die Ergebnisse füllen den ganzen Platz bis unten. Das neueste steht oben.</summary>
+        /// <summary>
+        /// Links unten: der Zustand aller laufenden Realitäten auf einen Blick. Ein Klick auf eine Zeile wählt die Realität.
+        /// Passen nicht alle ausführlich (zwei Zeilen) hinein, wird jede Realität in einer Zeile gezeigt.
+        /// </summary>
+        void ZeichneStatus(float x, float y, float w, float h)
+        {
+            if (h < 80) return;
+            Panel(x, y, w, h);
+            Text("Laufende Realitäten", x + 14, y + 10, 18, Gold);
+            string anzahl = $"{selbst.Aktiv.Count}";
+            Text(anzahl, x + w - 14 - TextBreite(anzahl, 16), y + 12, 16, Grau);
+            float oben = y + 40, unten = y + h - 8, innen = w - 28;
+            var liste = selbst.Aktiv.OrderByDescending(i => i.IstDiese).ToList();
+            bool ausfuehrlich = liste.Count * 44 <= unten - oben;
+            float zeile = ausfuehrlich ? 44 : 23;
+            float zy = oben;
+            int gezeigt = 0;
+            foreach (var i in liste)
+            {
+                if (zy + zeile > unten - (gezeigt < liste.Count - 1 ? 16 : 0) && gezeigt < liste.Count - 1) break;
+                if (!blasen.TryGetValue(i, out var b)) continue;
+                var feld = new Rectangle(x + 6, zy - 2, w - 12, zeile - 2);
+                uiFlaechenNeu.Add(feld);
+                bool ueber = Raylib.CheckCollisionPointRec(Maus, feld);
+                if (ueber) zeigerHand = true;
+                if (b == gewaehlt || ueber)
+                    Raylib.DrawRectangleRounded(feld, 0.25f, 4, b == gewaehlt ? new Color(50, 62, 110, 200) : new Color(34, 40, 72, 200));
+                if (Geklickt(feld)) { gewaehlt = b; gewaehlterBall = null; }
+
+                // Punkt in der Farbe des Mindsets, dann Name und Zustand.
+                Raylib.DrawCircleV(new Vector2(x + 20, zy + 9), 5, MindsetFarbe(i.Mindset));
+                string zustand = i.Zustand switch
+                {
+                    Zustand.Schlaeft => "schläft",
+                    Zustand.MeldetZurueck => "meldet zurück",
+                    _ => i.Nachtmodus > 0 ? "Nachtmodus" : "wach",
+                };
+                var zFarbe = i.Zustand == Zustand.Schlaeft ? new Color(150, 165, 255, 255) : i.Zustand == Zustand.MeldetZurueck ? new Color(130, 220, 240, 255)
+                    : i.Nachtmodus > 0 ? new Color(120, 120, 150, 255) : Grau;
+                float zb = TextBreite(zustand, 14);
+                Text(zustand, x + w - 14 - zb, zy + 1, 14, zFarbe);
+                float links = x + 32, platz = x + w - 14 - zb - 10 - links;
+                string pfad = i.IstDiese ? "dein Leben" : i.Lebenspfad;
+                if (ausfuehrlich)
+                {
+                    Text(Kuerze(i.Name, 15, platz), links, zy, 15, i.IstDiese ? Blau : Weiss);
+                    string unter = i.IstDiese ? $"{pfad} · Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer}" : $"{pfad} · {i.PhaseName}";
+                    Text(Kuerze(unter, 13, x + w - 14 - links), links, zy + 19, 13, i.IstDiese ? Grau : PfadFarbe(i.Pfad.Art));
+                    // Dünner Balken: wie weit die Realität in ihrer Lebensdauer ist.
+                    float bw = x + w - 14 - links;
+                    Raylib.DrawRectangleRec(new Rectangle(links, zy + 36, bw, 2), new Color(40, 42, 64, 255));
+                    Raylib.DrawRectangleRec(new Rectangle(links, zy + 36, bw * Math.Clamp((float)i.SubjektiveZeit / i.Physik.Lebensdauer, 0, 1), 2), new Color(200, 170, 110, 255));
+                }
+                else
+                {
+                    string kurz = i.IstDiese ? i.Name : $"{i.Name} · {i.Lebenspfad} · {i.PhaseName}";
+                    Text(Kuerze(kurz, 14, platz), links, zy + 1, 14, i.IstDiese ? Blau : Weiss);
+                }
+                zy += zeile;
+                gezeigt++;
+            }
+            int rest = liste.Count - gezeigt;
+            if (rest > 0) Text($"… und {rest} weitere", x + 14, unten - 16, 13, Dunkel);
+        }
+
         void ZeichneErgebnisse(float x, float y, float w, float h)
         {
             if (h < 80) return;
@@ -1227,7 +1281,8 @@ namespace MindSim
             string wert = TempoText;
             Text(wert, x + KnopfBreite - 14 - TextBreite(wert, 14), y + 8, 14, pausiert ? Gold : Weiss);
             if (Knopf(x + 14, y + 28, 70, 28, "Pause", pausiert)) pausiert = !pausiert;
-            if (Knopf(x + 90, y + 28, 70, 28, "Reset")) Zuruecksetzen();
+            // Reset stellt die Geschwindigkeit zurück auf 1×.
+            if (Knopf(x + 90, y + 28, 70, 28, "Reset")) { tempo = TempoStandard; pausiert = false; }
             if (Knopf(x + 166, y + 28, 30, 28, "−")) { tempo = Math.Max(TempoMin, tempo / TempoSchritt); pausiert = false; }
             TempoRegler(x + 210, y + 38, KnopfBreite - 210 - 58);
             if (Knopf(x + KnopfBreite - 44, y + 28, 30, 28, "+")) { tempo = Math.Min(TempoMax, tempo * TempoSchritt); pausiert = false; }

@@ -206,7 +206,7 @@ class Instanz
         double chanceGut = Math.Clamp(0.5 + Mindset * Physik.MindsetKopplung + (r.NextDouble() - 0.5) * Physik.Rauschen, 0, 1);
         bool gut = r.NextDouble() < chanceGut;
         double staerke = 0.2 + r.NextDouble() * 0.8;
-        string text = (HatPhasen ? Pfad.Ereignistext(Phase, gut, r) : null) ?? (gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)]);
+        string text = (HatPhasen ? Pfad.Ereignistext(Phase, Ende, gut, r) : null) ?? (gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)]);
 
         // Eine Vorahnung (vielleicht über den Quantenkanal einer anderen Instanz) bewahrheitet sich.
         if (Vorahnung != null && Vorahnung.Gut == gut)
@@ -274,7 +274,7 @@ class Selbst
     public Selbst(int seed)
     {
         r = new Random(seed);
-        Starte(new Instanz("Diese Realität", Physik.Unsere, Lebenslauf.Du, 0.2, true, Notiere));
+        StarteDiese(0.2);
         for (int i = 0; i < 6; i++) StarteZufaellig();
     }
 
@@ -283,6 +283,10 @@ class Selbst
         Protokoll.Add(e);
         if (Protokoll.Count > 200) Protokoll.RemoveAt(0);
     }
+
+    /// <summary>Deine eigene Realität: unsere Physik, 80 bis 100 Zyklen lang.</summary>
+    void StarteDiese(double mindset) =>
+        Starte(new Instanz("Diese Realität", Physik.Unsere with { Lebensdauer = r.Next(80, 101) }, Lebenslauf.Du, mindset, true, Notiere));
 
     public void StarteZufaellig() => Starte(Instanz.Zufaellig($"Realität {++nummer}", r, Notiere));
 
@@ -325,6 +329,8 @@ class Selbst
                 Aktiv.Remove(i);
                 Ergebnisse.Add(i.Ergebnis());
                 Abgeschlossen?.Invoke(i);
+                // Hat deine eigene Realität ihr Ergebnis gefunden, beginnt eine neue. Dein Mindset nimmst du mit.
+                if (i.IstDiese) StarteDiese(i.Mindset);
             }
             else if (i.Zustand == Zustand.Abgebrochen)
             {
