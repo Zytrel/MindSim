@@ -74,8 +74,11 @@ class Instanz
     public string Lebenspfad => Pfad.Name;
     /// <summary>Lebensphase 0 bis 4: Baby, Kindheit, Jugend, Erwachsenenalter, Rente (bei fremden Pfaden eigene Phasen).</summary>
     public int Phase { get; private set; }
-    public string PhaseName => Pfad.Phasen[Phase];
-    public string Stufe => Pfad.Stufen[Phase];
+    /// <summary>Diese Realität (du) hat keine Lebensphasen: Ihr Pfad ist nicht vorgezeichnet.</summary>
+    public bool HatPhasen => !IstDiese;
+    public int Ende { get; }                    // welcher der möglichen Lebensabende ausgelost wurde
+    public string PhaseName => HatPhasen ? Pfad.PhaseName(Phase, Ende) : "";
+    public string Stufe => HatPhasen ? Pfad.Stufe(Phase, Ende) : "";
     public Physik Physik { get; }
     public bool IstDiese { get; }               // die Instanz, die gerade "du" bist
     public Zustand Zustand { get; private set; } = Zustand.Wach;
@@ -100,11 +103,10 @@ class Instanz
     public bool Ruht => Zustand == Zustand.Schlaeft;
     readonly Action<Eintrag> melde;
 
-    public Instanz(string name, Physik physik, Lebenslauf pfad, double mindset, bool istDiese, Action<Eintrag> melde, int startZeit = 0)
+    public Instanz(string name, Physik physik, Lebenslauf pfad, double mindset, bool istDiese, Action<Eintrag> melde, int ende = 0)
     {
         Name = name; Physik = physik; Pfad = pfad; Mindset = mindset; IstDiese = istDiese; this.melde = melde;
-        SubjektiveZeit = startZeit;
-        Phase = Lebenslauf.PhaseBei(startZeit, physik.Lebensdauer);
+        Ende = ende;
     }
 
     /// <summary>Eine neue Realität mit zufälliger Physik und zufälligem Lebenspfad. Das Mindset startet in der Grundstimmung des Pfads.</summary>
@@ -112,7 +114,7 @@ class Instanz
     {
         var pfad = Lebenslauf.Zufall(r);
         double mindset = Math.Round(Math.Clamp(pfad.Stimmung[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
-        return new(name, Physik.Zufall(r), pfad, mindset, false, melde);
+        return new(name, Physik.Zufall(r), pfad, mindset, false, melde, r.Next(pfad.Enden.Length));
     }
 
     /// <summary>
@@ -149,11 +151,11 @@ class Instanz
 
         // Der Lebenspfad entwickelt sich in Stufen, von Baby bis Rente. Jede Stufe färbt das Mindset neu.
         int phase = Lebenslauf.PhaseBei(SubjektiveZeit, Physik.Lebensdauer);
-        if (phase != Phase)
+        if (HatPhasen && phase != Phase)
         {
             Phase = phase;
-            if (!IstDiese) Mindset = Math.Clamp(Mindset * 0.5 + Pfad.Stimmung[phase] * 0.5, -1, 1);
-            Melde(Art.Signal, Pfad.Uebergang(phase));
+            Mindset = Math.Clamp(Mindset * 0.5 + Pfad.Stimmung[phase] * 0.5, -1, 1);
+            Melde(Art.Signal, Pfad.Uebergang(phase, Ende));
         }
 
         int anzahl = (int)Physik.Ereignisdichte + (r.NextDouble() < Physik.Ereignisdichte % 1 ? 1 : 0);
@@ -172,7 +174,7 @@ class Instanz
         if (!IstDiese && Phase >= 2 && r.NextDouble() < AbbruchChance)
         {
             Zustand = Zustand.Abgebrochen;
-            Melde(Art.Signal, "Bluescreen: Die Realität bricht ab, ohne Ergebnis und ohne Rückmeldung ans Selbst");
+            Melde(Art.Signal, "Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung ans Selbst");
             return true;
         }
 
@@ -204,7 +206,7 @@ class Instanz
         double chanceGut = Math.Clamp(0.5 + Mindset * Physik.MindsetKopplung + (r.NextDouble() - 0.5) * Physik.Rauschen, 0, 1);
         bool gut = r.NextDouble() < chanceGut;
         double staerke = 0.2 + r.NextDouble() * 0.8;
-        string text = Pfad.Ereignistext(Phase, gut, r) ?? (gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)]);
+        string text = (HatPhasen ? Pfad.Ereignistext(Phase, gut, r) : null) ?? (gut ? Gutes[r.Next(Gutes.Length)] : Schlechtes[r.Next(Schlechtes.Length)]);
 
         // Eine Vorahnung (vielleicht über den Quantenkanal einer anderen Instanz) bewahrheitet sich.
         if (Vorahnung != null && Vorahnung.Gut == gut)
@@ -272,8 +274,7 @@ class Selbst
     public Selbst(int seed)
     {
         r = new Random(seed);
-        // Deine eigene Realität beginnt nicht bei null: Du bist schon erwachsen.
-        Starte(new Instanz("Diese Realität", Physik.Unsere, Lebenslauf.Du, 0.2, true, Notiere, startZeit: 160));
+        Starte(new Instanz("Diese Realität", Physik.Unsere, Lebenslauf.Du, 0.2, true, Notiere));
         for (int i = 0; i < 6; i++) StarteZufaellig();
     }
 

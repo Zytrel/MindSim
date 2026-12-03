@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         vorlauf = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied", "fremd", "dunkel", "hilfe" oder "beweis" für Vorschaubilder
+        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied", "fremd", "dunkel", "abend", "bluescreen", "hilfe" oder "beweis" für Vorschaubilder
     }
 
 new Ansicht().Laufen(screenshot, vorlauf, fokus);
@@ -195,6 +195,7 @@ namespace MindSim
                     "abschied" => blasen.Values.FirstOrDefault(b => b.Rueckkehr && !b.Bluescreen && b.RueckkehrT > 0.3f),
                     "bluescreen" => blasen.Values.FirstOrDefault(b => b.Bluescreen && b.RueckkehrT > 0.3f),
                     "fremd" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Pfad.Art == Pfadart.Fremd && b.Instanz.Phase >= 1),
+                    "abend" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.HatPhasen && b.Instanz.Phase == 4),
                     "dunkel" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Pfad.Art == Pfadart.Dunkel && b.Instanz.Phase >= 3),
                     "schlaf" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Ruht && b.Schlaf > 0.95f && schlafzeichen.Count(a => a.Von == b) >= 2),
                     _ => null,
@@ -947,7 +948,8 @@ namespace MindSim
                 };
                 var farbe = i.IstDiese ? Blau : new Color(220, 220, 235, 220);
                 Text(i.Name + zusatz, s.X - 40, s.Y - 18, 16, farbe);
-                Text($"Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer} · {i.PhaseName}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
+                string phase = i.HatPhasen ? $" · {i.PhaseName}" : "";
+                Text($"Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer}{phase}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
             }
         }
 
@@ -1072,7 +1074,7 @@ namespace MindSim
                 $"Laufende Realitäten: {selbst.Aktiv.Count}",
                 $"Abgeschlossene Realitäten: {selbst.Ergebnisse.Count}",
                 $"Rückmeldungen vor dem Schlaf: {selbst.Rueckmeldungen}",
-                $"Bluescreens: {selbst.Abbrueche}",
+                $"Suizide (Bluescreen): {selbst.Abbrueche}",
                 $"Gesammelte Erkenntnis: {selbst.Gesamterkenntnis:0.0}",
                 $"Geschwindigkeit: {TempoText}",
             })
@@ -1270,19 +1272,23 @@ namespace MindSim
                 float lw = TextBreite("Lebenspfad: ", 15);
                 Text(Kuerze(i.Lebenspfad, 15, innen - lw), x + 14 + lw, y + 40, 15, PfadFarbe(i.Pfad.Art));
             }
-            // Die aktuelle Stufe des Lebenspfads, von Baby bis Rente.
-            string stufe = i.Stufe == "" ? $"Lebensphase: {i.PhaseName}" : $"{i.PhaseName}: {i.Stufe}";
-            // Lange Stufen brechen in eine zweite Zeile um, alles darunter rutscht dann ein Stück nach unten.
-            var stufenZeilen = Umbrechen(stufe, 16, innen, 2);
-            for (int z = 0; z < stufenZeilen.Count; z++)
-                Text(stufenZeilen[z], x + 14 + (z > 0 ? 12 : 0), y + 62 + z * 20, 16, PfadFarbe(i.IstDiese ? Pfadart.Hell : i.Pfad.Art));
-            if (stufenZeilen.Count > 1) { y += 20; h -= 20; }
+            // Die aktuelle Stufe des Lebenspfads, vom Baby bis zum Lebensabend. Diese Realität hat keine Phasen,
+            // dann rückt alles darunter eine Zeile nach oben.
+            if (i.HatPhasen)
+            {
+                // Lange Stufen brechen in eine zweite Zeile um, alles darunter rutscht dann ein Stück nach unten.
+                var stufenZeilen = Umbrechen($"{i.PhaseName}: {i.Stufe}", 16, innen, 2);
+                for (int z = 0; z < stufenZeilen.Count; z++)
+                    Text(stufenZeilen[z], x + 14 + (z > 0 ? 12 : 0), y + 62 + z * 20, 16, PfadFarbe(i.Pfad.Art));
+                if (stufenZeilen.Count > 1) { y += 20; h -= 20; }
+            }
+            else { y -= 22; h += 22; }
             string zustand = i.Zustand switch
             {
                 Zustand.Schlaeft => "schläft, ruht und wechselwirkt mit nichts",
                 Zustand.MeldetZurueck => "wird müde, meldet sich beim Selbst zurück",
                 Zustand.Abgeschlossen => "abgeschlossen",
-                Zustand.Abgebrochen => "Bluescreen, ohne Ergebnis abgebrochen",
+                Zustand.Abgebrochen => "Suizid, Bluescreen ohne Ergebnis",
                 _ => i.Nachtmodus > 0 ? "wach, Licht im Nachtmodus" : "wach",
             };
             Text(Kuerze($"Zustand: {zustand}", 16, innen), x + 14, y + 86, 16, Weiss);
