@@ -3,4 +3,9 @@ obj/
 Release/
 .vs/
 .vscode/
+.idea/
 *.user
+*.pdb
+*.suo
+Thumbs.db
+.DS_Store
