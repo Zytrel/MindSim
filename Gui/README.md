@@ -1,5 +1,7 @@
 # MindSim 3D
 
+**English** · [Deutsch](README.de.md)
+
 The theses as a walkable 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), runs on Windows, Linux and macOS.
 
 ```

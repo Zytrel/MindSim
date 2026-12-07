@@ -1,5 +1,7 @@
 # MindSim 3D
 
+**English** · [Deutsch](README.de.md)
+
 **A walkable 3D simulation of a theory of life: one Self, many realities, and the Selves in the distance.**
 
 > The application itself is in German: all on-screen text (interface, log, help) is deliberately German, because the terms of the theory (*Realitäten*, *Selbste in der Ferne*, *interagieren*, …) are fixed that way. Code, identifiers, file names, comments and documentation are in English. Where this documentation quotes on-screen text, it is quoted in German.
@@ -18,7 +20,7 @@ MindSim makes the theses of the theory of life visible and tangible:
 
 ![A sleeping reality, life paths and feedback](docs/images/sleep-and-life-paths.png)
 
-The complete mapping from thesis to scene and all usage notes are in [`Gui/README.md`](Gui/README.md).
+The complete mapping from thesis to scene and all usage notes are in [`Gui/README.md`](Gui/README.md) ([Deutsch](Gui/README.de.md)).
 
 ## Usage
 
