@@ -28,6 +28,7 @@ Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf ei
 |---|---|
 | Fertige Datei | Doppelklick auf `Release\MindSim3D.exe` (Windows, nichts weiter zu installieren) |
 | Selbst bauen | Doppelklick auf `build.bat`, die fertige `.exe` landet in `Release\` |
+| Visual Studio | `MindSim.sln` öffnen (VS 2022 oder neuer, „.NET-Desktopentwicklung“), mit F5 starten. Veröffentlichen: Rechtsklick auf das Projekt, Profil „Windows-x64“ (wie `build.bat`) |
 | Direkt aus dem Quelltext | `cd Gui` und `dotnet run` (Windows, Linux, macOS) |
 
 Zum Bauen wird das [.NET SDK](https://dotnet.microsoft.com/download) ab Version 8 gebraucht (`winget install --id Microsoft.DotNet.SDK.8 -e`). Der Ordner `Release` gehört nicht zum Repository und entsteht erst beim Bauen.
@@ -36,6 +37,7 @@ Zum Bauen wird das [.NET SDK](https://dotnet.microsoft.com/download) ab Version 
 
 ```
 MindSim/
+├── MindSim.sln   Visual-Studio-Solution
 ├── Gui/          Quelltext der 3D-Anwendung (Raylib-cs)
 ├── docs/bilder/  Screenshots für diese Seite
 ├── build.bat     baut Release\MindSim3D.exe
