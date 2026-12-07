@@ -27,9 +27,11 @@ Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf ei
 ## Bauen
 
 ```
-build.bat            (Windows: baut Release\MindSim3D.exe)
-cd Gui && dotnet run (jede Plattform)
+cd Gui && dotnet run   (aus dem Quelltext starten, jede Plattform)
+cd Gui && dotnet publish -p:PublishProfile=Windows-x64   (baut Release\MindSim3D.exe)
 ```
+
+In Visual Studio: `MindSim.sln` öffnen, Rechtsklick auf das Projekt > Veröffentlichen > Profil „Windows-x64“ (gleiche Einstellungen wie der Befehl oben).
 
 Das Installer-Skript ist `Installer/MindSim3D.nsi` (NSIS). Es erwartet `Release\MindSim3D.exe`.
 
