@@ -4,13 +4,6 @@
 
 The theses as a walkable 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), runs on Windows, Linux and macOS.
 
-```
-cd Gui
-dotnet run
-```
-
-On first start, `dotnet` downloads the Raylib-cs package from NuGet.
-
 Source files: `Program.cs` (view, input, drawing), `Model.cs` (the simulation model), `LifePaths.cs` (life paths and their events), `Typography.cs` (sharp text with FreeType).
 
 The on-screen text is German on purpose. Quoted German text below is what you see in the application.

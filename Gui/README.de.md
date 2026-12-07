@@ -4,13 +4,6 @@
 
 Die Thesen als begehbare 3D-Szene. Gebaut mit [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), läuft unter Windows, Linux und macOS.
 
-```
-cd Gui
-dotnet run
-```
-
-Beim ersten Start lädt `dotnet` das Paket Raylib-cs von NuGet.
-
 Quelldateien: `Program.cs` (Ansicht, Eingabe, Zeichnen), `Model.cs` (das Simulationsmodell), `LifePaths.cs` (Lebenspfade und ihre Ereignisse), `Typography.cs` (scharfe Schrift mit FreeType).
 
 ## Was du siehst

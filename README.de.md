@@ -24,17 +24,4 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder ein Selbst für Details, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
 
-## Bauen
-
-```
-cd Gui && dotnet run   (aus dem Quelltext starten, jede Plattform)
-cd Gui && dotnet publish -p:PublishProfile=Windows-x64   (baut Release\MindSim3D.exe)
-```
-
-In Visual Studio: `MindSim.sln` öffnen, Rechtsklick auf das Projekt > Veröffentlichen > Profil „Windows-x64“ (gleiche Einstellungen wie der Befehl oben).
-
-Das Installer-Skript ist `Installer/MindSim3D.nsi` (NSIS). Es erwartet `Release\MindSim3D.exe`.
-
-Für Vorschaubilder: `dotnet run -- --screenshot name.png <Sekunden> [feedback|sleep|farewell|alien|dark|evening|bluescreen|help|proof]`. Die Umgebungsvariable `MINDSIM_SCALE` überschreibt die Skalierung der Oberfläche.
-
 Hinweis: Die Programmoberfläche ist bewusst deutsch. Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.

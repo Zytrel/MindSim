@@ -25,16 +25,3 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 ## Usage
 
 Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a Self for details, buttons at the bottom right for speed, new reality, overview, proof, font size and help. Keyboard shortcuts exist as well, but you do not need them.
-
-## Building
-
-```
-cd Gui && dotnet run   (run from source, any platform)
-cd Gui && dotnet publish -p:PublishProfile=Windows-x64   (builds Release\MindSim3D.exe)
-```
-
-In Visual Studio: open `MindSim.sln`, right-click the project > Publish > profile "Windows-x64" (same settings as the command above).
-
-The installer script is `Installer/MindSim3D.nsi` (NSIS). It expects `Release\MindSim3D.exe`.
-
-For preview images: `dotnet run -- --screenshot name.png <seconds> [feedback|sleep|farewell|alien|dark|evening|bluescreen|help|proof]`. The environment variable `MINDSIM_SCALE` overrides the interface scale.
