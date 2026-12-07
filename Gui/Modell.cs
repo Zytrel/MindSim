@@ -371,7 +371,7 @@ class Selbst
 
 /// <summary>
 /// "Es gibt nicht nur mich, sondern noch viele andere. Die sind mir als helle Lichtbälle erschienen.
-///  Wir konnten uns gegenseitig anstupsen, aber wir üben noch und finden gerade heraus, wie das alles funktioniert."
+///  Wir konnten miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert."
 /// </summary>
 class Lichtball
 {
@@ -384,11 +384,11 @@ class Lichtball
     public int Erhalten { get; set; }
 }
 
-record Stupser(Lichtball Von, Lichtball Zu, bool Treffer, double Staerke)
+record Interaktion(Lichtball Von, Lichtball Zu, bool Treffer, double Staerke)
 {
     public string Wie => !Treffer ? "daneben" : Staerke < 0.6 ? "getroffen, aber sehr zart"
                        : Staerke > 1.4 ? "getroffen, etwas zu fest" : "getroffen, genau richtig";
-    public string Text => $"{Von.Name} stupst {Zu.Name} an: {Wie}";
+    public string Text => $"{Von.Name} interagiert mit {Zu.Name}: {Wie}";
 }
 
 class Gemeinschaft
@@ -397,7 +397,7 @@ class Gemeinschaft
     double naechsterVersuch = 2;
 
     public List<Lichtball> Baelle { get; } = new();
-    public List<Stupser> Verlauf { get; } = new();
+    public List<Interaktion> Verlauf { get; } = new();
     public double MittlereUebung => Baelle.Average(b => b.Uebung);
 
     public Gemeinschaft(Random r, int andere)
@@ -408,18 +408,18 @@ class Gemeinschaft
             Baelle.Add(new Lichtball { Name = $"Selbst {i}", Farbton = r.Next(0, 360), Uebung = r.NextDouble() * 0.3 });
     }
 
-    /// <summary>Von Zeit zu Zeit versucht ein Lichtball, einen anderen anzustupsen.</summary>
-    public Stupser? Ueben(double schritt)
+    /// <summary>Von Zeit zu Zeit versucht ein Lichtball, mit einem anderen zu interagieren.</summary>
+    public Interaktion? Ueben(double schritt)
     {
         naechsterVersuch -= schritt;
         if (naechsterVersuch > 0) return null;
         naechsterVersuch = 2 + r.NextDouble() * 4;
         var von = Baelle[r.Next(Baelle.Count)];
         var andere = Baelle.Where(b => b != von).ToList();
-        return Stupse(von, andere[r.Next(andere.Count)]);
+        return Interagiere(von, andere[r.Next(andere.Count)]);
     }
 
-    public Stupser Stupse(Lichtball von, Lichtball zu)
+    public Interaktion Interagiere(Lichtball von, Lichtball zu)
     {
         von.Versuche++;
         // Wer noch wenig geübt hat, trifft oft daneben ...
@@ -428,11 +428,11 @@ class Gemeinschaft
         double staerke = Math.Max(0.15, 1 + (r.NextDouble() * 2 - 1) * (1 - von.Uebung) * 0.9);
         if (treffer) { von.Treffer++; zu.Erhalten++; }
 
-        // Jeder Versuch ist Übung. Wer angestupst wird, lernt auch, wie es sich anfühlt.
+        // Jeder Versuch ist Übung. Wer angesprochen wird, lernt auch, wie es sich anfühlt.
         von.Uebung = Math.Min(1, von.Uebung + (1 - von.Uebung) * (treffer ? 0.05 : 0.025));
         if (treffer) zu.Uebung = Math.Min(1, zu.Uebung + (1 - zu.Uebung) * 0.015);
 
-        var s = new Stupser(von, zu, treffer, staerke);
+        var s = new Interaktion(von, zu, treffer, staerke);
         Verlauf.Add(s);
         if (Verlauf.Count > 50) Verlauf.RemoveAt(0);
         return s;

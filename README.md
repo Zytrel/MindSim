@@ -11,7 +11,7 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 - In der Mitte leuchtet **das Selbst**. Um es kreisen viele **Realitäten**, jede mit eigener Physik (Gravitation, Lichtgeschwindigkeit, Elastizität) und eigener subjektiver Zeit.
 - Jede Realität lebt einen **Lebenspfad** vom Baby bis zum Lebensabend, hell, dunkel, wendend oder völlig fremdartig. Das **Mindset** färbt, was geschieht.
 - Realitäten **schlafen** und ruhen dabei, sie **melden ihr Ergebnis** zurück, wenn sie enden, und manchmal bricht eine ab: ein **Bluescreen**.
-- In der Ferne schweben die **Selbste in der Ferne**, helle Lichtbälle. **Die Selbste üben**, sich gegenseitig anzustupsen, und werden mit der Zeit treffsicherer.
+- In der Ferne schweben die **Selbste in der Ferne**, helle Lichtbälle. **Die Selbste üben**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
 - Wer will, schaut sich **Der Beweis** an: nur Formen, ohne Worte.
 
 ![Eine schlafende Realität, Lebenspfade und Rückmeldungen](docs/bilder/schlaf-und-lebenspfade.png)

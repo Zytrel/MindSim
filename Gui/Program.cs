@@ -42,7 +42,7 @@ namespace MindSim
     record struct Funke(Vector3 Pos, Vector3 Tempo, Color Farbe, float Leben);
     record struct Lichtpuls(Blase Ziel, float T, bool Hinweg);
     record struct Quantenpaar(Blase Von, Blase Zu, float T);
-    record struct StupsFlug(Stupser Stupser, int Von, int Zu, Vector3 Ablenkung, float T, float Dauer);
+    record struct InteraktionFlug(Interaktion Interaktion, int Von, int Zu, Vector3 Ablenkung, float T, float Dauer);
     record struct Rueckfluss(Blase Von, float T, float Dauer, float Drehung, Color Farbe);
     record struct Schlafzeichen(Blase Von, Vector3 Versatz, float T);
 
@@ -56,7 +56,7 @@ namespace MindSim
         readonly List<Quantenpaar> quanten = new();
         readonly List<(Vector3 Pos, float Groesse)> sterne = new();
         Gemeinschaft gemeinschaft;
-        readonly List<StupsFlug> fluege = new();
+        readonly List<InteraktionFlug> fluege = new();
         readonly List<Rueckfluss> rueckfluesse = new();
         readonly List<Schlafzeichen> schlafzeichen = new();
         Vector3[] ballOrt = Array.Empty<Vector3>(), wackel = Array.Empty<Vector3>(), wackelTempo = Array.Empty<Vector3>();
@@ -290,7 +290,7 @@ namespace MindSim
             if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) ui = MathF.Min(3f, ui + SchriftStufe);
             if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract) || Raylib.IsKeyPressed(KeyboardKey.Slash)) ui = MathF.Max(0.6f, ui - SchriftStufe);
             if (Raylib.IsKeyPressed(KeyboardKey.D)) { gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr); gewaehlterBall = null; }
-            if (Raylib.IsKeyPressed(KeyboardKey.S)) Anstupsen();
+            if (Raylib.IsKeyPressed(KeyboardKey.S)) Interagieren();
             if (Raylib.IsKeyPressed(KeyboardKey.N)) NeueRealitaet();
 
             // Im Schlaf ruht auch das Mindset.
@@ -303,11 +303,11 @@ namespace MindSim
             }
         }
 
-        /// <summary>Du übst mit: Dein Selbst stupst das gewählte Selbst an, sonst ein zufälliges.</summary>
-        void Anstupsen()
+        /// <summary>Du übst mit: Dein Selbst interagiert mit dem gewählten Selbst, sonst ein zufälliges.</summary>
+        void Interagieren()
         {
             int zu = gewaehlterBall is int g && g > 0 ? g : r.Next(1, gemeinschaft.Baelle.Count);
-            StarteFlug(gemeinschaft.Stupse(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
+            StarteFlug(gemeinschaft.Interagiere(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
         }
 
         void NeueRealitaet() { if (selbst.Aktiv.Count < selbst.MaxAktiv) selbst.StarteZufaellig(); }
@@ -327,7 +327,7 @@ namespace MindSim
 
         Vector3 BallPos(int i) => ballOrt[i] + wackel[i];
 
-        void StarteFlug(Stupser s)
+        void StarteFlug(Interaktion s)
         {
             int von = gemeinschaft.Baelle.IndexOf(s.Von), zu = gemeinschaft.Baelle.IndexOf(s.Zu);
             // Ein Fehlversuch fliegt am Ziel vorbei.
@@ -362,13 +362,13 @@ namespace MindSim
                 f.T += dt / f.Dauer;
                 if (f.T >= 1)
                 {
-                    if (f.Stupser.Treffer)
+                    if (f.Interaktion.Treffer)
                     {
                         // Getroffen: Der Lichtball wackelt, je nach Kraft zart oder heftig, und leuchtet kurz auf.
                         var richtung = Vector3.Normalize(ballOrt[f.Zu] - ballOrt[f.Von] + new Vector3(0.01f, 0, 0));
-                        wackelTempo[f.Zu] += richtung * (float)f.Stupser.Staerke * 6f;
+                        wackelTempo[f.Zu] += richtung * (float)f.Interaktion.Staerke * 6f;
                         ballBlitz[f.Zu] = 1;
-                        if (f.Zu == 0) selbstPuls = MathF.Max(selbstPuls, 0.6f * (float)f.Stupser.Staerke);
+                        if (f.Zu == 0) selbstPuls = MathF.Max(selbstPuls, 0.6f * (float)f.Interaktion.Staerke);
                     }
                     fluege.RemoveAt(k);
                 }
@@ -377,7 +377,7 @@ namespace MindSim
 
             for (int i = 0; i < wackel.Length; i++)
             {
-                // Gedämpfte Feder: Nach dem Stups schwingt der Lichtball an seinen Platz zurück.
+                // Gedämpfte Feder: Nach der Interaktion schwingt der Lichtball an seinen Platz zurück.
                 wackelTempo[i] += (-wackel[i] * 12f - wackelTempo[i] * 2.5f) * dt;
                 wackel[i] += wackelTempo[i] * dt;
                 ballBlitz[i] = MathF.Max(0, ballBlitz[i] - dt * 1.2f);
@@ -804,14 +804,14 @@ namespace MindSim
                 if (gewaehlterBall == i) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Color.White);
             }
 
-            // Stupser unterwegs: ein Lichtfaden mit hellem Kopf. Daneben-Versuche verblassen hinter dem Ziel.
+            // Interaktion unterwegs: ein Lichtfaden mit hellem Kopf. Daneben-Versuche verblassen hinter dem Ziel.
             foreach (var f in fluege)
             {
                 Vector3 a = BallPos(f.Von), z = BallPos(f.Zu) + f.Ablenkung;
                 Vector3 Bahn(float u) => Vector3.Lerp(a, z, u) + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 4f;
                 float kopf = Glatt(Math.Clamp(f.T, 0, 1));
-                float ende = f.Stupser.Treffer ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
-                var farbe = Raylib.ColorFromHSV(f.Stupser.Von.Farbton, 0.3f, 1f);
+                float ende = f.Interaktion.Treffer ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
+                var farbe = Raylib.ColorFromHSV(f.Interaktion.Von.Farbton, 0.3f, 1f);
                 Vector3 alt = Bahn(Math.Max(0, kopf - 0.25f));
                 for (int s = 1; s <= 12; s++)
                 {
@@ -1200,20 +1200,20 @@ namespace MindSim
             Text(rechts, x + breite - rb, zy, 13, Dunkel);
         }
 
-        /// <summary>Oben in der Mitte: Die Selbste üben das Anstupsen.</summary>
+        /// <summary>Oben in der Mitte: die Selbste üben das Interagieren.</summary>
         void ZeichneUebung(int bw, float links, float rechts)
         {
             float w = MathF.Min(500, rechts - links);
             if (w < 220) return;
             float mx = Math.Clamp(bw / 2f - w / 2, links, rechts - w);
-            // Ein Stupser erscheint erst in der Liste, wenn er angekommen ist (oder vorbeigeflogen).
-            var stupser = gemeinschaft.Verlauf.Where(v => !fluege.Any(f => ReferenceEquals(f.Stupser, v))).TakeLast(3).Reverse().ToList();
-            Panel(mx, Rand, w, 52 + stupser.Count * 18);
+            // Eine Interaktion erscheint erst in der Liste, wenn sie angekommen ist (oder vorbeigeflogen).
+            var interaktionen = gemeinschaft.Verlauf.Where(v => !fluege.Any(f => ReferenceEquals(f.Interaktion, v))).TakeLast(3).Reverse().ToList();
+            Panel(mx, Rand, w, 52 + interaktionen.Count * 18);
             Text("Die Selbste üben", mx + 14, 22, 18, Gold);
             string schnitt = $"Übung im Schnitt: {gemeinschaft.MittlereUebung:P0}";
             Text(schnitt, mx + w - 14 - TextBreite(schnitt, 14), 25, 14, Grau);
             float sy = 46;
-            foreach (var s in stupser)
+            foreach (var s in interaktionen)
             {
                 Text(Kuerze(s.Text, 14, w - 28), mx + 14, sy, 14, s.Treffer ? new Color(255, 245, 220, 255) : new Color(150, 150, 175, 255));
                 sy += 18;
@@ -1388,15 +1388,15 @@ namespace MindSim
             Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220, 8), new Color(40, 42, 60, 255));
             Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220 * (float)b.Uebung, 8), new Color(255, 235, 190, 255));
             Text($"{b.Uebung:P0}", x + 100, y + 70, 16, Weiss);
-            Text(Kuerze($"Stupsversuche: {b.Versuche}, davon getroffen: {b.Treffer}", 16, innen), x + 14, y + 96, 16, Weiss);
-            Text(Kuerze($"Selbst angestupst worden: {b.Erhalten}-mal", 16, innen), x + 14, y + 118, 16, Weiss);
+            Text(Kuerze($"Interaktionsversuche: {b.Versuche}, davon getroffen: {b.Treffer}", 16, innen), x + 14, y + 96, 16, Weiss);
+            Text(Kuerze($"Mit diesem Selbst interagiert worden: {b.Erhalten}-mal", 16, innen), x + 14, y + 118, 16, Weiss);
             float ty = y + 152;
-            foreach (var z in Umbrechen("Wir können uns gegenseitig anstupsen, aber wir üben noch und finden gerade heraus, wie das alles funktioniert.", 15, innen, 3))
+            foreach (var z in Umbrechen("Wir können miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert.", 15, innen, 3))
             {
                 Text(z, x + 14, ty, 15, Grau);
                 ty += 18;
             }
-            if (Knopf(x + 14, y + 216, innen, 32, b.IstDu ? "Ein Selbst in der Ferne anstupsen" : "Dieses Selbst anstupsen")) Anstupsen();
+            if (Knopf(x + 14, y + 216, innen, 32, b.IstDu ? "Mit einem fernen Selbst interagieren" : "Mit diesem Selbst interagieren")) Interagieren();
         }
 
         /// <summary>
