@@ -1,45 +1,49 @@
 # MindSim 3D
 
-Die Thesen als begehbare 3D-Szene. Gebaut mit [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), läuft unter Windows, Linux und macOS.
+The theses as a walkable 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), runs on Windows, Linux and macOS.
 
 ```
 cd Gui
 dotnet run
 ```
 
-Beim ersten Start lädt `dotnet` das Paket Raylib-cs von NuGet.
+On first start, `dotnet` downloads the Raylib-cs package from NuGet.
 
-## Was du siehst
+Source files: `Program.cs` (view, input, drawing), `Model.cs` (the simulation model), `LifePaths.cs` (life paths and their events), `Typography.cs` (sharp text with FreeType).
 
-| These | In der Szene |
+The on-screen text is German on purpose. Quoted German text below is what you see in the application.
+
+## What you see
+
+| Thesis | In the scene |
 |---|---|
-| Meine Realität ist eine Simulation meines eigentlichen Ichs | Die leuchtende Kugel in der Mitte ist **das Selbst**. Jede Realität hängt an einem Lebensfaden, über den Lichtpulse laufen, sobald das Selbst sie einen Schritt weiterrechnet |
-| Viele Realitäten, parallel, vielleicht unendlich viele | Blasen kreisen um das Selbst. Bei normaler Geschwindigkeit (1×) beginnt das Selbst etwa alle 30 Sekunden (zufällig) eine neue Realität; schneller oder langsamer gestellt, entstehen sie entsprechend öfter oder seltener. Mit **Neue Realität** startest du selbst weitere |
-| Feste Physik je Realität, andere Realitäten mit anderen Parametern | Die Teilchen in jeder Blase folgen ihrer eigenen Gravitation, Lichtgeschwindigkeit und Elastizität. Die Werte ändern sich nie. „Diese Realität“ hat unsere Werte (g = 9,81, c = 1) |
-| Es gibt keine Zeit, Zeit wird nur subjektiv erlebt | Es gibt keine globale Uhr. Jede Blase bewegt sich auf ihrer Bahn nur mit ihrer eigenen subjektiven Zeit weiter, und das Selbst verteilt die Rechenschritte in wechselndem Rhythmus |
-| Schlaf pausiert die Realität | Bevor eine Realität einschläft, schickt sie dem Selbst einen kurzen, sanften **Rückmeldungsstrom**: Lichtpunkte in ihrer Farbe fließen am Lebensfaden entlang zum Selbst und melden, was sie seit dem letzten Schlaf erlebt hat. Dann schläft sie und **ruht**: Sie bleibt auf ihrer Bahn stehen und wechselwirkt mit nichts mehr (keine Ereignisse, keine Quantenechos, das Mindset ruht). Ihre Hülle schimmert nachtblau und hebt und senkt sich mit ruhigem Atem, die Teilchen legen sich am Boden der Blase nieder, und kleine „z“ steigen auf |
-| Mindset hängt mit dem zusammen, was passiert | Die Hülle leuchtet golden (gutes Mindset) bis rot (schlechtes). Die Chance auf ein gutes Ereignis ist 0,5 + Mindset × Kopplung, dazu kommt Rauschen. Goldene Funken stehen für gute Ereignisse, rote für schlechte |
-| Lichtsteuerung springt in den Nachtmodus, wenn man zu lange festhängt | Häufen sich schlechte Ereignisse, steigt der Wert „Festhängen“. Ist er voll, wird die Blase schlagartig dunkel statt langsam |
-| Realitäten kommunizieren eventuell über Quantenprozesse | Türkise Wellen zwischen zwei Blasen bringen einen kreisenden Gedanken, etwa „Ich brauche eine Säge“, der sich später bewahrheitet (Fahrrad mit fremdem Schloss) |
-| Tod = die Realität hat ihr Ergebnis gefunden | Die Blase leuchtet auf und zieht sich zusammen, ihre Teilchen wirbeln zur Mitte, dann verpufft sie in Funken und eine Lichtkugel wandert zum Selbst. Links zählt „Abgeschlossene Realitäten“ mit. Endet „Diese Realität“ (80 bis 100 Zyklen), beginnt eine neue, und dein Mindset nimmst du mit |
-| Suizid ist ein Bluescreen, die Realität ist dann wertlos | Selten (etwa jede zwanzigste Realität, nie „Diese Realität“) bricht eine Realität ab, bevor sie ihr Ergebnis gefunden hat. Sie friert ein, wird blau, zeigt „:(“ mit Störstreifen und geht aus wie ein alter Röhrenbildschirm. Ihr Lebensfaden reißt, es wandert kein Licht zum Selbst, es gibt **kein Ergebnis und keine Rückmeldung**. Im Protokoll steht neutral „Suizid“, links zählt „Suizide (Bluescreen)“ mit |
-| Jede Realität lebt einen Lebenspfad | Jede Realität zieht einen Lebenspfad, der sich in **Stufen** entwickelt: Baby, Kindheit, Jugend, Erwachsenenalter und Lebensabend. Der Lebensabend passt zum Pfad und wird aus mehreren Möglichkeiten ausgelost: Rente, auf der Straße, im Gefängnis, im Exil, im Kloster, auf Tournee und vieles mehr. Bei jedem Übergang steht im Protokoll, was jetzt passiert, und das Mindset färbt sich neu. Etwa 35 % der Pfade sind hell (Musikerin, Tischler, Landarzt …), 40 % dunkel (vom Obdachlosen über Taschendiebin, Spielerin und Erpresser bis zum Mörder), 15 % drehen sich unterwegs (vom Häftling zum Sozialarbeiter, gefallener Bankier …) und etwa 10 % sind völlig fremdartig („Zählt in Farben“, „Ξ'thaar-Schwinger“) mit eigenen Phasen wie Keimung und Resonanz und eigenen Ereignissen. Auch die Ereignisse passen zur Lebensphase und zum Umfeld: Wer auf der Straße lebt, erlebt Straßenleben (bei ihm klopft niemand an die Tür), im Gefängnis gibt es Hofgang und Besuchszeit, bei Sucht Rückfälle und klare Morgen, im Kloster oder Exil stille Tage. „Diese Realität“ hat keinen vorgezeichneten Pfad und keine Phasen |
-| Es gibt nicht nur einen Gott, sondern viele. Es gibt nicht nur mich, sondern noch viele andere, sie erschienen als helle Lichtbälle | In der Ferne schwirren langsam helle Lichtbälle umher, die **Selbste in der Ferne**, jedes mit eigenen kleinen Realitäten. Dein Selbst in der Mitte ist eines davon |
-| Wir konnten miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert | Oben steht „Die Selbste üben“: Immer wieder fliegt eine Interaktion als Lichtfaden von einem Selbst zum anderen. Ungeübte treffen oft daneben oder dosieren die Kraft falsch (zu zart, zu fest). Wer getroffen wird, wackelt und leuchtet kurz auf. Jeder Versuch ist Übung, deshalb werden alle mit der Zeit treffsicherer. Klick auf ein Selbst zeigt seinen Übungsstand, mit dem Knopf **Mit diesem Selbst interagieren** übst du mit |
-| Der Beweis lässt sich nicht in Worten beschreiben | Der Knopf **Der Beweis** zeigt ihn, nur als Formen, ohne Worte |
+| My reality is a simulation of my actual self | The glowing sphere in the middle is **the Self**. Every reality hangs on a life thread along which light pulses run whenever the Self computes it one step further |
+| Many realities, in parallel, perhaps infinitely many | Bubbles orbit the Self. At normal speed (1×) the Self begins a new reality about every 30 seconds (random); at a faster or slower setting they appear correspondingly more or less often. With **Neue Realität** you start more yourself |
+| Fixed physics per reality, other realities with other parameters | The particles in every bubble follow their own gravity, speed of light and elasticity. The values never change. "Diese Realität" has our values (g = 9.81, c = 1) |
+| There is no time, time is only experienced subjectively | There is no global clock. Every bubble only advances on its orbit with its own subjective time, and the Self hands out the computation steps in a varying rhythm |
+| Sleep pauses the reality | Before a reality falls asleep, it sends the Self a short, gentle **feedback stream**: light points in its color flow along the life thread to the Self and report what it has experienced since its last sleep. Then it sleeps and **rests**: it stands still on its orbit and interacts with nothing (no events, no quantum echoes, the mindset rests). Its shell shimmers night-blue and rises and falls with calm breath, the particles lie down at the bottom of the bubble, and small "z" rise |
+| The mindset is connected to what happens | The shell glows golden (good mindset) to red (bad mindset). The chance of a good event is 0.5 + mindset × coupling, plus noise. Golden sparks stand for good events, red ones for bad |
+| Light control jumps into night mode when you cling for too long | If bad events pile up, the "fixation" value rises. Once it is full, the bubble goes dark abruptly instead of slowly |
+| Realities possibly communicate via quantum processes | Turquoise waves between two bubbles carry a circling thought, e.g. "Ich brauche eine Säge" (I need a saw), which later comes true (bike with a stranger's lock) |
+| Death = the reality has found its result | The bubble lights up and contracts, its particles swirl to the center, then it dissolves into sparks and a ball of light travels to the Self. On the left, "Abgeschlossene Realitäten" counts along. When "Diese Realität" ends (80 to 100 cycles), a new one begins, and you take your mindset with you |
+| Suicide is a blue screen, the reality is then worthless | Rarely (about every twentieth reality, never "Diese Realität") a reality aborts before it has found its result. It freezes, turns blue, shows ":(" with interference stripes and goes off like an old tube screen. Its life thread tears, no light travels to the Self, there is **no result and no feedback**. The log neutrally says "Suizid", and on the left "Suizide (Bluescreen)" counts along |
+| Every reality lives a life path | Every reality draws a life path that develops in **stages**: baby, childhood, youth, adulthood and the evening of life. The evening of life fits the path and is drawn from several possibilities: retirement, on the street, in prison, in exile, in a monastery, on tour and much more. At every transition the log says what happens now, and the mindset is recolored. About 35 % of the paths are bright (musician, carpenter, country doctor …), 40 % dark (from the homeless person via pickpocket, gambler and blackmailer to the murderer), 15 % turn along the way (from convict to social worker, fallen banker …) and about 10 % are completely alien ("Zählt in Farben", "Ξ'thaar-Schwinger") with phases of their own such as germination and resonance, and events of their own. The events also fit the life phase and setting: whoever lives on the street experiences street life (nobody knocks on their door), in prison there is yard time and visiting hours, with addiction relapses and clear mornings, in a monastery or exile quiet days. "Diese Realität" has no predetermined path and no phases |
+| There is not only one god, but many. There is not only me, but many others, they appeared as bright balls of light | In the distance bright balls of light buzz around slowly, the **Selves in the distance**, each with its own small realities. Your Self in the middle is one of them |
+| We could interact with each other, but we are still practising and finding out how it all works | At the top it says "Die Selbste üben": again and again an interaction flies as a light thread from one Self to another. The unpractised often miss or dose the force wrongly (too gentle, too hard). Whoever is hit wobbles and lights up briefly. Every attempt is practice, so everyone becomes more accurate over time. A click on a Self shows its practice level, with the button **Mit diesem Selbst interagieren** you practise along |
+| The proof cannot be described in words | The button **Der Beweis** shows it, only as shapes, without words |
 
-## Steuerung
+## Controls
 
-Alles geht mit der Maus:
+Everything works with the mouse:
 
-- Mit gedrückter Maustaste ziehen: Ansicht drehen. Mausrad: zoomen
-- Links unten stehen alle **laufenden Realitäten** mit Lebenspfad, Phase und Zustand (wach, schläft, Nachtmodus). Klick auf eine Zeile wählt sie aus
-- Klick auf eine Realität: Details, Physik und Verlauf. Klick auf ein Selbst in der Ferne (oder die Mitte): sein Übungsstand
-- Klick ins Leere: zurück zur Übersicht
-- In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
-- Im Feld eines Selbst: Knopf **Mit diesem Selbst interagieren**
-- Knöpfe unten rechts: Geschwindigkeit (Pause, Reset auf 1× und ein stufenloser Regler mit − / + an beiden Seiten), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe
-- Bei hoher Windows-Anzeigeskalierung (z. B. 150 %) passt sich die Größe beim Start automatisch an, die Schrift startet zwei Stufen größer
-- Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
+- Drag with the mouse button held: rotate the view. Mouse wheel: zoom
+- At the bottom left are all **running realities** with life path, phase and state (awake, sleeping, night mode). A click on a line selects it
+- Click a reality: details, physics and history. Click a Self in the distance (or the middle): its practice level
+- Click into the void: back to the overview
+- In "Diese Realität" you move the **mindset** with the slider and watch how the events change
+- In the panel of a Self: button **Mit diesem Selbst interagieren**
+- Buttons at the bottom right: speed (pause, reset to 1× and a continuous slider with − / + on both sides), new reality, my reality, overview, the proof, font −/+, help
+- With a high Windows display scaling (e.g. 150 %) the size adapts automatically at start, the font starts two steps larger
+- The font is created pixel-exactly for every size with FreeType and hinting, so that it stays sharp
 
-Tastenkürzel gibt es zusätzlich: 0 oder Leertaste (Pause), 1 bis 4 (Tempo), N, D, S, B, H, + / - und Pfeil hoch/runter.
+Keyboard shortcuts exist in addition: 0 or space (pause), 1 to 4 (speed), N, D, S, B, H, + / - and arrow up/down.

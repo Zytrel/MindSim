@@ -1,5 +1,5 @@
-; NSIS-Skript fuer den MindSim-3D-Installer.
-; Bauen: makensis Installer/MindSim3D.nsi  (erwartet Release\MindSim3D.exe, siehe build.bat)
+; NSIS script for the MindSim 3D installer.
+; Build: makensis Installer/MindSim3D.nsi  (expects Release\MindSim3D.exe, see build.bat)
 Unicode true
 !define VERSION "1.0.0-Alpha1"
 !define NAME "MindSim 3D"

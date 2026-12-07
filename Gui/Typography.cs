@@ -1,0 +1,220 @@
+// Sharp text.
+// Raylib rasterizes fonts with stb_truetype, which has no hinting: the vertical strokes of a letter
+// often land between two screen pixels and turn into two half-bright pixels. That looks blurry, even if
+// the font is created at exactly the right size and drawn 1:1. That is why MindSim rasterizes the letters
+// itself here with FreeType and hinting: strokes, baseline and x-height snap to whole pixels.
+// Drawing happens without scaling and without filtering, every letter on whole screen pixels.
+using System.Numerics;
+using System.Runtime.InteropServices;
+using FreeTypeSharp;
+using Raylib_cs;
+using static FreeTypeSharp.FT;
+
+namespace MindSim;
+
+unsafe sealed class GlyphSet
+{
+    readonly record struct Glyph(uint Index, Rectangle Source, int Left, int Top, int Advance, int LsbDelta, int RsbDelta);
+
+    /// <summary>Contrast of the edge pixels. Light text on a dark background would otherwise look thin and washed out.</summary>
+    const double Gamma = 1.45;
+
+    static FT_LibraryRec_* library;
+    static bool attempted;
+
+    /// <summary>Set if FreeType could not be loaded. MindSim then draws with the softer raylib font.</summary>
+    public static string? Error { get; private set; }
+    static readonly Dictionary<string, nint> faces = new();
+
+    public int Pixel { get; }
+    readonly Texture2D atlas;
+    readonly Dictionary<int, Glyph> glyphs;
+    readonly Dictionary<long, int> kerningTable;
+    readonly Glyph fallback;
+
+    GlyphSet(int pixelSize, Texture2D atlas, Dictionary<int, Glyph> glyphs, Dictionary<long, int> kerningTable)
+    {
+        Pixel = pixelSize; this.atlas = atlas; this.glyphs = glyphs; this.kerningTable = kerningTable;
+        glyphs.TryGetValue('?', out fallback);
+    }
+
+    static bool Ready()
+    {
+        if (attempted) return library != null;
+        attempted = true;
+        try
+        {
+            FT_LibraryRec_* lib;
+            if (FT_Init_FreeType(&lib) == FT_Error.FT_Err_Ok) library = lib;
+            else Error = "FreeType ließ sich nicht starten";
+        }
+        catch (Exception)
+        {
+            library = null;
+            Error = "freetype.dll ließ sich nicht laden (fehlt eventuell die Microsoft Visual C++ Laufzeit?)";
+        }
+        return library != null;
+    }
+
+    static FT_FaceRec_* FaceFor(string path)
+    {
+        if (faces.TryGetValue(path, out var g)) return (FT_FaceRec_*)g;
+        FT_FaceRec_* face = null;
+        var name = Marshal.StringToHGlobalAnsi(path);
+        try { if (FT_New_Face(library, (byte*)name, 0, &face) != FT_Error.FT_Err_Ok) face = null; }
+        finally { Marshal.FreeHGlobal(name); }
+        faces[path] = (nint)face;
+        return face;
+    }
+
+    /// <summary>
+    /// Creates the letters for exactly one pixel size. "pixel" is, as in raylib, the distance from the
+    /// ascender to the descender, so that the sizes match the previous ones. Returns null if FreeType is missing.
+    /// </summary>
+    public static GlyphSet? Load(string path, int pixelSize, IReadOnlyList<int> codepoints)
+    {
+        try { return Create(path, pixelSize, codepoints); }
+        catch (Exception e) { Error ??= e.Message; return null; }
+    }
+
+    static GlyphSet? Create(string path, int pixelSize, IReadOnlyList<int> codepoints)
+    {
+        if (!Ready()) return null;
+        var face = FaceFor(path);
+        if (face == null) return null;
+
+        double units = face->units_per_EM;
+        double height = face->ascender - face->descender;
+        if (units <= 0 || height <= 0) return null;
+        double em = pixelSize * units / height;
+        if (FT_Set_Char_Size(face, 0, (nint)Math.Round(em * 64), 72, 72) != FT_Error.FT_Err_Ok) return null;
+        int baseline = (int)Math.Round(face->ascender * em / units);
+
+        var lut = new byte[256];
+        for (int k = 0; k < 256; k++) lut[k] = (byte)Math.Round(255 * Math.Pow(k / 255.0, 1 / Gamma));
+
+        // First rasterize all letters, then pack them into an atlas.
+        var images = new List<(int Codepoint, uint Index, int W, int H, byte[] Data, int Left, int Top, int Advance, int Lsb, int Rsb)>();
+        foreach (int z in codepoints)
+        {
+            uint index = FT_Get_Char_Index(face, (nuint)z);
+            if (index == 0) continue;
+            // Normal hinting with the auto-hinter: aligns horizontal and vertical strokes to the pixel grid.
+            if (FT_Load_Glyph(face, index, FT_LOAD.FT_LOAD_FORCE_AUTOHINT) != FT_Error.FT_Err_Ok) continue;
+            var slot = face->glyph;
+            if (FT_Render_Glyph(slot, FT_Render_Mode_.FT_RENDER_MODE_NORMAL) != FT_Error.FT_Err_Ok) continue;
+            var bm = slot->bitmap;
+            int w = (int)bm.width, h = (int)bm.rows;
+            var data = new byte[w * h];
+            if (bm.pixel_mode == FT_Pixel_Mode_.FT_PIXEL_MODE_GRAY)
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        data[y * w + x] = lut[bm.buffer[y * bm.pitch + x]];
+            else if (bm.pixel_mode == FT_Pixel_Mode_.FT_PIXEL_MODE_MONO)
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        data[y * w + x] = (byte)((bm.buffer[y * bm.pitch + x / 8] >> (7 - x % 8) & 1) * 255);
+            int advance = (int)((slot->advance.x + 32) >> 6);
+            images.Add((z, index, w, h, data, slot->bitmap_left, baseline - slot->bitmap_top, advance, (int)slot->lsb_delta, (int)slot->rsb_delta));
+        }
+        if (images.Count == 0) return null;
+
+        const int atlasWidth = 512, gap = 1;
+        int px = gap, py = gap, rowHeight = 0;
+        var places = new (int X, int Y)[images.Count];
+        for (int k = 0; k < images.Count; k++)
+        {
+            var b = images[k];
+            if (px + b.W + gap > atlasWidth) { px = gap; py += rowHeight + gap; rowHeight = 0; }
+            places[k] = (px, py);
+            px += b.W + gap;
+            rowHeight = Math.Max(rowHeight, b.H);
+        }
+        int atlasHeight = py + rowHeight + gap;
+
+        // White with opacity per pixel, so that the color stays free when drawing.
+        int bytes = atlasWidth * atlasHeight * 4;
+        byte* pixel4 = (byte*)Raylib.MemAlloc((uint)bytes);
+        new Span<byte>(pixel4, bytes).Clear();
+        for (int k = 0; k < images.Count; k++)
+        {
+            var b = images[k];
+            for (int y = 0; y < b.H; y++)
+                for (int x = 0; x < b.W; x++)
+                {
+                    byte* p = pixel4 + ((places[k].Y + y) * atlasWidth + places[k].X + x) * 4;
+                    p[0] = p[1] = p[2] = 255;
+                    p[3] = b.Data[y * b.W + x];
+                }
+        }
+        var image = new Image { Data = pixel4, Width = atlasWidth, Height = atlasHeight, Mipmaps = 1, Format = PixelFormat.UncompressedR8G8B8A8 };
+        var texture = Raylib.LoadTextureFromImage(image);
+        Raylib.UnloadImage(image);
+        Raylib.SetTextureFilter(texture, TextureFilter.Point);
+        Raylib.SetTextureWrap(texture, TextureWrap.Clamp);
+
+        var glyphs = new Dictionary<int, Glyph>();
+        for (int k = 0; k < images.Count; k++)
+        {
+            var b = images[k];
+            glyphs[b.Codepoint] = new Glyph(b.Index, new Rectangle(places[k].X, places[k].Y, b.W, b.H), b.Left, b.Top, b.Advance, b.Lsb, b.Rsb);
+        }
+
+        // Kerning, e.g. for "Te" or "Wa", already rounded to whole pixels.
+        var kerning = new Dictionary<long, int>();
+        if (((long)face->face_flags & (long)FT_FACE_FLAG.FT_FACE_FLAG_KERNING) != 0)
+            foreach (var l in glyphs)
+                foreach (var r in glyphs)
+                {
+                    FT_Vector_ v;
+                    if (FT_Get_Kerning(face, l.Value.Index, r.Value.Index, FT_Kerning_Mode_.FT_KERNING_DEFAULT, &v) == FT_Error.FT_Err_Ok && v.x != 0)
+                        kerning[((long)l.Key << 32) | (uint)r.Key] = (int)(v.x >> 6);
+                }
+
+        return new GlyphSet(pixelSize, texture, glyphs, kerning);
+    }
+
+    Glyph Lookup(int z) => glyphs.TryGetValue(z, out var g) ? g : fallback;
+
+    /// <summary>Draws the text with its top left corner on the screen pixel (x, y).</summary>
+    public void Draw(string s, int x, int y, Color color)
+    {
+        int pen = x, before = -1, beforeRsb = 0;
+        foreach (var r in s.EnumerateRunes())
+        {
+            int z = r.Value;
+            var g = Lookup(z);
+            if (before >= 0)
+            {
+                if (kerningTable.TryGetValue(((long)before << 32) | (uint)z, out var k)) pen += k;
+                // Compensation for the hinting, so that the spacing between the letters stays even.
+                if (beforeRsb - g.LsbDelta > 32) pen--;
+                else if (beforeRsb - g.LsbDelta < -31) pen++;
+            }
+            if (g.Source.Width > 0)
+                Raylib.DrawTexturePro(atlas, g.Source, new Rectangle(pen + g.Left, y + g.Top, g.Source.Width, g.Source.Height), Vector2.Zero, 0, color);
+            pen += g.Advance;
+            before = z; beforeRsb = g.RsbDelta;
+        }
+    }
+
+    /// <summary>Width of the text in screen pixels, exactly as Draw sets it.</summary>
+    public int Width(string s)
+    {
+        int pen = 0, before = -1, beforeRsb = 0;
+        foreach (var r in s.EnumerateRunes())
+        {
+            int z = r.Value;
+            var g = Lookup(z);
+            if (before >= 0)
+            {
+                if (kerningTable.TryGetValue(((long)before << 32) | (uint)z, out var k)) pen += k;
+                if (beforeRsb - g.LsbDelta > 32) pen--;
+                else if (beforeRsb - g.LsbDelta < -31) pen++;
+            }
+            pen += g.Advance;
+            before = z; beforeRsb = g.RsbDelta;
+        }
+        return pen;
+    }
+}

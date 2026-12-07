@@ -1,200 +1,200 @@
-// MindSim 3D: eine begehbare Darstellung der Thesen.
-// Steuerung nur mit der Maus: ziehen = drehen, Mausrad = zoomen, Klick = Realität oder Selbst wählen,
-// alles andere über die Knöpfe unten rechts und in den Bedienfeldern.
-// Tastenkürzel gibt es zusätzlich: 0-4, N, D, S, B, H, +/-, Pfeil hoch/runter.
+// MindSim 3D: a walkable presentation of the theory.
+// Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a Self,
+// everything else via the buttons at the bottom right and in the panels.
+// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, H, +/-, arrow up/down.
 using System.Numerics;
 using Raylib_cs;
 using MindSim;
 
-string? screenshot = null, fokus = null; double vorlauf = 0;
+string? screenshot = null, focus = null; double warmup = 0;
 for (int i = 0; i < args.Length - 1; i++)
     if (args[i] == "--screenshot")
     {
         screenshot = args[i + 1];
-        vorlauf = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        fokus = args.Length > i + 3 ? args[i + 3] : null;   // "rueckmeldung", "schlaf", "abschied", "fremd", "dunkel", "abend", "bluescreen", "hilfe" oder "beweis" für Vorschaubilder
+        warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "farewell", "alien", "dark", "evening", "bluescreen", "help" or "proof" for preview images
     }
 
-new Ansicht().Laufen(screenshot, vorlauf, fokus);
+new View().Run(screenshot, warmup, focus);
 
 namespace MindSim
 {
-    /// <summary>Alles, was nur zur Darstellung einer Instanz gehört (Position, Teilchen, Funken).</summary>
-    class Blase
+    /// <summary>Everything that only belongs to the display of a reality (position, particles, sparks).</summary>
+    class Bubble
     {
-        public required Instanz Instanz;
-        public float Bahnradius, Neigung, Knoten, Phase, Winkel;
-        public float Licht = 1, Groesse = 0, Puls;
-        public float Schlaf;          // 0 = wach, 1 = ruht ganz (weicher Übergang für die Ruhe-Animation)
-        public float StromTakt;       // bis zum nächsten Lichtpunkt des Rückmeldungsstroms
-        public float StromRest;       // wie lange der kurze Rückmeldungsstrom noch fließt (Sekunden)
-        public bool Verpufft;         // beim Abschied: Die Blase hat sich ganz zusammengezogen
-        public float ZeichenTakt;     // bis zum nächsten aufsteigenden "z" im Schlaf
+        public required Reality Reality;
+        public float OrbitRadius, Tilt, Node, Phase, Angle;
+        public float Light = 1, Size = 0, Pulse;
+        public float Sleep;          // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
+        public float StreamTimer;       // until the next light point of the feedback stream
+        public float StreamRest;       // how long the short feedback stream keeps flowing (seconds)
+        public bool Dissolved;         // on farewell: the bubble has contracted completely
+        public float MarkTimer;     // until the next rising "z" during sleep
         public Vector3 Position;
-        public Vector3[] Teilchen = new Vector3[36];
-        public Vector3[] Tempo = new Vector3[36];
-        public Vector3[] Ruheplatz = new Vector3[36];   // wo sich die Teilchen im Schlaf niederlegen
-        public bool Rueckkehr; public float RueckkehrT;
-        public bool Bluescreen;       // Abbruch: Die Blase friert ein, wird blau und erlischt. Nichts wandert zum Selbst.
+        public Vector3[] Particles = new Vector3[36];
+        public Vector3[] Velocity = new Vector3[36];
+        public Vector3[] RestPlace = new Vector3[36];   // where the particles lie down during sleep
+        public bool Returning; public float ReturnT;
+        public bool Bluescreen;       // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the Self.
         public const float Radius = 1.5f;
     }
 
-    record struct Funke(Vector3 Pos, Vector3 Tempo, Color Farbe, float Leben);
-    record struct Lichtpuls(Blase Ziel, float T, bool Hinweg);
-    record struct Quantenpaar(Blase Von, Blase Zu, float T);
-    record struct InteraktionFlug(Interaktion Interaktion, int Von, int Zu, Vector3 Ablenkung, float T, float Dauer);
-    record struct Rueckfluss(Blase Von, float T, float Dauer, float Drehung, Color Farbe);
-    record struct Schlafzeichen(Blase Von, Vector3 Versatz, float T);
+    record struct Spark(Vector3 Pos, Vector3 Velocity, Color Color, float Life);
+    record struct LightPulse(Bubble Target, float T, bool Outbound);
+    record struct QuantumPair(Bubble Sender, Bubble Target, float T);
+    record struct InteractionFlight(Interaction Interaction, int Sender, int Target, Vector3 Deflection, float T, float Duration);
+    record struct ReturnFlow(Bubble Sender, float T, float Duration, float Rotation, Color Color);
+    record struct SleepMark(Bubble Sender, Vector3 Offset, float T);
 
-    class Ansicht
+    class View
     {
-        Selbst selbst = null!;
+        Self self = null!;
         readonly Random r = new();
-        readonly Dictionary<Instanz, Blase> blasen = new();
-        readonly List<Funke> funken = new();
-        readonly List<Lichtpuls> pulse = new();
-        readonly List<Quantenpaar> quanten = new();
-        readonly List<(Vector3 Pos, float Groesse)> sterne = new();
-        Gemeinschaft gemeinschaft;
-        readonly List<InteraktionFlug> fluege = new();
-        readonly List<Rueckfluss> rueckfluesse = new();
-        readonly List<Schlafzeichen> schlafzeichen = new();
-        Vector3[] ballOrt = Array.Empty<Vector3>(), wackel = Array.Empty<Vector3>(), wackelTempo = Array.Empty<Vector3>();
-        float[] ballBlitz = Array.Empty<float>();
-        int[] ballMonde = Array.Empty<int>();
-        float[] ballWinkel = Array.Empty<float>(), ballAbstand = Array.Empty<float>(), ballHoehe = Array.Empty<float>(), ballDrift = Array.Empty<float>();
-        int? gewaehlterBall;
+        readonly Dictionary<Reality, Bubble> bubbles = new();
+        readonly List<Spark> sparks = new();
+        readonly List<LightPulse> pulses = new();
+        readonly List<QuantumPair> quantum = new();
+        readonly List<(Vector3 Pos, float Size)> stars = new();
+        Community community;
+        readonly List<InteractionFlight> flights = new();
+        readonly List<ReturnFlow> returnFlows = new();
+        readonly List<SleepMark> sleepMarks = new();
+        Vector3[] ballPlace = Array.Empty<Vector3>(), wobble = Array.Empty<Vector3>(), wobbleVelocity = Array.Empty<Vector3>();
+        float[] ballFlash = Array.Empty<float>();
+        int[] ballMoons = Array.Empty<int>();
+        float[] ballAngle = Array.Empty<float>(), ballDistance = Array.Empty<float>(), ballHeight = Array.Empty<float>(), ballDrift = Array.Empty<float>();
+        int? selectedBall;
 
-        // Schrift: Für jede Pixelgröße wird ein eigener Satz Buchstaben mit Hinting erzeugt (siehe Schrift.cs).
-        readonly Dictionary<int, Schriftsatz?> saetze = new();
-        readonly Dictionary<int, Font> schriften = new();   // Notlösung, falls FreeType fehlt
-        string? schriftPfad;
-        static readonly int[] zeichen = Enumerable.Range(32, 95).Concat("äöüÄÖÜß„“…·–−×→↑↓≈∞%ΞΨΩЖ".Select(c => (int)c)).Distinct().ToArray();
-        float ui = 1;   // Skalierung der Oberfläche (folgt der Windows-Anzeigeskalierung, mit Schrift −/+ änderbar)
-        const float SchriftStufe = 0.1f;
+        // Font: a separate set of letters with hinting is created for every pixel size (see Typography.cs).
+        readonly Dictionary<int, GlyphSet?> glyphSets = new();
+        readonly Dictionary<int, Font> fonts = new();   // fallback if FreeType is missing
+        string? fontPath;
+        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat("äöüÄÖÜß„“…·–−×→↑↓≈∞%ΞΨΩЖ".Select(c => (int)c)).Distinct().ToArray();
+        float ui = 1;   // scale of the interface (follows the Windows display scaling, adjustable with font −/+)
+        const float FontStep = 0.1f;
 
-        // Maussteuerung: Bedienflächen des letzten Bildes, damit Klicks darauf die 3D-Ansicht nicht drehen.
-        List<Rectangle> uiFlaechen = new(), uiFlaechenNeu = new();
-        Vector2 druckStart;          // wo die linke Maustaste gedrückt wurde (logische Pixel)
-        bool druckAufUi, ziehtKamera, beweisBeimDruck, zeigerHand;
-        Vector2 Maus => Raylib.GetMousePosition() / ui;
-        Camera3D kamera;
-        float gier = 0.6f, nick = 0.35f, abstand = 26f, selbstPuls;
-        Blase? gewaehlt;
-        Vector2 klickStart;
-        // Geschwindigkeit: stufenlos und exponentiell. 1× ist der Standard (zwei Stufen langsamer als früher "Normal").
-        const double TempoStandard = 0.24, TempoMin = 0.02, TempoMax = 4, TempoSchritt = 1.25;
-        static readonly double[] tempoTasten = { 0.1, 0.24, 0.6, 1.6 };
-        double tempo = TempoStandard;
-        bool pausiert;
-        double Leistung => pausiert ? 0 : tempo;
-        string TempoText => pausiert ? "Pause" : $"{tempo / TempoStandard:0.0#}×";
-        bool beweis, hilfe;   // Die Hilfe öffnet sich erst auf Wunsch.
-        float zeitAnsicht;
+        // Mouse control: interface areas of the last frame, so that clicks on them do not rotate the 3D view.
+        List<Rectangle> uiAreas = new(), uiAreasNew = new();
+        Vector2 pressStart;          // where the left mouse button was pressed (logical pixels)
+        bool pressOnUi, draggingCamera, proofOnPress, pointerHand;
+        Vector2 Mouse => Raylib.GetMousePosition() / ui;
+        Camera3D camera;
+        float yaw = 0.6f, pitch = 0.35f, distance = 26f, selfPulse;
+        Bubble? selected;
+        Vector2 clickStart;
+        // Speed: continuous and exponential. 1× is the default (two steps slower than the former "Normal").
+        const double SpeedDefault = 0.24, SpeedMin = 0.02, SpeedMax = 4, SpeedStep = 1.25;
+        static readonly double[] speedKeys = { 0.1, 0.24, 0.6, 1.6 };
+        double speed = SpeedDefault;
+        bool paused;
+        double Rate => paused ? 0 : speed;
+        string SpeedText => paused ? "Pause" : $"{speed / SpeedDefault:0.0#}×";
+        bool proof, help;   // The help only opens on request.
+        float viewTime;
 
-        public Ansicht()
+        public View()
         {
-            NeuesSelbst();
+            NewSelf();
 
             for (int i = 0; i < 700; i++)
             {
                 var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
-                sterne.Add((d * Rnd(90, 160), Rnd(0.05f, 0.25f)));
+                stars.Add((d * Rnd(90, 160), Rnd(0.05f, 0.25f)));
             }
-            // "Es gibt nicht nur mich, sondern noch viele andere. Die sind mir als helle Lichtbälle erschienen."
-            // Lichtball 0 ist dein eigenes Selbst in der Mitte, die anderen schweben in der Ferne.
-            gemeinschaft = new Gemeinschaft(r, 6);
-            int n = gemeinschaft.Baelle.Count;
-            ballOrt = new Vector3[n]; wackel = new Vector3[n]; wackelTempo = new Vector3[n]; ballBlitz = new float[n]; ballMonde = new int[n];
-            ballWinkel = new float[n]; ballAbstand = new float[n]; ballHoehe = new float[n]; ballDrift = new float[n];
+            // "There is not only me, but many others. They appeared to me as bright balls of light."
+            // Light ball 0 is your own Self in the middle, the others float in the distance.
+            community = new Community(r, 6);
+            int n = community.Balls.Count;
+            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballMoons = new int[n];
+            ballAngle = new float[n]; ballDistance = new float[n]; ballHeight = new float[n]; ballDrift = new float[n];
             for (int i = 1; i < n; i++)
             {
-                ballWinkel[i] = i * MathF.Tau / (n - 1) + 0.4f;
-                ballAbstand[i] = Rnd(36, 50);
-                ballHoehe[i] = Rnd(-10, 10);
+                ballAngle[i] = i * MathF.Tau / (n - 1) + 0.4f;
+                ballDistance[i] = Rnd(36, 50);
+                ballHeight[i] = Rnd(-10, 10);
                 ballDrift[i] = Rnd(0.012f, 0.03f) * (r.Next(2) == 0 ? -1 : 1);
-                ballMonde[i] = r.Next(3, 9);
+                ballMoons[i] = r.Next(3, 9);
             }
-            BewegeLichtbaelle(0);
+            MoveLightBalls(0);
         }
 
-        void NeuesSelbst()
+        void NewSelf()
         {
-            selbst = new Selbst(r.Next());
-            selbst.Gestartet += NeueBlase;
-            selbst.Gerechnet += i => { if (blasen.TryGetValue(i, out var b)) { pulse.Add(new(b, 0, true)); b.Puls = 1; } };
-            selbst.Abgeschlossen += i => { if (blasen.TryGetValue(i, out var b)) { b.Rueckkehr = true; if (gewaehlt == b) gewaehlt = null; } };
-            selbst.Abgebrochen += i =>
+            self = new Self(r.Next());
+            self.Started += NewBubble;
+            self.Computed += i => { if (bubbles.TryGetValue(i, out var b)) { pulses.Add(new(b, 0, true)); b.Pulse = 1; } };
+            self.Completed += i => { if (bubbles.TryGetValue(i, out var b)) { b.Returning = true; if (selected == b) selected = null; } };
+            self.Aborted += i =>
             {
-                if (!blasen.TryGetValue(i, out var b)) return;
-                b.Rueckkehr = b.Bluescreen = true;
-                b.StromRest = 0;
-                rueckfluesse.RemoveAll(f => f.Von == b);
-                if (gewaehlt == b) gewaehlt = null;
+                if (!bubbles.TryGetValue(i, out var b)) return;
+                b.Returning = b.Bluescreen = true;
+                b.StreamRest = 0;
+                returnFlows.RemoveAll(f => f.Sender == b);
+                if (selected == b) selected = null;
             };
-            selbst.Echo += (von, zu, _) => { if (blasen.TryGetValue(von, out var a) && blasen.TryGetValue(zu, out var b)) quanten.Add(new(a, b, 0)); };
-            // Vor dem Einschlafen: Der erste Lichtpunkt des Rückmeldungsstroms startet sofort.
-            selbst.Zurueckgemeldet += rm => { if (blasen.TryGetValue(rm.Von, out var b)) { b.StromTakt = 1; b.StromRest = 0.8f; } };
-            foreach (var i in selbst.Aktiv) NeueBlase(i);
+            self.Echo += (sender, target, _) => { if (bubbles.TryGetValue(sender, out var a) && bubbles.TryGetValue(target, out var b)) quantum.Add(new(a, b, 0)); };
+            // Before falling asleep: the first light point of the feedback stream starts immediately.
+            self.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; } };
+            foreach (var i in self.Active) NewBubble(i);
         }
 
         float Rnd(float a, float b) => a + (float)r.NextDouble() * (b - a);
 
-        void NeueBlase(Instanz i)
+        void NewBubble(Reality i)
         {
-            var b = new Blase
+            var b = new Bubble
             {
-                Instanz = i,
-                Bahnradius = i.IstDiese ? 9 : Rnd(7, 16),
-                Neigung = Rnd(-0.45f, 0.45f),
-                Knoten = Rnd(0, MathF.Tau),
+                Reality = i,
+                OrbitRadius = i.IsThis ? 9 : Rnd(7, 16),
+                Tilt = Rnd(-0.45f, 0.45f),
+                Node = Rnd(0, MathF.Tau),
                 Phase = Rnd(0, MathF.Tau),
             };
-            b.Winkel = b.Phase;
-            for (int k = 0; k < b.Teilchen.Length; k++)
+            b.Angle = b.Phase;
+            for (int k = 0; k < b.Particles.Length; k++)
             {
-                b.Teilchen[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)) * 0.6f;
-                b.Tempo[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1));
-                // Ruheplatz: eine flache Mulde am Boden der Blase.
+                b.Particles[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)) * 0.6f;
+                b.Velocity[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1));
+                // Rest place: a flat hollow at the bottom of the bubble.
                 float a = Rnd(0, MathF.Tau), d = MathF.Sqrt(Rnd(0, 1)) * 0.6f;
-                b.Ruheplatz[k] = new Vector3(MathF.Cos(a) * d, -0.98f + Rnd(0, 0.16f) + d * d * 0.35f, MathF.Sin(a) * d);
+                b.RestPlace[k] = new Vector3(MathF.Cos(a) * d, -0.98f + Rnd(0, 0.16f) + d * d * 0.35f, MathF.Sin(a) * d);
             }
-            blasen[i] = b;
+            bubbles[i] = b;
         }
 
-        public void Laufen(string? screenshot, double vorlauf, string? fokus)
+        public void Run(string? screenshot, double warmup, string? focus)
         {
             Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow);
             Raylib.InitWindow(1500, 900, "MindSim 3D: Das Selbst und seine Realitäten");
             Raylib.SetTargetFPS(60);
-            schriftPfad = SucheSchrift();
-            PasseAnBildschirmAn();
-            kamera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
+            fontPath = FindFont();
+            FitToScreen();
+            camera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
 
             if (screenshot != null)
             {
-                // Für Vorschaubilder: eine Weile vorrechnen, dann ein Bild speichern.
-                gewaehlt = blasen.Values.First(b => b.Instanz.IstDiese);
-                if (fokus == "bluescreen") Instanz.AbbruchChance = 0.05;   // nur fürs Vorschaubild
-                for (int f = 0; f < vorlauf * 60; f++) Aktualisiere(1 / 60f);
-                // Auf Wunsch weiterrechnen, bis eine Realität gerade zurückmeldet oder schläft, und sie zeigen.
-                Blase? Gesucht() => fokus switch
+                // For preview images: compute ahead for a while, then save an image.
+                selected = bubbles.Values.First(b => b.Reality.IsThis);
+                if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
+                for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
+                // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
+                Bubble? FocusBubble() => focus switch
                 {
-                    "rueckmeldung" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Zustand == Zustand.MeldetZurueck && rueckfluesse.Count(f => f.Von == b) >= 5),
-                    "abschied" => blasen.Values.FirstOrDefault(b => b.Rueckkehr && !b.Bluescreen && b.RueckkehrT > 0.3f),
-                    "bluescreen" => blasen.Values.FirstOrDefault(b => b.Bluescreen && b.RueckkehrT > 0.3f),
-                    "fremd" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Pfad.Art == Pfadart.Fremd && b.Instanz.Phase >= 1),
-                    "abend" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.HatPhasen && b.Instanz.Phase == 4),
-                    "dunkel" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Pfad.Art == Pfadart.Dunkel && b.Instanz.Phase >= 3),
-                    "schlaf" => blasen.Values.FirstOrDefault(b => !b.Rueckkehr && b.Instanz.Ruht && b.Schlaf > 0.95f && schlafzeichen.Count(a => a.Von == b) >= 2),
+                    "feedback" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.State == State.Reporting && returnFlows.Count(f => f.Sender == b) >= 5),
+                    "farewell" => bubbles.Values.FirstOrDefault(b => b.Returning && !b.Bluescreen && b.ReturnT > 0.3f),
+                    "bluescreen" => bubbles.Values.FirstOrDefault(b => b.Bluescreen && b.ReturnT > 0.3f),
+                    "alien" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Alien && b.Reality.Phase >= 1),
+                    "evening" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.HasPhases && b.Reality.Phase == 4),
+                    "dark" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Dark && b.Reality.Phase >= 3),
+                    "sleep" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Resting && b.Sleep > 0.95f && sleepMarks.Count(a => a.Sender == b) >= 2),
                     _ => null,
                 };
-                for (int f = 0; fokus != null && f < 120 * 60 && Gesucht() == null; f++) Aktualisiere(1 / 60f);
-                if (Gesucht() is { } g) { gewaehlt = g.Rueckkehr ? null : g; abstand = fokus == "schlaf" ? 16 : 22; kamera.Target = g.Position * 0.6f; Aktualisiere(0); }
-                hilfe = fokus == "hilfe";
-                if (hilfe) gewaehlt = null;
-                beweis = fokus == "beweis";
-                for (int f = 0; f < 3; f++) Zeichne();
+                for (int f = 0; focus != null && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
+                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; distance = focus == "sleep" ? 16 : 22; camera.Target = g.Position * 0.6f; Update(0); }
+                help = focus == "help";
+                if (help) selected = null;
+                proof = focus == "proof";
+                for (int f = 0; f < 3; f++) Draw();
                 Raylib.TakeScreenshot(screenshot);
                 Raylib.CloseWindow();
                 return;
@@ -202,566 +202,566 @@ namespace MindSim
 
             while (!Raylib.WindowShouldClose())
             {
-                Eingabe();
-                Aktualisiere(Raylib.GetFrameTime());
-                Zeichne();
+                Input();
+                Update(Raylib.GetFrameTime());
+                Draw();
             }
             Raylib.CloseWindow();
         }
 
-        static string? SucheSchrift()
+        static string? FindFont()
         {
-            string[] kandidaten =
+            string[] candidates =
             {
                 @"C:\Windows\Fonts\segoeui.ttf", @"C:\Windows\Fonts\arial.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
             };
-            return kandidaten.FirstOrDefault(File.Exists);
+            return candidates.FirstOrDefault(File.Exists);
         }
 
-        /// <summary>Nur falls FreeType fehlt: die (weichere) Schrift von raylib.</summary>
-        Font Schrift(int pixel)
+        /// <summary>Only if FreeType is missing: the (softer) raylib font.</summary>
+        Font FontFor(int pixel)
         {
-            if (schriften.TryGetValue(pixel, out var f)) return f;
-            f = schriftPfad != null ? Raylib.LoadFontEx(schriftPfad, pixel, zeichen, zeichen.Length) : Raylib.GetFontDefault();
-            if (schriftPfad != null) Raylib.SetTextureFilter(f.Texture, TextureFilter.Point);
-            schriften[pixel] = f;
+            if (fonts.TryGetValue(pixel, out var f)) return f;
+            f = fontPath != null ? Raylib.LoadFontEx(fontPath, pixel, codepoints, codepoints.Length) : Raylib.GetFontDefault();
+            if (fontPath != null) Raylib.SetTextureFilter(f.Texture, TextureFilter.Point);
+            fonts[pixel] = f;
             return f;
         }
 
-        Schriftsatz? Satz(int pixel)
+        GlyphSet? GlyphSetFor(int pixel)
         {
-            if (!saetze.TryGetValue(pixel, out var s))
+            if (!glyphSets.TryGetValue(pixel, out var s))
             {
-                s = schriftPfad != null ? Schriftsatz.Lade(schriftPfad, pixel, zeichen) : null;
-                saetze[pixel] = s;
+                s = fontPath != null ? GlyphSet.Load(fontPath, pixel, codepoints) : null;
+                glyphSets[pixel] = s;
             }
             return s;
         }
 
         /// <summary>
-        /// Fenster und Oberfläche passend zum Bildschirm. Die Grundgröße folgt der Windows-Anzeigeskalierung
-        /// (z. B. 125 % oder 150 %), die Schrift steht von Anfang an zwei Stufen größer.
+        /// Window and interface fitted to the screen. The base size follows the Windows display scaling
+        /// (e.g. 125 % or 150 %), the font starts out two steps larger.
         /// </summary>
-        void PasseAnBildschirmAn()
+        void FitToScreen()
         {
             int m = Raylib.GetCurrentMonitor();
             int mw = Raylib.GetMonitorWidth(m), mh = Raylib.GetMonitorHeight(m);
             float dpi = Math.Clamp(Raylib.GetWindowScaleDPI().X, 1f, 3f);
-            float basis = mw > 0 && mh > 0 ? Math.Max(1f, Math.Min(dpi, Math.Min(mw * 0.92f / 1400f, mh * 0.88f / 800f))) : dpi;
-            ui = basis + 2 * SchriftStufe;
+            float baseScale = mw > 0 && mh > 0 ? Math.Max(1f, Math.Min(dpi, Math.Min(mw * 0.92f / 1400f, mh * 0.88f / 800f))) : dpi;
+            ui = baseScale + 2 * FontStep;
             if (mw > 0 && mh > 0)
             {
                 int w = (int)Math.Min(1500 * ui, mw * 0.92f), h = (int)Math.Min(900 * ui, mh * 0.88f);
-                // Die Bedienfelder brauchen mindestens etwa 1100 × 640 Punkte.
+                // The panels need at least about 1100 × 640 points.
                 ui = Math.Max(1f, Math.Min(ui, Math.Min(w / 1100f, h / 640f)));
                 Raylib.SetWindowSize(w, h);
                 Raylib.SetWindowPosition((mw - w) / 2, (mh - h) / 2);
             }
-            if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_SKALIERUNG"), System.Globalization.CultureInfo.InvariantCulture, out var s)) ui = Math.Clamp(s, 0.6f, 3f);
+            if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_SCALE"), System.Globalization.CultureInfo.InvariantCulture, out var s)) ui = Math.Clamp(s, 0.6f, 3f);
         }
 
-        // ---------------------------------------------------------------- Eingabe
+        // ---------------------------------------------------------------- Input
 
-        void Eingabe()
+        void Input()
         {
             if (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
             {
-                klickStart = Raylib.GetMousePosition();
-                druckStart = Maus;
-                druckAufUi = beweis || uiFlaechen.Any(f => Raylib.CheckCollisionPointRec(Maus, f));
-                ziehtKamera = !druckAufUi;
-                beweisBeimDruck = beweis;
+                clickStart = Raylib.GetMousePosition();
+                pressStart = Mouse;
+                pressOnUi = proof || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
+                draggingCamera = !pressOnUi;
+                proofOnPress = proof;
             }
-            if (ziehtKamera && (Raylib.IsMouseButtonDown(MouseButton.Left) || Raylib.IsMouseButtonDown(MouseButton.Right)))
+            if (draggingCamera && (Raylib.IsMouseButtonDown(MouseButton.Left) || Raylib.IsMouseButtonDown(MouseButton.Right)))
             {
                 var d = Raylib.GetMouseDelta();
-                gier += d.X * 0.005f;
-                nick = Math.Clamp(nick + d.Y * 0.005f, -1.3f, 1.3f);
+                yaw += d.X * 0.005f;
+                pitch = Math.Clamp(pitch + d.Y * 0.005f, -1.3f, 1.3f);
             }
-            // Ein Klick (ohne Ziehen) in die Szene wählt aus, ins Leere zurück zur Übersicht.
-            if (ziehtKamera && Raylib.IsMouseButtonReleased(MouseButton.Left) && Vector2.Distance(klickStart, Raylib.GetMousePosition()) < 5) Waehle();
-            if (!beweis) abstand = Math.Clamp(abstand - Raylib.GetMouseWheelMove() * 3f, 6, 140);
+            // A click (without dragging) into the scene selects, a click into the void returns to the overview.
+            if (draggingCamera && Raylib.IsMouseButtonReleased(MouseButton.Left) && Vector2.Distance(clickStart, Raylib.GetMousePosition()) < 5) Pick();
+            if (!proof) distance = Math.Clamp(distance - Raylib.GetMouseWheelMove() * 3f, 6, 140);
 
-            if (Raylib.IsKeyPressed(KeyboardKey.Zero) || Raylib.IsKeyPressed(KeyboardKey.Space)) pausiert = !pausiert;
-            for (int k = 1; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) { tempo = tempoTasten[k - 1]; pausiert = false; }
-            if (Raylib.IsKeyPressed(KeyboardKey.B)) beweis = !beweis;
-            if (Raylib.IsKeyPressed(KeyboardKey.H)) hilfe = !hilfe;
-            if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) ui = MathF.Min(3f, ui + SchriftStufe);
-            if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract) || Raylib.IsKeyPressed(KeyboardKey.Slash)) ui = MathF.Max(0.6f, ui - SchriftStufe);
-            if (Raylib.IsKeyPressed(KeyboardKey.D)) { gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr); gewaehlterBall = null; }
-            if (Raylib.IsKeyPressed(KeyboardKey.S)) Interagieren();
-            if (Raylib.IsKeyPressed(KeyboardKey.N)) NeueRealitaet();
+            if (Raylib.IsKeyPressed(KeyboardKey.Zero) || Raylib.IsKeyPressed(KeyboardKey.Space)) paused = !paused;
+            for (int k = 1; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) { speed = speedKeys[k - 1]; paused = false; }
+            if (Raylib.IsKeyPressed(KeyboardKey.B)) proof = !proof;
+            if (Raylib.IsKeyPressed(KeyboardKey.H)) help = !help;
+            if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) ui = MathF.Min(3f, ui + FontStep);
+            if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract) || Raylib.IsKeyPressed(KeyboardKey.Slash)) ui = MathF.Max(0.6f, ui - FontStep);
+            if (Raylib.IsKeyPressed(KeyboardKey.D)) { selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning); selectedBall = null; }
+            if (Raylib.IsKeyPressed(KeyboardKey.S)) Interact();
+            if (Raylib.IsKeyPressed(KeyboardKey.N)) NewReality();
 
-            // Im Schlaf ruht auch das Mindset.
-            var du = selbst.Aktiv.FirstOrDefault(i => i.IstDiese);
-            if (du != null && !du.Ruht)
+            // During sleep the mindset rests too.
+            var you = self.Active.FirstOrDefault(i => i.IsThis);
+            if (you != null && !you.Resting)
             {
                 float dt = Raylib.GetFrameTime();
-                if (Raylib.IsKeyDown(KeyboardKey.Up)) du.Mindset = Math.Clamp(du.Mindset + dt * 0.6, -1, 1);
-                if (Raylib.IsKeyDown(KeyboardKey.Down)) du.Mindset = Math.Clamp(du.Mindset - dt * 0.6, -1, 1);
+                if (Raylib.IsKeyDown(KeyboardKey.Up)) you.Mindset = Math.Clamp(you.Mindset + dt * 0.6, -1, 1);
+                if (Raylib.IsKeyDown(KeyboardKey.Down)) you.Mindset = Math.Clamp(you.Mindset - dt * 0.6, -1, 1);
             }
         }
 
-        /// <summary>Du übst mit: Dein Selbst interagiert mit dem gewählten Selbst, sonst ein zufälliges.</summary>
-        void Interagieren()
+        /// <summary>You practise along: your Self interacts with the selected Self, otherwise a random one.</summary>
+        void Interact()
         {
-            int zu = gewaehlterBall is int g && g > 0 ? g : r.Next(1, gemeinschaft.Baelle.Count);
-            StarteFlug(gemeinschaft.Interagiere(gemeinschaft.Baelle[0], gemeinschaft.Baelle[zu]));
+            int target = selectedBall is int g && g > 0 ? g : r.Next(1, community.Balls.Count);
+            StartFlight(community.Interact(community.Balls[0], community.Balls[target]));
         }
 
-        void NeueRealitaet() { if (selbst.Aktiv.Count < selbst.MaxAktiv) selbst.StarteZufaellig(); }
+        void NewReality() { if (self.Active.Count < self.MaxActive) self.StartRandom(); }
 
-        void Waehle()
+        void Pick()
         {
-            var strahl = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), kamera);
-            gewaehlt = blasen.Values
-                .Where(b => !b.Rueckkehr && Raylib.GetRayCollisionSphere(strahl, b.Position, Blase.Radius * b.Groesse).Hit)
-                .OrderBy(b => Vector3.Distance(kamera.Position, b.Position))
+            var ray = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera);
+            selected = bubbles.Values
+                .Where(b => !b.Returning && Raylib.GetRayCollisionSphere(ray, b.Position, Bubble.Radius * b.Size).Hit)
+                .OrderBy(b => Vector3.Distance(camera.Position, b.Position))
                 .FirstOrDefault();
-            gewaehlterBall = null;
-            if (gewaehlt != null) return;
-            for (int i = 0; i < ballOrt.Length; i++)
-                if (Raylib.GetRayCollisionSphere(strahl, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { gewaehlterBall = i; break; }
+            selectedBall = null;
+            if (selected != null) return;
+            for (int i = 0; i < ballPlace.Length; i++)
+                if (Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { selectedBall = i; break; }
         }
 
-        Vector3 BallPos(int i) => ballOrt[i] + wackel[i];
+        Vector3 BallPos(int i) => ballPlace[i] + wobble[i];
 
-        void StarteFlug(Interaktion s)
+        void StartFlight(Interaction s)
         {
-            int von = gemeinschaft.Baelle.IndexOf(s.Von), zu = gemeinschaft.Baelle.IndexOf(s.Zu);
-            // Ein Fehlversuch fliegt am Ziel vorbei.
-            var ablenkung = s.Treffer ? Vector3.Zero : Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * Rnd(6, 11);
-            float dauer = Vector3.Distance(ballOrt[von], ballOrt[zu]) / 22f;
-            fluege.Add(new(s, von, zu, ablenkung, 0, dauer));
+            int sender = community.Balls.IndexOf(s.Sender), target = community.Balls.IndexOf(s.Target);
+            // A failed attempt flies past the target.
+            var deflection = s.Hit ? Vector3.Zero : Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * Rnd(6, 11);
+            float duration = Vector3.Distance(ballPlace[sender], ballPlace[target]) / 22f;
+            flights.Add(new(s, sender, target, deflection, 0, duration));
         }
 
-        /// <summary>Die Selbste in der Ferne schwirren langsam umher: weite, gemächliche Bahnen mit kleinen Schleifen.</summary>
-        void BewegeLichtbaelle(float dt)
+        /// <summary>The Selves in the distance buzz around slowly: wide, leisurely orbits with small loops.</summary>
+        void MoveLightBalls(float dt)
         {
-            float t = zeitAnsicht;
-            for (int i = 1; i < ballOrt.Length; i++)
+            float t = viewTime;
+            for (int i = 1; i < ballPlace.Length; i++)
             {
-                ballWinkel[i] += dt * ballDrift[i];
-                float d = ballAbstand[i] + MathF.Sin(t * 0.07f + i * 1.3f) * 5;
-                float y = ballHoehe[i] + MathF.Sin(t * 0.05f + i * 2.1f) * 5;
-                var schleife = new Vector3(MathF.Sin(t * 0.23f + i), MathF.Sin(t * 0.19f + i * 2) * 0.6f, MathF.Cos(t * 0.21f + i)) * 1.6f;
-                ballOrt[i] = new Vector3(MathF.Cos(ballWinkel[i]) * d, y, MathF.Sin(ballWinkel[i]) * d) + schleife;
+                ballAngle[i] += dt * ballDrift[i];
+                float d = ballDistance[i] + MathF.Sin(t * 0.07f + i * 1.3f) * 5;
+                float y = ballHeight[i] + MathF.Sin(t * 0.05f + i * 2.1f) * 5;
+                var loop = new Vector3(MathF.Sin(t * 0.23f + i), MathF.Sin(t * 0.19f + i * 2) * 0.6f, MathF.Cos(t * 0.21f + i)) * 1.6f;
+                ballPlace[i] = new Vector3(MathF.Cos(ballAngle[i]) * d, y, MathF.Sin(ballAngle[i]) * d) + loop;
             }
         }
 
-        void AktualisiereLichtbaelle(float dt)
+        void UpdateLightBalls(float dt)
         {
-            BewegeLichtbaelle(dt);
-            var neu = gemeinschaft.Ueben(Leistung * dt * 1.8);
-            if (neu != null) StarteFlug(neu);
+            MoveLightBalls(dt);
+            var fresh = community.Practise(Rate * dt * 1.8);
+            if (fresh != null) StartFlight(fresh);
 
-            for (int k = fluege.Count - 1; k >= 0; k--)
+            for (int k = flights.Count - 1; k >= 0; k--)
             {
-                var f = fluege[k];
-                f.T += dt / f.Dauer;
+                var f = flights[k];
+                f.T += dt / f.Duration;
                 if (f.T >= 1)
                 {
-                    if (f.Interaktion.Treffer)
+                    if (f.Interaction.Hit)
                     {
-                        // Getroffen: Der Lichtball wackelt, je nach Kraft zart oder heftig, und leuchtet kurz auf.
-                        var richtung = Vector3.Normalize(ballOrt[f.Zu] - ballOrt[f.Von] + new Vector3(0.01f, 0, 0));
-                        wackelTempo[f.Zu] += richtung * (float)f.Interaktion.Staerke * 6f;
-                        ballBlitz[f.Zu] = 1;
-                        if (f.Zu == 0) selbstPuls = MathF.Max(selbstPuls, 0.6f * (float)f.Interaktion.Staerke);
+                        // Hit: the light ball wobbles, gently or violently depending on the force, and lights up briefly.
+                        var direction = Vector3.Normalize(ballPlace[f.Target] - ballPlace[f.Sender] + new Vector3(0.01f, 0, 0));
+                        wobbleVelocity[f.Target] += direction * (float)f.Interaction.Strength * 6f;
+                        ballFlash[f.Target] = 1;
+                        if (f.Target == 0) selfPulse = MathF.Max(selfPulse, 0.6f * (float)f.Interaction.Strength);
                     }
-                    fluege.RemoveAt(k);
+                    flights.RemoveAt(k);
                 }
-                else fluege[k] = f;
+                else flights[k] = f;
             }
 
-            for (int i = 0; i < wackel.Length; i++)
+            for (int i = 0; i < wobble.Length; i++)
             {
-                // Gedämpfte Feder: Nach der Interaktion schwingt der Lichtball an seinen Platz zurück.
-                wackelTempo[i] += (-wackel[i] * 12f - wackelTempo[i] * 2.5f) * dt;
-                wackel[i] += wackelTempo[i] * dt;
-                ballBlitz[i] = MathF.Max(0, ballBlitz[i] - dt * 1.2f);
+                // Damped spring: after the interaction the light ball swings back to its place.
+                wobbleVelocity[i] += (-wobble[i] * 12f - wobbleVelocity[i] * 2.5f) * dt;
+                wobble[i] += wobbleVelocity[i] * dt;
+                ballFlash[i] = MathF.Max(0, ballFlash[i] - dt * 1.2f);
             }
         }
 
-        // ---------------------------------------------------------------- Aktualisieren
+        // ---------------------------------------------------------------- Update
 
-        void Aktualisiere(float dt)
+        void Update(float dt)
         {
-            zeitAnsicht += dt;
-            if (!beweis) selbst.Rechne(Leistung * dt);
-            // Neue Realitäten entstehen im Takt der Geschwindigkeit: bei 1× etwa alle 30 Sekunden (zufällig).
-            if (!beweis && !pausiert) selbst.Entstehen(dt * tempo / TempoStandard);
-            selbstPuls = MathF.Max(0, selbstPuls - dt);
+            viewTime += dt;
+            if (!proof) self.Compute(Rate * dt);
+            // New realities appear at the pace of the speed: at 1× about every 30 seconds (random).
+            if (!proof && !paused) self.Spawn(dt * speed / SpeedDefault);
+            selfPulse = MathF.Max(0, selfPulse - dt);
 
-            AktualisiereLichtbaelle(dt);
-            var ziel = gewaehlt?.Position ?? (gewaehlterBall is int gb ? BallPos(gb) : Vector3.Zero);
-            kamera.Target = Vector3.Lerp(kamera.Target, ziel * 0.6f, MathF.Min(1, dt * 2));
-            kamera.Position = kamera.Target + new Vector3(MathF.Cos(nick) * MathF.Sin(gier), MathF.Sin(nick), MathF.Cos(nick) * MathF.Cos(gier)) * abstand;
+            UpdateLightBalls(dt);
+            var target = selected?.Position ?? (selectedBall is int gb ? BallPos(gb) : Vector3.Zero);
+            camera.Target = Vector3.Lerp(camera.Target, target * 0.6f, MathF.Min(1, dt * 2));
+            camera.Position = camera.Target + new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
 
-            // Vom Selbst ausgegebene Funken: gute Ereignisse golden, schlechte dunkelrot.
-            while (selbst.Protokoll.Count > gelesen) Ereignis(selbst.Protokoll[gelesen++]);
-            if (gelesen > 150) { selbst.Protokoll.RemoveRange(0, 50); gelesen -= 50; }
+            // Sparks emitted by the Self: good events golden, bad ones dark red.
+            while (self.Log.Count > readCount) Happening(self.Log[readCount++]);
+            if (readCount > 150) { self.Log.RemoveRange(0, 50); readCount -= 50; }
 
-            foreach (var b in blasen.Values.ToList()) AktualisiereBlase(b, dt);
+            foreach (var b in bubbles.Values.ToList()) UpdateBubble(b, dt);
 
-            for (int k = funken.Count - 1; k >= 0; k--)
+            for (int k = sparks.Count - 1; k >= 0; k--)
             {
-                var f = funken[k];
-                f.Leben -= dt; f.Pos += f.Tempo * dt; f.Tempo *= 1 - dt * 1.5f;
-                if (f.Leben <= 0) funken.RemoveAt(k); else funken[k] = f;
+                var f = sparks[k];
+                f.Life -= dt; f.Pos += f.Velocity * dt; f.Velocity *= 1 - dt * 1.5f;
+                if (f.Life <= 0) sparks.RemoveAt(k); else sparks[k] = f;
             }
-            for (int k = pulse.Count - 1; k >= 0; k--)
+            for (int k = pulses.Count - 1; k >= 0; k--)
             {
-                var p = pulse[k]; p.T += dt * 2.2f;
-                if (p.T >= 1) pulse.RemoveAt(k); else pulse[k] = p;
+                var p = pulses[k]; p.T += dt * 2.2f;
+                if (p.T >= 1) pulses.RemoveAt(k); else pulses[k] = p;
             }
-            for (int k = quanten.Count - 1; k >= 0; k--)
+            for (int k = quantum.Count - 1; k >= 0; k--)
             {
-                var q = quanten[k]; q.T += dt * 0.5f;
-                if (q.T >= 1) quanten.RemoveAt(k); else quanten[k] = q;
+                var q = quantum[k]; q.T += dt * 0.5f;
+                if (q.T >= 1) quantum.RemoveAt(k); else quantum[k] = q;
             }
-            // Rückmeldungsstrom: Kommt ein Lichtpunkt beim Selbst an, leuchtet es ganz leicht auf.
-            for (int k = rueckfluesse.Count - 1; k >= 0; k--)
+            // Feedback stream: when a light point reaches the Self, it lights up very slightly.
+            for (int k = returnFlows.Count - 1; k >= 0; k--)
             {
-                var f = rueckfluesse[k]; f.T += dt / f.Dauer;
-                if (f.T >= 1 || !blasen.ContainsKey(f.Von.Instanz)) { if (f.T >= 1) selbstPuls = MathF.Max(selbstPuls, 0.22f); rueckfluesse.RemoveAt(k); }
-                else rueckfluesse[k] = f;
+                var f = returnFlows[k]; f.T += dt / f.Duration;
+                if (f.T >= 1 || !bubbles.ContainsKey(f.Sender.Reality)) { if (f.T >= 1) selfPulse = MathF.Max(selfPulse, 0.22f); returnFlows.RemoveAt(k); }
+                else returnFlows[k] = f;
             }
-            for (int k = schlafzeichen.Count - 1; k >= 0; k--)
+            for (int k = sleepMarks.Count - 1; k >= 0; k--)
             {
-                var a = schlafzeichen[k]; a.T += dt / 3.4f;
-                if (a.T >= 1 || !blasen.ContainsKey(a.Von.Instanz)) schlafzeichen.RemoveAt(k); else schlafzeichen[k] = a;
+                var a = sleepMarks[k]; a.T += dt / 3.4f;
+                if (a.T >= 1 || !bubbles.ContainsKey(a.Sender.Reality)) sleepMarks.RemoveAt(k); else sleepMarks[k] = a;
             }
         }
 
-        int gelesen;
+        int readCount;
 
-        void Ereignis(Eintrag e)
+        void Happening(Entry e)
         {
-            if (!blasen.TryGetValue(e.Quelle, out var b) || e.Art == Art.Signal) return;
-            var farbe = e.Art == Art.Gut ? new Color(255, 205, 80, 255) : new Color(200, 40, 50, 255);
+            if (!bubbles.TryGetValue(e.Source, out var b) || e.Kind == Kind.Signal) return;
+            var color = e.Kind == Kind.Good ? new Color(255, 205, 80, 255) : new Color(200, 40, 50, 255);
             for (int k = 0; k < 14; k++)
             {
                 var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
-                funken.Add(new(b.Position + d * Blase.Radius, d * Rnd(1.5f, 4f), farbe, Rnd(0.6f, 1.4f)));
+                sparks.Add(new(b.Position + d * Bubble.Radius, d * Rnd(1.5f, 4f), color, Rnd(0.6f, 1.4f)));
             }
         }
 
-        void AktualisiereBlase(Blase b, float dt)
+        void UpdateBubble(Bubble b, float dt)
         {
-            var i = b.Instanz;
+            var i = b.Reality;
 
             if (b.Bluescreen)
             {
-                // Bluescreen: Alles friert ein (die Teilchen bewegen sich nicht mehr), die Blase wird blau,
-                // am Ende fällt sie zusammen wie ein alter Bildschirm, der ausgeht. Kein Licht wandert zum Selbst.
-                b.RueckkehrT += dt / 3.6f;
-                b.Groesse = b.RueckkehrT < 0.75f ? 1 : MathF.Max(0, 1 - Glatt((b.RueckkehrT - 0.75f) / 0.25f));
-                if (b.RueckkehrT >= 1) blasen.Remove(i);
+                // Blue screen: everything freezes (the particles no longer move), the bubble turns blue,
+                // in the end it collapses like an old screen being switched off. No light travels to the Self.
+                b.ReturnT += dt / 3.6f;
+                b.Size = b.ReturnT < 0.75f ? 1 : MathF.Max(0, 1 - Smooth((b.ReturnT - 0.75f) / 0.25f));
+                if (b.ReturnT >= 1) bubbles.Remove(i);
                 return;
             }
 
-            if (b.Rueckkehr)
+            if (b.Returning)
             {
-                // Abschied: Die Blase zieht sich leuchtend zusammen, ihre Teilchen wirbeln zur Mitte,
-                // dann wandert das Ergebnis als Lichtkugel zum Selbst.
-                b.RueckkehrT += dt / 3.2f;
-                float zusammen = Math.Clamp(b.RueckkehrT / 0.4f, 0, 1);
-                b.Groesse = 1 - Glatt(zusammen);
-                var drehung = Quaternion.CreateFromAxisAngle(Vector3.UnitY, dt * (1.5f + 8 * zusammen));
-                for (int k = 0; k < b.Teilchen.Length; k++) b.Teilchen[k] = Vector3.Transform(b.Teilchen[k], drehung);
-                if (zusammen >= 1 && !b.Verpufft)
+                // Farewell: the bubble contracts glowing, its particles swirl to the center,
+                // then the result travels to the Self as a ball of light.
+                b.ReturnT += dt / 3.2f;
+                float contracted = Math.Clamp(b.ReturnT / 0.4f, 0, 1);
+                b.Size = 1 - Smooth(contracted);
+                var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, dt * (1.5f + 8 * contracted));
+                for (int k = 0; k < b.Particles.Length; k++) b.Particles[k] = Vector3.Transform(b.Particles[k], rotation);
+                if (contracted >= 1 && !b.Dissolved)
                 {
-                    b.Verpufft = true;
+                    b.Dissolved = true;
                     for (int k = 0; k < 26; k++)
                     {
                         var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
-                        funken.Add(new(b.Position, d * Rnd(1.5f, 4.5f), new Color(255, 240, 200, 255), Rnd(0.6f, 1.3f)));
+                        sparks.Add(new(b.Position, d * Rnd(1.5f, 4.5f), new Color(255, 240, 200, 255), Rnd(0.6f, 1.3f)));
                     }
                 }
-                if (b.RueckkehrT >= 1) { blasen.Remove(i); selbstPuls = 1.2f; }
+                if (b.ReturnT >= 1) { bubbles.Remove(i); selfPulse = 1.2f; }
                 return;
             }
 
-            b.Groesse = MathF.Min(1, b.Groesse + dt * 0.7f);
-            b.Puls = MathF.Max(0, b.Puls - dt * 3);
-            bool ruht = i.Ruht;
-            b.Schlaf = ruht ? MathF.Min(1, b.Schlaf + dt * 0.6f) : MathF.Max(0, b.Schlaf - dt * 1.5f);
+            b.Size = MathF.Min(1, b.Size + dt * 0.7f);
+            b.Pulse = MathF.Max(0, b.Pulse - dt * 3);
+            bool resting = i.Resting;
+            b.Sleep = resting ? MathF.Min(1, b.Sleep + dt * 0.6f) : MathF.Max(0, b.Sleep - dt * 1.5f);
 
-            // Die Bahn bewegt sich nur mit der subjektiven Zeit der Realität. Schläft sie, steht sie still.
-            float zielWinkel = b.Phase + i.SubjektiveZeit * 0.09f;
-            b.Winkel += (zielWinkel - b.Winkel) * MathF.Min(1, dt * 1.5f);
-            var p = new Vector3(MathF.Cos(b.Winkel) * b.Bahnradius, 0, MathF.Sin(b.Winkel) * b.Bahnradius);
-            p = Vector3.Transform(p, Quaternion.CreateFromAxisAngle(Vector3.UnitX, b.Neigung) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Knoten));
+            // The orbit only moves with the subjective time of the reality. While it sleeps, it stands still.
+            float targetAngle = b.Phase + i.SubjectiveTime * 0.09f;
+            b.Angle += (targetAngle - b.Angle) * MathF.Min(1, dt * 1.5f);
+            var p = new Vector3(MathF.Cos(b.Angle) * b.OrbitRadius, 0, MathF.Sin(b.Angle) * b.OrbitRadius);
+            p = Vector3.Transform(p, Quaternion.CreateFromAxisAngle(Vector3.UnitX, b.Tilt) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Node));
             b.Position = p;
 
-            // Licht: Beim Einschlafen sinkt es langsam, im Schlaf atmet es ruhig. Im Nachtmodus springt es sofort herunter.
-            float zielLicht = i.Nachtmodus > 0 ? 0.12f
-                            : ruht ? 0.3f + 0.07f * Atem(b)
-                            : i.Zustand == Zustand.MeldetZurueck ? 0.7f : 1f;
-            if (i.Nachtmodus > 0) b.Licht = zielLicht;
-            else b.Licht += (zielLicht - b.Licht) * MathF.Min(1, dt * 0.8f);
+            // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it drops immediately.
+            float targetLight = i.NightMode > 0 ? 0.12f
+                            : resting ? 0.3f + 0.07f * Breath(b)
+                            : i.State == State.Reporting ? 0.7f : 1f;
+            if (i.NightMode > 0) b.Light = targetLight;
+            else b.Light += (targetLight - b.Light) * MathF.Min(1, dt * 0.8f);
 
-            // Kurz vor dem Einschlafen: Die Rückmeldung fließt als Strom kleiner Lichtpunkte zum Selbst.
-            if (b.StromRest > 0 && Leistung > 0)
+            // Shortly before falling asleep: the feedback flows as a stream of small light points to the Self.
+            if (b.StreamRest > 0 && Rate > 0)
             {
-                b.StromRest -= dt;
-                b.StromTakt += dt * 9f;
-                var farbe = Raylib.ColorFromHSV(i.Physik.Farbton, 0.35f, 1f);
-                while (b.StromTakt >= 1)
+                b.StreamRest -= dt;
+                b.StreamTimer += dt * 9f;
+                var color = Raylib.ColorFromHSV(i.Physics.Hue, 0.35f, 1f);
+                while (b.StreamTimer >= 1)
                 {
-                    b.StromTakt -= 1;
-                    rueckfluesse.Add(new(b, 0, Rnd(1.2f, 1.6f), Rnd(0, MathF.Tau), farbe));
+                    b.StreamTimer -= 1;
+                    returnFlows.Add(new(b, 0, Rnd(1.2f, 1.6f), Rnd(0, MathF.Tau), color));
                 }
             }
 
-            if (ruht)
+            if (resting)
             {
-                // Ruhen: Die Realität pausiert und wechselwirkt mit nichts. Ihre Teilchen legen sich in einer
-                // Mulde am Boden der Blase nieder und heben und senken sich mit dem ruhigen Atem.
-                float atem = Atem(b);
-                for (int k = 0; k < b.Teilchen.Length; k++)
+                // Resting: the reality pauses and interacts with nothing. Its particles lie down in a
+                // hollow at the bottom of the bubble and rise and fall with the calm breath.
+                float breath = Breath(b);
+                for (int k = 0; k < b.Particles.Length; k++)
                 {
-                    var ziel = b.Ruheplatz[k] + new Vector3(0, atem * 0.05f + MathF.Sin(zeitAnsicht * 0.8f + k) * 0.015f, 0);
-                    b.Teilchen[k] = Vector3.Lerp(b.Teilchen[k], ziel, MathF.Min(1, dt * 0.9f));
+                    var target = b.RestPlace[k] + new Vector3(0, breath * 0.05f + MathF.Sin(viewTime * 0.8f + k) * 0.015f, 0);
+                    b.Particles[k] = Vector3.Lerp(b.Particles[k], target, MathF.Min(1, dt * 0.9f));
                 }
-                // Ab und zu steigt ein kleines "z" auf.
-                b.ZeichenTakt -= dt;
-                if (b.ZeichenTakt <= 0 && b.Schlaf > 0.5f)
+                // Now and then a small "z" rises.
+                b.MarkTimer -= dt;
+                if (b.MarkTimer <= 0 && b.Sleep > 0.5f)
                 {
-                    b.ZeichenTakt = Rnd(0.9f, 1.4f);
-                    schlafzeichen.Add(new(b, new Vector3(Rnd(-0.5f, 0.5f), 0, Rnd(-0.5f, 0.5f)), 0));
+                    b.MarkTimer = Rnd(0.9f, 1.4f);
+                    sleepMarks.Add(new(b, new Vector3(Rnd(-0.5f, 0.5f), 0, Rnd(-0.5f, 0.5f)), 0));
                 }
                 return;
             }
 
-            // Teilchen in der Blase gehorchen den festen Gesetzen genau dieser Instanz.
-            var ph = i.Physik;
-            float g = (float)ph.Gravitation * 0.12f, c = (float)ph.Lichtgeschwindigkeit * 1.4f, el = (float)ph.Elastizitaet;
-            float innen = Blase.Radius * 0.85f;
-            for (int k = 0; k < b.Teilchen.Length; k++)
+            // Particles in the bubble obey the fixed laws of exactly this reality.
+            var ph = i.Physics;
+            float g = (float)ph.Gravity * 0.12f, c = (float)ph.LightSpeed * 1.4f, el = (float)ph.Elasticity;
+            float inner = Bubble.Radius * 0.85f;
+            for (int k = 0; k < b.Particles.Length; k++)
             {
-                var v = b.Tempo[k];
+                var v = b.Velocity[k];
                 v.Y -= g * dt;
                 if (v.Length() > c) v = Vector3.Normalize(v) * c;
                 if (v.Length() < 0.2f) v += new Vector3(Rnd(-1, 1), Rnd(0, 2), Rnd(-1, 1)) * 0.5f;
-                var pos = b.Teilchen[k] + v * dt;
-                if (pos.Length() > innen)
+                var pos = b.Particles[k] + v * dt;
+                if (pos.Length() > inner)
                 {
                     var n = Vector3.Normalize(pos);
                     v = (v - 2 * Vector3.Dot(v, n) * n) * el;
-                    pos = n * innen;
+                    pos = n * inner;
                 }
-                b.Teilchen[k] = pos; b.Tempo[k] = v;
+                b.Particles[k] = pos; b.Velocity[k] = v;
             }
         }
 
-        // ---------------------------------------------------------------- Zeichnen
+        // ---------------------------------------------------------------- Drawing
 
-        static Color MindsetFarbe(double m)
+        static Color MindsetColor(double m)
         {
             var neutral = new Vector3(150, 150, 175);
-            var ziel = m >= 0 ? new Vector3(255, 205, 70) : new Vector3(220, 50, 60);
-            var v = Vector3.Lerp(neutral, ziel, (float)Math.Abs(m));
+            var target = m >= 0 ? new Vector3(255, 205, 70) : new Vector3(220, 50, 60);
+            var v = Vector3.Lerp(neutral, target, (float)Math.Abs(m));
             return new Color((int)v.X, (int)v.Y, (int)v.Z, 255);
         }
 
-        static Color Mische(Color a, Color b, float t) =>
+        static Color Mix(Color a, Color b, float t) =>
             new((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t), (byte)(a.A + (b.A - a.A) * t));
         static Color Alpha(Color c, float a) => new(c.R, c.G, c.B, (byte)Math.Clamp(a * 255, 0, 255));
-        static Color Hell(Color c, float f) => new((byte)Math.Min(255, c.R * f), (byte)Math.Min(255, c.G * f), (byte)Math.Min(255, c.B * f), c.A);
+        static Color Brighten(Color c, float f) => new((byte)Math.Min(255, c.R * f), (byte)Math.Min(255, c.G * f), (byte)Math.Min(255, c.B * f), c.A);
 
-        void Zeichne()
+        void Draw()
         {
             Raylib.BeginDrawing();
             Raylib.ClearBackground(new Color(4, 5, 14, 255));
-            Raylib.BeginMode3D(kamera);
+            Raylib.BeginMode3D(camera);
 
-            foreach (var (pos, gr) in sterne) Raylib.DrawSphereEx(pos, gr, 3, 4, new Color(180, 190, 230, 200));
-            ZeichneLichtbaelle();
-            ZeichneSelbst();
+            foreach (var (pos, gr) in stars) Raylib.DrawSphereEx(pos, gr, 3, 4, new Color(180, 190, 230, 200));
+            DrawLightBalls();
+            DrawSelf();
 
-            foreach (var b in blasen.Values)
+            foreach (var b in bubbles.Values)
             {
-                if (b.Groesse <= 0.01f) continue;
-                // Lebensfaden: das Selbst rechnet diese Instanz.
-                // Beim Bluescreen ist er gerissen.
+                if (b.Size <= 0.01f) continue;
+                // Life thread: the Self computes this reality.
+                // With a blue screen it is torn.
                 if (!b.Bluescreen)
-                    Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Instanz.Physik.Farbton, 0.4f, 0.9f), 0.18f + b.Licht * 0.15f));
-                // Teilchen
-                var tf = Hell(Raylib.ColorFromHSV(b.Instanz.Physik.Farbton, 0.7f, 1f), 0.25f + 0.75f * b.Licht);
-                foreach (var t in b.Teilchen) Raylib.DrawSphereEx(b.Position + t * b.Groesse, 0.06f * b.Groesse, 4, 5, tf);
+                    Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), 0.18f + b.Light * 0.15f));
+                // Particles
+                var tf = Brighten(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.7f, 1f), 0.25f + 0.75f * b.Light);
+                foreach (var t in b.Particles) Raylib.DrawSphereEx(b.Position + t * b.Size, 0.06f * b.Size, 4, 5, tf);
             }
 
-            foreach (var p in pulse)
+            foreach (var p in pulses)
             {
-                if (p.Ziel.Rueckkehr) continue;
-                Raylib.DrawSphereEx(Vector3.Lerp(Vector3.Zero, p.Ziel.Position, p.T), 0.12f, 6, 6, new Color(220, 235, 255, 230));
+                if (p.Target.Returning) continue;
+                Raylib.DrawSphereEx(Vector3.Lerp(Vector3.Zero, p.Target.Position, p.T), 0.12f, 6, 6, new Color(220, 235, 255, 230));
             }
 
-            // Rückmeldungsstrom vor dem Einschlafen: Lichtpunkte in der Farbe der Realität, mit kurzem Schweif.
-            foreach (var f in rueckfluesse)
+            // Feedback stream before falling asleep: light points in the color of the reality, with a short tail.
+            foreach (var f in returnFlows)
             {
-                if (f.Von.Rueckkehr) continue;
-                var pos = RueckflussOrt(f, f.T);
-                float sichtbar = MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6));
-                Raylib.DrawLine3D(RueckflussOrt(f, f.T - 0.05f), pos, Alpha(f.Farbe, 0.25f * sichtbar));
-                Raylib.DrawSphereEx(pos, 0.06f, 6, 6, Alpha(f.Farbe, 0.65f * sichtbar));
+                if (f.Sender.Returning) continue;
+                var pos = ReturnFlowPlace(f, f.T);
+                float visible = MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6));
+                Raylib.DrawLine3D(ReturnFlowPlace(f, f.T - 0.05f), pos, Alpha(f.Color, 0.25f * visible));
+                Raylib.DrawSphereEx(pos, 0.06f, 6, 6, Alpha(f.Color, 0.65f * visible));
             }
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
-            foreach (var f in rueckfluesse)
-                if (!f.Von.Rueckkehr)
-                    Raylib.DrawSphereEx(RueckflussOrt(f, f.T), 0.13f, 6, 6, Alpha(f.Farbe, 0.08f * MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6))));
+            foreach (var f in returnFlows)
+                if (!f.Sender.Returning)
+                    Raylib.DrawSphereEx(ReturnFlowPlace(f, f.T), 0.13f, 6, 6, Alpha(f.Color, 0.08f * MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6))));
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
 
-            // Rückkehrende Ergebnisse: erst ein Aufleuchten, wo die Blase war, dann die Lichtkugel auf dem Weg zum Selbst.
-            foreach (var b in blasen.Values.Where(b => b.Rueckkehr && !b.Bluescreen))
+            // Returning results: first a flash where the bubble was, then the ball of light on its way to the Self.
+            foreach (var b in bubbles.Values.Where(b => b.Returning && !b.Bluescreen))
             {
-                float zusammen = Math.Clamp(b.RueckkehrT / 0.4f, 0, 1);
-                float blitz = zusammen < 1 ? zusammen * zusammen : MathF.Max(0, 1 - (b.RueckkehrT - 0.4f) * 4);
-                float weg = Glatt(Math.Clamp((b.RueckkehrT - 0.35f) / 0.65f, 0, 1));
-                var pos = Vector3.Lerp(b.Position, Vector3.Zero, weg);
-                float kugel = 0.1f + 0.25f * MathF.Min(1, zusammen * 1.3f);
-                Raylib.DrawSphereEx(pos, kugel, 10, 10, Color.White);
-                if (weg > 0) Raylib.DrawLine3D(b.Position, pos, new Color(255, 255, 255, (int)(120 * (1 - weg))));
+                float contracted = Math.Clamp(b.ReturnT / 0.4f, 0, 1);
+                float flash = contracted < 1 ? contracted * contracted : MathF.Max(0, 1 - (b.ReturnT - 0.4f) * 4);
+                float way = Smooth(Math.Clamp((b.ReturnT - 0.35f) / 0.65f, 0, 1));
+                var pos = Vector3.Lerp(b.Position, Vector3.Zero, way);
+                float sphere = 0.1f + 0.25f * MathF.Min(1, contracted * 1.3f);
+                Raylib.DrawSphereEx(pos, sphere, 10, 10, Color.White);
+                if (way > 0) Raylib.DrawLine3D(b.Position, pos, new Color(255, 255, 255, (int)(120 * (1 - way))));
                 Rlgl.DisableDepthMask();
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(b.Position, Blase.Radius * (0.4f + 0.9f * blitz), 14, 14, new Color(255, 235, 200, (int)(90 * blitz)));
-                Raylib.DrawSphereEx(pos, kugel * 3, 10, 10, new Color(255, 240, 210, 50));
+                Raylib.DrawSphereEx(b.Position, Bubble.Radius * (0.4f + 0.9f * flash), 14, 14, new Color(255, 235, 200, (int)(90 * flash)));
+                Raylib.DrawSphereEx(pos, sphere * 3, 10, 10, new Color(255, 240, 210, 50));
                 Raylib.EndBlendMode();
                 Rlgl.EnableDepthMask();
             }
 
-            // Quantenechos: verschränkte Wellenlinie zwischen zwei Instanzen ("eventuell").
-            foreach (var q in quanten)
+            // Quantum echoes: entangled wavy line between two realities ("possibly").
+            foreach (var q in quantum)
             {
-                Vector3 a = q.Von.Position, z = q.Zu.Position;
-                var quer = Vector3.Normalize(Vector3.Cross(z - a, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
-                Vector3 alt = a;
+                Vector3 a = q.Sender.Position, z = q.Target.Position;
+                var cross = Vector3.Normalize(Vector3.Cross(z - a, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+                Vector3 old = a;
                 for (int s = 1; s <= 40; s++)
                 {
                     float u = s / 40f;
-                    var neu = Vector3.Lerp(a, z, u) + quer * MathF.Sin(u * 30 - zeitAnsicht * 10) * 0.35f * MathF.Sin(u * MathF.PI)
+                    var fresh = Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
                               + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
-                    float hell = MathF.Max(0, 1 - MathF.Abs(u - q.T) * 4);
-                    Raylib.DrawLine3D(alt, neu, new Color(80, 240, 255, (int)(40 + 215 * hell)));
-                    alt = neu;
+                    float bright = MathF.Max(0, 1 - MathF.Abs(u - q.T) * 4);
+                    Raylib.DrawLine3D(old, fresh, new Color(80, 240, 255, (int)(40 + 215 * bright)));
+                    old = fresh;
                 }
             }
 
-            foreach (var f in funken) Raylib.DrawSphereEx(f.Pos, 0.07f, 4, 4, Alpha(f.Farbe, Math.Clamp(f.Leben, 0, 1)));
+            foreach (var f in sparks) Raylib.DrawSphereEx(f.Pos, 0.07f, 4, 4, Alpha(f.Color, Math.Clamp(f.Life, 0, 1)));
 
-            // Durchsichtige Hüllen zuletzt.
+            // Transparent shells last.
             Rlgl.DisableDepthMask();
-            foreach (var b in blasen.Values.OrderByDescending(b => Vector3.Distance(kamera.Position, b.Position)))
+            foreach (var b in bubbles.Values.OrderByDescending(b => Vector3.Distance(camera.Position, b.Position)))
             {
-                if (b.Groesse <= 0.01f) continue;
-                var i = b.Instanz;
+                if (b.Size <= 0.01f) continue;
+                var i = b.Reality;
                 if (b.Bluescreen)
                 {
-                    // Flackern in den ersten Augenblicken, dann stehendes Blau.
-                    float flacker = b.RueckkehrT < 0.08f && ((int)(zeitAnsicht * 30) & 1) == 0 ? 0.3f : 1f;
-                    float rb = Blase.Radius * b.Groesse;
-                    Raylib.DrawSphereEx(b.Position, rb, 18, 18, Alpha(BluescreenBlau, 0.55f * flacker));
-                    Raylib.DrawSphereWires(b.Position, rb * 1.02f, 8, 12, Alpha(new Color(150, 190, 255, 255), 0.5f * flacker));
+                    // Flicker in the first moments, then a steady blue.
+                    float flicker = b.ReturnT < 0.08f && ((int)(viewTime * 30) & 1) == 0 ? 0.3f : 1f;
+                    float rb = Bubble.Radius * b.Size;
+                    Raylib.DrawSphereEx(b.Position, rb, 18, 18, Alpha(BluescreenBlue, 0.55f * flicker));
+                    Raylib.DrawSphereWires(b.Position, rb * 1.02f, 8, 12, Alpha(new Color(150, 190, 255, 255), 0.5f * flicker));
                     continue;
                 }
-                // Im Schlaf hebt und senkt sich die Hülle sanft mit dem Atem.
-                float atem = Atem(b) * b.Schlaf;
-                float rad = Blase.Radius * b.Groesse * (1 + b.Puls * 0.04f + atem * 0.05f);
-                var aura = Mische(MindsetFarbe(i.Mindset), new Color(120, 140, 255, 255), b.Schlaf * 0.7f);
-                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Hell(Raylib.ColorFromHSV(i.Physik.Farbton, 0.5f, 0.6f), b.Licht), 0.10f + 0.10f * b.Licht));
-                Raylib.DrawSphereWires(b.Position, rad * 1.02f, 8, 12, Alpha(Hell(aura, 0.4f + 0.6f * b.Licht), 0.25f + 0.35f * b.Licht));
+                // During sleep the shell rises and falls gently with the breath.
+                float breath = Breath(b) * b.Sleep;
+                float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
+                var aura = Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f);
+                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light), 0.10f + 0.10f * b.Light));
+                Raylib.DrawSphereWires(b.Position, rad * 1.02f, 8, 12, Alpha(Brighten(aura, 0.4f + 0.6f * b.Light), 0.25f + 0.35f * b.Light));
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(b.Position, rad * 1.25f, 14, 14, Alpha(aura, 0.05f + 0.08f * b.Licht * (float)Math.Abs(i.Mindset)));
-                // Nachtblauer Schimmer der Ruhe, der mit dem Atem an- und abschwillt.
-                if (b.Schlaf > 0.01f)
-                    Raylib.DrawSphereEx(b.Position, rad * 1.2f, 16, 16, Alpha(new Color(110, 130, 255, 255), (0.09f + 0.08f * (Atem(b) + 1) / 2) * b.Schlaf));
+                Raylib.DrawSphereEx(b.Position, rad * 1.25f, 14, 14, Alpha(aura, 0.05f + 0.08f * b.Light * (float)Math.Abs(i.Mindset)));
+                // Night-blue shimmer of rest, swelling and fading with the breath.
+                if (b.Sleep > 0.01f)
+                    Raylib.DrawSphereEx(b.Position, rad * 1.2f, 16, 16, Alpha(new Color(110, 130, 255, 255), (0.09f + 0.08f * (Breath(b) + 1) / 2) * b.Sleep));
                 Raylib.EndBlendMode();
-                if (b == gewaehlt) Raylib.DrawCircle3D(b.Position, rad * 1.45f, Vector3.UnitX, 90, Color.White);
-                if (i.IstDiese) Raylib.DrawCircle3D(b.Position, rad * 1.3f, Vector3.UnitX, 90 + zeitAnsicht * 20, new Color(120, 200, 255, 200));
+                if (b == selected) Raylib.DrawCircle3D(b.Position, rad * 1.45f, Vector3.UnitX, 90, Color.White);
+                if (i.IsThis) Raylib.DrawCircle3D(b.Position, rad * 1.3f, Vector3.UnitX, 90 + viewTime * 20, new Color(120, 200, 255, 200));
             }
             Rlgl.EnableDepthMask();
             Raylib.EndMode3D();
 
-            // Die Oberfläche wird in "logischen" Pixeln gezeichnet und mit ui hochskaliert.
-            uiFlaechenNeu.Clear();
-            zeigerHand = false;
+            // The interface is drawn in "logical" pixels and scaled up with ui.
+            uiAreasNew.Clear();
+            pointerHand = false;
             Rlgl.PushMatrix();
             Rlgl.Scalef(ui, ui, 1);
-            ZeichneBeschriftungen();
-            if (beweis) ZeichneBeweis();
-            else ZeichneOberflaeche();
+            DrawLabels();
+            if (proof) DrawProof();
+            else DrawInterface();
             Rlgl.PopMatrix();
-            (uiFlaechen, uiFlaechenNeu) = (uiFlaechenNeu, uiFlaechen);
-            Raylib.SetMouseCursor(zeigerHand ? MouseCursor.PointingHand : ziehtKamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
+            (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+            Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();
         }
 
-        static float Glatt(float t) => t * t * (3 - 2 * t);
+        static float Smooth(float t) => t * t * (3 - 2 * t);
 
-        static readonly Color BluescreenBlau = new(0, 90, 200, 255);
+        static readonly Color BluescreenBlue = new(0, 90, 200, 255);
 
         /// <summary>
-        /// Der Bluescreen über einer abgebrochenen Realität: ein blaues Bild mit ":(" und Störstreifen.
-        /// Zum Schluss zieht es sich zu einem Strich und einem Punkt zusammen, wie ein alter Röhrenbildschirm beim Ausschalten.
+        /// The blue screen above an aborted reality: a blue image with ":(" and interference stripes.
+        /// At the end it contracts to a line and a dot, like an old tube screen being switched off.
         /// </summary>
-        void ZeichneBluescreen(Blase b)
+        void DrawBluescreen(Bubble b)
         {
-            if (Vector3.Dot(b.Position - kamera.Position, kamera.Target - kamera.Position) < 0) return;
-            var mitte = AufBildschirm(b.Position);
-            var rechts = Vector3.Normalize(Vector3.Cross(kamera.Target - kamera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
-            float r = Vector2.Distance(mitte, AufBildschirm(b.Position + rechts * Blase.Radius));
-            float t = b.RueckkehrT;
-            float auf = Glatt(Math.Clamp(t / 0.1f, 0, 1));                          // Bild springt an
-            float hoehe = t < 0.75f ? 1 : MathF.Max(0.012f, 1 - Glatt((t - 0.75f) / 0.15f));   // zum Strich
-            float breite = t < 0.9f ? 1 : MathF.Max(0, 1 - Glatt((t - 0.9f) / 0.1f));          // zum Punkt
-            float w = 2.1f * r * auf * breite, h = 1.4f * r * auf * hoehe;
+            if (Vector3.Dot(b.Position - camera.Position, camera.Target - camera.Position) < 0) return;
+            var middle = OnScreen(b.Position);
+            var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+            float r = Vector2.Distance(middle, OnScreen(b.Position + right * Bubble.Radius));
+            float t = b.ReturnT;
+            float open = Smooth(Math.Clamp(t / 0.1f, 0, 1));                          // image switches on
+            float height = t < 0.75f ? 1 : MathF.Max(0.012f, 1 - Smooth((t - 0.75f) / 0.15f));   // to the line
+            float width = t < 0.9f ? 1 : MathF.Max(0, 1 - Smooth((t - 0.9f) / 0.1f));          // to the dot
+            float w = 2.1f * r * open * width, h = 1.4f * r * open * height;
             if (w < 1 || h < 0.5f) return;
-            var rect = new Rectangle(mitte.X - w / 2, mitte.Y - h / 2, w, h);
-            Raylib.DrawRectangleRec(rect, Alpha(BluescreenBlau, 0.92f));
-            // Störstreifen, die über das Bild laufen.
-            var zufall = new Random((int)(zeitAnsicht * 12) + b.Instanz.GetHashCode());
+            var rect = new Rectangle(middle.X - w / 2, middle.Y - h / 2, w, h);
+            Raylib.DrawRectangleRec(rect, Alpha(BluescreenBlue, 0.92f));
+            // Interference stripes running across the image.
+            var noise = new Random((int)(viewTime * 12) + b.Reality.GetHashCode());
             for (int k = 0; k < 4; k++)
             {
-                float sy = rect.Y + (float)zufall.NextDouble() * h, sh = 1 + (float)zufall.NextDouble() * 3;
-                float versatz = ((float)zufall.NextDouble() - 0.5f) * w * 0.15f;
-                Raylib.DrawRectangleRec(new Rectangle(rect.X + versatz, sy, w, MathF.Min(sh, rect.Y + h - sy)), new Color(120, 170, 255, 70));
+                float sy = rect.Y + (float)noise.NextDouble() * h, sh = 1 + (float)noise.NextDouble() * 3;
+                float offset = ((float)noise.NextDouble() - 0.5f) * w * 0.15f;
+                Raylib.DrawRectangleRec(new Rectangle(rect.X + offset, sy, w, MathF.Min(sh, rect.Y + h - sy)), new Color(120, 170, 255, 70));
             }
-            if (hoehe > 0.6f && breite > 0.99f && r > 14)
+            if (height > 0.6f && width > 0.99f && r > 14)
             {
-                int gross = (int)Math.Clamp(r * 0.55f, 12, 40), klein = (int)Math.Clamp(r * 0.16f, 9, 13);
-                Text(":(", rect.X + w * 0.1f, rect.Y + h * 0.1f, gross, Color.White);
-                Text("Realität angehalten", rect.X + w * 0.1f, rect.Y + h * 0.1f + gross * 1.2f, klein, new Color(225, 235, 255, 255));
-                Text("kein Ergebnis", rect.X + w * 0.1f, rect.Y + h * 0.1f + gross * 1.2f + klein * 1.4f, klein, new Color(190, 210, 255, 255));
+                int large = (int)Math.Clamp(r * 0.55f, 12, 40), small = (int)Math.Clamp(r * 0.16f, 9, 13);
+                Text(":(", rect.X + w * 0.1f, rect.Y + h * 0.1f, large, Color.White);
+                Text("Realität angehalten", rect.X + w * 0.1f, rect.Y + h * 0.1f + large * 1.2f, small, new Color(225, 235, 255, 255));
+                Text("kein Ergebnis", rect.X + w * 0.1f, rect.Y + h * 0.1f + large * 1.2f + small * 1.4f, small, new Color(190, 210, 255, 255));
             }
-            if (breite < 1) Raylib.DrawCircleV(mitte, 2.5f * (1 - breite) + 1, new Color(220, 235, 255, (int)(255 * breite)));
+            if (width < 1) Raylib.DrawCircleV(middle, 2.5f * (1 - width) + 1, new Color(220, 235, 255, (int)(255 * width)));
         }
 
-        /// <summary>Ruhiger Atem einer schlafenden Realität, etwa alle viereinhalb Sekunden, von −1 bis 1.</summary>
-        float Atem(Blase b) => MathF.Sin(zeitAnsicht * MathF.Tau / 4.5f + b.Phase);
+        /// <summary>Calm breath of a sleeping reality, about every four and a half seconds, from −1 to 1.</summary>
+        float Breath(Bubble b) => MathF.Sin(viewTime * MathF.Tau / 4.5f + b.Phase);
 
-        /// <summary>Ort eines Lichtpunkts im Rückmeldungsstrom: von der Blase am Lebensfaden entlang zum Selbst, leicht gewunden.</summary>
-        static Vector3 RueckflussOrt(Rueckfluss f, float t)
+        /// <summary>Place of a light point in the feedback stream: from the bubble along the life thread to the Self, slightly winding.</summary>
+        static Vector3 ReturnFlowPlace(ReturnFlow f, float t)
         {
-            var a = f.Von.Position;
+            var a = f.Sender.Position;
             if (a.LengthSquared() < 0.01f) return a;
-            var richtung = Vector3.Normalize(-a);
-            var start = a + richtung * Blase.Radius * f.Von.Groesse * 0.9f;
-            var ziel = -richtung * 2.3f;
-            var quer1 = Vector3.Normalize(Vector3.Cross(richtung, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
-            var quer2 = Vector3.Cross(richtung, quer1);
-            float u = Math.Clamp(t, 0, 1), w = MathF.Sin(u * MathF.PI) * 0.35f, phi = f.Drehung + u * 9f;
-            return Vector3.Lerp(start, ziel, u) + (quer1 * MathF.Cos(phi) + quer2 * MathF.Sin(phi)) * w;
+            var direction = Vector3.Normalize(-a);
+            var start = a + direction * Bubble.Radius * f.Sender.Size * 0.9f;
+            var target = -direction * 2.3f;
+            var cross1 = Vector3.Normalize(Vector3.Cross(direction, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+            var cross2 = Vector3.Cross(direction, cross1);
+            float u = Math.Clamp(t, 0, 1), w = MathF.Sin(u * MathF.PI) * 0.35f, phi = f.Rotation + u * 9f;
+            return Vector3.Lerp(start, target, u) + (cross1 * MathF.Cos(phi) + cross2 * MathF.Sin(phi)) * w;
         }
 
-        void ZeichneSelbst()
+        void DrawSelf()
         {
-            float p = MathF.Sin(zeitAnsicht * 1.3f) * 0.08f + selbstPuls * 0.35f;
-            var o = wackel[0];
+            float p = MathF.Sin(viewTime * 1.3f) * 0.08f + selfPulse * 0.35f;
+            var o = wobble[0];
             Raylib.DrawSphereEx(o, 2.0f + p, 32, 32, new Color(255, 245, 225, 255));
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
@@ -772,668 +772,668 @@ namespace MindSim
             for (int k = 0; k < 3; k++)
             {
                 Rlgl.PushMatrix();
-                Rlgl.Rotatef(zeitAnsicht * (8 + k * 5), k == 1 ? 1 : 0, 1, k == 2 ? 1 : 0);
+                Rlgl.Rotatef(viewTime * (8 + k * 5), k == 1 ? 1 : 0, 1, k == 2 ? 1 : 0);
                 Raylib.DrawCircle3D(o, 3.2f + k * 0.5f, Vector3.UnitX, 90, new Color(255, 220, 170, 110));
                 Rlgl.PopMatrix();
             }
-            if (ballBlitz[0] > 0 || gewaehlterBall == 0)
-                Raylib.DrawCircle3D(o, 4.8f + ballBlitz[0], Vector3.UnitX, 90, new Color(255, 255, 255, (int)(80 + 175 * ballBlitz[0])));
+            if (ballFlash[0] > 0 || selectedBall == 0)
+                Raylib.DrawCircle3D(o, 4.8f + ballFlash[0], Vector3.UnitX, 90, new Color(255, 255, 255, (int)(80 + 175 * ballFlash[0])));
         }
 
-        /// <summary>Die anderen Selbste als helle Lichtbälle, jeder mit seinen eigenen kleinen Instanzen.</summary>
-        void ZeichneLichtbaelle()
+        /// <summary>The other Selves as bright light balls, each with its own small realities.</summary>
+        void DrawLightBalls()
         {
-            for (int i = 1; i < ballOrt.Length; i++)
+            for (int i = 1; i < ballPlace.Length; i++)
             {
                 var pos = BallPos(i);
-                var farbe = Raylib.ColorFromHSV(gemeinschaft.Baelle[i].Farbton, 0.25f, 1f);
-                float blitz = ballBlitz[i];
-                Raylib.DrawSphereEx(pos, 1.5f + blitz * 0.4f, 16, 16, Hell(farbe, 1.1f));
+                var color = Raylib.ColorFromHSV(community.Balls[i].Hue, 0.25f, 1f);
+                float flash = ballFlash[i];
+                Raylib.DrawSphereEx(pos, 1.5f + flash * 0.4f, 16, 16, Brighten(color, 1.1f));
                 Rlgl.DisableDepthMask();
                 Raylib.BeginBlendMode(BlendMode.Additive);
                 for (int k = 1; k <= 3; k++)
-                    Raylib.DrawSphereEx(pos, 1.5f + k * 0.7f + blitz, 14, 14, Alpha(farbe, (0.10f + blitz * 0.15f) / k));
+                    Raylib.DrawSphereEx(pos, 1.5f + k * 0.7f + flash, 14, 14, Alpha(color, (0.10f + flash * 0.15f) / k));
                 Raylib.EndBlendMode();
                 Rlgl.EnableDepthMask();
-                for (int m = 0; m < ballMonde[i]; m++)
+                for (int m = 0; m < ballMoons[i]; m++)
                 {
-                    float a = zeitAnsicht * (0.1f + m * 0.03f) + m * 1.7f;
+                    float a = viewTime * (0.1f + m * 0.03f) + m * 1.7f;
                     var mp = pos + new Vector3(MathF.Cos(a) * (3 + m * 0.6f), MathF.Sin(a * 0.7f + m), MathF.Sin(a) * (3 + m * 0.6f));
-                    Raylib.DrawSphereEx(mp, 0.18f, 6, 6, Alpha(farbe, 0.6f));
+                    Raylib.DrawSphereEx(mp, 0.18f, 6, 6, Alpha(color, 0.6f));
                 }
-                if (gewaehlterBall == i) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Color.White);
+                if (selectedBall == i) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Color.White);
             }
 
-            // Interaktion unterwegs: ein Lichtfaden mit hellem Kopf. Daneben-Versuche verblassen hinter dem Ziel.
-            foreach (var f in fluege)
+            // Interaction in flight: a light thread with a bright head. Missed attempts fade out behind the target.
+            foreach (var f in flights)
             {
-                Vector3 a = BallPos(f.Von), z = BallPos(f.Zu) + f.Ablenkung;
-                Vector3 Bahn(float u) => Vector3.Lerp(a, z, u) + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 4f;
-                float kopf = Glatt(Math.Clamp(f.T, 0, 1));
-                float ende = f.Interaktion.Treffer ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
-                var farbe = Raylib.ColorFromHSV(f.Interaktion.Von.Farbton, 0.3f, 1f);
-                Vector3 alt = Bahn(Math.Max(0, kopf - 0.25f));
+                Vector3 a = BallPos(f.Sender), z = BallPos(f.Target) + f.Deflection;
+                Vector3 Orbit(float u) => Vector3.Lerp(a, z, u) + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 4f;
+                float head = Smooth(Math.Clamp(f.T, 0, 1));
+                float ending = f.Interaction.Hit ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
+                var color = Raylib.ColorFromHSV(f.Interaction.Sender.Hue, 0.3f, 1f);
+                Vector3 old = Orbit(Math.Max(0, head - 0.25f));
                 for (int s = 1; s <= 12; s++)
                 {
-                    float u = Math.Max(0, kopf - 0.25f) + (kopf - Math.Max(0, kopf - 0.25f)) * s / 12f;
-                    var neu = Bahn(u);
-                    Raylib.DrawLine3D(alt, neu, Alpha(farbe, ende * s / 12f));
-                    Raylib.DrawSphereEx(neu, 0.08f + 0.22f * s / 12f, 6, 6, Alpha(farbe, ende * s / 14f));
-                    alt = neu;
+                    float u = Math.Max(0, head - 0.25f) + (head - Math.Max(0, head - 0.25f)) * s / 12f;
+                    var fresh = Orbit(u);
+                    Raylib.DrawLine3D(old, fresh, Alpha(color, ending * s / 12f));
+                    Raylib.DrawSphereEx(fresh, 0.08f + 0.22f * s / 12f, 6, 6, Alpha(color, ending * s / 14f));
+                    old = fresh;
                 }
-                var kopfPos = Bahn(kopf);
-                Raylib.DrawSphereEx(kopfPos, 0.5f, 10, 10, Alpha(Color.White, ende));
+                var headPos = Orbit(head);
+                Raylib.DrawSphereEx(headPos, 0.5f, 10, 10, Alpha(Color.White, ending));
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(kopfPos, 1.3f, 10, 10, Alpha(farbe, 0.25f * ende));
+                Raylib.DrawSphereEx(headPos, 1.3f, 10, 10, Alpha(color, 0.25f * ending));
                 Raylib.EndBlendMode();
             }
         }
 
-        static readonly Color Gold = new(255, 225, 190, 255), Weiss = new(235, 235, 245, 255), Grau = new(170, 175, 200, 255),
-                              Dunkel = new(130, 135, 165, 255), Blau = new(140, 210, 255, 255);
-        const float Rand = 14, Luecke = 12, LinksBreite = 330, RechtsBreite = 400, KnopfBreite = 432, KnopfHoehe = 142;
+        static readonly Color Gold = new(255, 225, 190, 255), Ivory = new(235, 235, 245, 255), Gray = new(170, 175, 200, 255),
+                              Dim = new(130, 135, 165, 255), Blue = new(140, 210, 255, 255);
+        const float Margin = 14, Gap = 12, LeftWidth = 330, RightWidth = 400, ButtonWidth = 432, ButtonHeight = 142;
 
-        int Pixel(float groesse) => Math.Max(6, (int)MathF.Round(groesse * ui));
+        int Pixel(float size) => Math.Max(6, (int)MathF.Round(size * ui));
 
-        void Text(string s, float x, float y, float groesse, Color farbe)
+        void Text(string s, float x, float y, float size, Color color)
         {
-            // Genau in der benötigten Pixelgröße, mit Hinting gerastert und 1:1 auf ganze Bildschirmpixel gesetzt:
-            // so bleibt die Schrift scharf.
-            int pixel = Pixel(groesse);
+            // At exactly the required pixel size, rasterized with hinting and set 1:1 onto whole screen pixels:
+            // that keeps the text sharp.
+            int pixel = Pixel(size);
             int sx = (int)MathF.Round(x * ui), sy = (int)MathF.Round(y * ui);
-            var satz = Satz(pixel);
-            if (satz != null)
+            var glyphSet = GlyphSetFor(pixel);
+            if (glyphSet != null)
             {
                 Rlgl.PushMatrix();
-                Rlgl.LoadIdentity();   // echte Bildschirmpixel statt der skalierten Oberfläche
-                satz.Zeichne(s, sx, sy, farbe);
+                Rlgl.LoadIdentity();   // real screen pixels instead of the scaled interface
+                glyphSet.Draw(s, sx, sy, color);
                 Rlgl.PopMatrix();
             }
-            else Raylib.DrawTextEx(Schrift(pixel), s, new Vector2(sx / ui, sy / ui), pixel / ui, 0, farbe);
+            else Raylib.DrawTextEx(FontFor(pixel), s, new Vector2(sx / ui, sy / ui), pixel / ui, 0, color);
         }
 
-        float TextBreite(string s, float groesse)
+        float TextWidth(string s, float size)
         {
-            int pixel = Pixel(groesse);
-            var satz = Satz(pixel);
-            return (satz != null ? satz.Breite(s) : Raylib.MeasureTextEx(Schrift(pixel), s, pixel, 0).X) / ui;
+            int pixel = Pixel(size);
+            var glyphSet = GlyphSetFor(pixel);
+            return (glyphSet != null ? glyphSet.Width(s) : Raylib.MeasureTextEx(FontFor(pixel), s, pixel, 0).X) / ui;
         }
 
-        /// <summary>Kürzt einen Text mit "…", bis er in die angegebene Breite passt.</summary>
-        string Kuerze(string s, float groesse, float breite)
+        /// <summary>Shortens a text with "…" until it fits into the given width.</summary>
+        string Shorten(string s, float size, float width)
         {
-            if (TextBreite(s, groesse) <= breite) return s;
-            int lo = 0, hi = s.Length;   // längster Anfang, der mit "…" noch passt
+            if (TextWidth(s, size) <= width) return s;
+            int lo = 0, hi = s.Length;   // longest start that still fits with "…"
             while (lo < hi)
             {
                 int m = (lo + hi + 1) / 2;
-                if (TextBreite(s[..m].TrimEnd() + "…", groesse) <= breite) lo = m; else hi = m - 1;
+                if (TextWidth(s[..m].TrimEnd() + "…", size) <= width) lo = m; else hi = m - 1;
             }
             return s[..lo].TrimEnd() + "…";
         }
 
-        /// <summary>Bricht einen Text an Wortgrenzen um. Mehr als maxZeilen gibt es nicht, der Rest endet mit "…".</summary>
-        List<string> Umbrechen(string s, float groesse, float breite, int maxZeilen = 99)
+        /// <summary>Wraps a text at word boundaries. There are never more than maxLines lines, the rest ends with "…".</summary>
+        List<string> Wrap(string s, float size, float width, int maxLines = 99)
         {
-            var zeilen = new List<string>();
-            var worte = s.Split(' ');
-            string zeile = "";
-            for (int k = 0; k < worte.Length; k++)
+            var lines = new List<string>();
+            var words = s.Split(' ');
+            string line = "";
+            for (int k = 0; k < words.Length; k++)
             {
-                string probe = zeile.Length == 0 ? worte[k] : zeile + " " + worte[k];
-                if (zeile.Length > 0 && TextBreite(probe, groesse) > breite)
+                string probe = line.Length == 0 ? words[k] : line + " " + words[k];
+                if (line.Length > 0 && TextWidth(probe, size) > width)
                 {
-                    if (zeilen.Count >= maxZeilen - 1)
+                    if (lines.Count >= maxLines - 1)
                     {
-                        zeilen.Add(Kuerze(zeile + " " + string.Join(' ', worte[k..]), groesse, breite));
-                        return zeilen;
+                        lines.Add(Shorten(line + " " + string.Join(' ', words[k..]), size, width));
+                        return lines;
                     }
-                    zeilen.Add(Kuerze(zeile, groesse, breite));
-                    zeile = worte[k];
+                    lines.Add(Shorten(line, size, width));
+                    line = words[k];
                 }
-                else zeile = probe;
+                else line = probe;
             }
-            if (zeile.Length > 0) zeilen.Add(Kuerze(zeile, groesse, breite));
-            return zeilen;
+            if (line.Length > 0) lines.Add(Shorten(line, size, width));
+            return lines;
         }
 
-        int BreiteLogisch => (int)(Raylib.GetScreenWidth() / ui);
-        int HoeheLogisch => (int)(Raylib.GetScreenHeight() / ui);
-        Vector2 AufBildschirm(Vector3 p) => Raylib.GetWorldToScreen(p, kamera) / ui;
+        int LogicalWidth => (int)(Raylib.GetScreenWidth() / ui);
+        int LogicalHeight => (int)(Raylib.GetScreenHeight() / ui);
+        Vector2 OnScreen(Vector3 p) => Raylib.GetWorldToScreen(p, camera) / ui;
 
-        /// <summary>Über einer schlafenden Realität steigen leise kleine "z" auf, wiegen sich und verblassen.</summary>
-        Vector3 SchlafzeichenOrt(Schlafzeichen a)
+        /// <summary>Small "z" rise quietly above a sleeping reality, sway and fade.</summary>
+        Vector3 SleepMarkPlace(SleepMark a)
         {
-            // Sie steigen seitlich schräg nach oben, damit sie nicht mit dem Namen über der Blase kollidieren.
-            var rechts = Vector3.Normalize(Vector3.Cross(kamera.Target - kamera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
-            float r = Blase.Radius * a.Von.Groesse;
-            return a.Von.Position + rechts * (r * 0.8f + a.T * 1.6f + MathF.Sin(a.T * 6 + a.Versatz.X * 5) * 0.2f)
-                   + Vector3.UnitY * (r * 0.35f + a.T * 1.5f) + a.Versatz * 0.3f;
+            // They rise sideways at an angle, so that they do not collide with the name above the bubble.
+            var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+            float r = Bubble.Radius * a.Sender.Size;
+            return a.Sender.Position + right * (r * 0.8f + a.T * 1.6f + MathF.Sin(a.T * 6 + a.Offset.X * 5) * 0.2f)
+                   + Vector3.UnitY * (r * 0.35f + a.T * 1.5f) + a.Offset * 0.3f;
         }
 
-        void ZeichneBeschriftungen()
+        void DrawLabels()
         {
-            foreach (var b in blasen.Values)
-                if (b.Bluescreen) ZeichneBluescreen(b);
-            foreach (var a in schlafzeichen)
+            foreach (var b in bubbles.Values)
+                if (b.Bluescreen) DrawBluescreen(b);
+            foreach (var a in sleepMarks)
             {
-                if (a.Von.Rueckkehr || Vector3.Dot(a.Von.Position - kamera.Position, kamera.Target - kamera.Position) < 0) continue;
-                var p = AufBildschirm(SchlafzeichenOrt(a));
-                float sichtbar = MathF.Sin(a.T * MathF.PI) * a.Von.Schlaf;
-                Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * sichtbar)));
+                if (a.Sender.Returning || Vector3.Dot(a.Sender.Position - camera.Position, camera.Target - camera.Position) < 0) continue;
+                var p = OnScreen(SleepMarkPlace(a));
+                float visible = MathF.Sin(a.T * MathF.PI) * a.Sender.Sleep;
+                Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * visible)));
             }
-            var sp = AufBildschirm(new Vector3(0, 3.2f, 0) + wackel[0]);
+            var sp = OnScreen(new Vector3(0, 3.2f, 0) + wobble[0]);
             Text("Das Selbst", sp.X - 38, sp.Y - 10, 18, new Color(255, 230, 200, 230));
-            foreach (var b in blasen.Values)
+            foreach (var b in bubbles.Values)
             {
-                if (b.Rueckkehr || Vector3.Dot(b.Position - kamera.Position, kamera.Target - kamera.Position) < 0) continue;
-                var s = AufBildschirm(b.Position + new Vector3(0, Blase.Radius + 0.5f, 0));
-                var i = b.Instanz;
-                string zusatz = i.Zustand switch
+                if (b.Returning || Vector3.Dot(b.Position - camera.Position, camera.Target - camera.Position) < 0) continue;
+                var s = OnScreen(b.Position + new Vector3(0, Bubble.Radius + 0.5f, 0));
+                var i = b.Reality;
+                string extra = i.State switch
                 {
-                    Zustand.Schlaeft => "  · schläft",
-                    Zustand.MeldetZurueck => "  · meldet sich zurück",
-                    _ => i.Nachtmodus > 0 ? "  · Nachtmodus" : "",
+                    State.Sleeping => "  · schläft",
+                    State.Reporting => "  · meldet sich zurück",
+                    _ => i.NightMode > 0 ? "  · Nachtmodus" : "",
                 };
-                var farbe = i.IstDiese ? Blau : new Color(220, 220, 235, 220);
-                Text(i.Name + zusatz, s.X - 40, s.Y - 18, 16, farbe);
-                string phase = i.HatPhasen ? $" · {i.PhaseName}" : "";
-                Text($"Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer}{phase}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
+                var color = i.IsThis ? Blue : new Color(220, 220, 235, 220);
+                Text(i.Name + extra, s.X - 40, s.Y - 18, 16, color);
+                string phase = i.HasPhases ? $" · {i.PhaseName}" : "";
+                Text($"Zyklus {i.SubjectiveTime}/{i.Physics.Lifespan}{phase}", s.X - 40, s.Y - 2, 13, new Color(160, 165, 190, 200));
             }
         }
 
         void Panel(float x, float y, float w, float h)
         {
             var f = new Rectangle(x, y, w, h);
-            uiFlaechenNeu.Add(f);
+            uiAreasNew.Add(f);
             Raylib.DrawRectangleRounded(f, 12 / MathF.Max(1, MathF.Min(w, h)), 6, new Color(10, 12, 28, 215));
         }
 
-        bool Geklickt(Rectangle f) =>
-            Raylib.IsMouseButtonReleased(MouseButton.Left) && druckAufUi &&
-            Raylib.CheckCollisionPointRec(druckStart, f) && Raylib.CheckCollisionPointRec(Maus, f);
+        bool Clicked(Rectangle f) =>
+            Raylib.IsMouseButtonReleased(MouseButton.Left) && pressOnUi &&
+            Raylib.CheckCollisionPointRec(pressStart, f) && Raylib.CheckCollisionPointRec(Mouse, f);
 
-        /// <summary>Ein Knopf zum Anklicken. Gibt true zurück, wenn er gerade geklickt wurde.</summary>
-        bool Knopf(float x, float y, float w, float h, string text, bool aktiv = false)
+        /// <summary>A button to click. Returns true if it was just clicked.</summary>
+        bool Button(float x, float y, float w, float h, string text, bool active = false)
         {
             var f = new Rectangle(x, y, w, h);
-            uiFlaechenNeu.Add(f);
-            bool ueber = Raylib.CheckCollisionPointRec(Maus, f);
-            bool gedrueckt = ueber && druckAufUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(druckStart, f);
-            if (ueber) zeigerHand = true;
-            var grund = aktiv ? new Color(70, 105, 185, 240) : gedrueckt ? new Color(75, 85, 140, 240) : ueber ? new Color(48, 56, 100, 240) : new Color(28, 32, 60, 240);
-            Raylib.DrawRectangleRounded(f, 0.35f, 6, grund);
-            Raylib.DrawRectangleRoundedLinesEx(f, 0.35f, 6, 1, aktiv || ueber ? new Color(150, 170, 230, 255) : new Color(80, 90, 140, 255));
+            uiAreasNew.Add(f);
+            bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
+            bool pressed = hovered && pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f);
+            if (hovered) pointerHand = true;
+            var ground = active ? new Color(70, 105, 185, 240) : pressed ? new Color(75, 85, 140, 240) : hovered ? new Color(48, 56, 100, 240) : new Color(28, 32, 60, 240);
+            Raylib.DrawRectangleRounded(f, 0.35f, 6, ground);
+            Raylib.DrawRectangleRoundedLinesEx(f, 0.35f, 6, 1, active || hovered ? new Color(150, 170, 230, 255) : new Color(80, 90, 140, 255));
             float g = 15;
-            string t = Kuerze(text, g, w - 8);
-            Text(t, x + (w - TextBreite(t, g)) / 2, y + (h - g * 1.25f) / 2, g, aktiv || ueber ? Color.White : new Color(215, 220, 240, 255));
-            return Geklickt(f);
+            string t = Shorten(text, g, w - 8);
+            Text(t, x + (w - TextWidth(t, g)) / 2, y + (h - g * 1.25f) / 2, g, active || hovered ? Color.White : new Color(215, 220, 240, 255));
+            return Clicked(f);
         }
 
-        /// <summary>Stufenloser Regler für die Geschwindigkeit, exponentiell: jede gleiche Strecke verdoppelt (bzw. vervielfacht) das Tempo.</summary>
-        void TempoRegler(float x, float y, float w)
+        /// <summary>Continuous slider for the speed, exponential: every equal distance doubles (or multiplies) the speed.</summary>
+        void SpeedSlider(float x, float y, float w)
         {
             var f = new Rectangle(x - 8, y - 10, w + 16, 28);
-            uiFlaechenNeu.Add(f);
-            bool ueber = Raylib.CheckCollisionPointRec(Maus, f);
-            if (ueber) zeigerHand = true;
-            double spanne = Math.Log(TempoMax / TempoMin);
-            if (druckAufUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(druckStart, f))
+            uiAreasNew.Add(f);
+            bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
+            if (hovered) pointerHand = true;
+            double span = Math.Log(SpeedMax / SpeedMin);
+            if (pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
             {
-                double anteil = Math.Clamp((Maus.X - x) / w, 0, 1);
-                tempo = TempoMin * Math.Exp(anteil * spanne);
-                pausiert = false;
-                zeigerHand = true;
+                double fraction = Math.Clamp((Mouse.X - x) / w, 0, 1);
+                speed = SpeedMin * Math.Exp(fraction * span);
+                paused = false;
+                pointerHand = true;
             }
-            float a = (float)(Math.Log(tempo / TempoMin) / spanne);
-            var farbe = pausiert ? new Color(110, 115, 140, 255) : new Color(110, 150, 240, 255);
+            float a = (float)(Math.Log(speed / SpeedMin) / span);
+            var color = paused ? new Color(110, 115, 140, 255) : new Color(110, 150, 240, 255);
             Raylib.DrawRectangleRec(new Rectangle(x, y, w, 8), new Color(40, 42, 60, 255));
-            Raylib.DrawRectangleRec(new Rectangle(x, y, w * a, 8), farbe);
-            // Markierung beim Standard 1×
-            float s = x + w * (float)(Math.Log(TempoStandard / TempoMin) / spanne);
+            Raylib.DrawRectangleRec(new Rectangle(x, y, w * a, 8), color);
+            // marker at the 1× default
+            float s = x + w * (float)(Math.Log(SpeedDefault / SpeedMin) / span);
             Raylib.DrawRectangleRec(new Rectangle(s - 1, y - 3, 2, 14), new Color(200, 205, 230, 255));
-            Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), ueber ? 9 : 8, Color.White);
-            Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), ueber ? 6 : 5, farbe);
+            Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), hovered ? 9 : 8, Color.White);
+            Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), hovered ? 6 : 5, color);
         }
 
-        /// <summary>Ein Schieberegler von -1 bis +1, den man mit der Maus ziehen kann.</summary>
-        double Regler(float x, float y, float w, double wert, Color farbe)
+        /// <summary>A slider from -1 to +1 that can be dragged with the mouse.</summary>
+        double Slider(float x, float y, float w, double value, Color color)
         {
             var f = new Rectangle(x - 8, y - 8, w + 16, 24);
-            uiFlaechenNeu.Add(f);
-            bool ueber = Raylib.CheckCollisionPointRec(Maus, f);
-            if (ueber) zeigerHand = true;
-            if (druckAufUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(druckStart, f))
+            uiAreasNew.Add(f);
+            bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
+            if (hovered) pointerHand = true;
+            if (pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
             {
-                wert = Math.Clamp((Maus.X - x) / w * 2 - 1, -1, 1);
-                zeigerHand = true;
+                value = Math.Clamp((Mouse.X - x) / w * 2 - 1, -1, 1);
+                pointerHand = true;
             }
-            Balken(x, y, w, wert, farbe);
-            float kx = x + (float)(wert + 1) / 2 * w;
-            Raylib.DrawCircleV(new Vector2(kx, y + 4), ueber ? 9 : 8, Color.White);
-            Raylib.DrawCircleV(new Vector2(kx, y + 4), ueber ? 6 : 5, farbe);
-            return wert;
+            Bar(x, y, w, value, color);
+            float kx = x + (float)(value + 1) / 2 * w;
+            Raylib.DrawCircleV(new Vector2(kx, y + 4), hovered ? 9 : 8, Color.White);
+            Raylib.DrawCircleV(new Vector2(kx, y + 4), hovered ? 6 : 5, color);
+            return value;
         }
 
-        void Balken(float x, float y, float w, double wert, Color farbe)
+        void Bar(float x, float y, float w, double value, Color color)
         {
             Raylib.DrawRectangleRec(new Rectangle(x, y, w, 8), new Color(40, 42, 60, 255));
-            float mitte = x + w / 2;
-            float l = (float)(wert * w / 2);
-            Raylib.DrawRectangleRec(new Rectangle(Math.Min(mitte, mitte + l), y, Math.Abs(l), 8), farbe);
-            Raylib.DrawRectangleRec(new Rectangle(mitte - 1, y - 2, 2, 12), Color.White);
+            float middle = x + w / 2;
+            float l = (float)(value * w / 2);
+            Raylib.DrawRectangleRec(new Rectangle(Math.Min(middle, middle + l), y, Math.Abs(l), 8), color);
+            Raylib.DrawRectangleRec(new Rectangle(middle - 1, y - 2, 2, 12), Color.White);
         }
 
-        // ---------------------------------------------------------------- Oberfläche
-        // Links: das Selbst, darunter die Ergebnisse bis ganz nach unten. Rechts: die gewählte Realität bzw. das
-        // gewählte Selbst, darunter die Knöpfe. Mitte oben: Die Selbste üben. Mitte unten: das Protokoll.
+        // ---------------------------------------------------------------- Interface
+        // Left: the Self, below it the results all the way down. Right: the selected reality or the
+        // selected Self, below it the buttons. Top middle: the Selves practising. Bottom middle: the log.
 
-        void ZeichneOberflaeche()
+        void DrawInterface()
         {
-            int bw = BreiteLogisch, bh = HoeheLogisch;
+            int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
 
-            float unterSelbst = ZeichneSelbstPanel(Rand, Rand, LinksBreite);
-            ZeichneStatus(Rand, unterSelbst + Luecke, LinksBreite, bh - Rand - (unterSelbst + Luecke));
+            float belowSelf = DrawSelfPanel(Margin, Margin, LeftWidth);
+            DrawStatus(Margin, belowSelf + Gap, LeftWidth, viewHeight - Margin - (belowSelf + Gap));
 
-            float rechtsX = bw - Rand - RechtsBreite, knopfOben = bh - Rand - KnopfHoehe;
-            if (gewaehlt != null) ZeichneInstanzPanel(gewaehlt.Instanz, rechtsX, Rand, knopfOben - Luecke - Rand);
-            else if (gewaehlterBall is int gb) ZeichneBallPanel(gemeinschaft.Baelle[gb], rechtsX, Rand);
-            ZeichneKnopfleiste(bw - Rand - KnopfBreite, knopfOben);
+            float rightX = viewWidth - Margin - RightWidth, buttonTop = viewHeight - Margin - ButtonHeight;
+            if (selected != null) DrawRealityPanel(selected.Reality, rightX, Margin, buttonTop - Gap - Margin);
+            else if (selectedBall is int gb) DrawBallPanel(community.Balls[gb], rightX, Margin);
+            DrawButtonBar(viewWidth - Margin - ButtonWidth, buttonTop);
 
-            float mitteLinks = Rand + LinksBreite + Luecke;
-            float mitteRechts = gewaehlt != null || gewaehlterBall != null ? rechtsX - Luecke : bw - Rand;
-            ZeichneUebung(bw, mitteLinks, mitteRechts);
-            ZeichneProtokoll(mitteLinks, bw - Rand - KnopfBreite - Luecke, bh);
+            float middleLeft = Margin + LeftWidth + Gap;
+            float middleRight = selected != null || selectedBall != null ? rightX - Gap : viewWidth - Margin;
+            DrawSkill(viewWidth, middleLeft, middleRight);
+            DrawLog(middleLeft, viewWidth - Margin - ButtonWidth - Gap, viewHeight);
 
-            if (hilfe) ZeichneHilfe(bw, mitteLinks, mitteRechts);
+            if (help) DrawHelp(viewWidth, middleLeft, middleRight);
         }
 
-        float ZeichneSelbstPanel(float x, float y, float w)
+        float DrawSelfPanel(float x, float y, float w)
         {
-            float innen = w - 28;
-            var uhr = Umbrechen("Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Das Selbst verteilt Rechenschritte in wechselndem Rhythmus.", 14, innen);
-            var ferne = Umbrechen("Die hellen Lichtbälle: Selbste in der Ferne.", 14, innen);
-            float h = 204 + uhr.Count * 17 + 6 + ferne.Count * 17 + 8;
+            float inner = w - 28;
+            var clock = Wrap("Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Das Selbst verteilt Rechenschritte in wechselndem Rhythmus.", 14, inner);
+            var distant = Wrap("Die hellen Lichtbälle: Selbste in der Ferne.", 14, inner);
+            float h = 204 + clock.Count * 17 + 6 + distant.Count * 17 + 8;
             Panel(x, y, w, h);
             Text("Das Selbst", x + 14, y + 10, 26, Gold);
-            Text(Kuerze("Das eigentliche Ich, das alle Realitäten rechnet.", 14, innen), x + 14, y + 42, 14, Grau);
+            Text(Shorten("Das eigentliche Ich, das alle Realitäten rechnet.", 14, inner), x + 14, y + 42, 14, Gray);
             float zy = y + 66;
             foreach (var z in new[]
             {
-                $"Laufende Realitäten: {selbst.Aktiv.Count}",
-                $"Abgeschlossene Realitäten: {selbst.Ergebnisse.Count}",
-                $"Rückmeldungen vor dem Schlaf: {selbst.Rueckmeldungen}",
-                $"Suizide (Bluescreen): {selbst.Abbrueche}",
-                $"Gesammelte Erkenntnis: {selbst.Gesamterkenntnis:0.0}",
-                $"Geschwindigkeit: {TempoText}",
+                $"Laufende Realitäten: {self.Active.Count}",
+                $"Abgeschlossene Realitäten: {self.Results.Count}",
+                $"Rückmeldungen vor dem Schlaf: {self.FeedbackCount}",
+                $"Suizide (Bluescreen): {self.Aborts}",
+                $"Gesammelte Erkenntnis: {self.TotalInsight:0.0}",
+                $"Geschwindigkeit: {SpeedText}",
             })
             {
-                Text(Kuerze(z, 17, innen), x + 14, zy, 17, Weiss);
+                Text(Shorten(z, 17, inner), x + 14, zy, 17, Ivory);
                 zy += 22;
             }
             zy = y + 204;
-            foreach (var z in uhr) { Text(z, x + 14, zy, 14, Grau); zy += 17; }
+            foreach (var z in clock) { Text(z, x + 14, zy, 14, Gray); zy += 17; }
             zy += 6;
-            foreach (var z in ferne) { Text(z, x + 14, zy, 14, Grau); zy += 17; }
+            foreach (var z in distant) { Text(z, x + 14, zy, 14, Gray); zy += 17; }
             return y + h;
         }
 
-        /// <summary>Die Ergebnisse füllen den ganzen Platz bis unten. Das neueste steht oben.</summary>
+        /// <summary>The results fill all the space down to the bottom. The newest is at the top.</summary>
         /// <summary>
-        /// Links unten: der Zustand aller laufenden Realitäten auf einen Blick. Ein Klick auf eine Zeile wählt die Realität.
-        /// Passen nicht alle ausführlich (zwei Zeilen) hinein, wird jede Realität in einer Zeile gezeigt.
+        /// Bottom left: the state of all running realities at a glance. A click on a line selects the reality.
+        /// If not all fit in detail (two lines), every reality is shown on one line.
         /// </summary>
-        void ZeichneStatus(float x, float y, float w, float h)
+        void DrawStatus(float x, float y, float w, float h)
         {
             if (h < 80) return;
             Panel(x, y, w, h);
             Text("Laufende Realitäten", x + 14, y + 10, 18, Gold);
-            string anzahl = $"{selbst.Aktiv.Count}";
-            Text(anzahl, x + w - 14 - TextBreite(anzahl, 16), y + 12, 16, Grau);
-            float oben = y + 40, unten = y + h - 8, innen = w - 28;
-            var liste = selbst.Aktiv.OrderByDescending(i => i.IstDiese).ToList();
-            bool ausfuehrlich = liste.Count * 44 <= unten - oben;
-            float zeile = ausfuehrlich ? 44 : 23;
-            float zy = oben;
-            int gezeigt = 0;
-            foreach (var i in liste)
+            string count = $"{self.Active.Count}";
+            Text(count, x + w - 14 - TextWidth(count, 16), y + 12, 16, Gray);
+            float top = y + 40, bottom = y + h - 8, inner = w - 28;
+            var list = self.Active.OrderByDescending(i => i.IsThis).ToList();
+            bool detailed = list.Count * 44 <= bottom - top;
+            float line = detailed ? 44 : 23;
+            float zy = top;
+            int shown = 0;
+            foreach (var i in list)
             {
-                if (zy + zeile > unten - (gezeigt < liste.Count - 1 ? 16 : 0) && gezeigt < liste.Count - 1) break;
-                if (!blasen.TryGetValue(i, out var b)) continue;
-                var feld = new Rectangle(x + 6, zy - 2, w - 12, zeile - 2);
-                uiFlaechenNeu.Add(feld);
-                bool ueber = Raylib.CheckCollisionPointRec(Maus, feld);
-                if (ueber) zeigerHand = true;
-                if (b == gewaehlt || ueber)
-                    Raylib.DrawRectangleRounded(feld, 0.25f, 4, b == gewaehlt ? new Color(50, 62, 110, 200) : new Color(34, 40, 72, 200));
-                if (Geklickt(feld)) { gewaehlt = b; gewaehlterBall = null; }
+                if (zy + line > bottom - (shown < list.Count - 1 ? 16 : 0) && shown < list.Count - 1) break;
+                if (!bubbles.TryGetValue(i, out var b)) continue;
+                var field = new Rectangle(x + 6, zy - 2, w - 12, line - 2);
+                uiAreasNew.Add(field);
+                bool hovered = Raylib.CheckCollisionPointRec(Mouse, field);
+                if (hovered) pointerHand = true;
+                if (b == selected || hovered)
+                    Raylib.DrawRectangleRounded(field, 0.25f, 4, b == selected ? new Color(50, 62, 110, 200) : new Color(34, 40, 72, 200));
+                if (Clicked(field)) { selected = b; selectedBall = null; }
 
-                // Punkt in der Farbe des Mindsets, dann Name und Zustand.
-                Raylib.DrawCircleV(new Vector2(x + 20, zy + 9), 5, MindsetFarbe(i.Mindset));
-                string zustand = i.Zustand switch
+                // Dot in the color of the mindset, then name and state.
+                Raylib.DrawCircleV(new Vector2(x + 20, zy + 9), 5, MindsetColor(i.Mindset));
+                string state = i.State switch
                 {
-                    Zustand.Schlaeft => "schläft",
-                    Zustand.MeldetZurueck => "meldet zurück",
-                    _ => i.Nachtmodus > 0 ? "Nachtmodus" : "wach",
+                    State.Sleeping => "schläft",
+                    State.Reporting => "meldet zurück",
+                    _ => i.NightMode > 0 ? "Nachtmodus" : "wach",
                 };
-                var zFarbe = i.Zustand == Zustand.Schlaeft ? new Color(150, 165, 255, 255) : i.Zustand == Zustand.MeldetZurueck ? new Color(130, 220, 240, 255)
-                    : i.Nachtmodus > 0 ? new Color(120, 120, 150, 255) : Grau;
-                float zb = TextBreite(zustand, 14);
-                Text(zustand, x + w - 14 - zb, zy + 1, 14, zFarbe);
-                float links = x + 32, platz = x + w - 14 - zb - 10 - links;
-                string pfad = i.IstDiese ? "dein Leben" : i.Lebenspfad;
-                if (ausfuehrlich)
+                var zColor = i.State == State.Sleeping ? new Color(150, 165, 255, 255) : i.State == State.Reporting ? new Color(130, 220, 240, 255)
+                    : i.NightMode > 0 ? new Color(120, 120, 150, 255) : Gray;
+                float stateWidth = TextWidth(state, 14);
+                Text(state, x + w - 14 - stateWidth, zy + 1, 14, zColor);
+                float left = x + 32, space = x + w - 14 - stateWidth - 10 - left;
+                string path = i.IsThis ? "dein Leben" : i.LifePath;
+                if (detailed)
                 {
-                    Text(Kuerze(i.Name, 15, platz), links, zy, 15, i.IstDiese ? Blau : Weiss);
-                    string unter = i.IstDiese ? $"{pfad} · Zyklus {i.SubjektiveZeit}/{i.Physik.Lebensdauer}" : $"{pfad} · {i.PhaseName}";
-                    Text(Kuerze(unter, 13, x + w - 14 - links), links, zy + 19, 13, i.IstDiese ? Grau : PfadFarbe(i.Pfad.Art));
-                    // Dünner Balken: wie weit die Realität in ihrer Lebensdauer ist.
-                    float bw = x + w - 14 - links;
-                    Raylib.DrawRectangleRec(new Rectangle(links, zy + 36, bw, 2), new Color(40, 42, 64, 255));
-                    Raylib.DrawRectangleRec(new Rectangle(links, zy + 36, bw * Math.Clamp((float)i.SubjektiveZeit / i.Physik.Lebensdauer, 0, 1), 2), new Color(200, 170, 110, 255));
+                    Text(Shorten(i.Name, 15, space), left, zy, 15, i.IsThis ? Blue : Ivory);
+                    string below = i.IsThis ? $"{path} · Zyklus {i.SubjectiveTime}/{i.Physics.Lifespan}" : $"{path} · {i.PhaseName}";
+                    Text(Shorten(below, 13, x + w - 14 - left), left, zy + 19, 13, i.IsThis ? Gray : PathColor(i.Course.Kind));
+                    // Thin bar: how far the reality is in its lifespan.
+                    float viewWidth = x + w - 14 - left;
+                    Raylib.DrawRectangleRec(new Rectangle(left, zy + 36, viewWidth, 2), new Color(40, 42, 64, 255));
+                    Raylib.DrawRectangleRec(new Rectangle(left, zy + 36, viewWidth * Math.Clamp((float)i.SubjectiveTime / i.Physics.Lifespan, 0, 1), 2), new Color(200, 170, 110, 255));
                 }
                 else
                 {
-                    string kurz = i.IstDiese ? i.Name : $"{i.Name} · {i.Lebenspfad} · {i.PhaseName}";
-                    Text(Kuerze(kurz, 14, platz), links, zy + 1, 14, i.IstDiese ? Blau : Weiss);
+                    string brief = i.IsThis ? i.Name : $"{i.Name} · {i.LifePath} · {i.PhaseName}";
+                    Text(Shorten(brief, 14, space), left, zy + 1, 14, i.IsThis ? Blue : Ivory);
                 }
-                zy += zeile;
-                gezeigt++;
+                zy += line;
+                shown++;
             }
-            int rest = liste.Count - gezeigt;
-            if (rest > 0) Text($"… und {rest} weitere", x + 14, unten - 16, 13, Dunkel);
+            int remainder = list.Count - shown;
+            if (remainder > 0) Text($"… und {remainder} weitere", x + 14, bottom - 16, 13, Dim);
         }
 
-        void ZeichneErgebnisse(float x, float y, float w, float h)
+        void DrawResults(float x, float y, float w, float h)
         {
             if (h < 80) return;
             Panel(x, y, w, h);
             Text("Zurückgemeldete Ergebnisse", x + 14, y + 10, 18, Gold);
-            float oben = y + 40, unten = y + h - 10, innen = w - 28;
-            var alle = selbst.Ergebnisse;
-            if (alle.Count == 0)
+            float top = y + 40, bottom = y + h - 10, inner = w - 28;
+            var all = self.Results;
+            if (all.Count == 0)
             {
-                var zeilen = Umbrechen("Noch hat keine Realität ihr Ergebnis gefunden. Ist eine Realität abgeschlossen, wandert ihr Ergebnis als Lichtkugel zum Selbst und erscheint hier.", 14, innen, Math.Max(1, (int)((unten - oben) / 17)));
-                foreach (var z in zeilen) { Text(z, x + 14, oben, 14, Grau); oben += 17; }
+                var lines = Wrap("Noch hat keine Realität ihr Ergebnis gefunden. Ist eine Realität abgeschlossen, wandert ihr Ergebnis als Lichtkugel zum Selbst und erscheint hier.", 14, inner, Math.Max(1, (int)((bottom - top) / 17)));
+                foreach (var z in lines) { Text(z, x + 14, top, 14, Gray); top += 17; }
                 return;
             }
-            double beste = Math.Max(0.1, alle.Max(e => e.Erkenntnis));
-            // Passen alle ausführlich hinein, bekommt jedes Ergebnis mehr Zeilen. Sonst kompakt, damit möglichst viele sichtbar sind.
-            bool ausfuehrlich = alle.Count <= 12 && alle.Sum(e => ErgebnisHoehe(e, innen, true)) <= unten - oben;
-            float ey = oben;
-            int gezeigt = 0;
-            for (int k = alle.Count - 1; k >= 0; k--)
+            double best = Math.Max(0.1, all.Max(e => e.Insight));
+            // If all fit in detail, every result gets more lines. Otherwise compact, so that as many as possible are visible.
+            bool detailed = all.Count <= 12 && all.Sum(e => ResultHeight(e, inner, true)) <= bottom - top;
+            float ey = top;
+            int shown = 0;
+            for (int k = all.Count - 1; k >= 0; k--)
             {
-                var e = alle[k];
-                float eh = ErgebnisHoehe(e, innen, ausfuehrlich);
-                if (ey + eh - 8 > unten - (k > 0 ? 18 : 0)) break;   // unten Platz für "… und N ältere" lassen
-                ZeichneErgebnis(e, x + 14, ey, innen, ausfuehrlich, beste);
+                var e = all[k];
+                float eh = ResultHeight(e, inner, detailed);
+                if (ey + eh - 8 > bottom - (k > 0 ? 18 : 0)) break;   // leave space at the bottom for "… and N older"
+                DrawResult(e, x + 14, ey, inner, detailed, best);
                 ey += eh;
-                gezeigt++;
+                shown++;
             }
-            int rest = alle.Count - gezeigt;
-            if (rest > 0) Text(rest == 1 ? "… und 1 älteres Ergebnis" : $"… und {rest} ältere Ergebnisse", x + 14, unten - 16, 13, Dunkel);
+            int remainder = all.Count - shown;
+            if (remainder > 0) Text(remainder == 1 ? "… und 1 älteres Ergebnis" : $"… und {remainder} ältere Ergebnisse", x + 14, bottom - 16, 13, Dim);
         }
 
-        float ErgebnisHoehe(Ergebnis e, float breite, bool ausfuehrlich) =>
-            ausfuehrlich ? 25 + Umbrechen($"„{e.Kernerfahrung}“", 14, breite, 2).Count * 17 + 16 + 12 : 25 + 17 + 10;
+        float ResultHeight(Result e, float width, bool detailed) =>
+            detailed ? 25 + Wrap($"„{e.CoreExperience}“", 14, width, 2).Count * 17 + 16 + 12 : 25 + 17 + 10;
 
-        void ZeichneErgebnis(Ergebnis e, float x, float y, float breite, bool ausfuehrlich, double beste)
+        void DrawResult(Result e, float x, float y, float width, bool detailed, double best)
         {
-            string wert = $"Erkenntnis {e.Erkenntnis:0.0}";
-            float wb = TextBreite(wert, 15);
-            Text(Kuerze($"{e.Instanz} ({e.Lebenspfad})", 15, breite - wb - 10), x, y, 15, Weiss);
-            Text(wert, x + breite - wb, y, 15, Gold);
-            // Dünner Balken: Erkenntnis im Vergleich zum besten Ergebnis bisher.
-            Raylib.DrawRectangleRec(new Rectangle(x, y + 19, breite, 2), new Color(40, 42, 64, 255));
-            Raylib.DrawRectangleRec(new Rectangle(x, y + 19, breite * (float)Math.Clamp(e.Erkenntnis / beste, 0, 1), 2), new Color(200, 170, 110, 255));
+            string value = $"Erkenntnis {e.Insight:0.0}";
+            float wb = TextWidth(value, 15);
+            Text(Shorten($"{e.Reality} ({e.LifePath})", 15, width - wb - 10), x, y, 15, Ivory);
+            Text(value, x + width - wb, y, 15, Gold);
+            // Thin bar: insight compared to the best result so far.
+            Raylib.DrawRectangleRec(new Rectangle(x, y + 19, width, 2), new Color(40, 42, 64, 255));
+            Raylib.DrawRectangleRec(new Rectangle(x, y + 19, width * (float)Math.Clamp(e.Insight / best, 0, 1), 2), new Color(200, 170, 110, 255));
             float zy = y + 25;
-            if (!ausfuehrlich)
+            if (!detailed)
             {
-                Text(Kuerze($"„{e.Kernerfahrung}“", 14, breite), x, zy, 14, Grau);
+                Text(Shorten($"„{e.CoreExperience}“", 14, width), x, zy, 14, Gray);
                 return;
             }
-            foreach (var z in Umbrechen($"„{e.Kernerfahrung}“", 14, breite, 2)) { Text(z, x, zy, 14, Grau); zy += 17; }
-            string rechts = $"Mindset {e.MindsetAmEnde:+0.00;-0.00;0.00}";
-            float rb = TextBreite(rechts, 13);
-            Text(Kuerze($"{e.Gute} gut · {e.Schlechte} schlecht · {e.SubjektiveZeit} Zyklen", 13, breite - rb - 10), x, zy, 13, Dunkel);
-            Text(rechts, x + breite - rb, zy, 13, Dunkel);
+            foreach (var z in Wrap($"„{e.CoreExperience}“", 14, width, 2)) { Text(z, x, zy, 14, Gray); zy += 17; }
+            string right = $"Mindset {e.MindsetAtEnd:+0.00;-0.00;0.00}";
+            float rb = TextWidth(right, 13);
+            Text(Shorten($"{e.GoodCount} gut · {e.BadCount} schlecht · {e.SubjectiveTime} Zyklen", 13, width - rb - 10), x, zy, 13, Dim);
+            Text(right, x + width - rb, zy, 13, Dim);
         }
 
-        /// <summary>Oben in der Mitte: die Selbste üben das Interagieren.</summary>
-        void ZeichneUebung(int bw, float links, float rechts)
+        /// <summary>Top middle: the Selves practising interaction.</summary>
+        void DrawSkill(int viewWidth, float left, float right)
         {
-            float w = MathF.Min(500, rechts - links);
+            float w = MathF.Min(500, right - left);
             if (w < 220) return;
-            float mx = Math.Clamp(bw / 2f - w / 2, links, rechts - w);
-            // Eine Interaktion erscheint erst in der Liste, wenn sie angekommen ist (oder vorbeigeflogen).
-            var interaktionen = gemeinschaft.Verlauf.Where(v => !fluege.Any(f => ReferenceEquals(f.Interaktion, v))).TakeLast(3).Reverse().ToList();
-            Panel(mx, Rand, w, 52 + interaktionen.Count * 18);
+            float mx = Math.Clamp(viewWidth / 2f - w / 2, left, right - w);
+            // An interaction only appears in the list once it has arrived (or flown past).
+            var interactions = community.History.Where(v => !flights.Any(f => ReferenceEquals(f.Interaction, v))).TakeLast(3).Reverse().ToList();
+            Panel(mx, Margin, w, 52 + interactions.Count * 18);
             Text("Die Selbste üben", mx + 14, 22, 18, Gold);
-            string schnitt = $"Übung im Schnitt: {gemeinschaft.MittlereUebung:P0}";
-            Text(schnitt, mx + w - 14 - TextBreite(schnitt, 14), 25, 14, Grau);
+            string cut = $"Übung im Schnitt: {community.AverageSkill:P0}";
+            Text(cut, mx + w - 14 - TextWidth(cut, 14), 25, 14, Gray);
             float sy = 46;
-            foreach (var s in interaktionen)
+            foreach (var s in interactions)
             {
-                Text(Kuerze(s.Text, 14, w - 28), mx + 14, sy, 14, s.Treffer ? new Color(255, 245, 220, 255) : new Color(150, 150, 175, 255));
+                Text(Shorten(s.Text, 14, w - 28), mx + 14, sy, 14, s.Hit ? new Color(255, 245, 220, 255) : new Color(150, 150, 175, 255));
                 sy += 18;
             }
         }
 
-        /// <summary>Unten in der Mitte: das Protokoll. Lange Einträge werden umgebrochen statt abgeschnitten.</summary>
-        void ZeichneProtokoll(float links, float rechts, int bh)
+        /// <summary>Bottom middle: the log. Long entries are wrapped instead of cut off.</summary>
+        void DrawLog(float left, float right, int viewHeight)
         {
-            float w = MathF.Min(780, rechts - links);
+            float w = MathF.Min(780, right - left);
             if (w < 220) return;
-            const int maxZeilen = 7;
+            const int maxLines = 7;
             const float zh = 19;
-            var zeilen = new List<(string Text, Color Farbe, bool Weiter)>();
-            for (int k = Math.Min(gelesen, selbst.Protokoll.Count) - 1; k >= 0 && zeilen.Count < maxZeilen; k--)
+            var lines = new List<(string Text, Color Color, bool Next)>();
+            for (int k = Math.Min(readCount, self.Log.Count) - 1; k >= 0 && lines.Count < maxLines; k--)
             {
-                var e = selbst.Protokoll[k];
-                var f = e.Art switch { Art.Gut => new Color(255, 210, 100, 255), Art.Schlecht => new Color(240, 90, 90, 255), _ => new Color(130, 220, 240, 255) };
-                var teile = Umbrechen($"{e.Quelle.Name}, Zyklus {e.Abschnitt}: {e.Text}", 15, w - 24 - 14, 3);
-                if (zeilen.Count + teile.Count > maxZeilen) break;
-                zeilen.InsertRange(0, teile.Select((t, j) => (t, f, j > 0)));
+                var e = self.Log[k];
+                var f = e.Kind switch { Kind.Good => new Color(255, 210, 100, 255), Kind.Bad => new Color(240, 90, 90, 255), _ => new Color(130, 220, 240, 255) };
+                var parts = Wrap($"{e.Source.Name}, Zyklus {e.Section}: {e.Text}", 15, w - 24 - 14, 3);
+                if (lines.Count + parts.Count > maxLines) break;
+                lines.InsertRange(0, parts.Select((t, j) => (t, f, j > 0)));
             }
-            if (zeilen.Count == 0) return;
-            float h = zeilen.Count * zh + 18, py = bh - Rand - h;
-            Panel(links, py, w, h);
+            if (lines.Count == 0) return;
+            float h = lines.Count * zh + 18, py = viewHeight - Margin - h;
+            Panel(left, py, w, h);
             float ty = py + 9;
-            foreach (var z in zeilen)
+            foreach (var z in lines)
             {
-                Text(z.Text, links + 12 + (z.Weiter ? 14 : 0), ty, 15, z.Farbe);
+                Text(z.Text, left + 12 + (z.Next ? 14 : 0), ty, 15, z.Color);
                 ty += zh;
             }
         }
 
-        void ZeichneHilfe(int bw, float links, float rechts)
+        void DrawHelp(int viewWidth, float left, float right)
         {
-            // Kurze Anleitung, ein Klick darauf blendet sie aus.
-            float w = MathF.Min(580, rechts - links);
-            float hx = Math.Clamp(bw / 2f - w / 2, links, MathF.Max(links, rechts - w)), hy = 140;
-            string[] saetze =
+            // Short instructions, a click on them hides them.
+            float w = MathF.Min(580, right - left);
+            float hx = Math.Clamp(viewWidth / 2f - w / 2, left, MathF.Max(left, right - w)), hy = 140;
+            string[] glyphSets =
             {
                 "Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad: zoomen",
                 "Klick auf eine Realität oder ein Selbst: Details · Klick ins Leere: zurück",
                 "Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos",
                 "Lichtpunkte zum Selbst: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht",
             };
-            if (schriftPfad != null && Schriftsatz.Fehler != null) saetze = saetze.Append($"Hinweis: Scharfe Schrift nicht verfügbar, {Schriftsatz.Fehler}").ToArray();
-            var zeilen = saetze.SelectMany(z => Umbrechen(z, 15, w - 28)).ToList();
-            float h = 34 + zeilen.Count * 20 + 30;
+            if (fontPath != null && GlyphSet.Error != null) glyphSets = glyphSets.Append($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}").ToArray();
+            var lines = glyphSets.SelectMany(z => Wrap(z, 15, w - 28)).ToList();
+            float h = 34 + lines.Count * 20 + 30;
             Panel(hx, hy, w, h);
-            Text("So geht's", hx + 14, hy + 8, 18, Weiss);
+            Text("So geht's", hx + 14, hy + 8, 18, Ivory);
             float ty = hy + 34;
-            foreach (var z in zeilen) { Text(z, hx + 14, ty, 15, Grau); ty += 20; }
-            Text("Klick auf diesen Hinweis blendet ihn aus.", hx + 14, ty + 6, 14, Blau);
+            foreach (var z in lines) { Text(z, hx + 14, ty, 15, Gray); ty += 20; }
+            Text("Klick auf diesen Hinweis blendet ihn aus.", hx + 14, ty + 6, 14, Blue);
             var f = new Rectangle(hx, hy, w, h);
-            if (Raylib.CheckCollisionPointRec(Maus, f)) zeigerHand = true;
-            if (Geklickt(f)) hilfe = false;
+            if (Raylib.CheckCollisionPointRec(Mouse, f)) pointerHand = true;
+            if (Clicked(f)) help = false;
         }
 
 
-        /// <summary>Alle Aktionen als Knöpfe, damit nur die Maus nötig ist.</summary>
-        void ZeichneKnopfleiste(float x, float y)
+        /// <summary>All actions as buttons, so that only the mouse is needed.</summary>
+        void DrawButtonBar(float x, float y)
         {
-            Panel(x, y, KnopfBreite, KnopfHoehe);
-            Text("Geschwindigkeit", x + 14, y + 8, 14, Grau);
-            string wert = TempoText;
-            Text(wert, x + KnopfBreite - 14 - TextBreite(wert, 14), y + 8, 14, pausiert ? Gold : Weiss);
-            if (Knopf(x + 14, y + 28, 70, 28, "Pause", pausiert)) pausiert = !pausiert;
-            // Reset stellt die Geschwindigkeit zurück auf 1×.
-            if (Knopf(x + 90, y + 28, 70, 28, "Reset")) { tempo = TempoStandard; pausiert = false; }
-            if (Knopf(x + 166, y + 28, 30, 28, "−")) { tempo = Math.Max(TempoMin, tempo / TempoSchritt); pausiert = false; }
-            TempoRegler(x + 210, y + 38, KnopfBreite - 210 - 58);
-            if (Knopf(x + KnopfBreite - 44, y + 28, 30, 28, "+")) { tempo = Math.Min(TempoMax, tempo * TempoSchritt); pausiert = false; }
+            Panel(x, y, ButtonWidth, ButtonHeight);
+            Text("Geschwindigkeit", x + 14, y + 8, 14, Gray);
+            string value = SpeedText;
+            Text(value, x + ButtonWidth - 14 - TextWidth(value, 14), y + 8, 14, paused ? Gold : Ivory);
+            if (Button(x + 14, y + 28, 70, 28, "Pause", paused)) paused = !paused;
+            // Reset sets the speed back to 1×.
+            if (Button(x + 90, y + 28, 70, 28, "Reset")) { speed = SpeedDefault; paused = false; }
+            if (Button(x + 166, y + 28, 30, 28, "−")) { speed = Math.Max(SpeedMin, speed / SpeedStep); paused = false; }
+            SpeedSlider(x + 210, y + 38, ButtonWidth - 210 - 58);
+            if (Button(x + ButtonWidth - 44, y + 28, 30, 28, "+")) { speed = Math.Min(SpeedMax, speed * SpeedStep); paused = false; }
 
-            if (Knopf(x + 14, y + 66, 130, 28, "Neue Realität")) NeueRealitaet();
-            bool duAktiv = gewaehlt?.Instanz.IstDiese == true;
-            if (Knopf(x + 151, y + 66, 130, 28, "Meine Realität", duAktiv))
+            if (Button(x + 14, y + 66, 130, 28, "Neue Realität")) NewReality();
+            bool youActive = selected?.Reality.IsThis == true;
+            if (Button(x + 151, y + 66, 130, 28, "Meine Realität", youActive))
             {
-                gewaehlt = blasen.Values.FirstOrDefault(b => b.Instanz.IstDiese && !b.Rueckkehr);
-                gewaehlterBall = null;
+                selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning);
+                selectedBall = null;
             }
-            if (Knopf(x + 288, y + 66, 130, 28, "Übersicht"))
+            if (Button(x + 288, y + 66, 130, 28, "Übersicht"))
             {
-                gewaehlt = null; gewaehlterBall = null; abstand = 95;
+                selected = null; selectedBall = null; distance = 95;
             }
 
-            if (Knopf(x + 14, y + 102, 110, 28, "Der Beweis")) beweis = true;
-            if (Knopf(x + 131, y + 102, 84, 28, "Schrift −")) ui = MathF.Max(0.6f, ui - SchriftStufe);
-            if (Knopf(x + 222, y + 102, 84, 28, "Schrift +")) ui = MathF.Min(3f, ui + SchriftStufe);
-            if (Knopf(x + 313, y + 102, 105, 28, "Hilfe", hilfe)) hilfe = !hilfe;
+            if (Button(x + 14, y + 102, 110, 28, "Der Beweis")) proof = true;
+            if (Button(x + 131, y + 102, 84, 28, "Schrift −")) ui = MathF.Max(0.6f, ui - FontStep);
+            if (Button(x + 222, y + 102, 84, 28, "Schrift +")) ui = MathF.Min(3f, ui + FontStep);
+            if (Button(x + 313, y + 102, 105, 28, "Hilfe", help)) help = !help;
         }
 
-        /// <summary>Rechts: die gewählte Realität. Der Verlauf füllt den Platz bis zu den Knöpfen.</summary>
-        static Color PfadFarbe(Pfadart art) => art switch
+        /// <summary>Right: the selected reality. The history fills the space down to the buttons.</summary>
+        static Color PathColor(PathKind kind) => kind switch
         {
-            Pfadart.Dunkel => new Color(240, 120, 110, 255),
-            Pfadart.Wende => new Color(120, 220, 200, 255),
-            Pfadart.Fremd => new Color(200, 150, 255, 255),
+            PathKind.Dark => new Color(240, 120, 110, 255),
+            PathKind.Turn => new Color(120, 220, 200, 255),
+            PathKind.Alien => new Color(200, 150, 255, 255),
             _ => new Color(255, 215, 140, 255),
         };
 
-        void ZeichneInstanzPanel(Instanz i, float x, float y, float h)
+        void DrawRealityPanel(Reality i, float x, float y, float h)
         {
-            float w = RechtsBreite, innen = w - 28;
+            float w = RightWidth, inner = w - 28;
             h = MathF.Max(h, 382);
             Panel(x, y, w, h);
-            Text(i.Name, x + 14, y + 10, 26, i.IstDiese ? Blau : Weiss);
-            if (i.IstDiese) Text("Die Realität, die du gerade erlebst", x + 14, y + 40, 15, Grau);
+            Text(i.Name, x + 14, y + 10, 26, i.IsThis ? Blue : Ivory);
+            if (i.IsThis) Text("Die Realität, die du gerade erlebst", x + 14, y + 40, 15, Gray);
             else
             {
-                Text("Lebenspfad: ", x + 14, y + 40, 15, Grau);
-                float lw = TextBreite("Lebenspfad: ", 15);
-                Text(Kuerze(i.Lebenspfad, 15, innen - lw), x + 14 + lw, y + 40, 15, PfadFarbe(i.Pfad.Art));
+                Text("Lebenspfad: ", x + 14, y + 40, 15, Gray);
+                float lw = TextWidth("Lebenspfad: ", 15);
+                Text(Shorten(i.LifePath, 15, inner - lw), x + 14 + lw, y + 40, 15, PathColor(i.Course.Kind));
             }
-            // Die aktuelle Stufe des Lebenspfads, vom Baby bis zum Lebensabend. Diese Realität hat keine Phasen,
-            // dann rückt alles darunter eine Zeile nach oben.
-            if (i.HatPhasen)
+            // The current stage of the life path, from baby to the evening of life. This reality has no phases,
+            // so everything below it moves up one line.
+            if (i.HasPhases)
             {
-                // Lange Stufen brechen in eine zweite Zeile um, alles darunter rutscht dann ein Stück nach unten.
-                var stufenZeilen = Umbrechen($"{i.PhaseName}: {i.Stufe}", 16, innen, 2);
-                for (int z = 0; z < stufenZeilen.Count; z++)
-                    Text(stufenZeilen[z], x + 14 + (z > 0 ? 12 : 0), y + 62 + z * 20, 16, PfadFarbe(i.Pfad.Art));
-                if (stufenZeilen.Count > 1) { y += 20; h -= 20; }
+                // Long stages wrap onto a second line, everything below then slides down a bit.
+                var stageLines = Wrap($"{i.PhaseName}: {i.Stage}", 16, inner, 2);
+                for (int z = 0; z < stageLines.Count; z++)
+                    Text(stageLines[z], x + 14 + (z > 0 ? 12 : 0), y + 62 + z * 20, 16, PathColor(i.Course.Kind));
+                if (stageLines.Count > 1) { y += 20; h -= 20; }
             }
             else { y -= 22; h += 22; }
-            string zustand = i.Zustand switch
+            string state = i.State switch
             {
-                Zustand.Schlaeft => "schläft, ruht und wechselwirkt mit nichts",
-                Zustand.MeldetZurueck => "wird müde, meldet sich beim Selbst zurück",
-                Zustand.Abgeschlossen => "abgeschlossen",
-                Zustand.Abgebrochen => "Suizid, Bluescreen ohne Ergebnis",
-                _ => i.Nachtmodus > 0 ? "wach, Licht im Nachtmodus" : "wach",
+                State.Sleeping => "schläft, ruht und wechselwirkt mit nichts",
+                State.Reporting => "wird müde, meldet sich beim Selbst zurück",
+                State.Completed => "abgeschlossen",
+                State.Aborted => "Suizid, Bluescreen ohne Ergebnis",
+                _ => i.NightMode > 0 ? "wach, Licht im Nachtmodus" : "wach",
             };
-            Text(Kuerze($"Zustand: {zustand}", 16, innen), x + 14, y + 86, 16, Weiss);
-            Text(Kuerze($"Subjektive Zeit: {i.SubjektiveZeit} von {i.Physik.Lebensdauer} Zyklen", 16, innen), x + 14, y + 108, 16, Weiss);
+            Text(Shorten($"Zustand: {state}", 16, inner), x + 14, y + 86, 16, Ivory);
+            Text(Shorten($"Subjektive Zeit: {i.SubjectiveTime} von {i.Physics.Lifespan} Zyklen", 16, inner), x + 14, y + 108, 16, Ivory);
 
-            Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 134, 16, Weiss);
-            // Das Mindset deiner eigenen Realität kannst du mit der Maus verschieben. Im Schlaf ruht es.
-            if (i.IstDiese && !i.Ruht) i.Mindset = Regler(x + 150, y + 140, 220, i.Mindset, MindsetFarbe(i.Mindset));
-            else Balken(x + 150, y + 140, 220, i.Mindset, MindsetFarbe(i.Mindset));
-            Text("Festhängen", x + 14, y + 156, 16, Weiss);
-            Balken(x + 150, y + 162, 220, i.Festhaengen, new Color(120, 140, 255, 255));
+            Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 134, 16, Ivory);
+            // You can move the mindset of your own reality with the mouse. During sleep it rests.
+            if (i.IsThis && !i.Resting) i.Mindset = Slider(x + 150, y + 140, 220, i.Mindset, MindsetColor(i.Mindset));
+            else Bar(x + 150, y + 140, 220, i.Mindset, MindsetColor(i.Mindset));
+            Text("Festhängen", x + 14, y + 156, 16, Ivory);
+            Bar(x + 150, y + 162, 220, i.Fixation, new Color(120, 140, 255, 255));
 
-            Text(Kuerze($"Gute Ereignisse: {i.Gute}   Schlechte: {i.Schlechte}   Erkenntnis: {i.Erkenntnis:0.0}", 15, innen), x + 14, y + 182, 15, Weiss);
+            Text(Shorten($"Gute Ereignisse: {i.GoodCount}   Schlechte: {i.BadCount}   Erkenntnis: {i.Insight:0.0}", 15, inner), x + 14, y + 182, 15, Ivory);
 
-            var ph = i.Physik;
-            Text(i.IstDiese ? "Physik (fest, unsere Werte)" : "Physik (fest, nur in dieser Realität)", x + 14, y + 210, 17, Gold);
-            Text(Kuerze($"Gravitation {ph.Gravitation:0.00} · Lichtgeschw. {ph.Lichtgeschwindigkeit:0.00} c", 15, innen), x + 14, y + 232, 15, Grau);
-            Text(Kuerze($"Elastizität {ph.Elastizitaet:0.00} · Rauschen {ph.Rauschen:0.00}", 15, innen), x + 14, y + 250, 15, Grau);
-            Text(Kuerze($"Mindset-Kopplung {ph.MindsetKopplung:0.00} · Ereignisdichte {ph.Ereignisdichte:0.00}", 15, innen), x + 14, y + 268, 15, Grau);
-            double chance = Math.Clamp(0.5 + i.Mindset * ph.MindsetKopplung, 0, 1);
-            Text($"Chance auf Gutes gerade: etwa {chance:P0}", x + 14, y + 290, 15, Weiss);
-            if (i.Vorahnung != null) Text(Kuerze($"Kreisender Gedanke: „{i.Vorahnung.Gedanke}“", 15, innen), x + 14, y + 310, 15, new Color(130, 220, 240, 255));
+            var ph = i.Physics;
+            Text(i.IsThis ? "Physik (fest, unsere Werte)" : "Physik (fest, nur in dieser Realität)", x + 14, y + 210, 17, Gold);
+            Text(Shorten($"Gravitation {ph.Gravity:0.00} · Lichtgeschw. {ph.LightSpeed:0.00} c", 15, inner), x + 14, y + 232, 15, Gray);
+            Text(Shorten($"Elastizität {ph.Elasticity:0.00} · Rauschen {ph.Noise:0.00}", 15, inner), x + 14, y + 250, 15, Gray);
+            Text(Shorten($"Mindset-Kopplung {ph.MindsetCoupling:0.00} · Ereignisdichte {ph.EventDensity:0.00}", 15, inner), x + 14, y + 268, 15, Gray);
+            double chance = Math.Clamp(0.5 + i.Mindset * ph.MindsetCoupling, 0, 1);
+            Text($"Chance auf Gutes gerade: etwa {chance:P0}", x + 14, y + 290, 15, Ivory);
+            if (i.Premonition != null) Text(Shorten($"Kreisender Gedanke: „{i.Premonition.Thought}“", 15, inner), x + 14, y + 310, 15, new Color(130, 220, 240, 255));
 
             Text("Verlauf", x + 14, y + 336, 17, Gold);
             float ly = y + 360;
-            int platz = Math.Max(1, (int)((y + h - 8 - ly) / 19));
-            foreach (var e in i.Verlauf.TakeLast(platz).Reverse())
+            int space = Math.Max(1, (int)((y + h - 8 - ly) / 19));
+            foreach (var e in i.History.TakeLast(space).Reverse())
             {
-                var f = e.Art switch { Art.Gut => new Color(255, 210, 100, 255), Art.Schlecht => new Color(240, 90, 90, 255), _ => new Color(130, 220, 240, 255) };
-                Text(Kuerze($"{e.Abschnitt,3}: {e.Text}", 14, innen), x + 14, ly, 14, f);
+                var f = e.Kind switch { Kind.Good => new Color(255, 210, 100, 255), Kind.Bad => new Color(240, 90, 90, 255), _ => new Color(130, 220, 240, 255) };
+                Text(Shorten($"{e.Section,3}: {e.Text}", 14, inner), x + 14, ly, 14, f);
                 ly += 19;
             }
         }
 
-        void ZeichneBallPanel(Lichtball b, float x, float y)
+        void DrawBallPanel(LightBall b, float x, float y)
         {
-            float w = RechtsBreite, innen = w - 28;
+            float w = RightWidth, inner = w - 28;
             Panel(x, y, w, 262);
-            Text(b.IstDu ? "Dein Selbst" : b.Name, x + 14, y + 10, 26, b.IstDu ? Gold : Weiss);
-            Text(Kuerze(b.IstDu ? "Auch du bist eines der vielen Selbste." : "Ein Selbst in der Ferne, als heller Lichtball", 15, innen), x + 14, y + 40, 15, Grau);
-            Text("Übung", x + 14, y + 70, 16, Weiss);
+            Text(b.IsYou ? "Dein Selbst" : b.Name, x + 14, y + 10, 26, b.IsYou ? Gold : Ivory);
+            Text(Shorten(b.IsYou ? "Auch du bist eines der vielen Selbste." : "Ein Selbst in der Ferne, als heller Lichtball", 15, inner), x + 14, y + 40, 15, Gray);
+            Text("Übung", x + 14, y + 70, 16, Ivory);
             Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220, 8), new Color(40, 42, 60, 255));
-            Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220 * (float)b.Uebung, 8), new Color(255, 235, 190, 255));
-            Text($"{b.Uebung:P0}", x + 100, y + 70, 16, Weiss);
-            Text(Kuerze($"Interaktionsversuche: {b.Versuche}, davon getroffen: {b.Treffer}", 16, innen), x + 14, y + 96, 16, Weiss);
-            Text(Kuerze($"Mit diesem Selbst interagiert worden: {b.Erhalten}-mal", 16, innen), x + 14, y + 118, 16, Weiss);
+            Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220 * (float)b.Skill, 8), new Color(255, 235, 190, 255));
+            Text($"{b.Skill:P0}", x + 100, y + 70, 16, Ivory);
+            Text(Shorten($"Interaktionsversuche: {b.Attempts}, davon getroffen: {b.Hit}", 16, inner), x + 14, y + 96, 16, Ivory);
+            Text(Shorten($"Mit diesem Selbst interagiert worden: {b.Received}-mal", 16, inner), x + 14, y + 118, 16, Ivory);
             float ty = y + 152;
-            foreach (var z in Umbrechen("Wir können miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert.", 15, innen, 3))
+            foreach (var z in Wrap("Wir können miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert.", 15, inner, 3))
             {
-                Text(z, x + 14, ty, 15, Grau);
+                Text(z, x + 14, ty, 15, Gray);
                 ty += 18;
             }
-            if (Knopf(x + 14, y + 216, innen, 32, b.IstDu ? "Mit einem fernen Selbst interagieren" : "Mit diesem Selbst interagieren")) Interagieren();
+            if (Button(x + 14, y + 216, inner, 32, b.IsYou ? "Mit einem fernen Selbst interagieren" : "Mit diesem Selbst interagieren")) Interact();
         }
 
         /// <summary>
-        /// "Der Beweis lässt sich mit unserer Sprache nicht beschreiben. Es helfen nur Analogien."
-        /// Darum zeigt die Ansicht hier keine Wörter, sondern nur Formen.
+        /// "The proof cannot be described in our language. Only analogies help."
+        /// That is why the view here shows no words, only shapes.
         /// </summary>
-        void Zentriert(string s, float mitte, float y, int groesse, Color farbe) => Text(s, mitte - TextBreite(s, groesse) / 2, y, groesse, farbe);
+        void Centered(string s, float middle, float y, int size, Color color) => Text(s, middle - TextWidth(s, size) / 2, y, size, color);
 
-        void ZeichneBeweis()
+        void DrawProof()
         {
-            int bw = BreiteLogisch, bh = HoeheLogisch;
-            Raylib.DrawRectangle(0, 0, bw, bh, new Color(2, 2, 8, 235));
-            var zufall = new Random(7);
-            float t = zeitAnsicht * 0.3f;
+            int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
+            Raylib.DrawRectangle(0, 0, viewWidth, viewHeight, new Color(2, 2, 8, 235));
+            var noise = new Random(7);
+            float t = viewTime * 0.3f;
             for (int z = 0; z < 5; z++)
                 for (int s = 0; s < 9; s++)
                 {
-                    float cx = bw / 2 - 360 + s * 90, cy = bh / 2 - 190 + z * 80;
-                    var farbe = Raylib.ColorFromHSV(30 + zufall.Next(0, 40), 0.4f, 1f);
-                    int teile = zufall.Next(2, 5);
-                    for (int k = 0; k < teile; k++)
+                    float cx = viewWidth / 2 - 360 + s * 90, cy = viewHeight / 2 - 190 + z * 80;
+                    var color = Raylib.ColorFromHSV(30 + noise.Next(0, 40), 0.4f, 1f);
+                    int parts = noise.Next(2, 5);
+                    for (int k = 0; k < parts; k++)
                     {
-                        float a = (float)zufall.NextDouble() * MathF.Tau + t * (zufall.Next(2) * 2 - 1);
-                        float l = 12 + (float)zufall.NextDouble() * 20;
+                        float a = (float)noise.NextDouble() * MathF.Tau + t * (noise.Next(2) * 2 - 1);
+                        float l = 12 + (float)noise.NextDouble() * 20;
                         var p0 = new Vector2(cx, cy) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * l;
                         var p1 = new Vector2(cx, cy) + new Vector2(MathF.Cos(a + 2.2f), MathF.Sin(a + 2.2f)) * l * 0.7f;
-                        Raylib.DrawLineEx(p0, p1, 2, Alpha(farbe, 0.85f));
-                        if (zufall.Next(3) == 0) Raylib.DrawCircleLines((int)p0.X, (int)p0.Y, 5, farbe);
+                        Raylib.DrawLineEx(p0, p1, 2, Alpha(color, 0.85f));
+                        if (noise.Next(3) == 0) Raylib.DrawCircleLines((int)p0.X, (int)p0.Y, 5, color);
                     }
                 }
-            Zentriert("Der Beweis", bw / 2, bh / 2 - 290, 30, new Color(255, 230, 200, 255));
-            Zentriert("In dieser Realität gibt es keine vernünftigen Wörter dafür. Nur Analogien.", bw / 2, bh / 2 + 236, 18, new Color(190, 190, 210, 255));
-            uiFlaechenNeu.Add(new Rectangle(0, 0, bw, bh));
-            zeigerHand = true;
-            Zentriert("Klicken, um zurückzukehren", bw / 2, bh / 2 + 286, 15, new Color(140, 210, 255, 255));
-            // Ein Klick irgendwohin schließt den Beweis (aber nicht derselbe Klick, der ihn geöffnet hat).
-            if (Raylib.IsMouseButtonReleased(MouseButton.Left) && beweisBeimDruck) beweis = false;
+            Centered("Der Beweis", viewWidth / 2, viewHeight / 2 - 290, 30, new Color(255, 230, 200, 255));
+            Centered("In dieser Realität gibt es keine vernünftigen Wörter dafür. Nur Analogien.", viewWidth / 2, viewHeight / 2 + 236, 18, new Color(190, 190, 210, 255));
+            uiAreasNew.Add(new Rectangle(0, 0, viewWidth, viewHeight));
+            pointerHand = true;
+            Centered("Klicken, um zurückzukehren", viewWidth / 2, viewHeight / 2 + 286, 15, new Color(140, 210, 255, 255));
+            // A click anywhere closes the proof (but not the same click that opened it).
+            if (Raylib.IsMouseButtonReleased(MouseButton.Left) && proofOnPress) proof = false;
         }
     }
 }
