@@ -7,6 +7,10 @@
     <RootNamespace>MindSim</RootNamespace>
     <AssemblyName>MindSim3D</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.0.0-Alpha1</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>MindSim 3D</Product>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Raylib-cs" Version="8.1.0" />

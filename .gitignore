@@ -9,3 +9,4 @@ Release/
 *.suo
 Thumbs.db
 .DS_Store
+Installer/*.exe
