@@ -6,7 +6,7 @@ Unicode true
 !include "MUI2.nsh"
 
 Name "${NAME} ${VERSION}"
-OutFile "..\Installer\MindGame3D-Setup-1.0.0-Alpha1-Release.exe"
+OutFile "..\Installer\MindGame3D-Setup-v1.0.0-Alpha1-Release.exe"
 InstallDir "$LOCALAPPDATA\Programs\MindSim 3D"
 InstallDirRegKey HKCU "Software\MindSim3D" "Dir"
 RequestExecutionLevel user
