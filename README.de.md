@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-**Eine begehbare 3D-Simulation einer Lebenstheorie: ein Selbst, viele Realitäten, und die Selbste in der Ferne.**
+**Eine 3D-Simulation einer Lebenstheorie: ein Selbst, viele Realitäten, und die Selbste in der Ferne.**
 
 ![Übersicht: das Selbst in der Mitte, umkreist von Realitäten](docs/images/overview.png)
 
