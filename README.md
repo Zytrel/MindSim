@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-**A walkable 3D simulation of a theory of life: one mind, many realities, and the minds in the distance.**
+**A 3D simulation of a theory of life: one mind, many realities, and the minds in the distance.**
 
 > The application itself is in German: all on-screen text (interface, log, help) is deliberately German, because the terms of the theory (*Realitäten*, *Selbste in der Ferne*, *interagieren*, …) are fixed that way. Code, identifiers, file names, comments and documentation are in English. Where this documentation quotes on-screen text, it is quoted in German.
 
