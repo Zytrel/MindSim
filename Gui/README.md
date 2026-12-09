@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-The theses as a walkable 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), runs on Windows, Linux and macOS.
+The theses as a 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), runs on Windows, Linux and macOS.
 
 Source files: `Program.cs` (view, input, drawing), `Model.cs` (the simulation model), `LifePaths.cs` (life paths and their events), `Typography.cs` (sharp text with FreeType).
 
