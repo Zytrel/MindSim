@@ -1155,7 +1155,7 @@ namespace MindSim
             var clock = Wrap(L("Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Der Geist verteilt Rechenschritte in wechselndem Rhythmus.",
                                "There is no global clock. Every reality only counts its own, subjective time. The Mind hands out computation steps in a changing rhythm."), 14, inner);
             var distant = Wrap(L("Die hellen Lichtbälle: Geister in der Ferne.", "The bright balls of light: minds in the distance."), 14, inner);
-            float h = 226 + clock.Count * 17 + 6 + distant.Count * 17 + 8;
+            float h = 204 + clock.Count * 17 + 6 + distant.Count * 17 + 8;
             Panel(x, y, w, h);
             Text(L("Der Geist", "The Mind"), x + 14, y + 10, 26, Gold);
             Text(Shorten(L("Das eigentliche Ich, das alle Realitäten rechnet.", "The actual self that computes all realities."), 14, inner), x + 14, y + 42, 14, Gray);
@@ -1163,7 +1163,6 @@ namespace MindSim
             foreach (var z in new[]
             {
                 L($"Laufende Realitäten: {mind.Active.Count}", $"Running realities: {mind.Active.Count}"),
-                L($"Gleichgewicht: etwa {mind.Equilibrium} Realitäten", $"Equilibrium: about {mind.Equilibrium} realities"),
                 L($"Abgeschlossene Realitäten: {mind.Results.Count}", $"Completed realities: {mind.Results.Count}"),
                 L($"Rückmeldungen vor dem Schlaf: {mind.FeedbackCount}", $"Feedback before sleep: {mind.FeedbackCount}"),
                 L($"Suizide (Bluescreen): {mind.Aborts}", $"Suicides (blue screen): {mind.Aborts}"),
@@ -1174,7 +1173,7 @@ namespace MindSim
                 Text(Shorten(z, 17, inner), x + 14, zy, 17, Ivory);
                 zy += 22;
             }
-            zy = y + 226;
+            zy = y + 204;
             foreach (var z in clock) { Text(z, x + 14, zy, 14, Gray); zy += 17; }
             zy += 6;
             foreach (var z in distant) { Text(z, x + 14, zy, 14, Gray); zy += 17; }
