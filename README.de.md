@@ -27,4 +27,4 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
 
-Die Programmoberfläche ist auf Deutsch, der Knopf **English** schaltet auf Englisch um. Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
+Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.

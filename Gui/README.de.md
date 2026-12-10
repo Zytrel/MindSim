@@ -6,7 +6,7 @@ Die Thesen als 3D-Szene. Gebaut mit [Raylib-cs](https://github.com/ChrisDill/Ray
 
 Quelldateien: `Program.cs` (Ansicht, Eingabe, Zeichnen), `Intro.cs` (die Supernova am Anfang und die Ankunft der Geister), `Theses.cs` (die Thesen im Vollbild), `EdgeGlow.cs` (das Wabern am Rand), `Model.cs` (das Simulationsmodell), `LifePaths.cs` (Lebenspfade und ihre Ereignisse), `Language.cs` (Deutsch/Englisch und die Schrift der fremdartigen Realitäten), `Typography.cs` (scharfe Schrift mit FreeType).
 
-Die Oberfläche ist auf Deutsch, der Knopf **English** schaltet alles auf Englisch um (und **Deutsch** wieder zurück).
+Die Oberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Die Knopfnamen unten sind die der deutschen Oberfläche.
 
 ## Was du siehst
 

@@ -1,4 +1,4 @@
-// Language: the interface is German by default and can be switched to English with a button.
+// Language: the interface is English by default and can be switched to German with a button.
 // Every text that the simulation produces carries both languages, so switching also translates
 // what is already in the log. Alien realities speak in a script that no language can translate.
 using System.Text;
@@ -7,8 +7,8 @@ namespace MindSim;
 
 static class Lang
 {
-    /// <summary>false = German (default), true = English.</summary>
-    public static bool English;
+    /// <summary>true = English (default), false = German.</summary>
+    public static bool English = true;
 
     /// <summary>Picks the text for the current language.</summary>
     public static string L(string de, string en) => English ? en : de;

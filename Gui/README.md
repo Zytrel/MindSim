@@ -6,7 +6,7 @@ The theses as a 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Ra
 
 Source files: `Program.cs` (view, input, drawing), `Intro.cs` (the supernova at the start and the arrival of the minds), `Theses.cs` (the theses in full screen), `EdgeGlow.cs` (the glow at the edge), `Model.cs` (the simulation model), `LifePaths.cs` (life paths and their events), `Language.cs` (German/English and the script of the alien realities), `Typography.cs` (sharp text with FreeType).
 
-The on-screen text is German by default; the button **English** switches everything to English (and **Deutsch** back). Quoted German text below is what you see in the German interface. In German, the mind in the middle is called *der Geist*.
+The on-screen text is English by default; the button **Deutsch** switches everything to German (and **English** back). Quoted German text below is what you see in the German interface. In German, the mind in the middle is called *der Geist*.
 
 ## What you see
 

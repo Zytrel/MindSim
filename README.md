@@ -4,7 +4,7 @@
 
 **A 3D simulation of a theory of life: one mind, many realities, and the minds in the distance.**
 
-> The interface is German by default. The button **English** at the bottom right switches all on-screen text (interface, log, help, theses) to English, **Deutsch** switches back. Code, identifiers, file names, comments and documentation are in English. Where this documentation quotes on-screen text, it is quoted in German.
+> The interface is English by default. The button **Deutsch** at the bottom right switches all on-screen text (interface, log, help, theses) to German, **English** switches back. Code, identifiers, file names, comments and documentation are in English. Where this documentation quotes on-screen text, it is quoted in German.
 
 ![Overview: the mind in the middle, orbited by realities](docs/images/overview.png)
 
