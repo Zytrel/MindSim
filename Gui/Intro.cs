@@ -157,7 +157,7 @@ namespace MindSim
         void DrawIntroCaption()
         {
             int w = LogicalWidth, h = LogicalHeight;
-            string caption = introTime < IgniteAt ? L("Aus dem Nichts …", "Out of nothing …") : L("Der Geist entsteht", "The mind is born");
+            string caption = introTime < IgniteAt ? L("Aus dem Nichts …", "Out of nothing …") : L("Der Geist entsteht", "The Mind is born");
             float a = introTime < IgniteAt ? Math.Clamp((introTime - 0.6f) / 0.8f, 0, 1) : Math.Clamp((introTime - IgniteAt - 0.6f) / 0.8f, 0, 1) * Math.Clamp((IntroEnd - introTime) / 0.5f, 0, 1);
             Centered(caption, w / 2, h * 0.78f, 26, Alpha(new Color(255, 235, 210, 255), a));
             Centered(L("Klicken zum Überspringen", "Click to skip"), w / 2, h - 40, 14, Alpha(new Color(140, 160, 210, 255), 0.7f * Math.Clamp(introTime / 1.5f, 0, 1)));

@@ -176,7 +176,7 @@ class Reality
         if (!IsThis && Phase >= 2 && r.NextDouble() < AbortChance)
         {
             State = State.Aborted;
-            Report(Kind.Signal, new("Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist", "Suicide: blue screen, the reality ends without a result and without feedback to the mind"));
+            Report(Kind.Signal, new("Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist", "Suicide: blue screen, the reality ends without a result and without feedback to the Mind"));
             return true;
         }
 
@@ -196,7 +196,7 @@ class Reality
             awakeSinceSleep = 0;
             LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
             int good = goodSinceSleep, bad = badSinceSleep;
-            Report(Kind.Signal, Txt.Both(en => en ? $"sends feedback to the mind before sleeping: {good}× good, {bad}× bad"
+            Report(Kind.Signal, Txt.Both(en => en ? $"sends feedback to the Mind before sleeping: {good}× good, {bad}× bad"
                                                   : $"schickt vor dem Schlafen eine Rückmeldung an den Geist: {good}-mal Gutes, {bad}-mal Schlechtes"));
             goodSinceSleep = badSinceSleep = 0;
             insightSinceSleep = 0;

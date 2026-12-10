@@ -14,7 +14,7 @@ The on-screen text is English by default; the button **Deutsch** switches everyt
 |---|---|
 | My reality is a simulation of my own mind | The glowing sphere in the middle is **the mind** (*der Geist*). At the start it appears slowly like a supernova: a trembling point of light in the dark, then a flash with a shell of light and glowing dust, a nebula remains, and the mind condenses to its full size (a click skips this). Every reality hangs on a life thread along which light pulses run whenever the mind computes it one step further |
 | Many realities, in parallel, perhaps infinitely many | Bubbles orbit the mind. After the supernova "Diese Realität" begins first, then another one appears every few seconds until an **equilibrium of about 10 realities** is reached. When one ends, a new one follows after a while; above the equilibrium a new one only rarely appears. At a faster or slower setting this happens correspondingly faster or slower. With **Neue Realität** you start more yourself |
-| Fixed physics per reality, other realities with other parameters | The particles in every bubble follow their own gravity, speed of light and elasticity. The values never change. "Diese Realität" has our values (g = 9.81, c = 1) |
+| Fixed physics per reality, other realities with other parameters | The particles in every bubble follow their own gravity, speed of light and elasticity. The values never change. "Diese Realität" shows our real constants of nature (speed of light, gravitational constant, Planck constant, fine-structure constant) |
 | There is no time, time is only experienced subjectively | There is no global clock. Every bubble only advances on its orbit with its own subjective time, and the mind hands out the computation steps in a varying rhythm |
 | Sleep pauses the reality | Before a reality falls asleep, it sends the mind a short, gentle **feedback stream**: light points in its color flow along the life thread to the mind and report what it has experienced since its last sleep. Then it sleeps and **rests**: it stands still on its orbit and interacts with nothing (no events, no quantum echoes, the mindset rests). Its shell shimmers night-blue and rises and falls with calm breath, the particles lie down at the bottom of the bubble, and small "z" rise |
 | The mindset is connected to what happens | The shell glows golden (good mindset) to red (bad mindset). The chance of a good event is 0.5 + mindset × coupling, plus noise. Golden sparks stand for good events, red ones for bad |
@@ -34,7 +34,7 @@ The on-screen text is English by default; the button **Deutsch** switches everyt
 Everything works with the mouse:
 
 - Drag with the mouse button held: rotate the view. Mouse wheel: zoom
-- At the bottom left are all **running realities** with life path, phase and state (awake, sleeping, night mode), with enough space also with cycle and latest event. A click on a line selects it
+- At the bottom left are all **running realities** with life path, phase and state (awake, sleeping, night mode), plus cycle and latest event. If they do not all fit, scroll with the mouse wheel or the bar at the side. A click on a line selects it
 - Hovering over a reality (in the list or in the scene) shows a card with everything at a glance: path, current phase and activity, state, cycle, mindset, good and bad events, insight and the latest events
 - Click a reality: details, physics and history. Click a mind in the distance (or the middle): its practice level
 - Click into the void: back to the overview

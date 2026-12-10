@@ -16,7 +16,7 @@ namespace MindSim
         static readonly Txt[] Theses =
         {
             new("Meine wache Realität ist nur eine Simulation eines größeren Ganzen. Dieses größere Ganze ist mein eigentliches Ich: der Geist.",
-                "My waking reality is only a simulation of a larger whole. This larger whole is my actual self: the mind."),
+                "My waking reality is only a simulation of a larger whole. This larger whole is my actual self: the Mind."),
             new("Neben dieser Realität existieren viele weitere parallel, möglicherweise sogar unendlich viele.",
                 "Besides this reality, many others exist in parallel, possibly even infinitely many."),
             new("Vielleicht kommunizieren diese Realitäten miteinander, eventuell über Quantenprozesse.",
