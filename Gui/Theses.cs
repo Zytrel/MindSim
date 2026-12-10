@@ -37,8 +37,8 @@ namespace MindSim
                 "The mindset is connected to what happens, even with things I actually have no influence on."),
             new("Der Beweis lässt sich mit unserer Sprache nicht beschreiben. In dieser Realität gibt es keine vernünftigen Wörter dafür, nur Analogien.",
                 "The proof cannot be described in our language. In this reality there are no proper words for it, only analogies."),
-            new("Ich bin selbst viel mehr, als ich gerade in dieser Realität erlebe.",
-                "I myself am much more than what I am experiencing in this reality right now."),
+            new("Ich bin viel mehr, als ich gerade in dieser Realität erlebe.",
+                "I am much more than what I am experiencing in this reality right now."),
         };
 
         void ToggleTheses()

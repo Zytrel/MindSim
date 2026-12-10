@@ -144,7 +144,7 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
         Make("Einbrecherin~Burglar", PathKind.Dark, "0 -0.1 -0.3 -0.4 -0.5", "KK", "öffnet jede Schublade~opens every drawer", "knackt das Fahrradschloss der Nachbarin~cracks the neighbour's bike lock", "steigt in Gartenlauben ein~breaks into garden sheds", "räumt Villen aus~clears out villas",
           "im Gefängnis~in prison|wurde beim letzten Bruch erwischt~was caught on the last job|G", "als Sicherheitsberaterin~as a security consultant|zeigt Firmen, wie man Türen sichert~shows companies how to secure doors|B"),
         Make("Erpresser~Blackmailer", PathKind.Dark, "0 -0.2 -0.3 -0.5 -0.7", "KK", "hört alles mit~overhears everything", "petzt gegen Süßigkeiten~tells tales for sweets", "sammelt peinliche Fotos~collects embarrassing photos", "erpresst einen Bürgermeister~blackmails a mayor",
-          "in einer abgeschlossenen Villa~in a locked villa|traut niemandem mehr~trusts no one any more|R", "im Gefängnis~in prison|wird selbst erpresst~is blackmailed himself|G"),
+          "in einer abgeschlossenen Villa~in a locked villa|traut niemandem mehr~trusts no one any more|R", "im Gefängnis~in prison|wird seinerseits erpresst~is blackmailed himself|G"),
         Make("Mörder~Murderer", PathKind.Dark, "0 -0.5 -0.7 -0.9 -0.8", "BK", "ist ein auffällig stilles Baby~is a strikingly quiet baby", "quält Insekten~torments insects", "fällt durch eisige Kälte auf~stands out for his icy coldness", "tötet aus Habgier~kills out of greed",
           "im Hochsicherheitstrakt~in a high-security wing|sitzt lebenslang~serves a life sentence|G", "unentdeckt~undiscovered|lebt unauffällig in einer Kleinstadt~lives inconspicuously in a small town|K", "in der Psychiatrie~in a psychiatric ward|bekommt jeden Tag dieselben Fragen~gets the same questions every day|G"),
         Make("Waffenhändlerin~Arms dealer", PathKind.Dark, "0 -0.1 -0.3 -0.6 -0.7", "KK", "spielt nur mit Spielzeugpistolen~only plays with toy pistols", "handelt auf dem Schulhof mit Böllern~deals firecrackers in the schoolyard", "verkauft geschmuggelte Messer~sells smuggled knives", "beliefert Bürgerkriege~supplies civil wars",
@@ -201,7 +201,7 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
         Make("Spiegelschwarm Ψ", PathKind.Alien, "0 0.2 -0.2 0.4 0.1", "FF", "ist ein einzelnes Spiegelbild", "spiegelt den eigenen Schatten", "vergisst, wer zuerst da war", "spiegelt eine ganze Galaxie",
           "Letztbild|wird zum letzten Spiegelbild|F", "Blindwerden|spiegelt nur noch Dunkelheit|F"),
         Make("Жrrn, der Gezeitenträumer", PathKind.Alien, "0.1 0.1 0.2 -0.1 0.4", "FF", "träumt die erste Flut", "lernt rückwärts zu atmen", "verschiebt einen Ozean um eine Handbreite", "träumt für drei Planeten",
-          "Ebbe|wird selbst zu Ebbe|F", "Springflut|träumt ein letztes Mal alles auf einmal|F"),
+          "Ebbe|wird zur Ebbe|F", "Springflut|träumt ein letztes Mal alles auf einmal|F"),
         Make("Ω-Zwischenraum", PathKind.Alien, "0 0 0 0 0", "FF", "liegt zwischen zwei Sekunden", "dehnt sich zu einer Minute", "füllt sich mit fremden Fragen", "wird zu einem Ort, an dem man wartet",
           "Schließung|schließt sich lautlos|F", "Öffnung|wird zur Tür für etwas Neues|F"),
     };

@@ -437,7 +437,7 @@ class Community
         this.r = r;
         Balls.Add(new LightBall { Name = new("dein Geist", "your mind"), Hue = 35, IsYou = true, Skill = 0.15 });
         for (int i = 1; i <= others; i++)
-            Balls.Add(new LightBall { Name = new($"Selbst {i}", $"Mind {i}"), Hue = r.Next(0, 360), Skill = r.NextDouble() * 0.3 });
+            Balls.Add(new LightBall { Name = new($"Geist {i}", $"Mind {i}"), Hue = r.Next(0, 360), Skill = r.NextDouble() * 0.3 });
     }
 
     /// <summary>From time to time a light ball tries to interact with another one (only among those already present).</summary>

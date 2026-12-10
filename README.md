@@ -15,7 +15,7 @@ MindSim makes the theses of the theory of life visible and tangible:
 - At the start **the mind** (*der Geist*) appears slowly like a supernova. Then the **realities** (*Realitäten*) begin one by one until about ten orbit it, each with its own physics (gravity, speed of light, elasticity) and its own subjective time.
 - Every reality lives a **life path** from baby to the evening of life: bright, dark, turning or completely alien. Alien realities are entirely cryptic: their names, activities and events appear only in glyphs no language can read. The **mindset** colors what happens.
 - Realities **sleep** and rest while doing so, they **report their result** back when they end, and sometimes one aborts: a **blue screen**.
-- From far away the **minds in the distance** (*Selbste in der Ferne*) arrive one by one, bright balls of light. **The minds practise** (*Die Selbste üben*) interacting with each other and become more accurate over time.
+- From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light. **The minds play** (*Die Geister spielen*) interacting with each other and become more accurate over time.
 - **The theses** (*Die Thesen*) can be shown one at a time in full screen, with quantum effects; **the proof** (*Der Beweis*) shows only shapes, no words.
 - Around everything, a bluish glow undulates at the edge of the screen.
 

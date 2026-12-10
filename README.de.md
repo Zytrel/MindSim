@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-**Eine 3D-Simulation einer Lebenstheorie: ein Geist, viele Realitäten, und die Selbste in der Ferne.**
+**Eine 3D-Simulation einer Lebenstheorie: ein Geist, viele Realitäten, und die Geister in der Ferne.**
 
 ![Übersicht: der Geist in der Mitte, umkreist von Realitäten](docs/images/overview.png)
 
@@ -13,7 +13,7 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 - Beim Start entsteht **der Geist** langsam wie eine Supernova. Danach beginnen die **Realitäten** eine nach der anderen, bis etwa zehn um ihn kreisen, jede mit eigener Physik (Gravitation, Lichtgeschwindigkeit, Elastizität) und eigener subjektiver Zeit.
 - Jede Realität lebt einen **Lebenspfad** vom Baby bis zum Lebensabend, hell, dunkel, wendend oder völlig fremdartig. Fremdartige Realitäten sind ganz kryptisch: Namen, Tätigkeiten und Ereignisse erscheinen nur in Zeichen, die keine Sprache lesen kann. Das **Mindset** färbt, was geschieht.
 - Realitäten **schlafen** und ruhen dabei, sie **melden ihr Ergebnis** zurück, wenn sie enden, und manchmal bricht eine ab: ein **Bluescreen**.
-- Aus der Ferne kommen nach und nach die **Selbste in der Ferne** heran, helle Lichtbälle. **Die Selbste üben**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
+- Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle. **Die Geister spielen**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
 - **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten; **Der Beweis** zeigt nur Formen, ohne Worte.
 - Um alles herum wabert am Bildschirmrand ein bläulicher Schimmer.
 
@@ -25,6 +25,6 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 ## Bedienung
 
-Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder ein Selbst für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
+Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
 
 Die Programmoberfläche ist auf Deutsch, der Knopf **English** schaltet auf Englisch um. Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.

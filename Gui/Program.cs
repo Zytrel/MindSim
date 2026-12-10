@@ -1118,7 +1118,7 @@ namespace MindSim
             float inner = w - 28;
             var clock = Wrap(L("Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Der Geist verteilt Rechenschritte in wechselndem Rhythmus.",
                                "There is no global clock. Every reality only counts its own, subjective time. The mind hands out computation steps in a changing rhythm."), 14, inner);
-            var distant = Wrap(L("Die hellen Lichtbälle: Selbste in der Ferne.", "The bright balls of light: minds in the distance."), 14, inner);
+            var distant = Wrap(L("Die hellen Lichtbälle: Geister in der Ferne.", "The bright balls of light: minds in the distance."), 14, inner);
             float h = 226 + clock.Count * 17 + 6 + distant.Count * 17 + 8;
             Panel(x, y, w, h);
             Text(L("Der Geist", "The mind"), x + 14, y + 10, 26, Gold);
@@ -1260,7 +1260,7 @@ namespace MindSim
             // An interaction only appears in the list once it has arrived (or flown past).
             var interactions = community.History.Where(v => !flights.Any(f => ReferenceEquals(f.Interaction, v))).TakeLast(3).Reverse().ToList();
             Panel(mx, Margin, w, 52 + interactions.Count * 18);
-            Text(L("Die Selbste üben", "The minds practise"), mx + 14, 22, 18, Gold);
+            Text(L("Die Geister spielen", "The minds play"), mx + 14, 22, 18, Gold);
             string cut = L($"Übung im Schnitt: {community.AverageSkill:P0}", $"Average practice: {community.AverageSkill:P0}");
             Text(cut, mx + w - 14 - TextWidth(cut, 14), 25, 14, Gray);
             float sy = 46;
@@ -1312,7 +1312,7 @@ namespace MindSim
             } : new[]
             {
                 "Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad: zoomen",
-                "Klick auf eine Realität oder ein Selbst: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück",
+                "Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück",
                 "Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos",
                 "Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht",
                 "Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter",
@@ -1446,13 +1446,13 @@ namespace MindSim
             float w = RightWidth, inner = w - 28;
             Panel(x, y, w, 262);
             Text(b.IsYou ? L("Dein Geist", "Your mind") : b.Name, x + 14, y + 10, 26, b.IsYou ? Gold : Ivory);
-            Text(Shorten(b.IsYou ? L("Auch dein Geist ist einer der vielen.", "Your mind, too, is one of many.") : L("Ein Selbst in der Ferne, als heller Lichtball", "A mind in the distance, as a bright ball of light"), 15, inner), x + 14, y + 40, 15, Gray);
+            Text(Shorten(b.IsYou ? L("Auch dein Geist ist einer der vielen.", "Your mind, too, is one of many.") : L("Ein Geist in der Ferne, als heller Lichtball", "A mind in the distance, as a bright ball of light"), 15, inner), x + 14, y + 40, 15, Gray);
             Text(L("Übung", "Practice"), x + 14, y + 70, 16, Ivory);
             Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220, 8), new Color(40, 42, 60, 255));
             Raylib.DrawRectangleRec(new Rectangle(x + 150, y + 76, 220 * (float)b.Skill, 8), new Color(255, 235, 190, 255));
             Text($"{b.Skill:P0}", x + 100, y + 70, 16, Ivory);
             Text(Shorten(L($"Interaktionsversuche: {b.Attempts}, davon getroffen: {b.Hit}", $"Interaction attempts: {b.Attempts}, of which hit: {b.Hit}"), 16, inner), x + 14, y + 96, 16, Ivory);
-            Text(Shorten(L($"Mit diesem Selbst interagiert worden: {b.Received}-mal", $"Others interacted with this mind: {b.Received}×"), 16, inner), x + 14, y + 118, 16, Ivory);
+            Text(Shorten(L($"Mit diesem Geist interagiert worden: {b.Received}-mal", $"Others interacted with this mind: {b.Received}×"), 16, inner), x + 14, y + 118, 16, Ivory);
             float ty = y + 152;
             foreach (var z in Wrap(L("Wir können miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert.",
                                      "We can interact with each other, but we are still practising and only just finding out how it all works."), 15, inner, 3))
@@ -1460,7 +1460,7 @@ namespace MindSim
                 Text(z, x + 14, ty, 15, Gray);
                 ty += 18;
             }
-            if (Button(x + 14, y + 216, inner, 32, b.IsYou ? L("Mit einem fernen Selbst interagieren", "Interact with a distant mind") : L("Mit diesem Selbst interagieren", "Interact with this mind"))) Interact();
+            if (Button(x + 14, y + 216, inner, 32, b.IsYou ? L("Mit einem fernen Geist interagieren", "Interact with a distant mind") : L("Mit diesem Geist interagieren", "Interact with this mind"))) Interact();
         }
 
         /// <summary>
