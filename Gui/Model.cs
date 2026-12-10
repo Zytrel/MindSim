@@ -1,8 +1,8 @@
-// The model behind the 3D view. Every rule here traces back to a line in the theory notes (Thesen.md).
+// The model behind the 3D view. Every rule here traces back to a line in the theory notes (Lifetheory).
 namespace MindSim;
 
-// Reporting: shortly before falling asleep, the reality sends the Self feedback about what it has experienced.
-// Aborted: "Suicide is a blue screen." The reality ends without a result, nothing returns to the Self.
+// Reporting: shortly before falling asleep, the reality sends the mind feedback about what it has experienced.
+// Aborted: "Suicide is a blue screen." The reality ends without a result, nothing returns to the mind.
 enum State { Awake, Reporting, Sleeping, Completed, Aborted }
 
 /// <summary>
@@ -36,49 +36,51 @@ record Physics(
 
 enum Kind { Good, Bad, Signal }
 
-record Entry(Reality Source, int Section, Kind Kind, string Text);
+record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
-record Result(string Reality, string LifePath, int SubjectiveTime, double Insight,
-                double MindsetAtEnd, int GoodCount, int BadCount, string CoreExperience);
+record Result(Txt Reality, Txt LifePath, int SubjectiveTime, double Insight,
+                double MindsetAtEnd, int GoodCount, int BadCount, Txt CoreExperience);
 
-/// <summary>What a reality reports back to the Self before falling asleep: what it has experienced since its last sleep.</summary>
+/// <summary>What a reality reports back to the mind before falling asleep: what it has experienced since its last sleep.</summary>
 record Feedback(Reality Sender, int GoodCount, int BadCount, double Insight);
 
 class Reality
 {
     // "With a good mindset, many good things often happen that I actually have no influence on."
-    static readonly string[] GoodEvents =
+    static readonly Txt[] GoodEvents = new[]
     {
-        "Ein alter Freund meldet sich nach Jahren spontan",
-        "Es läuft einfach alles",
-        "Eine unerwartete Gelegenheit taucht auf",
-        "Jemand meldet sich, an den man gerade gedacht hat",
-        "Eine Tür geht auf, an die man nicht geklopft hat",
-    };
+        "Ein alter Freund meldet sich nach Jahren spontan~An old friend gets in touch out of the blue after years",
+        "Es läuft einfach alles~Everything just works out",
+        "Eine unerwartete Gelegenheit taucht auf~An unexpected opportunity turns up",
+        "Jemand meldet sich, an den man gerade gedacht hat~Someone you were just thinking of gets in touch",
+        "Eine Tür geht auf, an die man nicht geklopft hat~A door opens that you never knocked on",
+    }.Select(Txt.Pair).ToArray();
 
     // "With a bad mindset, bad things come out of the blue."
-    static readonly string[] BadEvents =
+    static readonly Txt[] BadEvents = new[]
     {
-        "Etwas geht aus heiterem Himmel kaputt",
-        "Ein Plan zerfällt ohne erkennbaren Grund",
-        "Ein Termin platzt ohne Vorwarnung",
-        "Etwas geht verloren, das eben noch da war",
-        "Ein Streit entsteht aus dem Nichts",
-    };
+        "Etwas geht aus heiterem Himmel kaputt~Something breaks out of the blue",
+        "Ein Plan zerfällt ohne erkennbaren Grund~A plan falls apart for no apparent reason",
+        "Ein Termin platzt ohne Vorwarnung~An appointment falls through without warning",
+        "Etwas geht verloren, das eben noch da war~Something gets lost that was there a moment ago",
+        "Ein Streit entsteht aus dem Nichts~An argument arises out of nowhere",
+    }.Select(Txt.Pair).ToArray();
 
     /// <summary>Chance per cycle that a reality aborts (rare: about one in twenty experiences it at some point).</summary>
     public static double AbortChance = 0.001;
 
-    public string Name { get; }
+    public Txt Name { get; }
     public LifeCourse Course { get; }
-    public string LifePath => Course.Name;
+    public Txt LifePath => Course.Name;
+    /// <summary>An alien reality: everything it experiences is written in a script no language can translate.</summary>
+    public bool Alien => Course.Alien;
     /// <summary>Life phase 0 to 4: baby, childhood, youth, adulthood, retirement (alien paths have their own phases).</summary>
     public int Phase { get; private set; }
     /// <summary>This reality (you) has no life phases: its path is not predetermined.</summary>
     public bool HasPhases => !IsThis;
     public int Ending { get; }                    // which of the possible life evenings was drawn
-    public string PhaseName => HasPhases ? Course.PhaseName(Phase, Ending) : "";
-    public string Stage => HasPhases ? Course.Stage(Phase, Ending) : "";
+    public Txt PhaseName => HasPhases ? Course.PhaseName(Phase, Ending) : Txt.Empty;
+    public Txt Stage => HasPhases ? Course.Stage(Phase, Ending) : Txt.Empty;
     public Physics Physics { get; }
     public bool IsThis { get; }               // the reality that is "you" right now
     public State State { get; private set; } = State.Awake;
@@ -92,25 +94,25 @@ class Reality
     public Premonition? Premonition { get; set; }
     public List<Entry> History { get; } = new();
 
-    string coreExperience = "noch keine";
+    Txt coreExperience = new("noch keine", "none yet");
     double strongest;
     int sleepRest, awakeSinceSleep, feedbackRest;
     int goodSinceSleep, badSinceSleep;
     double insightSinceSleep;
 
-    /// <summary>The feedback the reality is currently sending to the Self (only in the Reporting state).</summary>
+    /// <summary>The feedback the reality is currently sending to the mind (only in the Reporting state).</summary>
     public Feedback? LastFeedback { get; private set; }
     public bool Resting => State == State.Sleeping;
     readonly Action<Entry> report;
 
-    public Reality(string name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, int ending = 0)
+    public Reality(Txt name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, int ending = 0)
     {
         Name = name; Physics = physics; Course = course; Mindset = mindset; IsThis = isThis; this.report = report;
         Ending = ending;
     }
 
     /// <summary>A new reality with random physics and a random life path. The mindset starts at the path's basic mood.</summary>
-    public static Reality CreateRandom(string name, Random r, Action<Entry> report)
+    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report)
     {
         var course = LifeCourse.Pick(r);
         double mindset = Math.Round(Math.Clamp(course.Mood[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
@@ -118,7 +120,7 @@ class Reality
     }
 
     /// <summary>
-    /// The Self gives this reality one computation step. Returns true if the reality actually
+    /// The mind gives this reality one computation step. Returns true if the reality actually
     /// moved on (subjective time passed), otherwise false.
     /// </summary>
     public bool Step(Random r)
@@ -129,11 +131,11 @@ class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, "wacht auf, die Realität läuft weiter"); }
+            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, new("wacht auf, die Realität läuft weiter", "wakes up, the reality continues")); }
             return false;
         }
 
-        // Before falling asleep: the feedback flows to the Self. Then the reality falls asleep.
+        // Before falling asleep: the feedback flows to the mind. Then the reality falls asleep.
         if (State == State.Reporting)
         {
             if (--feedbackRest <= 0)
@@ -141,7 +143,7 @@ class Reality
                 State = State.Sleeping;
                 sleepRest = r.Next(2, 5);
                 LastFeedback = null;
-                Report(Kind.Signal, "schläft ein, ruht und pausiert");
+                Report(Kind.Signal, new("schläft ein, ruht und pausiert", "falls asleep, rests and pauses"));
             }
             return false;
         }
@@ -166,15 +168,15 @@ class Reality
         {
             NightMode = 3;
             Fixation = 0;
-            Report(Kind.Signal, "Zu lange festgehangen: Die Lichtsteuerung springt direkt in den Nachtmodus");
+            Report(Kind.Signal, new("Zu lange festgehangen: Die Lichtsteuerung springt direkt in den Nachtmodus", "Stuck for too long: the light control jumps straight into night mode"));
         }
 
         // "Suicide is a blue screen": rarely, a reality aborts before it has found its result.
-        // Then it is worthless: no result and no feedback to the Self. Your own reality is exempt.
+        // Then it is worthless: no result and no feedback to the mind. Your own reality is exempt.
         if (!IsThis && Phase >= 2 && r.NextDouble() < AbortChance)
         {
             State = State.Aborted;
-            Report(Kind.Signal, "Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung ans Selbst");
+            Report(Kind.Signal, new("Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist", "Suicide: blue screen, the reality ends without a result and without feedback to the mind"));
             return true;
         }
 
@@ -182,18 +184,20 @@ class Reality
         if (SubjectiveTime >= Physics.Lifespan)
         {
             State = State.Completed;
-            Report(Kind.Signal, "hat ihr Ergebnis gefunden und ist abgeschlossen");
+            Report(Kind.Signal, new("hat ihr Ergebnis gefunden und ist abgeschlossen", "has found its result and is complete"));
             return true;
         }
 
         if (++awakeSinceSleep >= 6 && r.NextDouble() < 0.3)
         {
-            // Before falling asleep, it tells the Self what it has experienced since its last sleep.
+            // Before falling asleep, it tells the mind what it has experienced since its last sleep.
             State = State.Reporting;
             feedbackRest = 1;
             awakeSinceSleep = 0;
             LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
-            Report(Kind.Signal, $"schickt vor dem Schlafen eine Rückmeldung ans Selbst: {goodSinceSleep}-mal Gutes, {badSinceSleep}-mal Schlechtes");
+            int good = goodSinceSleep, bad = badSinceSleep;
+            Report(Kind.Signal, Txt.Both(en => en ? $"sends feedback to the mind before sleeping: {good}× good, {bad}× bad"
+                                                  : $"schickt vor dem Schlafen eine Rückmeldung an den Geist: {good}-mal Gutes, {bad}-mal Schlechtes"));
             goodSinceSleep = badSinceSleep = 0;
             insightSinceSleep = 0;
         }
@@ -206,12 +210,13 @@ class Reality
         double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
         bool good = r.NextDouble() < chanceGood;
         double strength = 0.2 + r.NextDouble() * 0.8;
-        string text = (HasPhases ? Course.EventText(Phase, Ending, good, r) : null) ?? (good ? GoodEvents[r.Next(GoodEvents.Length)] : BadEvents[r.Next(BadEvents.Length)]);
+        Txt text = (HasPhases ? Course.EventText(Phase, Ending, good, r) : null) ?? (good ? GoodEvents[r.Next(GoodEvents.Length)] : BadEvents[r.Next(BadEvents.Length)]);
 
         // A premonition (perhaps via the quantum channel of another reality) comes true.
         if (Premonition != null && Premonition.Good == good)
         {
-            text = $"{Premonition.Outcome} (Vorahnung war: \"{Premonition.Thought}\")";
+            var p = Premonition;
+            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")");
             Premonition = null;
         }
 
@@ -225,8 +230,10 @@ class Reality
         Report(good ? Kind.Good : Kind.Bad, text);
     }
 
-    void Report(Kind kind, string text)
+    void Report(Kind kind, Txt text)
     {
+        // Whatever an alien reality experiences can only be written down in its own script.
+        if (Alien) text = Cryptic.Ensure(text);
         var e = new Entry(this, SubjectiveTime, kind, text);
         History.Add(e);
         if (History.Count > 40) History.RemoveAt(0);
@@ -237,27 +244,27 @@ class Reality
         new(Name, LifePath, SubjectiveTime, Math.Round(Insight, 1), Math.Round(Mindset, 2), GoodCount, BadCount, coreExperience);
 }
 
-record Premonition(string Thought, string Outcome, bool Good);
+record Premonition(Txt Thought, Txt Outcome, bool Good);
 
-/// <summary>"My waking reality is only a simulation of a larger whole, my actual self."</summary>
-class Self
+/// <summary>"My waking reality is only a simulation of a larger whole, my actual self": the mind (der Geist).</summary>
+class Mind
 {
     // "On the way to school the thought 'I need a saw' kept circling in my head.
     //  After school my bike was locked with a stranger's lock."
     public static readonly Premonition[] Echoes =
     {
-        new("Ich brauche eine Säge", "Das Fahrrad ist mit einem fremden Schloss abgeschlossen", false),
-        new("Ich sollte mal wieder an ihn denken", "Ein alter Freund meldet sich nach Jahren spontan", true),
-        new("Heute nimm lieber einen Schirm mit", "Ein Wolkenbruch aus heiterem Himmel", false),
-        new("Heute wird etwas gut", "Es läuft einfach alles", true),
+        new(new("Ich brauche eine Säge", "I need a saw"), new("Das Fahrrad ist mit einem fremden Schloss abgeschlossen", "The bike is locked with a stranger's lock"), false),
+        new(new("Ich sollte mal wieder an ihn denken", "I should think of him again"), new("Ein alter Freund meldet sich nach Jahren spontan", "An old friend gets in touch out of the blue after years"), true),
+        new(new("Heute nimm lieber einen Schirm mit", "Better take an umbrella today"), new("Ein Wolkenbruch aus heiterem Himmel", "A cloudburst out of a clear sky"), false),
+        new(new("Heute wird etwas gut", "Something good will happen today"), new("Es läuft einfach alles", "Everything just works out"), true),
     };
 
     readonly Random r;
     readonly Dictionary<Reality, double> clock = new();   // every reality gets computation time at its own rhythm
     readonly Dictionary<Reality, double> account = new();
     int number = 1;
-    /// <summary>Seconds until the next new reality (random, about 30).</summary>
-    public double NewRealityIn { get; private set; } = 30;
+    /// <summary>Seconds until the next new reality.</summary>
+    public double NewRealityIn { get; private set; }
 
     public List<Reality> Active { get; } = new();
     public List<Result> Results { get; } = new();
@@ -266,16 +273,25 @@ class Self
     public int Aborts { get; private set; }
     public double TotalInsight => Results.Sum(e => e.Insight);
     public int MaxActive { get; set; } = 14;
+    /// <summary>Around this many realities the mind settles: below it, new ones come quickly, above it only rarely.</summary>
+    public int Equilibrium { get; set; } = 10;
+    /// <summary>The mind has appeared (after the supernova) and begins to compute realities.</summary>
+    public bool Awake { get; private set; }
 
     public event Action<Reality>? Started, Computed, Completed, Aborted;
     public event Action<Feedback>? ReportedBack;
     public event Action<Reality, Reality, Premonition>? Echo;
 
-    public Self(int seed)
+    /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
+    public Mind(int seed) => r = new Random(seed);
+
+    /// <summary>After the supernova: your own reality begins first, then the others follow one by one (see Spawn).</summary>
+    public void Awaken()
     {
-        r = new Random(seed);
+        if (Awake) return;
+        Awake = true;
         StartThis(0.2);
-        for (int i = 0; i < 6; i++) StartRandom();
+        NewRealityIn = 2.5;
     }
 
     void AddToLog(Entry e)
@@ -286,9 +302,13 @@ class Self
 
     /// <summary>Your own reality: our physics, 80 to 100 cycles long.</summary>
     void StartThis(double mindset) =>
-        Start(new Reality("Diese Realität", Physics.Ours with { Lifespan = r.Next(80, 101) }, LifeCourse.You, mindset, true, AddToLog));
+        Start(new Reality(new("Diese Realität", "This reality"), Physics.Ours with { Lifespan = r.Next(80, 101) }, LifeCourse.You, mindset, true, AddToLog));
 
-    public void StartRandom() => Start(Reality.CreateRandom($"Realität {++number}", r, AddToLog));
+    public void StartRandom()
+    {
+        int n = ++number;
+        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog));
+    }
 
     void Start(Reality i)
     {
@@ -300,7 +320,7 @@ class Self
 
     /// <summary>
     /// "There is no time, everything happens at once." There is no shared clock:
-    /// the Self only hands out computation steps, each reality at its own fluctuating rhythm.
+    /// the mind only hands out computation steps, each reality at its own fluctuating rhythm.
     /// "rate" only determines how fast we watch as observers.
     /// </summary>
     public void Compute(double rate)
@@ -344,27 +364,33 @@ class Self
 
     /// <summary>
     /// "There are many more realities running in parallel, possibly infinitely many."
-    /// About every 30 seconds, randomly distributed, the Self begins a new reality.
+    /// After the supernova the realities appear one by one until an equilibrium of about ten is reached.
+    /// Whenever one finishes, a new one follows after a while. Above the equilibrium a new one only comes rarely.
     /// </summary>
     public void Spawn(double seconds)
     {
+        if (!Awake) return;
         NewRealityIn -= seconds;
-        if (Active.Count == 0) NewRealityIn = Math.Min(NewRealityIn, 3);
         if (NewRealityIn > 0) return;
-        if (Active.Count < MaxActive) StartRandom();
-        NewRealityIn = 18 + r.NextDouble() * 24;
+        int n = Active.Count;
+        if (n < MaxActive && (n < Equilibrium || r.NextDouble() < 0.4)) StartRandom();
+        n = Active.Count;
+        bool growing = Results.Count == 0 && Aborts == 0;   // the first build-up after the supernova
+        NewRealityIn = n < Equilibrium ? (growing ? 3.5 + r.NextDouble() * 3 : 5 + r.NextDouble() * 9) : 30 + r.NextDouble() * 40;
     }
 
     /// <summary>"The realities possibly communicate via quantum processes."</summary>
     void SendEcho(Reality sender)
     {
         // Whoever sleeps or is just falling asleep receives no echoes. Alien realities do not understand our thoughts.
-        var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && a.Course.Kind != PathKind.Alien).ToList();
+        var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Alien).ToList();
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
         var v = Echoes[r.Next(Echoes.Length)];
         target.Premonition = v;
-        AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal, $"Ein Gedanke kreist im Kopf: \"{v.Thought}\" (Echo aus {sender.Name})"));
+        var from = sender.Name;
+        AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
+            Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})")));
         Echo?.Invoke(sender, target, v);
     }
 }
@@ -375,9 +401,15 @@ class Self
 /// </summary>
 class LightBall
 {
-    public required string Name { get; init; }
+    public required Txt Name { get; init; }
     public float Hue { get; init; }
-    public bool IsYou { get; init; }        // this Self, i.e. you
+    public bool IsYou { get; init; }        // this mind, i.e. you
+    /// <summary>The name at the start of a sentence ("Dein Geist interagiert …").</summary>
+    public Txt Subject => IsYou ? new("Dein Geist", "Your mind") : Name;
+    /// <summary>The name after "mit" ("… interagiert mit deinem Geist").</summary>
+    public Txt Object => IsYou ? new("deinem Geist", "your mind") : Name;
+    /// <summary>The minds in the distance only join one by one after the supernova.</summary>
+    public bool Present { get; set; }
     public double Skill { get; set; }      // 0 = completely unpractised, 1 = confident
     public int Attempts { get; set; }
     public int Hit { get; set; }
@@ -386,9 +418,9 @@ class LightBall
 
 record Interaction(LightBall Sender, LightBall Target, bool Hit, double Strength)
 {
-    public string Manner => !Hit ? "daneben" : Strength < 0.6 ? "getroffen, aber sehr zart"
-                       : Strength > 1.4 ? "getroffen, etwas zu fest" : "getroffen, genau richtig";
-    public string Text => $"{Sender.Name} interagiert mit {Target.Name}: {Manner}";
+    public Txt Manner => !Hit ? new("daneben", "missed") : Strength < 0.6 ? new("getroffen, aber sehr zart", "hit, but very gently")
+                       : Strength > 1.4 ? new("getroffen, etwas zu fest", "hit, a little too hard") : new("getroffen, genau richtig", "hit, just right");
+    public Txt Text => Txt.Both(en => en ? $"{Sender.Subject.En} interacts with {Target.Object.En}: {Manner.En}" : $"{Sender.Subject.De} interagiert mit {Target.Object.De}: {Manner.De}");
 }
 
 class Community
@@ -398,24 +430,26 @@ class Community
 
     public List<LightBall> Balls { get; } = new();
     public List<Interaction> History { get; } = new();
-    public double AverageSkill => Balls.Average(b => b.Skill);
+    public double AverageSkill => Balls.Where(b => b.Present).Select(b => b.Skill).DefaultIfEmpty(0).Average();
 
     public Community(Random r, int others)
     {
         this.r = r;
-        Balls.Add(new LightBall { Name = "dein Selbst", Hue = 35, IsYou = true, Skill = 0.15 });
+        Balls.Add(new LightBall { Name = new("dein Geist", "your mind"), Hue = 35, IsYou = true, Skill = 0.15 });
         for (int i = 1; i <= others; i++)
-            Balls.Add(new LightBall { Name = $"Selbst {i}", Hue = r.Next(0, 360), Skill = r.NextDouble() * 0.3 });
+            Balls.Add(new LightBall { Name = new($"Selbst {i}", $"Mind {i}"), Hue = r.Next(0, 360), Skill = r.NextDouble() * 0.3 });
     }
 
-    /// <summary>From time to time a light ball tries to interact with another one.</summary>
+    /// <summary>From time to time a light ball tries to interact with another one (only among those already present).</summary>
     public Interaction? Practise(double step)
     {
         nextAttempt -= step;
         if (nextAttempt > 0) return null;
         nextAttempt = 2 + r.NextDouble() * 4;
-        var sender = Balls[r.Next(Balls.Count)];
-        var others = Balls.Where(b => b != sender).ToList();
+        var present = Balls.Where(b => b.Present).ToList();
+        if (present.Count < 2) return null;
+        var sender = present[r.Next(present.Count)];
+        var others = present.Where(b => b != sender).ToList();
         return Interact(sender, others[r.Next(others.Count)]);
     }
 
