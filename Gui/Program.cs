@@ -13,7 +13,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "theses", "intro", "card" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "theses", "theses-de", "intro", "card" or "german" for preview images
     }
 
 new View().Run(screenshot, warmup, focus);
@@ -179,7 +179,7 @@ namespace MindSim
             if (screenshot != null)
             {
                 // For preview images: compute ahead for a while, then save an image.
-                Lang.English = focus != "german";
+                Lang.English = focus is not ("german" or "theses-de");
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
@@ -200,9 +200,9 @@ namespace MindSim
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; distance = focus == "sleep" ? 16 : 22; camera.Target = g.Position * 0.6f; Update(0); }
                 showCard = focus == "card";
                 help = focus == "help";
-                if (help || focus == "theses") selected = null;
+                if (help || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
-                if (focus == "theses") { theses = true; thesis = 4; thesisTime = 3; }
+                if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
                 for (int f = 0; f < 3; f++) Draw();
                 Raylib.TakeScreenshot(screenshot);
                 Raylib.CloseWindow();
