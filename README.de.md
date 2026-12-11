@@ -4,7 +4,7 @@
 
 **Eine 3D-Simulation einer Lebenstheorie: ein Geist, viele Realitäten, und die Geister in der Ferne.**
 
-![Übersicht: der Geist in der Mitte, umkreist von Realitäten](docs/images/overview.png)
+![Übersicht: der Geist in der Mitte, umkreist von Realitäten](docs/images/overview.de.png)
 
 ## Worum geht es?
 
@@ -17,9 +17,7 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 - **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten; **Der Beweis** zeigt nur Formen, ohne Worte.
 - Um alles herum wabert am Bildschirmrand ein bläulicher Schimmer.
 
-![Die Thesen im Vollbild](docs/images/theses.png)
-
-![Eine schlafende Realität, Lebenspfade und Rückmeldungen](docs/images/sleep-and-life-paths.png)
+![Die Thesen im Vollbild](docs/images/theses.de.png)
 
 Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in [`Gui/README.de.md`](Gui/README.de.md).
 

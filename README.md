@@ -21,8 +21,6 @@ MindSim makes the theses of the theory of life visible and tangible:
 
 ![The theses in full screen](docs/images/theses.png)
 
-![A sleeping reality, life paths and feedback](docs/images/sleep-and-life-paths.png)
-
 The complete mapping from thesis to scene and all usage notes are in [`Gui/README.md`](Gui/README.md) ([Deutsch](Gui/README.de.md)).
 
 ## Usage
