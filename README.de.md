@@ -28,3 +28,7 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
+
+## Lizenz
+
+Copyright (C) 2026 Tobias (Zytrel). MindSim ist freie Software: Du kannst sie unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder verändern, entweder gemäß Version 3 der Lizenz oder (nach Deiner Wahl) jeder späteren Version. Sie wird ohne jede Gewährleistung verbreitet. Der vollständige (englische) Lizenztext steht in [`LICENSE`](LICENSE).

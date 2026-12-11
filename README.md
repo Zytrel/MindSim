@@ -28,3 +28,7 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 ## Usage
 
 Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. Keyboard shortcuts exist as well, but you do not need them.
+
+## License
+
+Copyright (C) 2026 Tobias (Zytrel). MindSim is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed without any warranty. See [`LICENSE`](LICENSE) for the full text.
