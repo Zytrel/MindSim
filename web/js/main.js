@@ -1,0 +1,529 @@
+// MindSim 3D: a presentation of the theory (web version).
+// Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a mind,
+// everything else via the buttons at the bottom right and in the panels.
+// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, L, H, +/-, arrow up/down.
+// Parts: model.js (the rules), scene.js (the 3D view), overlay.js (labels, blue screen, glow at the edge),
+// ui.js (panels), thesesview.js (the theses and the proof).
+import { THREE, clamp, smooth, rand } from './gfx.js';
+import { lang } from './lang.js';
+import { Mind, Community, State, Kind, config } from './model.js';
+import { UI } from './ui.js';
+import { ThesesView, ProofView } from './thesesview.js';
+import { Scene } from './scene.js';
+import { Overlay } from './overlay.js';
+
+const R = 1.5;   // radius of a reality bubble
+const rnd = Math.random;
+
+class Bubble {
+  constructor(reality) {
+    this.reality = reality;
+    this.orbitRadius = reality.isThis ? 9 : rand(7, 16);
+    this.tilt = rand(-0.45, 0.45); this.node = rand(0, Math.PI * 2); this.phase = rand(0, Math.PI * 2);
+    this.angle = this.phase;
+    this.light = 1; this.size = 0; this.pulse = 0;
+    this.sleep = 0;           // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
+    this.streamTimer = 0; this.streamRest = 0;
+    this.dissolved = false; this.markTimer = 0;
+    this.position = new THREE.Vector3();
+    const N = 36;
+    this.particles = new Float32Array(N * 3); this.velocity = new Float32Array(N * 3); this.restPlace = new Float32Array(N * 3);
+    for (let k = 0; k < N; k++) {
+      for (let c = 0; c < 3; c++) { this.particles[k * 3 + c] = rand(-1, 1) * 0.6; this.velocity[k * 3 + c] = rand(-1, 1); }
+      // Rest place: a flat hollow at the bottom of the bubble.
+      const a = rand(0, Math.PI * 2), d = Math.sqrt(rand(0, 1)) * 0.6;
+      this.restPlace[k * 3] = Math.cos(a) * d; this.restPlace[k * 3 + 1] = -0.98 + rand(0, 0.16) + d * d * 0.35; this.restPlace[k * 3 + 2] = Math.sin(a) * d;
+    }
+    this.returning = false; this.returnT = 0;
+    this.bluescreen = false;   // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the mind.
+  }
+}
+Bubble.RADIUS = R;
+
+export class View {
+  constructor() {
+    this.SPEED_DEFAULT = 0.24; this.SPEED_MIN = 0.02; this.SPEED_MAX = 4; this.SPEED_STEP = 1.25;
+    // Intro: the supernova.
+    this.GLIMMER_AT = 0.8; this.IGNITE_AT = 2.6; this.AWAKEN_AT = 6; this.INTRO_END = 6.6;
+    this.introTime = 0; this.viewTime = 0;
+    this.speed = this.SPEED_DEFAULT; this.paused = false;
+    this.help = false; this.ui = 1;
+    this.yaw = 0.6; this.pitch = 0.35; this.distance = 26; this.mindPulse = 0;
+    this.camTarget = new THREE.Vector3();
+    this.selected = null; this.selectedBall = null;
+    this.hoverFromList = null; this.hoverAt = { x: 0, y: 0 }; this.hoverScene = null; this.hoverScenePos = { x: 0, y: 0 };
+    this.bubbles = new Map();
+    this.sparks = []; this.pulses = []; this.quantum = []; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
+    this.novaDust = []; this.nebula = []; this.shellPoints = [];
+    this.readCount = 0; this.fixed = null;
+
+    this.newMind();
+    // "There is not only me, but many others. They appeared to me as bright balls of light."
+    // Light ball 0 is your own mind in the middle, the others float in the distance.
+    this.community = new Community(6);
+    const n = this.community.balls.length;
+    const z = () => new Array(n).fill(0);
+    this.ballPlace = Array.from({ length: n }, () => new THREE.Vector3());
+    this.wobble = Array.from({ length: n }, () => new THREE.Vector3());
+    this.wobbleVelocity = Array.from({ length: n }, () => new THREE.Vector3());
+    this.ballFlash = z(); this.ballMoons = z(); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
+    this.ballArrival = z(); this.ballArrivalAt = z();
+    for (let i = 1; i < n; i++) {
+      this.ballArrivalAt[i] = this.AWAKEN_AT + 3 + (i - 1) * 5 + rand(0, 2.5);
+      this.ballAngle[i] = (i * Math.PI * 2) / (n - 1) + 0.4;
+      this.ballDistance[i] = rand(36, 50); this.ballHeight[i] = rand(-10, 10);
+      this.ballDrift[i] = rand(0.012, 0.03) * (rnd() < 0.5 ? -1 : 1);
+      this.ballMoons[i] = 3 + Math.floor(rnd() * 6);
+    }
+    this.moveLightBalls(0);
+
+    this.scene = new Scene(this);
+    this.overlay = new Overlay(this);
+    this.thesesView = new ThesesView(this);
+    this.proofView = new ProofView(this);
+    this.panels = new UI(this);
+    this.autoScale();
+    this.bindInput();
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+    this.applyUrl();
+    this.last = performance.now();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** Optional address parameters: ?de (German), ?skip (no supernova), ?warmup=SECONDS (compute ahead). */
+  applyUrl() {
+    const q = new URLSearchParams(location.search);
+    if (q.has('de')) { lang.english = false; this.relabel(); }
+    if (q.has('skip')) this.skipIntro();
+    const warm = parseFloat(q.get('warmup') || '0');
+    for (let f = 0; f < warm * 60; f++) this.update(1 / 60);
+    this.fixed = q.has('theses') ? 'theses' : q.has('proof') ? 'proof' : null;
+    if (this.fixed === 'theses') this.thesesView.openView();
+    if (this.fixed === 'proof') this.proofView.openView();
+    if (q.has('mine')) this.selectMine();
+    if (q.has('help')) this.setHelp(true);
+  }
+
+  newMind() {
+    const m = this.mind = new Mind();
+    m.onStarted = (i) => this.newBubble(i);
+    m.onComputed = (i) => { const b = this.bubbles.get(i); if (b) { this.pulses.push({ target: b, t: 0 }); b.pulse = 1; } };
+    m.onCompleted = (i) => { const b = this.bubbles.get(i); if (b) { b.returning = true; if (this.selected === b) this.selected = null; } };
+    m.onAborted = (i) => {
+      const b = this.bubbles.get(i); if (!b) return;
+      b.returning = b.bluescreen = true; b.streamRest = 0;
+      this.returnFlows = this.returnFlows.filter((f) => f.sender !== b);
+      if (this.selected === b) this.selected = null;
+    };
+    m.onEcho = (s, t) => { const a = this.bubbles.get(s), b = this.bubbles.get(t); if (a && b) this.quantum.push({ sender: a, target: b, t: 0 }); };
+    // Before falling asleep: the first light point of the feedback stream starts immediately.
+    m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; } };
+  }
+
+  newBubble(i) { this.bubbles.set(i, new Bubble(i)); }
+
+  // ---------------------------------------------------------------- state helpers used by the interface
+
+  get rate() { return this.paused ? 0 : this.speed; }
+  get speedText() { return this.paused ? (lang.english ? 'Paused' : 'Pause') : `${(this.speed / this.SPEED_DEFAULT).toFixed(2).replace(/0$/, '').replace(/\.$/, '')}×`; }
+  get introDone() { return this.introTime >= this.INTRO_END; }
+  get proof() { return this.proofView.open; }
+  get theses() { return this.thesesView.open; }
+  closeProof() { if (this.proofView?.open) this.proofView.close(); }
+  setHelp(v) { this.help = v; }
+  newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
+  selectMine() { this.selected = [...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null; this.selectedBall = null; }
+  overview() { this.selected = null; this.selectedBall = null; this.distance = 95; }
+  toggleLanguage() { lang.english = !lang.english; this.relabel(); }
+  relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); }
+  autoScale() { this.setUiScale(clamp(Math.min(innerWidth / 1250, innerHeight / 760), 0.7, 1.25)); }
+  setUiScale(v) { this.ui = clamp(v, 0.6, 3); document.documentElement.style.setProperty('--ui', this.ui.toFixed(3)); }
+
+  /** You practise along: your mind interacts with the selected mind, otherwise a random one that is already there. */
+  interact() {
+    const balls = this.community.balls;
+    const present = balls.map((b, i) => i).filter((i) => i > 0 && balls[i].present);
+    const g = this.selectedBall;
+    const target = g != null && g > 0 && balls[g].present ? g : present.length ? present[Math.floor(rnd() * present.length)] : -1;
+    if (target < 0 || !balls[0].present) return;
+    this.startFlight(this.community.interact(balls[0], balls[target]));
+  }
+
+  startFlight(s) {
+    const balls = this.community.balls, sender = balls.indexOf(s.sender), target = balls.indexOf(s.target);
+    // A failed attempt flies past the target.
+    const deflection = s.hit ? new THREE.Vector3() : new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(6, 11));
+    const duration = Math.max(0.3, this.ballPlace[sender].distanceTo(this.ballPlace[target]) / 22);
+    this.flights.push({ interaction: s, sender, target, deflection, t: 0, duration });
+  }
+
+  // ---------------------------------------------------------------- intro (supernova)
+
+  get mindScale() {
+    const t = this.introTime, G = this.GLIMMER_AT, I = this.IGNITE_AT, A = this.AWAKEN_AT;
+    if (t < G) return 0;
+    if (t < I) { const u = (t - G) / (I - G); return 0.03 + 0.11 * u * u + 0.025 * u * Math.sin(t * 31); }
+    const c = t - I;
+    if (c < 0.4) return 0.14 - 0.12 * (c / 0.4);   // the core collapses right after the blast
+    const v = clamp((c - 0.4) / (A - I - 0.4), 0, 1);
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 0.02 + 0.98 * (1 + c3 * (v - 1) ** 3 + c1 * (v - 1) ** 2);
+  }
+
+  updateIntro(dt) {
+    const before = this.introTime;
+    this.introTime += dt;
+    if (before < this.IGNITE_AT && this.introTime >= this.IGNITE_AT) this.explode();
+    if (before < this.AWAKEN_AT && this.introTime >= this.AWAKEN_AT) this.awaken();
+    // The camera slowly comes closer while the mind is born.
+    if (!this.introDone) this.distance = 26 + 16 * (1 - smooth(clamp(this.introTime / this.INTRO_END, 0, 1)));
+    for (let k = this.novaDust.length - 1; k >= 0; k--) {
+      const d = this.novaDust[k];
+      d.life -= dt; d.pos.addScaledVector(d.velocity, dt); d.velocity.multiplyScalar(Math.max(0, 1 - dt * 0.9));
+      if (d.life <= 0) this.novaDust.splice(k, 1);
+    }
+  }
+
+  awaken() { this.mind.awaken(); this.community.balls[0].present = true; this.ballArrival[0] = 1; }
+
+  /** A click during the supernova jumps straight to the moment the mind is there. */
+  skipIntro() {
+    if (this.introTime < this.AWAKEN_AT) this.awaken();
+    this.introTime = this.INTRO_END; this.distance = 26;
+  }
+
+  /** The blast: glowing dust flies out in all directions, a shell of light expands, a nebula remains. */
+  explode() {
+    const palette = [[255, 250, 235], [170, 210, 255], [110, 170, 255], [255, 200, 120], [230, 130, 255], [120, 240, 255]];
+    const dir = (flat = 1) => new THREE.Vector3(rand(-1, 1), rand(-flat, flat), rand(-1, 1)).normalize();
+    for (let k = 0; k < 520; k++) {
+      const d = dir(1), life = rand(1.8, 4.5), c = palette[Math.floor(rnd() * palette.length)];
+      this.novaDust.push({ pos: d.clone().multiplyScalar(rand(0, 0.4)), velocity: d.multiplyScalar(rand(4, 15)), color: c.map((x) => x / 255), size: rand(0.03, 0.08) * 2, life, maxLife: life });
+    }
+    this.shellPoints = Array.from({ length: 700 }, () => dir(1));
+    for (let k = 0; k < 20; k++) {
+      const d = dir(0.5);
+      this.nebula.push({ pos: d.multiplyScalar(rand(3, 12)), size: rand(3, 7), hue: rand(200, 290) });
+    }
+  }
+
+  // ---------------------------------------------------------------- light balls
+
+  ballPos(i) { return this.ballPlace[i].clone().add(this.wobble[i]); }
+
+  /** The minds in the distance buzz around slowly: wide, leisurely orbits with small loops. */
+  moveLightBalls(dt) {
+    const t = this.viewTime;
+    for (let i = 1; i < this.ballPlace.length; i++) {
+      this.ballAngle[i] += dt * this.ballDrift[i];
+      const d = this.ballDistance[i] + Math.sin(t * 0.07 + i * 1.3) * 5, y = this.ballHeight[i] + Math.sin(t * 0.05 + i * 2.1) * 5;
+      const lx = Math.sin(t * 0.23 + i) * 1.6, ly = Math.sin(t * 0.19 + i * 2) * 0.6 * 1.6, lz = Math.cos(t * 0.21 + i) * 1.6;
+      // Before and during its arrival the mind comes in from far away along its direction.
+      const far = 1 + 4.5 * (1 - this.ballArrival[i]) ** 2;
+      this.ballPlace[i].set((Math.cos(this.ballAngle[i]) * d + lx) * far, (y + ly) * far, (Math.sin(this.ballAngle[i]) * d + lz) * far);
+    }
+  }
+
+  /** The minds in the distance join one by one: each flies in from far away and slows down. */
+  updateArrivals(dt) {
+    for (let i = 1; i < this.ballArrival.length; i++) {
+      if (this.introTime < this.ballArrivalAt[i] || this.ballArrival[i] >= 1) continue;
+      this.ballArrival[i] = Math.min(1, this.ballArrival[i] + dt / 7);
+      if (this.ballArrival[i] >= 1) { this.community.balls[i].present = true; this.ballFlash[i] = 1; }
+    }
+  }
+
+  updateLightBalls(dt) {
+    this.updateArrivals(dt);
+    this.moveLightBalls(dt);
+    const fresh = this.community.practise(this.rate * dt * 1.8);
+    if (fresh) this.startFlight(fresh);
+    for (let k = this.flights.length - 1; k >= 0; k--) {
+      const f = this.flights[k];
+      f.t += dt / f.duration;
+      if (f.t >= 1) {
+        if (f.interaction.hit) {
+          // Hit: the light ball wobbles, gently or violently depending on the force, and lights up briefly.
+          const dir = this.ballPlace[f.target].clone().sub(this.ballPlace[f.sender]).add(new THREE.Vector3(0.01, 0, 0)).normalize();
+          this.wobbleVelocity[f.target].addScaledVector(dir, f.interaction.strength * 6);
+          this.ballFlash[f.target] = 1;
+          if (f.target === 0) this.mindPulse = Math.max(this.mindPulse, 0.6 * f.interaction.strength);
+        }
+        this.flights.splice(k, 1);
+      }
+    }
+    for (let i = 0; i < this.wobble.length; i++) {
+      // Damped spring: after the interaction the light ball swings back to its place.
+      const w = this.wobble[i], v = this.wobbleVelocity[i];
+      v.addScaledVector(w, -12 * dt).addScaledVector(v, -2.5 * dt);
+      w.addScaledVector(v, dt);
+      this.ballFlash[i] = Math.max(0, this.ballFlash[i] - dt * 1.2);
+    }
+  }
+
+  // ---------------------------------------------------------------- update
+
+  update(dt) {
+    this.viewTime += dt;
+    this.updateIntro(dt);
+    this.thesesView.time !== undefined && this.thesesView.update(dt);
+    if (!this.proof) this.mind.compute(this.rate * dt);
+    // New realities appear at the pace of the speed, until about ten are there.
+    if (!this.proof && !this.paused) this.mind.spawn((dt * this.speed) / this.SPEED_DEFAULT);
+    this.mindPulse = Math.max(0, this.mindPulse - dt);
+    this.updateLightBalls(dt);
+
+    const target = this.selected ? this.selected.position : this.selectedBall != null ? this.ballPos(this.selectedBall) : new THREE.Vector3();
+    this.camTarget.lerp(target.clone().multiplyScalar(0.6), Math.min(1, dt * 2));
+    const cam = this.scene.camera;
+    cam.position.set(Math.cos(this.pitch) * Math.sin(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch) * Math.cos(this.yaw)).multiplyScalar(this.distance).add(this.camTarget);
+    cam.lookAt(this.camTarget);
+    cam.updateMatrixWorld();
+
+    // Sparks from the realities: good events golden, bad ones dark red.
+    while (this.mind.log.length > this.readCount) this.happening(this.mind.log[this.readCount++]);
+    if (this.readCount > 150) { this.mind.log.splice(0, 50); this.readCount -= 50; }
+
+    for (const b of [...this.bubbles.values()]) this.updateBubble(b, dt);
+
+    this.sparks = this.sparks.filter((f) => { f.life -= dt; f.pos.addScaledVector(f.velocity, dt); f.velocity.multiplyScalar(Math.max(0, 1 - dt * 1.5)); return f.life > 0; });
+    this.pulses = this.pulses.filter((p) => (p.t += dt * 2.2) < 1);
+    this.quantum = this.quantum.filter((q) => (q.t += dt * 0.5) < 1);
+    // Feedback stream: when a light point reaches the mind, it lights up very slightly.
+    this.returnFlows = this.returnFlows.filter((f) => {
+      f.t += dt / f.duration;
+      if (f.t >= 1 || !this.bubbles.has(f.sender.reality)) { if (f.t >= 1) this.mindPulse = Math.max(this.mindPulse, 0.22); return false; }
+      return true;
+    });
+    this.sleepMarks = this.sleepMarks.filter((a) => (a.t += dt / 3.4) < 1 && this.bubbles.has(a.sender.reality));
+  }
+
+  happening(e) {
+    const b = this.bubbles.get(e.source);
+    if (!b || e.kind === Kind.Signal) return;
+    const color = e.kind === Kind.Good ? [255 / 255, 205 / 255, 80 / 255] : [200 / 255, 40 / 255, 50 / 255];
+    for (let k = 0; k < 14; k++) {
+      const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+      this.sparks.push({ pos: b.position.clone().addScaledVector(d, R), velocity: d.multiplyScalar(rand(1.5, 4)), color, life: rand(0.6, 1.4) });
+    }
+  }
+
+  breath(b) { return Math.sin((this.viewTime * Math.PI * 2) / 4.5 + b.phase); }
+
+  updateBubble(b, dt) {
+    const i = b.reality;
+    if (b.bluescreen) {
+      // Blue screen: everything freezes, the bubble turns blue, in the end it collapses like an old screen being switched off.
+      b.returnT += dt / 3.6;
+      b.size = b.returnT < 0.75 ? 1 : Math.max(0, 1 - smooth((b.returnT - 0.75) / 0.25));
+      if (b.returnT >= 1) this.bubbles.delete(i);
+      return;
+    }
+    if (b.returning) {
+      // Farewell: the bubble contracts glowing, its particles swirl to the center, then the result travels to the mind as a ball of light.
+      b.returnT += dt / 3.2;
+      const contracted = clamp(b.returnT / 0.4, 0, 1);
+      b.size = 1 - smooth(contracted);
+      const ang = dt * (1.5 + 8 * contracted), c = Math.cos(ang), s = Math.sin(ang), p = b.particles;
+      for (let k = 0; k < 36; k++) { const x = p[k * 3], z = p[k * 3 + 2]; p[k * 3] = x * c + z * s; p[k * 3 + 2] = -x * s + z * c; }
+      if (contracted >= 1 && !b.dissolved) {
+        b.dissolved = true;
+        for (let k = 0; k < 26; k++) {
+          const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+          this.sparks.push({ pos: b.position.clone(), velocity: d.multiplyScalar(rand(1.5, 4.5)), color: [1, 240 / 255, 200 / 255], life: rand(0.6, 1.3) });
+        }
+      }
+      if (b.returnT >= 1) { this.bubbles.delete(i); this.mindPulse = 1.2; }
+      return;
+    }
+
+    b.size = Math.min(1, b.size + dt * 0.7);
+    b.pulse = Math.max(0, b.pulse - dt * 3);
+    const resting = i.resting;
+    b.sleep = resting ? Math.min(1, b.sleep + dt * 0.6) : Math.max(0, b.sleep - dt * 1.5);
+
+    // The orbit only moves with the subjective time of the reality. While it sleeps, it stands still.
+    const targetAngle = b.phase + i.subjectiveTime * 0.09;
+    b.angle += (targetAngle - b.angle) * Math.min(1, dt * 1.5);
+    b.position.set(Math.cos(b.angle) * b.orbitRadius, 0, Math.sin(b.angle) * b.orbitRadius)
+      .applyAxisAngle(new THREE.Vector3(1, 0, 0), b.tilt).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.node);
+
+    // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it drops immediately.
+    const targetLight = i.nightMode > 0 ? 0.12 : resting ? 0.3 + 0.07 * this.breath(b) : i.state === State.Reporting ? 0.7 : 1;
+    if (i.nightMode > 0) b.light = targetLight; else b.light += (targetLight - b.light) * Math.min(1, dt * 0.8);
+
+    // Shortly before falling asleep: the feedback flows as a stream of small light points to the mind.
+    if (b.streamRest > 0 && this.rate > 0) {
+      b.streamRest -= dt; b.streamTimer += dt * 9;
+      while (b.streamTimer >= 1) { b.streamTimer -= 1; this.returnFlows.push({ sender: b, t: 0, duration: rand(1.2, 1.6), rotation: rand(0, Math.PI * 2), hue: i.physics.hue }); }
+    }
+
+    const p = b.particles, v = b.velocity;
+    if (resting) {
+      // Resting: the reality pauses and interacts with nothing. Its particles lie down in a hollow at the bottom of the bubble.
+      const breath = this.breath(b), k1 = Math.min(1, dt * 0.9);
+      for (let k = 0; k < 36; k++) {
+        const ty = b.restPlace[k * 3 + 1] + breath * 0.05 + Math.sin(this.viewTime * 0.8 + k) * 0.015;
+        p[k * 3] += (b.restPlace[k * 3] - p[k * 3]) * k1; p[k * 3 + 1] += (ty - p[k * 3 + 1]) * k1; p[k * 3 + 2] += (b.restPlace[k * 3 + 2] - p[k * 3 + 2]) * k1;
+      }
+      // Now and then a small "z" rises.
+      b.markTimer -= dt;
+      if (b.markTimer <= 0 && b.sleep > 0.5) { b.markTimer = rand(0.9, 1.4); this.sleepMarks.push({ sender: b, offset: [rand(-0.5, 0.5), 0, rand(-0.5, 0.5)], t: 0 }); }
+      return;
+    }
+
+    // Particles in the bubble obey the fixed laws of exactly this reality.
+    const ph = i.physics, g = ph.gravity * 0.12, c = ph.lightSpeed * 1.4, el = ph.elasticity, inner = R * 0.85;
+    for (let k = 0; k < 36; k++) {
+      let vx = v[k * 3], vy = v[k * 3 + 1] - g * dt, vz = v[k * 3 + 2];
+      let len = Math.hypot(vx, vy, vz);
+      if (len > c) { const f = c / len; vx *= f; vy *= f; vz *= f; len = c; }
+      if (len < 0.2) { vx += rand(-1, 1) * 0.5; vy += rand(0, 2) * 0.5; vz += rand(-1, 1) * 0.5; }
+      let x = p[k * 3] + vx * dt, y = p[k * 3 + 1] + vy * dt, z = p[k * 3 + 2] + vz * dt;
+      const pl = Math.hypot(x, y, z);
+      if (pl > inner) {
+        const nx = x / pl, ny = y / pl, nz = z / pl, d = vx * nx + vy * ny + vz * nz;
+        vx = (vx - 2 * d * nx) * el; vy = (vy - 2 * d * ny) * el; vz = (vz - 2 * d * nz) * el;
+        x = nx * inner; y = ny * inner; z = nz * inner;
+      }
+      p[k * 3] = x; p[k * 3 + 1] = y; p[k * 3 + 2] = z; v[k * 3] = vx; v[k * 3 + 1] = vy; v[k * 3 + 2] = vz;
+    }
+  }
+
+  // ---------------------------------------------------------------- picking
+
+  rayAt(clientX, clientY) {
+    const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+    const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, this.scene.camera);
+    return rc.ray;
+  }
+
+  bubbleAt(x, y) {
+    const ray = this.rayAt(x, y), cam = this.scene.camera.position;
+    let best = null, bd = Infinity;
+    for (const b of this.bubbles.values()) {
+      if (b.returning) continue;
+      if (ray.intersectsSphere(new THREE.Sphere(b.position, R * b.size))) { const d = cam.distanceTo(b.position); if (d < bd) { bd = d; best = b; } }
+    }
+    return best;
+  }
+
+  pick(x, y) {
+    this.selected = this.bubbleAt(x, y); this.selectedBall = null;
+    if (this.selected) return;
+    const ray = this.rayAt(x, y);
+    for (let i = 0; i < this.ballPlace.length; i++)
+      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { this.selectedBall = i; break; }
+  }
+
+  // ---------------------------------------------------------------- input
+
+  bindInput() {
+    const gl = document.getElementById('gl');
+    const pts = new Map();
+    let start = null, moved = 0, pinch = 0;
+    gl.addEventListener('pointerdown', (e) => {
+      gl.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) { start = { x: e.clientX, y: e.clientY }; moved = 0; }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
+      this.hoverScene = null;
+    });
+    gl.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) {
+        if (e.pointerType === 'mouse' && !this.proof && !this.theses && this.introDone) {
+          const b = this.bubbleAt(e.clientX, e.clientY);
+          this.hoverScene = b ? b.reality : null; this.hoverScenePos = { x: e.clientX / this.ui + 18, y: e.clientY / this.ui + 14 };
+          gl.style.cursor = b ? 'pointer' : 'default';
+        }
+        return;
+      }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yaw += dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
+      else if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+        this.distance = clamp(this.distance * (pinch / Math.max(1, d)), 6, 140); pinch = d;
+      }
+    });
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      const wasSingle = pts.size === 1; pts.delete(e.pointerId); gl.style.cursor = 'default';
+      // A click (without dragging) into the scene selects, a click into the void returns to the overview.
+      if (wasSingle && e.type === 'pointerup' && moved < 5 && start) {
+        if (!this.introDone) this.skipIntro(); else if (!this.proof && !this.theses) this.pick(e.clientX, e.clientY);
+      }
+    };
+    gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
+    gl.addEventListener('pointerleave', () => { this.hoverScene = null; });
+    gl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
+      this.distance = clamp(this.distance - clamp(notch, -3, 3) * 3, 6, 140);
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key;
+      if (k === 'Escape') { this.closeProof(); this.thesesView.close(); return; }
+      if (k === '0' || k === ' ') { this.paused = !this.paused; e.preventDefault(); }
+      else if ('1234'.includes(k) && k.length === 1) { this.speed = [0.1, 0.24, 0.6, 1.6][+k - 1]; this.paused = false; }
+      else if (k === 'b' || k === 'B') (this.proof ? this.proofView.close() : this.proofView.openView());
+      else if (k === 't' || k === 'T') this.thesesView.toggle();
+      else if (k === 'l' || k === 'L') this.toggleLanguage();
+      else if (k === 'h' || k === 'H') this.setHelp(!this.help);
+      else if (k === '+' || k === '=' || k === ']') this.setUiScale(this.ui + 0.1);
+      else if (k === '-' || k === '/') this.setUiScale(this.ui - 0.1);
+      else if (k === 'd' || k === 'D') this.selectMine();
+      else if (k === 's' || k === 'S') this.interact();
+      else if (k === 'n' || k === 'N') this.newReality();
+      else if (k === 'ArrowUp' || k === 'ArrowDown') this.keys.add(k);
+    });
+    this.keys = new Set();
+    window.addEventListener('keyup', (e) => this.keys.delete(e.key));
+  }
+
+  resize() {
+    this.scene.resize(); this.overlay.resize(); this.thesesView.resize(); this.proofView.resize();
+  }
+
+  frame(now) {
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
+    // Arrow keys move the mindset of your own reality (during sleep it rests).
+    const you = this.mind.active.find((i) => i.isThis);
+    if (you && !you.resting) {
+      if (this.keys.has('ArrowUp')) you.mindset = clamp(you.mindset + dt * 0.6, -1, 1);
+      if (this.keys.has('ArrowDown')) you.mindset = clamp(you.mindset - dt * 0.6, -1, 1);
+    }
+    this.update(dt);
+    this.scene.draw();
+    this.overlay.draw(dt);
+    this.proofView.update();
+    this.syncChrome();
+    this.panels.update(dt);
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** Intro caption and flash, and which parts of the interface are shown. */
+  syncChrome() {
+    const intro = document.getElementById('intro'), ui = document.getElementById('ui');
+    const done = this.introDone;
+    intro.style.display = done ? 'none' : 'block';
+    ui.style.display = done && !this.theses && !this.proof ? '' : 'none';
+    document.getElementById('topbar').style.display = '';
+    if (!done) {
+      const t = this.introTime, I = this.IGNITE_AT;
+      const cap = document.getElementById('caption');
+      cap.textContent = t < I ? (lang.english ? 'Out of nothing …' : 'Aus dem Nichts …') : (lang.english ? 'The Mind is born' : 'Der Geist entsteht');
+      cap.style.opacity = t < I ? clamp((t - 0.6) / 0.8, 0, 1) : clamp((t - I - 0.6) / 0.8, 0, 1) * clamp((this.INTRO_END - t) / 0.5, 0, 1);
+      const hint = document.getElementById('skipHint');
+      hint.textContent = lang.english ? 'Click to skip' : 'Klicken zum Überspringen'; hint.style.opacity = 0.7 * clamp(t / 1.5, 0, 1);
+    }
+    // The bright flash of the blast over the whole screen.
+    const c = this.introTime - this.IGNITE_AT;
+    document.getElementById('flash').style.opacity = c < 0 || c > 0.9 ? 0 : (1 - c / 0.9) ** 2 * 0.85;
+  }
+}
+
+export { Bubble, State, config };
+window.mindsim = new View();
