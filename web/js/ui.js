@@ -202,6 +202,8 @@ export class UI {
       const d = el('div', '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
       d.style.color = css(entryColor(e.kind)); box.appendChild(d);
     }
+    // Whole lines only: drop the oldest until everything fits.
+    while (box.children.length > 1 && box.scrollHeight > box.clientHeight + 1) box.removeChild(box.firstChild);
   }
 
   // ------------------------------------------------------------------ right panel
@@ -281,7 +283,7 @@ export class UI {
     r.hist.textContent = '';
     for (const e of i.history.slice(-space).reverse()) {
       const d = el('div'); d.style.color = css(entryColor(e.kind));
-      d.append(el('span', 'pnum', String(e.section)), document.createTextNode(`: ${str(e.text)}`)); r.hist.appendChild(d);
+      d.append(el('span', 'pnum', `${e.section}:`), document.createTextNode(` ${str(e.text)}`)); r.hist.appendChild(d);
     }
   }
 

@@ -96,6 +96,7 @@ export class View {
     const q = new URLSearchParams(location.search);
     if (q.has('de')) { lang.english = false; this.relabel(); }
     if (q.has('skip')) this.skipIntro();
+    if (q.has('abort')) config.abortChance = 0.05;   // only for trying out the blue screen
     const warm = parseFloat(q.get('warmup') || '0');
     for (let f = 0; f < warm * 60; f++) this.update(1 / 60);
     this.fixed = q.has('theses') ? 'theses' : q.has('proof') ? 'proof' : null;

@@ -25,6 +25,10 @@ MindSim makes the theses of the theory of life visible and tangible:
 
 The complete mapping from thesis to scene and all usage notes are in [`Gui/README.md`](Gui/README.md) ([Deutsch](Gui/README.de.md)).
 
+## Web version
+
+The same simulation runs in the browser: **https://zytrel.github.io/MindSim/** (source in [`web/`](web/README.md)). Changes are made in both versions so that they stay identical.
+
 ## Usage
 
 Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. Keyboard shortcuts exist as well, but you do not need them.

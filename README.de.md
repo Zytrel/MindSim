@@ -23,6 +23,10 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 
 Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in [`Gui/README.de.md`](Gui/README.de.md).
 
+## Web-Version
+
+Dieselbe Simulation läuft im Browser: **https://zytrel.github.io/MindSim/** (Quelltext in [`web/`](web/README.de.md)). Änderungen werden in beiden Versionen gemacht, damit sie identisch bleiben.
+
 ## Bedienung
 
 Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
