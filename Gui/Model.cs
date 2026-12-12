@@ -246,7 +246,7 @@ class Reality
 
 record Premonition(Txt Thought, Txt Outcome, bool Good);
 
-/// <summary>"My waking reality is only a simulation of a larger whole, my actual self": the mind (der Geist).</summary>
+/// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
 class Mind
 {
     // "On the way to school the thought 'I need a saw' kept circling in my head.
