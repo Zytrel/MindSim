@@ -28,3 +28,7 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 ## Usage
 
 Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. Keyboard shortcuts exist as well, but you do not need them.
+
+## Web version
+
+`web/MindSim.html` is the same simulation as a single file for the browser: just double-click it, no server and no internet needed. The sources are in `web/js`; `node web/bundle.mjs` (needs `npm i esbuild`) rebuilds the single file.
