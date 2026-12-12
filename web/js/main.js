@@ -137,7 +137,7 @@ export class View {
   overview() { this.selected = null; this.selectedBall = null; this.distance = 95; }
   toggleLanguage() { lang.english = !lang.english; this.relabel(); }
   relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); }
-  autoScale() { this.setUiScale(clamp(Math.min(innerWidth / 1250, innerHeight / 760), 0.7, 1.25)); }
+  autoScale() { this.setUiScale(clamp(Math.min(innerWidth / 1250, innerHeight / 760), 0.7, 1.25) - 0.1); }   // one step (0.1) smaller by default
   setUiScale(v) { this.ui = clamp(v, 0.6, 3); document.documentElement.style.setProperty('--ui', this.ui.toFixed(3)); }
 
   /** You practise along: your mind interacts with the selected mind, otherwise a random one that is already there. */
