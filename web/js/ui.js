@@ -1,0 +1,337 @@
+// The interface: panels, list, buttons, hover card. Everything is plain HTML; the scene itself is drawn by main.js.
+import { L, str, lang, cryptic } from './lang.js';
+import { State, Kind } from './model.js';
+import { clamp } from './gfx.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const css = ([r, g, b]) => `rgb(${r},${g},${b})`;
+
+export const num = (x, d = 2) => { const s = x.toFixed(d); return lang.english ? s : s.replace('.', ','); };
+export const signed = (x) => { const s = Math.abs(x).toFixed(2); const v = x < -0.005 ? '-' + s : x > 0.005 ? '+' + s : ' ' + s; return lang.english ? v : v.replace('.', ','); };
+export const pct = (x) => `${Math.round(x * 100)}${lang.english ? '%' : ' %'}`;
+
+export function mindsetColor(m) {
+  const n = [150, 150, 175], t = m >= 0 ? [255, 205, 70] : [220, 50, 60], a = Math.abs(m);
+  return n.map((v, i) => Math.round(v + (t[i] - v) * a));
+}
+export const pathColor = (kind) => ({ dark: [240, 120, 110], turn: [120, 220, 200], alien: [200, 150, 255] })[kind] ?? [255, 215, 140];
+export const entryColor = (k) => (k === Kind.Good ? [255, 210, 100] : k === Kind.Bad ? [240, 90, 90] : [130, 220, 240]);
+
+/** Alien realities: even their state can only be written in their own script. */
+export const say = (i, de, en) => (i.alien ? cryptic(de) : L(de, en));
+export const stateWord = (i) => i.state === State.Sleeping ? say(i, 'schläft', 'asleep') : i.state === State.Reporting ? say(i, 'meldet zurück', 'reporting back')
+  : i.nightMode > 0 ? say(i, 'Nachtmodus', 'night mode') : say(i, 'wach', 'awake');
+export const lastEvent = (i) => [...i.history].reverse().find((e) => e.kind !== Kind.Signal) ?? i.history[i.history.length - 1];
+
+/** A bar from the middle (−1 … +1) or from the left (0 … 1). */
+function makeBar(centered) {
+  const b = el('div', 'bar'), fill = el('i'), mid = el('b'), knob = el('span', 'knob');
+  b.append(fill, mid, knob);
+  if (!centered) mid.remove();
+  const set = (v, color) => {
+    if (centered) { const w = Math.abs(v) * 50; fill.style.left = (v >= 0 ? 50 : 50 - w) + '%'; fill.style.width = w + '%'; }
+    else { fill.style.left = '0'; fill.style.width = clamp(v, 0, 1) * 100 + '%'; }
+    fill.style.background = color; b.style.setProperty('--c', color);
+    knob.style.left = ((v + 1) / 2) * 100 + '%';
+  };
+  return { el: b, set, knob };
+}
+
+export class UI {
+  constructor(view) {
+    this.view = view; this.items = new Map(); this.tick = 0; this.sideKey = '';
+    this.stats = []; this.side = $('side');
+    for (let k = 0; k < 6; k++) { const d = el('div'); $('stats').appendChild(d); this.stats.push(d); }
+    this.wire();
+    this.static();
+  }
+
+  wire() {
+    const v = this.view, on = (id, f) => { $(id).onclick = f; };
+    on('bPause', () => { v.paused = !v.paused; });
+    on('bNormal', () => { v.speed = v.SPEED_DEFAULT; v.paused = false; });
+    on('bSlower', () => { v.speed = Math.max(v.SPEED_MIN, v.speed / v.SPEED_STEP); v.paused = false; });
+    on('bFaster', () => { v.speed = Math.min(v.SPEED_MAX, v.speed * v.SPEED_STEP); v.paused = false; });
+    const slider = $('speedSlider'), span = Math.log(v.SPEED_MAX / v.SPEED_MIN);
+    slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
+    on('bNew', () => v.newReality());
+    on('bMine', () => v.selectMine());
+    on('bOverview', () => v.overview());
+    on('bLang', () => v.toggleLanguage());
+    on('bFontMinus', () => v.setUiScale(v.ui - 0.1));
+    on('bFontPlus', () => v.setUiScale(v.ui + 0.1));
+    on('bHelp', () => v.setHelp(!v.help));
+    on('bTheses', () => v.thesesView.toggle());
+    on('bProof', () => v.proofView.openView());
+    $('help').onclick = () => v.setHelp(false);
+    $('toggleUi').onclick = () => document.body.classList.toggle('ui-hidden');
+    // Hover card for the list: it stays beside the list.
+    $('list').addEventListener('pointerleave', () => { v.hoverFromList = null; });
+  }
+
+  /** Texts that only change with the language. */
+  static() {
+    const v = this.view;
+    $('mindTitle').textContent = L('Der Geist', 'The Mind');
+    $('mindSub').textContent = L('Das eigentliche Ich, das alle Realitäten rechnet.', 'The actual I that computes all realities.');
+    $('clockNote').textContent = L('Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Der Geist verteilt Rechenschritte in wechselndem Rhythmus.',
+      'There is no global clock. Every reality only counts its own, subjective time. The Mind hands out computation steps in a changing rhythm.');
+    $('distantNote').textContent = L('Die hellen Lichtbälle: Geister in der Ferne.', 'The bright balls of light: minds in the distance.');
+    $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
+    $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
+    $('speedLabel').textContent = L('Geschwindigkeit', 'Speed');
+    $('bNew').textContent = L('Neue Realität', 'New reality');
+    $('bMine').textContent = L('Meine Realität', 'My reality');
+    $('bOverview').textContent = L('Übersicht', 'Overview');
+    $('bLang').textContent = lang.english ? 'Deutsch' : 'English';
+    $('bFontMinus').textContent = L('Schrift −', 'Font −');
+    $('bFontPlus').textContent = L('Schrift +', 'Font +');
+    $('bHelp').textContent = L('Hilfe', 'Help');
+    $('bTheses').textContent = L('Die Thesen', 'The theses');
+    $('bProof').textContent = L('Der Beweis', 'The proof');
+    $('toggleUi').title = L('Anzeigen ein/aus', 'Show / hide panels');
+    $('helpTitle').textContent = L("So geht's", 'How it works');
+    $('helpHide').textContent = L('Klick auf diesen Hinweis blendet ihn aus.', 'Click this note to hide it.');
+    const lines = lang.english ? [
+      'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
+      'Click a reality or a mind: details · hover over a reality: short card · click into the void: back',
+      'Golden sparks: good · red ones: bad · turquoise waves: quantum echoes',
+      'Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests',
+      'Violet glyphs: an alien reality, there are no words in our language for what happens there',
+    ] : [
+      'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
+      'Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück',
+      'Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos',
+      'Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht',
+      'Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter',
+    ];
+    const hl = $('helpLines'); hl.textContent = '';
+    for (const l of lines) hl.appendChild(el('div', '', l));
+    document.documentElement.lang = lang.english ? 'en' : 'de';
+    document.title = L('MindSim 3D: Der Geist und seine Realitäten', 'MindSim 3D: The Mind and its realities');
+    this.sideKey = '';
+    for (const it of this.items.values()) it.root.remove();
+    this.items.clear();
+  }
+
+  // ------------------------------------------------------------------ per frame
+
+  update(dt) {
+    const v = this.view;
+    $('help').hidden = !v.help;
+    $('bHelp').classList.toggle('active', v.help);
+    $('bPause').classList.toggle('active', v.paused);
+    $('bMine').classList.toggle('active', v.selected?.reality.isThis === true);
+    if (document.activeElement !== $('speedSlider')) $('speedSlider').value = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
+    this.tick += dt;
+    if (this.tick < 0.12) return;   // the texts are refreshed about eight times a second
+    this.tick = 0;
+    $('speedValue').textContent = v.speedText;
+    $('speedValue').style.color = v.paused ? '#ffe1be' : '';
+    this.mindPanel(); this.list(); this.skill(); this.log(); this.sidePanel(); this.card();
+  }
+
+  mindPanel() {
+    const m = this.view.mind;
+    const z = [
+      L(`Laufende Realitäten: ${m.active.length}`, `Running realities: ${m.active.length}`),
+      L(`Abgeschlossene Realitäten: ${m.results.length}`, `Completed realities: ${m.results.length}`),
+      L(`Rückmeldungen vor dem Schlaf: ${m.feedbackCount}`, `Feedback before sleep: ${m.feedbackCount}`),
+      L(`Suizide (Bluescreen): ${m.aborts}`, `Suicides (blue screen): ${m.aborts}`),
+      L(`Gesammelte Erkenntnis: ${num(m.totalInsight, 1)}`, `Insight gathered: ${num(m.totalInsight, 1)}`),
+      L(`Geschwindigkeit: ${this.view.speedText}`, `Speed: ${this.view.speedText}`),
+    ];
+    z.forEach((t, k) => { this.stats[k].textContent = t; });
+  }
+
+  list() {
+    const v = this.view, listEl = $('list');
+    const realities = [...v.mind.active].sort((a, b) => Number(b.isThis) - Number(a.isThis)).filter((i) => v.bubbles.has(i));
+    $('listCount').textContent = String(v.mind.active.length);
+    const live = new Set(realities);
+    for (const [i, it] of this.items) if (!live.has(i)) { it.root.remove(); this.items.delete(i); if (v.hoverFromList === i) v.hoverFromList = null; }
+    realities.forEach((i, idx) => {
+      let it = this.items.get(i);
+      if (!it) {
+        const root = el('div', 'item'), dot = el('span', 'dot'), l1 = el('div', 'l1'), nm = el('span', 'nm'), st = el('span', 'st');
+        const l2 = el('div', 'l2'), pa = el('span', 'pa'), cy = el('span', 'cy'), l3 = el('div', 'l3'), life = el('div', 'life'), lf = el('i');
+        l1.append(nm, st); l2.append(pa, cy); life.append(lf); root.append(dot, l1, l2, l3, life);
+        root.onclick = () => { const b = v.bubbles.get(i); if (b && !b.returning) { v.selected = b; v.selectedBall = null; } };
+        root.onpointerenter = (e) => { if (e.pointerType === 'mouse') { v.hoverFromList = i; const r = root.getBoundingClientRect(); v.hoverAt = { x: r.right / v.ui + 8, y: r.top / v.ui }; } };
+        root.onpointerleave = () => { if (v.hoverFromList === i) v.hoverFromList = null; };
+        it = { root, dot, nm, st, pa, cy, l3, lf };
+        this.items.set(i, it);
+      }
+      if (listEl.children[idx] !== it.root) listEl.insertBefore(it.root, listEl.children[idx] ?? null);
+      const b = v.bubbles.get(i);
+      it.root.classList.toggle('sel', b === v.selected);
+      it.dot.style.background = css(mindsetColor(i.mindset));
+      it.nm.textContent = str(i.name); it.nm.style.color = i.isThis ? '#8cd2ff' : '';
+      it.st.textContent = stateWord(i);
+      it.st.style.color = i.state === State.Sleeping ? '#96a5ff' : i.state === State.Reporting ? '#82dcf0' : i.nightMode > 0 ? '#787896' : '';
+      const cycle = `${L('Zyklus', 'Cycle')} ${i.subjectiveTime}/${i.physics.lifespan}`;
+      it.pa.textContent = i.isThis ? `${str(i.lifePath)} · ${cycle}` : `${str(i.lifePath)} · ${str(i.phaseName)}`;
+      it.pa.style.color = i.isThis ? '' : css(pathColor(i.course.kind));
+      it.cy.textContent = i.isThis ? '' : cycle;
+      const e = lastEvent(i);
+      it.l3.textContent = e ? `${L('„', '“')}${str(e.text)}${L('“', '”')}` : '';
+      it.l3.style.color = e ? css(entryColor(e.kind)) : ''; it.l3.style.opacity = 0.85;
+      it.lf.style.width = clamp(i.subjectiveTime / i.physics.lifespan, 0, 1) * 100 + '%';
+    });
+  }
+
+  skill() {
+    const c = this.view.community, box = $('skillLines');
+    $('skillAvg').textContent = L(`Übung im Schnitt: ${pct(c.averageSkill)}`, `Average practice: ${pct(c.averageSkill)}`);
+    // An interaction only appears in the list once it has arrived (or flown past).
+    const flying = new Set(this.view.flights.map((f) => f.interaction));
+    const rows = c.history.filter((s) => !flying.has(s)).slice(-3).reverse();
+    box.textContent = '';
+    for (const s of rows) { const d = el('div', '', str(s.text)); d.style.color = s.hit ? '#fff5dc' : '#9696af'; box.appendChild(d); }
+  }
+
+  log() {
+    const v = this.view, box = $('log'), n = Math.min(v.readCount, v.mind.log.length);
+    const last = n > 0 ? v.mind.log[n - 1] : null;
+    if (this.lastLog === last && this.lastLogLang === lang.english && this.lastLogN === n) return;
+    this.lastLog = last; this.lastLogLang = lang.english; this.lastLogN = n;
+    box.hidden = n === 0; box.textContent = '';
+    for (let k = Math.max(0, n - 7); k < n; k++) {
+      const e = v.mind.log[k];
+      const d = el('div', '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
+      d.style.color = css(entryColor(e.kind)); box.appendChild(d);
+    }
+  }
+
+  // ------------------------------------------------------------------ right panel
+
+  sidePanel() {
+    const v = this.view, side = this.side;
+    const b = v.selected, g = v.selectedBall;
+    const key = b ? 'r' : g != null ? 'b' + g : '';
+    side.hidden = false; side.classList.toggle('empty', !key);
+    if (this.sideKey !== key + (b ? b.reality.alien : '') + lang.english || (b && this.sideReality !== b.reality)) {
+      this.sideKey = key + (b ? b.reality.alien : '') + lang.english; this.sideReality = b?.reality; side.textContent = '';
+      this.ref = b ? this.buildReality(b.reality) : g != null ? this.buildBall(v.community.balls[g]) : null;
+    }
+    if (b) this.fillReality(b.reality); else if (g != null) this.fillBall(v.community.balls[g]);
+  }
+
+  buildReality(i) {
+    const side = this.side, r = {};
+    const ln = (cls = '') => { const d = el('div', 'ln ' + cls); side.appendChild(d); return d; };
+    r.name = el('h1'); side.appendChild(r.name);
+    r.path = ln('s15 gray');
+    r.stage = el('div', 'stage'); side.appendChild(r.stage);
+    r.state = ln(); r.time = ln();
+    const mrow = el('div', 'rowbar'); r.mLabel = el('span'); r.mBar = makeBar(true);
+    r.slider = el('input'); r.slider.type = 'range'; r.slider.min = -1000; r.slider.max = 1000;
+    r.slider.oninput = () => { i.mindset = clamp(r.slider.value / 1000, -1, 1); };
+    r.mBar.el.appendChild(r.slider); mrow.append(r.mLabel, r.mBar.el); side.appendChild(mrow);
+    const frow = el('div', 'rowbar'); r.fLabel = el('span'); r.fBar = makeBar(false); frow.append(r.fLabel, r.fBar.el); side.appendChild(frow);
+    r.counts = ln('s15');
+    r.physTitle = el('h2', 'sec'); side.appendChild(r.physTitle);
+    r.p1 = ln('s15 gray'); r.p2 = ln('s15 gray'); r.p3 = ln('s15 gray');
+    r.chance = ln('s15'); r.extra = ln('s15');
+    r.histTitle = el('h2', 'sec', L('Verlauf', 'History')); side.appendChild(r.histTitle);
+    r.hist = el('div', 'hist'); side.appendChild(r.hist);
+    return r;
+  }
+
+  fillReality(i) {
+    const r = this.ref, p = i.physics;
+    r.name.textContent = str(i.name); r.name.style.color = i.isThis ? '#8cd2ff' : '';
+    if (i.isThis) { r.path.textContent = L('Die Realität, die du gerade erlebst', 'The reality you are experiencing right now'); r.path.style.color = ''; }
+    else { r.path.textContent = ''; const a = el('span', '', L('Lebenspfad: ', 'Life path: ')); const b = el('span', '', str(i.lifePath)); b.style.color = css(pathColor(i.course.kind)); r.path.append(a, b); }
+    r.stage.textContent = i.hasPhases ? `${str(i.phaseName)}: ${str(i.stage)}` : '';
+    r.stage.style.color = css(pathColor(i.course.kind)); r.stage.style.display = i.hasPhases ? '' : 'none';
+    const state = i.state === State.Sleeping ? say(i, 'schläft, ruht und wechselwirkt mit nichts', 'asleep, resting and interacting with nothing')
+      : i.state === State.Reporting ? say(i, 'wird müde, meldet sich beim Geist zurück', 'getting tired, reporting back to the Mind')
+      : i.state === State.Completed ? say(i, 'abgeschlossen', 'completed') : i.state === State.Aborted ? say(i, 'Suizid, Bluescreen ohne Ergebnis', 'suicide, blue screen without a result')
+      : i.nightMode > 0 ? say(i, 'wach, Licht im Nachtmodus', 'awake, light in night mode') : say(i, 'wach', 'awake');
+    r.state.textContent = `${L('Zustand', 'State')}: ${state}`;
+    r.time.textContent = L(`Subjektive Zeit: ${i.subjectiveTime} von ${p.lifespan} Zyklen`, `Subjective time: ${i.subjectiveTime} of ${p.lifespan} cycles`);
+    r.mLabel.textContent = `Mindset ${signed(i.mindset)}`;
+    const col = css(mindsetColor(i.mindset));
+    r.mBar.set(i.mindset, col);
+    // You can move the mindset of your own reality with the mouse. During sleep it rests.
+    const editable = i.isThis && !i.resting;
+    r.mBar.el.classList.toggle('edit', editable); r.slider.style.display = editable ? '' : 'none';
+    if (editable && document.activeElement !== r.slider) r.slider.value = Math.round(i.mindset * 1000);
+    r.fLabel.textContent = L('Festhängen', 'Stuck'); r.fBar.set(i.fixation, 'rgb(120,140,255)');
+    r.counts.textContent = L(`Gute Ereignisse: ${i.goodCount}   Schlechte: ${i.badCount}   Erkenntnis: ${num(i.insight, 1)}`, `Good events: ${i.goodCount}   Bad: ${i.badCount}   Insight: ${num(i.insight, 1)}`);
+    r.physTitle.textContent = i.isThis ? L('Physik (fest, unsere Naturkonstanten)', 'Physics (fixed, our constants of nature)') : L('Physik (fest, nur in dieser Realität)', 'Physics (fixed, only in this reality)');
+    if (i.isThis) {
+      r.p1.textContent = L('Lichtgeschwindigkeit c = 299 792 458 m/s', 'Speed of light c = 299,792,458 m/s');
+      r.p2.textContent = L('Gravitationskonstante G = 6,674·10⁻¹¹ m³/(kg·s²)', 'Gravitational constant G = 6.674·10⁻¹¹ m³/(kg·s²)');
+      r.p3.textContent = L('Planck h = 6,626·10⁻³⁴ J·s · Feinstruktur α ≈ 1/137,036', 'Planck h = 6.626·10⁻³⁴ J·s · fine structure α ≈ 1/137.036');
+    } else {
+      r.p1.textContent = L(`Gravitation ${num(p.gravity)} · Lichtgeschw. ${num(p.lightSpeed)} c`, `Gravity ${num(p.gravity)} · speed of light ${num(p.lightSpeed)} c`);
+      r.p2.textContent = L(`Elastizität ${num(p.elasticity)} · Rauschen ${num(p.noise)}`, `Elasticity ${num(p.elasticity)} · noise ${num(p.noise)}`);
+      r.p3.textContent = L(`Mindset-Kopplung ${num(p.mindsetCoupling)} · Ereignisdichte ${num(p.eventDensity)}`, `Mindset coupling ${num(p.mindsetCoupling)} · event density ${num(p.eventDensity)}`);
+    }
+    const chance = clamp(0.5 + i.mindset * p.mindsetCoupling, 0, 1);
+    r.chance.textContent = L(`Chance auf Gutes gerade: etwa ${pct(chance)}`, `Chance of something good right now: about ${pct(chance)}`);
+    if (i.premonition) { r.extra.textContent = L(`Kreisender Gedanke: „${str(i.premonition.thought)}“`, `Circling thought: “${str(i.premonition.thought)}”`); r.extra.style.color = '#82dcf0'; }
+    else if (i.alien) { r.extra.textContent = L('Für das, was hier geschieht, hat unsere Sprache keine Wörter.', 'Our language has no words for what happens here.'); r.extra.style.color = css(pathColor('alien')); }
+    else r.extra.textContent = '';
+    // The history fills the space down to the bottom of the panel.
+    const space = Math.max(1, Math.floor((this.side.clientHeight - (r.hist.offsetTop) - 8) / 19));
+    r.hist.textContent = '';
+    for (const e of i.history.slice(-space).reverse()) {
+      const d = el('div'); d.style.color = css(entryColor(e.kind));
+      d.append(el('span', 'pnum', String(e.section)), document.createTextNode(`: ${str(e.text)}`)); r.hist.appendChild(d);
+    }
+  }
+
+  buildBall(ball) {
+    const side = this.side, r = {};
+    r.name = el('h1'); side.appendChild(r.name);
+    r.sub = el('div', 'ln s15 gray'); side.appendChild(r.sub);
+    const prow = el('div', 'rowbar'); r.pLabel = el('span'); r.pBar = makeBar(false); prow.append(r.pLabel, r.pBar.el); prow.style.marginTop = '10px'; side.appendChild(prow);
+    r.att = el('div', 'ln'); r.rec = el('div', 'ln'); side.append(r.att, r.rec);
+    r.note = el('div', 'gray'); r.note.style.cssText = 'font-size:15px;line-height:18px;margin-top:14px'; side.appendChild(r.note);
+    r.btn = el('button', 'btn'); r.btn.style.cssText = 'width:100%;margin-top:14px;height:32px;flex:none;display:block';
+    r.btn.onclick = () => this.view.interact(); side.appendChild(r.btn);
+    return r;
+  }
+
+  fillBall(b) {
+    const r = this.ref;
+    r.name.textContent = b.isYou ? L('Dein Geist', 'Your mind') : str(b.name); r.name.style.color = b.isYou ? '#ffe1be' : '';
+    r.sub.textContent = b.isYou ? L('Auch dein Geist ist einer der vielen.', 'Your mind, too, is one of many.') : L('Ein Geist in der Ferne, als heller Lichtball', 'A mind in the distance, as a bright ball of light');
+    r.pLabel.textContent = `${L('Übung', 'Practice')} ${pct(b.skill)}`; r.pBar.set(b.skill, 'rgb(255,235,190)');
+    r.att.textContent = L(`Interaktionsversuche: ${b.attempts}, davon getroffen: ${b.hit}`, `Interaction attempts: ${b.attempts}, of which hit: ${b.hit}`);
+    r.rec.textContent = L(`Mit diesem Geist interagiert worden: ${b.received}-mal`, `Others interacted with this mind: ${b.received}×`);
+    r.note.textContent = L('Wir können miteinander interagieren, aber wir üben noch und finden gerade heraus, wie das alles funktioniert.', 'We can interact with each other, but we are still practising and only just finding out how it all works.');
+    r.btn.textContent = b.isYou ? L('Mit einem fernen Geist interagieren', 'Interact with a distant mind') : L('Mit diesem Geist interagieren', 'Interact with this mind');
+  }
+
+  // ------------------------------------------------------------------ hover card
+
+  card() {
+    const v = this.view, card = $('card');
+    const i = v.hoverFromList ?? v.hoverScene;
+    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open) { card.style.display = 'none'; return; }
+    const at = v.hoverFromList ? v.hoverAt : v.hoverScenePos;
+    const events = i.history.filter((e) => e.kind !== Kind.Signal).slice(-3).reverse();
+    card.textContent = '';
+    const t = el('div', 't'), nm = el('b', '', str(i.name)); nm.style.color = i.isThis ? '#8cd2ff' : '';
+    t.append(nm, el('span', '', stateWord(i))); card.appendChild(t);
+    const pc = css(pathColor(i.course.kind));
+    const path = el('div', '', i.isThis ? L('Die Realität, die du gerade erlebst', 'The reality you are experiencing right now') : str(i.lifePath)); path.style.color = i.isThis ? '#aaafc8' : pc; card.appendChild(path);
+    if (i.hasPhases) { const s = el('div', 'stg', `${str(i.phaseName)}: ${str(i.stage)}`); s.style.color = pc; card.appendChild(s); }
+    card.appendChild(el('div', '', `${L('Zyklus', 'Cycle')} ${i.subjectiveTime} ${L('von', 'of')} ${i.physics.lifespan} · ${L('Erkenntnis', 'Insight')} ${num(i.insight, 1)}`));
+    const mb = el('div', 'mb'); const bar = makeBar(true); bar.set(i.mindset, css(mindsetColor(i.mindset)));
+    mb.append(el('span', '', `Mindset ${signed(i.mindset)}`), bar.el); card.appendChild(mb);
+    const c = el('div', 'gray', L(`${i.goodCount}-mal Gutes · ${i.badCount}-mal Schlechtes · Festhängen ${pct(i.fixation)}`, `${i.goodCount}× good · ${i.badCount}× bad · stuck ${pct(i.fixation)}`)); c.style.color = '#aaafc8'; card.appendChild(c);
+    const lt = el('div', '', L('Zuletzt', 'Latest')); lt.style.color = '#ffe1be'; card.appendChild(lt);
+    for (const e of events) { const d = el('div', 'ev', str(e.text)); d.style.color = css(entryColor(e.kind)); card.appendChild(d); }
+    card.style.display = 'block';
+    const w = 340, h = card.offsetHeight, vw = window.innerWidth / v.ui, vh = window.innerHeight / v.ui;
+    card.style.left = Math.min(at.x, vw - w - 6) + 'px';
+    card.style.top = clamp(at.y, 6, Math.max(6, vh - h - 6)) + 'px';
+    card.style.borderColor = pc;
+  }
+}

@@ -30,3 +30,7 @@ Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet all
 ## Lizenz
 
 Copyright (C) 2026 Tobias (Zytrel). MindSim ist freie Software: Du kannst sie unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder verändern, entweder gemäß Version 3 der Lizenz oder (nach Deiner Wahl) jeder späteren Version. Sie wird ohne jede Gewährleistung verbreitet. Der vollständige (englische) Lizenztext steht in [`LICENSE`](LICENSE).
+
+## Web-Version
+
+`web/MindSim.html` ist dieselbe Simulation als einzelne Datei für den Browser: einfach doppelklicken, kein Server und kein Internet nötig. Die Quellen liegen in `web/js`; `node web/bundle.mjs` (braucht `npm i esbuild`) baut die Einzeldatei neu.

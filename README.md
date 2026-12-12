@@ -30,3 +30,7 @@ Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click 
 ## License
 
 Copyright (C) 2026 Tobias (Zytrel). MindSim is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed without any warranty. See [`LICENSE`](LICENSE) for the full text.
+
+## Web version
+
+`web/MindSim.html` is the same simulation as a single file for the browser: just double-click it, no server and no internet needed. The sources are in `web/js`; `node web/bundle.mjs` (needs `npm i esbuild`) rebuilds the single file.

@@ -1158,7 +1158,7 @@ namespace MindSim
             float h = 204 + clock.Count * 17 + 6 + distant.Count * 17 + 8;
             Panel(x, y, w, h);
             Text(L("Der Geist", "The Mind"), x + 14, y + 10, 26, Gold);
-            Text(Shorten(L("Das eigentliche Ich, das alle Realitäten rechnet.", "The actual self that computes all realities."), 14, inner), x + 14, y + 42, 14, Gray);
+            Text(Shorten(L("Das eigentliche Ich, das alle Realitäten rechnet.", "The actual I that computes all realities."), 14, inner), x + 14, y + 42, 14, Gray);
             float zy = y + 66;
             foreach (var z in new[]
             {

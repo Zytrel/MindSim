@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MindSim 3D: The Mind and its realities</title>
+<meta name="description" content="A 3D simulation of a theory of life: one mind, many realities, and the minds in the distance.">
+<meta name="theme-color" content="#04050e">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="fx"></canvas>
+<canvas id="glow"></canvas>
+
+<div id="ui">
+  <div id="topbar">
+    <button id="toggleUi" class="btn" title="">☰</button>
+  </div>
+
+  <div id="left" class="column">
+    <section id="mindPanel" class="panel">
+      <h1 id="mindTitle">The Mind</h1>
+      <p id="mindSub" class="gray"></p>
+      <div id="stats"></div>
+      <p id="clockNote" class="gray small"></p>
+      <p id="distantNote" class="gray small"></p>
+    </section>
+    <section id="listPanel" class="panel">
+      <header><h2 id="listTitle">Running realities</h2><span id="listCount" class="gray"></span></header>
+      <div id="list"></div>
+    </section>
+  </div>
+
+  <section id="skill" class="panel">
+    <header><h2 id="skillTitle">The minds play</h2><span id="skillAvg" class="gray"></span></header>
+    <div id="skillLines"></div>
+  </section>
+
+  <section id="help" class="panel">
+    <h3 id="helpTitle"></h3>
+    <div id="helpLines" class="gray"></div>
+    <p id="helpHide" class="blue"></p>
+  </section>
+
+  <section id="log" class="panel"></section>
+
+  <div id="right" class="column">
+    <section id="side" class="panel"></section>
+    <section id="buttons" class="panel">
+      <div class="row between"><span id="speedLabel" class="gray small2">Speed</span><span id="speedValue">1×</span></div>
+      <div class="row">
+        <button id="bPause" class="btn">Pause</button>
+        <button id="bNormal" class="btn">Normal</button>
+        <button id="bSlower" class="btn sq">−</button>
+        <input id="speedSlider" type="range" min="0" max="1000" step="1">
+        <button id="bFaster" class="btn sq">+</button>
+      </div>
+      <div class="row">
+        <button id="bNew" class="btn">New reality</button>
+        <button id="bMine" class="btn">My reality</button>
+        <button id="bOverview" class="btn">Overview</button>
+      </div>
+      <div class="row">
+        <button id="bLang" class="btn">Deutsch</button>
+        <button id="bFontMinus" class="btn">Font −</button>
+        <button id="bFontPlus" class="btn">Font +</button>
+        <button id="bHelp" class="btn">Help</button>
+      </div>
+      <div class="row">
+        <button id="bTheses" class="btn">The theses</button>
+        <button id="bProof" class="btn">The proof</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="card" class="card"></div>
+</div>
+
+<div id="intro">
+  <div id="caption"></div>
+  <div id="skipHint"></div>
+</div>
+<div id="flash"></div>
+
+<div id="thesesView">
+  <canvas id="thesesCanvas"></canvas>
+  <div id="thesesNav">
+    <button id="tBack" class="btn">‹ Back</button>
+    <div id="dots"></div>
+    <button id="tNext" class="btn">Next ›</button>
+  </div>
+  <div id="thesisProgress"><i></i></div>
+  <button id="tClose" class="btn">Close</button>
+</div>
+
+<div id="proofView">
+  <canvas id="proofCanvas"></canvas>
+  <div id="proofTitle"></div>
+  <div id="proofText"></div>
+  <div id="proofHint"></div>
+</div>
+
+<noscript><p style="color:#ccd;padding:2em;position:relative">MindSim needs JavaScript.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

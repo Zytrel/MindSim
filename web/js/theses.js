@@ -1,0 +1,15 @@
+// The theses of the theory, shown one at a time (German / English).
+export const THESES = [
+  { de: "Meine wache Realität ist nur eine Simulation eines größeren Ganzen. Dieses größere Ganze ist mein eigentliches Ich: der Geist.", en: "My waking reality is only a simulation of a larger whole. This larger whole is my actual being: the Mind." },
+  { de: "Neben dieser Realität existieren viele weitere parallel, möglicherweise sogar unendlich viele.", en: "Besides this reality, many others exist in parallel, possibly even infinitely many." },
+  { de: "Vielleicht kommunizieren diese Realitäten miteinander, eventuell über Quantenprozesse.", en: "Perhaps these realities communicate with each other, possibly through quantum processes." },
+  { de: "Zeit im eigentlichen Sinne gibt es nicht, alles passiert gleichzeitig. Innerhalb einer Realität wird Zeit nur subjektiv erlebt.", en: "Time in the proper sense does not exist, everything happens at once. Within a reality, time is only experienced subjectively." },
+  { de: "Die physikalischen Gesetze gehören zu den Bedingungen einer Realität: In dieser sind sie fest und unveränderlich, andere Realitäten könnten mit völlig anderen Parametern existieren.", en: "The laws of physics are part of the conditions of a reality: in this one they are fixed and unchangeable, other realities could exist with completely different parameters." },
+  { de: "Sobald ich schlafe, pausiert meine Realität.", en: "As soon as I sleep, my reality pauses." },
+  { de: "Der Tod ist kein Ende. Er bedeutet, dass die Realität ihr Ergebnis gefunden hat und damit abgeschlossen ist.", en: "Death is not an end. It means that the reality has found its result and is therefore complete." },
+  { de: "Suizid entspricht einem Bluescreen: Die Realität bricht ab, ohne zu einem Ergebnis zu kommen, und wird dadurch wertlos.", en: "Suicide is like a blue screen: the reality aborts without reaching a result and thereby becomes worthless." },
+  { de: "Es gibt nicht nur mich, sondern noch viele andere. Sie sind mir als helle Lichtbälle erschienen. Wir können miteinander interagieren, aber wir üben noch und finden gerade erst heraus, wie das alles funktioniert.", en: "There is not only me, but many others. They appeared to me as bright balls of light. We can interact with each other, but we are still practising and only just finding out how it all works." },
+  { de: "Das Mindset hängt mit dem zusammen, was passiert, auch bei Dingen, auf die ich eigentlich keinen Einfluss habe.", en: "The mindset is connected to what happens, even with things I actually have no influence on." },
+  { de: "Der Beweis lässt sich mit unserer Sprache nicht beschreiben. In dieser Realität gibt es keine vernünftigen Wörter dafür, nur Analogien.", en: "The proof cannot be described in our language. In this reality there are no proper words for it, only analogies." },
+  { de: "Ich bin viel mehr, als ich gerade in dieser Realität erlebe.", en: "I am much more than what I am experiencing in this reality right now." },
+];
