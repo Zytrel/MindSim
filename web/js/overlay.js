@@ -1,0 +1,153 @@
+// Drawn over the 3D view: names and states above the realities, the blue screen, small "z" of sleeping realities,
+// and the bluish glow at the edge of the screen (EdgeGlow.cs of the desktop version).
+import { THREE, clamp, smooth, hsv } from './gfx.js';
+import { L, str } from './lang.js';
+import { hash } from './scene.js';
+import { State } from './model.js';
+import { stateWord, pathColor } from './ui.js';
+
+const FONT = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "DejaVu Sans", sans-serif';
+const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${clamp(a, 0, 1)})`;
+
+export class Overlay {
+  constructor(view) {
+    this.view = view;
+    this.fx = document.getElementById('fx'); this.glow = document.getElementById('glow');
+    this.c = this.fx.getContext('2d'); this.g = this.glow.getContext('2d');
+    this.tmp = new THREE.Vector3();
+    this.resize();
+  }
+
+  resize() {
+    const dpr = this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = window.innerWidth; this.h = window.innerHeight;
+    for (const c of [this.fx, this.glow]) { c.width = Math.round(this.w * dpr); c.height = Math.round(this.h * dpr); }
+  }
+
+  /** Screen position (in CSS pixels) of a point in the world, or null when it is behind the camera. */
+  screen(p) {
+    const cam = this.view.scene.camera;
+    this.tmp.copy(p).project(cam);
+    if (this.tmp.z > 1 || this.tmp.z < -1) return null;
+    const u = this.view.ui; return { x: ((this.tmp.x * 0.5 + 0.5) * this.w) / u, y: ((-this.tmp.y * 0.5 + 0.5) * this.h) / u };
+  }
+
+  draw(dt) {
+    const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glow.width, this.glow.height);
+    document.body.classList.toggle('theses', !!v.theses);
+    if (v.introDone && !v.theses && !v.proof) { c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); this.edgeGlow(g);
+  }
+
+  labels(c) {
+    const v = this.view, cam = v.scene.camera, ui = v.ui;
+    const toward = new THREE.Vector3(), look = new THREE.Vector3(); cam.getWorldDirection(look);
+    const infront = (p) => toward.subVectors(p, cam.position).dot(look) > 0;
+    const right = new THREE.Vector3().crossVectors(look, new THREE.Vector3(0, 1, 0)).add(new THREE.Vector3(0.001, 0, 0)).normalize();
+    for (const b of v.bubbles.values()) if (b.bluescreen) this.bluescreen(c, b, right, infront);
+    // "z" of sleeping realities.
+    for (const a of v.sleepMarks) {
+      const b = a.sender; if (b.returning) continue;
+      const r = R * b.size, t = a.t;
+      const p = b.position.clone().addScaledVector(right, r * 0.8 + t * 1.6 + Math.sin(t * 6 + a.offset[0] * 5) * 0.2);
+      p.y += r * 0.35 + t * 1.5; p.x += a.offset[0] * 0.3; p.z += a.offset[2] * 0.3;
+      if (!infront(p)) continue;
+      const s = this.screen(p); if (!s) continue;
+      c.font = `${14 + t * 12}px ${FONT}`; c.fillStyle = `rgba(170,190,255,${clamp(Math.sin(t * Math.PI) * b.sleep, 0, 1) * 0.9})`; c.textBaseline = 'top'; c.fillText('z', s.x, s.y);
+    }
+    const name = L('Der Geist', 'The Mind');
+    const sp = this.screen(new THREE.Vector3(0, 3.2, 0).add(v.wobble[0]));
+    if (sp && v.mindScale > 0.3) { c.font = `18px ${FONT}`; c.fillStyle = 'rgba(255,230,200,0.9)'; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillText(name, sp.x, sp.y - 10); c.textAlign = 'left'; }
+    for (const b of v.bubbles.values()) {
+      if (b.returning || !infront(b.position)) continue;
+      const s = this.screen(b.position.clone().add(new THREE.Vector3(0, R + 0.5, 0))); if (!s) continue;
+      const i = b.reality, state = stateWord(i);
+      const extra = i.state !== State.Awake || i.nightMode > 0 ? '  · ' + state : '';
+      const color = i.isThis ? 'rgb(140,210,255)' : 'rgba(220,220,235,0.86)';
+      c.textBaseline = 'top';
+      c.font = `16px ${FONT}`; c.fillStyle = color; c.fillText(str(i.name) + extra, s.x - 40, s.y - 34);
+      const phase = i.hasPhases ? ` · ${str(i.phaseName)}` : '';
+      c.font = `13px ${FONT}`; c.fillStyle = 'rgba(160,165,190,0.78)'; c.fillText(`${L('Zyklus', 'Cycle')} ${i.subjectiveTime}/${i.physics.lifespan}${phase}`, s.x - 40, s.y - 18);
+      if (i.hasPhases && (b === v.selected || v.hoverScene === i || v.hoverFromList === i)) {
+        let st = str(i.stage);
+        while (st.length > 3 && c.measureText(st).width > 260) st = st.slice(0, -2).trimEnd() + '…';
+        c.fillStyle = rgba(pathColor(i.course.kind), 0.75); c.fillText(st, s.x - 40, s.y - 3);
+      }
+    }
+  }
+
+  /** The blue screen above an aborted reality: ":(" and interference stripes; at the end it contracts to a line and a dot. */
+  bluescreen(c, b, right, infront) {
+    const v = this.view;
+    if (!infront(b.position)) return;
+    const mid = this.screen(b.position); if (!mid) return;
+    const edge = this.screen(b.position.clone().addScaledVector(right, R)); if (!edge) return;
+    const r = Math.hypot(edge.x - mid.x, edge.y - mid.y) / 1, t = b.returnT;
+    const open = smooth(clamp(t / 0.1, 0, 1));
+    const height = t < 0.75 ? 1 : Math.max(0.012, 1 - smooth((t - 0.75) / 0.15));
+    const width = t < 0.9 ? 1 : Math.max(0, 1 - smooth((t - 0.9) / 0.1));
+    const w = 2.1 * r * open * width, h = 1.4 * r * open * height;
+    if (w < 1 || h < 0.5) return;
+    const x = mid.x - w / 2, y = mid.y - h / 2;
+    c.fillStyle = 'rgba(0,90,200,0.92)'; c.fillRect(x, y, w, h);
+    let seed = (Math.floor(v.viewTime * 12) * 2654435761 + b.reality.subjectiveTime) >>> 0;
+    const nr = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let k = 0; k < 4; k++) {
+      const sy = y + nr() * h, sh = 1 + nr() * 3, off = (nr() - 0.5) * w * 0.15;
+      c.fillStyle = 'rgba(120,170,255,0.27)'; c.fillRect(x + off, sy, w, Math.min(sh, y + h - sy));
+    }
+    if (height > 0.6 && width > 0.99 && r > 14) {
+      const large = clamp(r * 0.55, 12, 40), small = clamp(r * 0.16, 9, 13);
+      c.textBaseline = 'top'; c.fillStyle = '#fff'; c.font = `${large}px ${FONT}`; c.fillText(':(', x + w * 0.1, y + h * 0.1);
+      c.font = `${small}px ${FONT}`; c.fillStyle = 'rgb(225,235,255)'; c.fillText(L('Realität angehalten', 'Reality halted'), x + w * 0.1, y + h * 0.1 + large * 1.2);
+      c.fillStyle = 'rgb(190,210,255)'; c.fillText(L('kein Ergebnis', 'no result'), x + w * 0.1, y + h * 0.1 + large * 1.2 + small * 1.4);
+    }
+    if (width < 1) { c.fillStyle = `rgba(220,235,255,${width})`; c.beginPath(); c.arc(mid.x, mid.y, 2.5 * (1 - width) + 1, 0, Math.PI * 2); c.fill(); }
+  }
+
+  /** A bluish, space-like shimmer at the edge of the screen that slowly undulates ("Wabern"). */
+  edgeGlow(g) {
+    const v = this.view, w = this.w, h = this.h, t = v.viewTime, depth = 34 * v.ui, perimeter = 2 * (w + h);
+    const presence = clamp((v.introTime - v.IGNITE_AT) / 3, 0, 1);
+    if (presence <= 0) return;
+    const step = 6;
+    g.globalCompositeOperation = 'lighter';
+    for (let edge = 0; edge < 4; edge++) {
+      const length = edge % 2 === 0 ? w : h;
+      for (let s = 0; s < length; s += step) {
+        const pos = edge === 0 ? s : edge === 1 ? w + s : edge === 2 ? w + h + (w - s) : 2 * w + h + (h - s);
+        const along = (pos / perimeter) * Math.PI * 2;
+        const wave = 0.5 + 0.22 * Math.sin(along * 3 + t * 0.35) + 0.16 * Math.sin(along * 7 - t * 0.6) + 0.08 * Math.sin(along * 17 + t * 1.1) + 0.06 * Math.sin(along * 2 - t * 0.17);
+        const hue = 226 + 20 * Math.sin(along * 2 + t * 0.12) - 12 * Math.sin(along * 5 - t * 0.21);
+        const col = hsv(hue, 0.78, 1), d = depth * (0.5 + 1.5 * wave);
+        this.band(g, edge, s, step, d * 1.8, col, (0.05 + 0.12 * wave) * presence);
+        this.band(g, edge, s, step, d * 0.55, col, (0.06 + 0.2 * wave * wave) * presence);
+      }
+    }
+    // Fine dust drifting through the glow and twinkling.
+    for (let k = 0; k < 70; k++) {
+      const u = (((hash(k, 91) + t * 0.004 * (1 + hash(k, 92))) % 1) * perimeter);
+      const inset = (0.2 + 1.3 * hash(k, 93)) * depth * (1 + 0.3 * Math.sin(t * 0.5 + k));
+      let x, y;
+      if (u < w) { x = u; y = inset; } else if (u < w + h) { x = w - inset; y = u - w; }
+      else if (u < 2 * w + h) { x = w - (u - w - h); y = h - inset; } else { x = inset; y = h - (u - 2 * w - h); }
+      const tw = Math.max(0, Math.sin(t * (0.8 + hash(k, 94)) + k * 2.3));
+      g.fillStyle = `rgba(190,215,255,${0.5 * tw * presence})`; g.beginPath(); g.arc(x, y, (0.8 + 1.2 * tw) * v.ui, 0, Math.PI * 2); g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** A strip of the glow running from the edge inwards and fading out. */
+  band(g, edge, s, step, d, col, a) {
+    const c0 = rgba([col[0] * 255, col[1] * 255, col[2] * 255], a), c1 = rgba([col[0] * 255, col[1] * 255, col[2] * 255], 0), w = this.w, h = this.h;
+    let gr;
+    if (edge === 0) { gr = g.createLinearGradient(0, 0, 0, d); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(s, 0, step, d); }
+    else if (edge === 1) { gr = g.createLinearGradient(w, 0, w - d, 0); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(w - d, s, d, step); }
+    else if (edge === 2) { gr = g.createLinearGradient(0, h, 0, h - d); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(s, h - d, step, d); }
+    else { gr = g.createLinearGradient(0, 0, d, 0); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(0, s, d, step); }
+  }
+}
+
+const R = 1.5;
