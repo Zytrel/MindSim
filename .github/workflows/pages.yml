@@ -1,9 +1,7 @@
 # Publishes the web version (folder web/) with GitHub Pages: https://zytrel.github.io/MindSim/
 name: Web version (GitHub Pages)
+# Only started by hand (Actions tab, "Run workflow"), so nothing goes online by accident.
 on:
-  push:
-    branches: [main]
-    paths: ['web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
