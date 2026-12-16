@@ -82,9 +82,9 @@ namespace MindSim
             else if (floaters.Count(f => f.Bubble == b) < 2) floaters.Add(new(b, null, good ? "+" : "−", color, 0, 1.4f, Rnd(-10, 10), false));
             // Events of the selected reality are always heard, the others only now and then and more quietly.
             double now = Raylib.GetTime();
-            if (!close && now - lastBackgroundEvent < 1.1) return;
+            if (!close && now - lastBackgroundEvent < 2.2) return;
             if (!close) lastBackgroundEvent = now;
-            PlayAt(good ? Sfx.Chime : Sfx.Knock, b.Position, b, close ? 1 : 0.5f, StepOf(b.Reality));
+            PlayAt(good ? Sfx.Chime : Sfx.Knock, b.Position, b, close ? 1 : 0.35f, StepOf(b.Reality));
         }
 
         /// <summary>Changes inside a living reality: new phase of life, falling asleep, waking up, night mode, a thought that comes true.</summary>
@@ -115,7 +115,7 @@ namespace MindSim
             {
                 b.HadThought = false;
                 b.ThoughtFlash = 1;
-                PlayAt(Sfx.Touch, b.Position, b, 0.7f, 1.5f);
+                PlayAt(Sfx.Touch, b.Position, b, 0.6f, 1.5f);
             }
         }
 

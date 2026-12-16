@@ -10,9 +10,9 @@ enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, S
 sealed unsafe class Audio
 {
     // Loudness of every effect (before distance and the master volume) and the shortest gap between two of the same kind.
-    static readonly float[] Volume = { 0.06f, 0.07f, 0.06f, 0.06f, 0.10f, 0.04f, 0.05f, 0.03f, 0.03f, 0.03f, 0.04f, 0.03f, 0.05f, 0.05f, 0.05f, 0.035f, 0.12f, 0.35f, 0.16f };
-    static readonly float[] MinGap = { 0.3f, 0.35f, 0.8f, 0.4f, 0.6f, 0.4f, 0.4f, 2.5f, 2.5f, 1f, 1.2f, 0.4f, 0.3f, 0.04f, 0.6f, 1.5f, 0, 0, 0 };
-    public const float MasterVolume = 0.6f;
+    static readonly float[] Volume = { 0.05f, 0.06f, 0.025f, 0.06f, 0.10f, 0.04f, 0.05f, 0.03f, 0.03f, 0.03f, 0.04f, 0.03f, 0.05f, 0.05f, 0.05f, 0.035f, 0.12f, 0.35f, 0.16f };
+    static readonly float[] MinGap = { 0.5f, 0.5f, 2f, 0.4f, 0.6f, 0.4f, 0.4f, 2.5f, 2.5f, 1f, 1.2f, 0.4f, 0.3f, 0.04f, 0.6f, 1.5f, 0, 0, 0 };
+    public const float MasterVolume = 0.4f;
 
     bool ready, muted;
     Sound[][] voices = Array.Empty<Sound[]>();

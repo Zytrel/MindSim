@@ -81,9 +81,9 @@ export class Details {
     else if (this.floaters.filter((f) => f.b === b).length < 2) this.floaters.push({ b, text: null, mark: good ? '+' : '−', color, t: 0, duration: 1.4, dx: rand(-10, 10), below: false });
     // Events of the selected reality are always heard, the others only now and then and more quietly.
     const now = this.now();
-    if (!close && now - this.lastBackgroundEvent < 1.1) return;
+    if (!close && now - this.lastBackgroundEvent < 2.2) return;
     if (!close) this.lastBackgroundEvent = now;
-    this.playAt(good ? Sfx.Chime : Sfx.Knock, b.position, b, close ? 1 : 0.5, stepOf(b.reality));
+    this.playAt(good ? Sfx.Chime : Sfx.Knock, b.position, b, close ? 1 : 0.35, stepOf(b.reality));
   }
 
   /** Changes inside a living reality: new phase of life, falling asleep, waking up, night mode, a thought that comes true. */
@@ -107,7 +107,7 @@ export class Details {
     if (night && !b.wasNight) this.playAt(Sfx.Dim, b.position, b);
     b.wasNight = night;
     if (i.premonition) b.hadThought = true;
-    else if (b.hadThought) { b.hadThought = false; b.thoughtFlash = 1; this.playAt(Sfx.Touch, b.position, b, 0.7, 1.5); }
+    else if (b.hadThought) { b.hadThought = false; b.thoughtFlash = 1; this.playAt(Sfx.Touch, b.position, b, 0.6, 1.5); }
   }
 
   update(dt) {

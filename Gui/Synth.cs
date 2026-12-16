@@ -115,11 +115,11 @@ static class Synth
 
     // ---------------------------------------------------------------- the sounds
 
-    /// <summary>Something good happens: a small glass bell (A5).</summary>
+    /// <summary>Something good happens: a small, soft bell (A4).</summary>
     public static float[] Chime()
     {
         var o = Buffer(1.6f);
-        Bell(o, 0, 880, 1, 0.02f, (1, 1, 0.7f), (2, 0.2f, 0.35f), (3, 0.06f, 0.15f));
+        Bell(o, 0, 440, 1, 0.03f, (1, 1, 0.7f), (2, 0.2f, 0.35f), (3, 0.06f, 0.15f));
         return Finish(o, 0.75f);
     }
 
@@ -138,7 +138,7 @@ static class Synth
         return Finish(o, 0.6f);
     }
 
-    /// <summary>A new reality appears: a soft tone that swells and rises a fifth (G4 to D5).</summary>
+    /// <summary>A new reality appears: a soft tone that swells slowly and rises a fifth (G3 to D4).</summary>
     public static float[] Birth()
     {
         var o = Buffer(1.6f);
@@ -146,20 +146,20 @@ static class Synth
         for (int n = 0; n < o.Length; n++)
         {
             float t = n / (float)Rate;
-            float freq = 392 * (1 + 0.5f * Smooth(MathF.Min(1, t / 0.7f)));
+            float freq = 196 * (1 + 0.5f * Smooth(MathF.Min(1, t / 1.2f)));
             phase += MathF.Tau * freq / Rate;
-            float env = t < 0.35f ? Smooth(t / 0.35f) : MathF.Exp(-(t - 0.35f) / 0.4f);
-            float shimmer = 0.18f * MathF.Sin(4 * phase) * (0.5f + 0.5f * MathF.Sin(MathF.Tau * 7 * t));
+            float env = t < 0.8f ? Smooth(t / 0.8f) : MathF.Exp(-(t - 0.8f) / 0.5f);
+            float shimmer = 0.04f * MathF.Sin(4 * phase) * (0.5f + 0.5f * MathF.Sin(MathF.Tau * 7 * t));
             o[n] = (MathF.Sin(phase) + 0.3f * MathF.Sin(2 * phase) + shimmer) * env;
         }
         return Finish(o, 0.8f);
     }
 
-    /// <summary>A reality has found its result: four quick, rising points of light (D6 E6 F#6 A6).</summary>
+    /// <summary>A reality has found its result: four quick, rising points of light (D5 E5 F#5 A5).</summary>
     public static float[] Gather()
     {
         var o = Buffer(1.1f);
-        float[] notes = { 1174.7f, 1318.5f, 1480f, 1760f };
+        float[] notes = { 587.33f, 659.25f, 739.99f, 880f };
         for (int k = 0; k < notes.Length; k++) Bell(o, k * 0.11f, notes[k], 0.6f + 0.1f * k, 0.015f, (1, 1, 0.3f), (2, 0.1f, 0.1f));
         return Finish(o, 0.85f);
     }
@@ -219,12 +219,12 @@ static class Synth
     public static float[] Sparkle()
     {
         var o = Buffer(0.9f);
-        float[] notes = { 1480f, 1760f, 1318.5f, 1975.5f, 2349.3f };
+        float[] notes = { 739.99f, 880f, 659.25f, 987.77f, 1174.7f };
         for (int k = 0; k < notes.Length; k++) Bell(o, k * 0.07f, notes[k], 1 - k * 0.12f, 0.01f, (1, 1, 0.15f));
         return Finish(o, 0.85f);
     }
 
-    /// <summary>A quantum echo: a wavering tone (D6) that comes back twice, more faintly each time.</summary>
+    /// <summary>A quantum echo: a wavering tone (D5) that comes back twice, more faintly each time.</summary>
     public static float[] Echo()
     {
         var o = Buffer(2.4f);
@@ -236,7 +236,7 @@ static class Synth
             {
                 float t = (n - s0) / (float)Rate;
                 float vibrato = 1 + 0.015f * MathF.Min(1, t / 0.8f) * MathF.Sin(MathF.Tau * 6 * t);
-                phase += MathF.Tau * 1174.7f * vibrato / Rate;
+                phase += MathF.Tau * 587.33f * vibrato / Rate;
                 float env = t < 0.4f ? Smooth(t / 0.4f) : MathF.Exp(-(t - 0.4f) / 0.35f);
                 o[n] += MathF.Sin(phase) * env * gain;
             }
@@ -259,11 +259,11 @@ static class Synth
         return Finish(o, 0.6f);
     }
 
-    /// <summary>An interaction hits: a clear glass touch (D6).</summary>
+    /// <summary>An interaction hits: a soft glass touch (D5).</summary>
     public static float[] Touch()
     {
         var o = Buffer(1.3f);
-        Bell(o, 0, 1174.7f, 1, 0.015f, (1, 1, 0.45f), (2, 0.12f, 0.2f));
+        Bell(o, 0, 587.33f, 1, 0.02f, (1, 1, 0.45f), (2, 0.12f, 0.2f));
         return Finish(o, 0.75f);
     }
 
@@ -274,7 +274,7 @@ static class Synth
         for (int n = 0; n < o.Length; n++)
         {
             float t = n / (float)Rate;
-            o[n] = MathF.Sin(MathF.Tau * 1174.7f * t) * Envelope(t, 0.004f, 0.025f);
+            o[n] = MathF.Sin(MathF.Tau * 587.33f * t) * Envelope(t, 0.006f, 0.03f);
         }
         return Finish(o, 0.3f);
     }
@@ -322,9 +322,9 @@ static class Synth
         {
             float t = n / (float)Rate, u = MathF.Min(1, t / 1.8f);
             float tremble = 0.6f + 0.4f * MathF.Sin(MathF.Tau * (9 + 4 * u) * t);
-            filter.Run(noise.Next(), 3000, 0.3f);
+            filter.Run(noise.Next(), 1500, 0.3f);
             float fade = t > 1.8f ? MathF.Max(0, 1 - (t - 1.8f) / 0.2f) : 1;
-            o[n] = (0.5f * MathF.Sin(MathF.Tau * 2349.3f * t) + 0.4f * MathF.Sin(MathF.Tau * 2637f * t) + 0.3f * filter.Band) * tremble * u * u * fade;
+            o[n] = (0.5f * MathF.Sin(MathF.Tau * 1174.7f * t) + 0.4f * MathF.Sin(MathF.Tau * 1318.5f * t) + 0.3f * filter.Band) * tremble * u * u * fade;
         }
         return Finish(o, 0.6f);
     }
@@ -347,7 +347,7 @@ static class Synth
             o[n] = 0.9f * rumble + 0.45f * low.Low * Envelope(t, 0.03f, 1.8f) + 0.05f * high.Band * Envelope(t, 0.02f, 0.6f);
         }
         // Afterglow: a few faint points of light in the pentatonic scale, fewer and fewer.
-        float[] notes = { 1174.7f, 1318.5f, 1480f, 1760f, 1975.5f, 2349.3f };
+        float[] notes = { 587.33f, 659.25f, 739.99f, 880f, 987.77f, 1174.7f };
         for (int k = 0; k < 14; k++)
         {
             float start = 0.3f + 3f * MathF.Pow(k / 14f, 1.4f);
@@ -371,12 +371,12 @@ static class Synth
 
     // ---------------------------------------------------------------- the quiet background
 
-    /// <summary>The notes of the drone: D2, A2, D3, each played twice, slightly detuned, so that they beat slowly.</summary>
-    public static readonly float[] DroneNotes = { 73.42f, 110f, 146.83f };
+    /// <summary>The notes of the drone: D1, A1, D2, each played twice, slightly detuned, so that they beat slowly.</summary>
+    public static readonly float[] DroneNotes = { 36.71f, 55f, 73.42f };
     public static readonly float[] DroneGains = { 0.016f, 0.012f, 0.008f };
     /// <summary>The third above the drone: major (F#3) when the realities feel good, minor (F3) when they don't.</summary>
-    public const float MajorThird = 185f, MinorThird = 174.61f;
+    public const float MajorThird = 92.5f, MinorThird = 87.31f;
     /// <summary>Every reality sings a very quiet note of its own, chosen by its color, from two octaves of D major pentatonic.</summary>
-    public static readonly float[] VoiceNotes = { 293.66f, 329.63f, 369.99f, 440f, 493.88f, 587.33f, 659.25f, 739.99f, 880f };
+    public static readonly float[] VoiceNotes = { 146.83f, 164.81f, 185f, 220f, 246.94f, 293.66f, 329.63f, 369.99f, 440f };
     public static float VoiceNote(float hue) => VoiceNotes[(int)(hue / 360f * VoiceNotes.Length) % VoiceNotes.Length];
 }

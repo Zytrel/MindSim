@@ -88,8 +88,8 @@ function finish(o, wet = 0) {
 
 // ---------------------------------------------------------------- the sounds
 
-/** Something good happens: a small, soft bell (A5). */
-export function chime() { const o = buffer(1.6); bell(o, 0, 880, 1, 0.02, [1, 1, 0.7], [2, 0.2, 0.35], [3, 0.06, 0.15]); return finish(o, 0.75); }
+/** Something good happens: a small, soft bell (A4). */
+export function chime() { const o = buffer(1.6); bell(o, 0, 440, 1, 0.03, [1, 1, 0.7], [2, 0.2, 0.35], [3, 0.06, 0.15]); return finish(o, 0.75); }
 
 /** Something bad happens: a soft, low, muffled tone that sinks a little (D3 towards C3). */
 export function knock() {
@@ -103,23 +103,23 @@ export function knock() {
   return finish(o, 0.6);
 }
 
-/** A new reality appears: a soft tone that swells and rises a fifth (G4 to D5). */
+/** A new reality appears: a soft tone that swells slowly and rises a fifth (G3 to D4). */
 export function birth() {
   const o = buffer(1.6);
   let phase = 0;
   for (let n = 0; n < o.length; n++) {
-    const t = n / RATE, freq = 392 * (1 + 0.5 * smooth(Math.min(1, t / 0.7)));
+    const t = n / RATE, freq = 196 * (1 + 0.5 * smooth(Math.min(1, t / 1.2)));
     phase += (TAU * freq) / RATE;
-    const env = t < 0.35 ? smooth(t / 0.35) : Math.exp(-(t - 0.35) / 0.4);
-    const shimmer = 0.18 * Math.sin(4 * phase) * (0.5 + 0.5 * Math.sin(TAU * 7 * t));
+    const env = t < 0.8 ? smooth(t / 0.8) : Math.exp(-(t - 0.8) / 0.5);
+    const shimmer = 0.04 * Math.sin(4 * phase) * (0.5 + 0.5 * Math.sin(TAU * 7 * t));
     o[n] = (Math.sin(phase) + 0.3 * Math.sin(2 * phase) + shimmer) * env;
   }
   return finish(o, 0.8);
 }
 
-/** A reality has found its result: four quick, rising points of light (D6 E6 F#6 A6). */
+/** A reality has found its result: four quick, rising points of light (D5 E5 F#5 A5). */
 export function gather() {
-  const o = buffer(1.1), notes = [1174.7, 1318.5, 1480, 1760];
+  const o = buffer(1.1), notes = [587.33, 659.25, 739.99, 880];
   notes.forEach((f, k) => bell(o, k * 0.11, f, 0.6 + 0.1 * k, 0.015, [1, 1, 0.3], [2, 0.1, 0.1]));
   return finish(o, 0.85);
 }
@@ -166,12 +166,12 @@ export function twoNotes(down) {
 
 /** Feedback before sleep: a light sprinkle of five high points. */
 export function sparkle() {
-  const o = buffer(0.9), notes = [1480, 1760, 1318.5, 1975.5, 2349.3];
+  const o = buffer(0.9), notes = [739.99, 880, 659.25, 987.77, 1174.7];
   notes.forEach((f, k) => bell(o, k * 0.07, f, 1 - k * 0.12, 0.01, [1, 1, 0.15]));
   return finish(o, 0.85);
 }
 
-/** A quantum echo: a wavering tone (D6) that comes back twice, more faintly each time. */
+/** A quantum echo: a wavering tone (D5) that comes back twice, more faintly each time. */
 export function echo() {
   const o = buffer(2.4);
   for (let copy = 0; copy < 3; copy++) {
@@ -179,7 +179,7 @@ export function echo() {
     let phase = 0;
     for (let n = s0; n < o.length; n++) {
       const t = (n - s0) / RATE, vibrato = 1 + 0.015 * Math.min(1, t / 0.8) * Math.sin(TAU * 6 * t);
-      phase += (TAU * 1174.7 * vibrato) / RATE;
+      phase += (TAU * 587.33 * vibrato) / RATE;
       const env = t < 0.4 ? smooth(t / 0.4) : Math.exp(-(t - 0.4) / 0.35);
       o[n] += Math.sin(phase) * env * gain;
     }
@@ -199,13 +199,13 @@ export function whoosh() {
   return finish(o, 0.6);
 }
 
-/** An interaction hits: a clear glass touch (D6). */
-export function touch() { const o = buffer(1.3); bell(o, 0, 1174.7, 1, 0.015, [1, 1, 0.45], [2, 0.12, 0.2]); return finish(o, 0.75); }
+/** An interaction hits: a soft glass touch (D5). */
+export function touch() { const o = buffer(1.3); bell(o, 0, 587.33, 1, 0.02, [1, 1, 0.45], [2, 0.12, 0.2]); return finish(o, 0.75); }
 
 /** A button: a very short, soft drop of sound. */
 export function click() {
   const o = buffer(0.12);
-  for (let n = 0; n < o.length; n++) { const t = n / RATE; o[n] = Math.sin(TAU * 1174.7 * t) * envelope(t, 0.004, 0.025); }
+  for (let n = 0; n < o.length; n++) { const t = n / RATE; o[n] = Math.sin(TAU * 587.33 * t) * envelope(t, 0.006, 0.03); }
   return finish(o, 0.3);
 }
 
@@ -239,9 +239,9 @@ export function glimmer() {
   const o = buffer(2.0), noise = new Noise(13), filter = new Filter();
   for (let n = 0; n < o.length; n++) {
     const t = n / RATE, u = Math.min(1, t / 1.8), tremble = 0.6 + 0.4 * Math.sin(TAU * (9 + 4 * u) * t);
-    filter.run(noise.next(), 3000, 0.3);
+    filter.run(noise.next(), 1500, 0.3);
     const fade = t > 1.8 ? Math.max(0, 1 - (t - 1.8) / 0.2) : 1;
-    o[n] = (0.5 * Math.sin(TAU * 2349.3 * t) + 0.4 * Math.sin(TAU * 2637 * t) + 0.3 * filter.band) * tremble * u * u * fade;
+    o[n] = (0.5 * Math.sin(TAU * 1174.7 * t) + 0.4 * Math.sin(TAU * 1318.5 * t) + 0.3 * filter.band) * tremble * u * u * fade;
   }
   return finish(o, 0.6);
 }
@@ -259,7 +259,7 @@ export function boom() {
     o[n] = 0.9 * rumble + 0.45 * low.low * envelope(t, 0.03, 1.8) + 0.05 * high.band * envelope(t, 0.02, 0.6);
   }
   // Afterglow: a few faint points of light in the pentatonic scale, fewer and fewer.
-  const notes = [1174.7, 1318.5, 1480, 1760, 1975.5, 2349.3];
+  const notes = [587.33, 659.25, 739.99, 880, 987.77, 1174.7];
   for (let k = 0; k < 14; k++) bell(o, 0.3 + 3 * Math.pow(k / 14, 1.4), notes[(k * 5 + 2) % notes.length], 0.08 * (1 - k / 16), 0.01, [1, 1, 0.3]);
   return finish(o, 0.55);
 }
@@ -276,11 +276,11 @@ export function awaken() {
 
 // ---------------------------------------------------------------- the quiet background
 
-/** The notes of the drone: D2, A2, D3, each played twice, slightly detuned, so that they beat slowly. */
-export const DRONE_NOTES = [73.42, 110, 146.83];
+/** The notes of the drone: D1, A1, D2, each played twice, slightly detuned, so that they beat slowly. */
+export const DRONE_NOTES = [36.71, 55, 73.42];
 export const DRONE_GAINS = [0.016, 0.012, 0.008];
 /** The third above the drone: major (F#3) when the realities feel good, minor (F3) when they don't. */
-export const MAJOR_THIRD = 185, MINOR_THIRD = 174.61;
+export const MAJOR_THIRD = 92.5, MINOR_THIRD = 87.31;
 /** Every reality sings a very quiet note of its own, chosen by its color, from two octaves of D major pentatonic. */
-export const VOICE_NOTES = [293.66, 329.63, 369.99, 440, 493.88, 587.33, 659.25, 739.99, 880];
+export const VOICE_NOTES = [146.83, 164.81, 185, 220, 246.94, 293.66, 329.63, 369.99, 440];
 export const voiceNote = (hue) => VOICE_NOTES[Math.floor((hue / 360) * VOICE_NOTES.length) % VOICE_NOTES.length];
