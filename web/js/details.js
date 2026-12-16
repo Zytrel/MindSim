@@ -10,7 +10,7 @@ import { both } from './lang.js';
 import { Kind, State } from './model.js';
 import { Audio, Sfx } from './audio.js';
 import { pathColor } from './ui.js';
-import { DRONE_GAINS } from './synth.js';
+import { DRONE_GAINS, chordWeights } from './synth.js';
 
 /** Fixed pseudo random number from two integers, like View.Hash() in the desktop version. */
 export const thash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h & 0xffff) / 65535; };
@@ -118,14 +118,19 @@ export class Details {
     this.background();
   }
 
-  /** The quiet background: a breathing drone, a major or minor third with the mood of all realities, and a soft note per reality. */
+  /**
+   * The quiet background: deep chords that wander slowly from home to the subdominant, home and the dominant,
+   * each note breathing at its own pace; a third that turns major or minor with the mood of all realities; the
+   * sea far below; and a very soft note for every running reality (louder for the selected one, quieter in sleep).
+   */
   background() {
     const v = this.view, a = this.audio;
     if (!a.ready) return;
     const t = v.viewTime, presence = clamp((v.introTime - v.AWAKEN_AT) / 3, 0, 1);
-    const drone = DRONE_GAINS.map((g, k) => g * (0.75 + 0.25 * Math.sin((Math.PI * 2 * t) / (17 + 6 * k) + k)) * presence);
+    const roles = [0, 1, 2].map((k) => DRONE_GAINS[k] * (0.75 + 0.25 * Math.sin((Math.PI * 2 * t) / (17 + 6 * k) + k)) * presence);
     const human = v.mind.active.filter((i) => !i.alien);
     const mood = human.length ? human.reduce((s, i) => s + i.mindset, 0) / human.length : 0;
+    roles.push((0.004 + 0.016 * clamp(mood * 2, 0, 1)) * presence, 0.016 * clamp(-mood * 2, 0, 1) * presence);
     const voices = [];
     for (const b of v.bubbles.values()) {
       if (b.returning) continue;
@@ -134,7 +139,7 @@ export class Details {
       if (b === v.selected) level *= 2.5;
       voices.push({ key: b, hue: i.physics.hue, level: level * b.size * presence });
     }
-    a.setBackground(drone, 0.02 * clamp(mood * 2, 0, 1) * presence, 0.02 * clamp(-mood * 2, 0, 1) * presence, voices);
+    a.setBackground(chordWeights(t), roles, 0.03 * presence, voices);
   }
 
   /** Extra forces on the particles: the surroundings, being stuck, the calm of the evening of life. */

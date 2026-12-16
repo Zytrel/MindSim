@@ -141,18 +141,20 @@ namespace MindSim
         }
 
         /// <summary>
-        /// The quiet background: a drone that breathes slowly, a third that turns major or minor with the mood of all
-        /// realities, and a very soft note for every running reality (louder for the selected one, quieter in sleep).
+        /// The quiet background: deep chords that wander slowly from home to the subdominant, home and the dominant,
+        /// each note breathing at its own pace; a third that turns major or minor with the mood of all realities; the
+        /// sea far below; and a very soft note for every running reality (louder for the selected one, quieter in sleep).
         /// </summary>
         void UpdateBackground()
         {
             if (!audio.Ready) return;
             float t = viewTime, presence = Math.Clamp((introTime - AwakenAt) / 3, 0, 1);
-            var drone = new float[Synth.DroneGains.Length];
-            for (int k = 0; k < drone.Length; k++) drone[k] = Synth.DroneGains[k] * (0.75f + 0.25f * MathF.Sin(MathF.Tau * t / (17 + 6 * k) + k)) * presence;
+            var roles = new float[5];
+            for (int k = 0; k < 3; k++) roles[k] = Synth.DroneGains[k] * (0.75f + 0.25f * MathF.Sin(MathF.Tau * t / (17 + 6 * k) + k)) * presence;
             var human = mind.Active.Where(i => !i.Alien).ToList();
             float mood = human.Count == 0 ? 0 : (float)human.Average(i => i.Mindset);
-            float major = 0.02f * Math.Clamp(mood * 2, 0, 1) * presence, minor = 0.02f * Math.Clamp(-mood * 2, 0, 1) * presence;
+            roles[3] = (0.004f + 0.016f * Math.Clamp(mood * 2, 0, 1)) * presence;
+            roles[4] = 0.016f * Math.Clamp(-mood * 2, 0, 1) * presence;
             var voices = bubbles.Values.Where(b => !b.Returning).Select(b =>
             {
                 var i = b.Reality;
@@ -160,7 +162,7 @@ namespace MindSim
                 if (b == selected) level *= 2.5f;
                 return ((object)b, i.Physics.Hue, level * b.Size * presence);
             });
-            audio.SetBackground(drone, major, minor, voices);
+            audio.SetBackground(Synth.ChordWeights(t), roles, 0.03f * presence, voices);
         }
 
         // ---------------------------------------------------------------- particles

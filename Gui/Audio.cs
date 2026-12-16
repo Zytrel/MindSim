@@ -1,5 +1,7 @@
 // Playing the sounds: short effects (computed once at the start, see Synth.cs) and a quiet background
-// that is computed continuously: a low drone and, very softly, one note for every running reality.
+// that is computed continuously: deep chords that slowly move from home to the subdominant, home and the
+// dominant, the sea far below, and, very softly, one note for every running reality. The background runs
+// through a wide room (the same one as the effects), in stereo and with full precision (32 bit).
 // Everything can be switched off with the "Sound" button. Without a sound device the program simply stays silent.
 using Raylib_cs;
 
@@ -22,17 +24,26 @@ sealed unsafe class Audio
     // The background: a sound stream that is filled from here, piece by piece.
     AudioStream stream;
     const int Chunk = 4096;
-    readonly short[] chunk = new short[Chunk];
+    readonly float[] chunk = new float[2 * Chunk];
     readonly float[] mix = new float[Chunk];
     readonly List<Oscillator> oscillators = new();
+    float[] droneFreqs = Array.Empty<float>();
+    readonly Synth.Room room = new();
+    float[] ocean = Array.Empty<float>();
+    int oceanAt;
+    float oceanGain, oceanTarget;
+    const float Dry = 0.8f, Wet = 0.65f;
     readonly Dictionary<object, Oscillator> realityVoices = new();
     static readonly float Glide = 1 - MathF.Exp(-1f / (0.4f * Synth.Rate));   // gains glide to their target within about 0.4 s
 
     sealed class Oscillator
     {
         public float Freq, Phase, Gain, Target, Lfo;
-        public bool Vibrato;
+        public bool Vibrato;   // a note of a reality: a gentle vibrato and a plainer tone than the chords
     }
+
+    static readonly int[] Order = { 16, 17, 18, 13, 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6 };
+    readonly System.Collections.Concurrent.ConcurrentQueue<(int Kind, byte[] Wav)> computed = new();
 
     public bool Ready => ready;
     public bool Muted
@@ -61,34 +72,31 @@ sealed unsafe class Audio
         };
         voices = new Sound[sounds.Length][];
         nextVoice = new int[sounds.Length];
-        for (int k = 0; k < sounds.Length; k++)
+        // The effects are computed one after another beside the program (the ones needed first come first),
+        // so that the start is not held up; Update() hands each one to the sound device as soon as it is ready.
+        Task.Run(() =>
         {
-            var wave = Raylib.LoadWaveFromMemory(".wav", ToWav(sounds[k]()));
-            var sound = Raylib.LoadSoundFromWave(wave);
-            Raylib.UnloadWave(wave);
-            // Several voices of the same sound, so that they can overlap.
-            voices[k] = new Sound[4];
-            voices[k][0] = sound;
-            for (int v = 1; v < voices[k].Length; v++) voices[k][v] = Raylib.LoadSoundAlias(sound);
-        }
+            foreach (int k in Order) computed.Enqueue((k, ToWav(sounds[k]())));
+        });
 
-        for (int k = 0; k < Synth.DroneNotes.Length; k++)
+        // Every note of the chords once (shared notes only once), each played twice, slightly detuned, so that they beat slowly.
+        droneFreqs = Synth.Chords.SelectMany(c => c).Distinct().ToArray();
+        foreach (var f in droneFreqs)
         {
-            oscillators.Add(new Oscillator { Freq = Synth.DroneNotes[k] });
-            oscillators.Add(new Oscillator { Freq = Synth.DroneNotes[k] + 0.12f });
+            oscillators.Add(new Oscillator { Freq = f });
+            oscillators.Add(new Oscillator { Freq = f + 0.12f });
         }
-        oscillators.Add(new Oscillator { Freq = Synth.MajorThird });
-        oscillators.Add(new Oscillator { Freq = Synth.MinorThird });
+        ocean = Synth.Ocean();
         Raylib.SetAudioStreamBufferSizeDefault(Chunk);
-        stream = Raylib.LoadAudioStream(Synth.Rate, 16, 1);
+        stream = Raylib.LoadAudioStream(Synth.Rate, 32, 2);
         Raylib.PlayAudioStream(stream);
     }
 
     /// <summary>Plays an effect. pan: −1 left … 1 right; pitch: 1 = as computed.</summary>
     public void Play(Sfx s, float volume = 1, float pan = 0, float pitch = 1)
     {
-        if (!ready || muted || volume <= 0.01f) return;
         int k = (int)s;
+        if (!ready || muted || volume <= 0.01f || voices[k] == null) return;
         double now = Raylib.GetTime();
         if (now - lastPlayed[k] < MinGap[k]) return;
         lastPlayed[k] = now;
@@ -102,17 +110,26 @@ sealed unsafe class Audio
 
     public void Stop(Sfx s)
     {
-        if (!ready) return;
+        if (!ready || voices[(int)s] == null) return;
         foreach (var v in voices[(int)s]) Raylib.StopSound(v);
     }
 
-    /// <summary>Sets the background: how loud each drone note is, and which realities sing how loudly.</summary>
-    public void SetBackground(float[] droneGains, float major, float minor, IEnumerable<(object Key, float Hue, float Level)> realities)
+    /// <summary>
+    /// Sets the background: how much of each chord is heard (chords), how loud root, fifth, octave, major and minor
+    /// third are (roles), how loud the sea is, and which realities sing how loudly.
+    /// </summary>
+    public void SetBackground(float[] chords, float[] roles, float sea, IEnumerable<(object Key, float Hue, float Level)> realities)
     {
         if (!ready) return;
-        for (int k = 0; k < droneGains.Length; k++) { oscillators[2 * k].Target = droneGains[k]; oscillators[2 * k + 1].Target = droneGains[k]; }
-        oscillators[^2].Target = major;
-        oscillators[^1].Target = minor;
+        for (int k = 0; k < droneFreqs.Length; k++)
+        {
+            float target = 0;
+            for (int c = 0; c < Synth.Chords.Length; c++)
+                for (int r = 0; r < roles.Length; r++)
+                    if (Synth.Chords[c][r] == droneFreqs[k]) target += chords[c] * roles[r];
+            oscillators[2 * k].Target = oscillators[2 * k + 1].Target = target / 2;
+        }
+        oceanTarget = sea;
         foreach (var o in realityVoices.Values) o.Target = 0;
         foreach (var (key, hue, level) in realities)
         {
@@ -126,6 +143,17 @@ sealed unsafe class Audio
     public void Update()
     {
         if (!ready) return;
+        while (computed.TryDequeue(out var c))
+        {
+            var wave = Raylib.LoadWaveFromMemory(".wav", c.Wav);
+            var sound = Raylib.LoadSoundFromWave(wave);
+            Raylib.UnloadWave(wave);
+            // Several voices of the same sound, so that they can overlap.
+            var set = new Sound[4];
+            set[0] = sound;
+            for (int v = 1; v < set.Length; v++) set[v] = Raylib.LoadSoundAlias(sound);
+            voices[c.Kind] = set;
+        }
         for (int round = 0; round < 2 && Raylib.IsAudioStreamProcessed(stream); round++)
         {
             var all = oscillators.Concat(realityVoices.Values).ToList();
@@ -141,14 +169,23 @@ sealed unsafe class Audio
                     float wobble = 1;
                     if (o.Vibrato) { o.Lfo += MathF.Tau * 4.5f / Synth.Rate; wobble = 1 + 0.003f * MathF.Sin(o.Lfo); }
                     o.Phase += step * wobble;
-                    mix[n] += MathF.Sin(o.Phase) * o.Gain;
+                    mix[n] += (o.Vibrato ? MathF.Sin(o.Phase) + 0.1f * MathF.Sin(2 * o.Phase) : Synth.DroneWave(o.Phase)) * o.Gain;
                 }
                 o.Phase %= MathF.Tau;
                 o.Lfo %= MathF.Tau;
             }
             foreach (var key in realityVoices.Where(p => p.Value.Target == 0 && p.Value.Gain < 1e-5f).Select(p => p.Key).ToList()) realityVoices.Remove(key);
-            for (int n = 0; n < Chunk; n++) chunk[n] = (short)(Math.Clamp(mix[n], -1, 1) * 32767);
-            fixed (short* p = chunk) Raylib.UpdateAudioStream(stream, p, Chunk);
+            // Into the room, and the sea below everything.
+            for (int n = 0; n < Chunk; n++)
+            {
+                room.Run(mix[n]);
+                oceanGain += (oceanTarget - oceanGain) * Glide;
+                float seaL = ocean[2 * oceanAt] * oceanGain, seaR = ocean[2 * oceanAt + 1] * oceanGain;
+                oceanAt = (oceanAt + 1) % (ocean.Length / 2);
+                chunk[2 * n] = Math.Clamp(mix[n] * Dry + room.L * Wet + seaL, -1, 1);
+                chunk[2 * n + 1] = Math.Clamp(mix[n] * Dry + room.R * Wet + seaR, -1, 1);
+            }
+            fixed (float* p = chunk) Raylib.UpdateAudioStream(stream, p, Chunk);
         }
     }
 
@@ -158,6 +195,7 @@ sealed unsafe class Audio
         Raylib.UnloadAudioStream(stream);
         foreach (var set in voices)
         {
+            if (set == null) continue;
             for (int v = 1; v < set.Length; v++) Raylib.UnloadSoundAlias(set[v]);
             Raylib.UnloadSound(set[0]);
         }
@@ -165,16 +203,16 @@ sealed unsafe class Audio
         ready = false;
     }
 
-    /// <summary>A computed sound as a WAV file in memory (16 bit, mono).</summary>
+    /// <summary>A computed sound (stereo, L R L R ...) as a WAV file in memory, with full precision (32 bit float).</summary>
     public static byte[] ToWav(float[] samples)
     {
         using var m = new MemoryStream();
         using var w = new BinaryWriter(m);
-        int bytes = samples.Length * 2;
-        w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVE"u8);
-        w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(Synth.Rate); w.Write(Synth.Rate * 2); w.Write((short)2); w.Write((short)16);
+        int bytes = samples.Length * 4;
+        w.Write("RIFF"u8); w.Write(38 + bytes); w.Write("WAVE"u8);
+        w.Write("fmt "u8); w.Write(18); w.Write((short)3); w.Write((short)2); w.Write(Synth.Rate); w.Write(Synth.Rate * 8); w.Write((short)8); w.Write((short)32); w.Write((short)0);
         w.Write("data"u8); w.Write(bytes);
-        foreach (var s in samples) w.Write((short)(Math.Clamp(s, -1, 1) * 32767));
+        foreach (var s in samples) w.Write(Math.Clamp(s, -1, 1));
         w.Flush();
         return m.ToArray();
     }

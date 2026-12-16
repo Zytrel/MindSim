@@ -1,5 +1,6 @@
-// The sounds of MindSim are not recordings: every one is computed here from sine waves, filtered noise and
-// a plucked string, so the program needs no sound files. The web version computes exactly the same sounds
+// The sounds of MindSim are not recordings: every one is computed here from sine waves and filtered noise,
+// so the program needs no sound files. Every sound is put into a wide stereo room and made dull, as if heard
+// from far away under water. The web version computes exactly the same sounds
 // (web/js/synth.js is a line-by-line copy of this file), so both versions sound alike.
 // All sounds are tuned to D major pentatonic (D E F# A B), which makes any overlap consonant.
 namespace MindSim;
@@ -50,84 +51,145 @@ static class Synth
         for (int n = s0; n < o.Length; n++)
         {
             float t = (n - s0) / (float)Rate, v = 0;
-            foreach (var p in partials) v += p.Amp * MathF.Sin(MathF.Tau * freq * p.Ratio * t) * Envelope(t, attack, p.Decay);
+            foreach (var p in partials)
+            {
+                // Every partial sounds twice, the second a hair higher: a slow shimmer, as with a real bell.
+                float w = MathF.Tau * freq * p.Ratio * t;
+                v += p.Amp * (MathF.Sin(w) + 0.35f * MathF.Sin(w * 1.0013f + 1)) / 1.35f * Envelope(t, attack, p.Decay);
+            }
             o[n] += v * gain;
         }
     }
 
     /// <summary>
-    /// A wide, soft space around a sound (a reverb in the style of Freeverb: six damped echo loops and two diffusers),
-    /// so that every sound seems to float far away in space. wet: how much of the space is heard.
+    /// A room far away, in stereo (in the style of Freeverb): a short pause before the first echo, eight damped echo
+    /// loops per side and four diffusers. The right side uses slightly longer loops, which makes the room wide.
+    /// The effects run through it once when they are computed; the background runs through it all the time.
     /// </summary>
-    static float[] Space(float[] dry, float wet, float tail = 2.2f)
+    public sealed class Room
     {
-        var o = new float[dry.Length + (int)(tail * Rate)];
-        int[] combLengths = { 1116, 1188, 1277, 1356, 1422, 1491 }, allLengths = { 556, 341 };
-        var combs = combLengths.Select(n => new float[n]).ToArray();
-        var alls = allLengths.Select(n => new float[n]).ToArray();
-        var store = new float[combs.Length];
-        var rev = new float[o.Length];
-        float dryPeak = 0, revPeak = 0;
-        for (int n = 0; n < o.Length; n++)
+        static readonly int[] CombLengths = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 };
+        static readonly int[] AllLengths = { 556, 441, 341, 225 };
+        const int Spread = 23, PreDelay = 1100;   // 25 ms until the first echo
+        readonly float[][] combs = new float[16][], alls = new float[8][];
+        readonly float[] store = new float[16], pre = new float[PreDelay];
+        readonly int[] combAt = new int[16], allAt = new int[8];
+        int preAt;
+        const float Feedback = 0.84f, Damp = 0.45f;   // a long tail; the walls swallow the highs
+        public float L, R;
+
+        public Room()
         {
-            float input = n < dry.Length ? dry[n] : 0, sum = 0;
-            dryPeak = MathF.Max(dryPeak, MathF.Abs(input));
-            for (int c = 0; c < combs.Length; c++)
+            for (int c = 0; c < 16; c++) combs[c] = new float[CombLengths[c % 8] + (c < 8 ? 0 : Spread)];
+            for (int a = 0; a < 8; a++) alls[a] = new float[AllLengths[a % 4] + (a < 4 ? 0 : Spread)];
+        }
+
+        public void Run(float input)
+        {
+            float x = pre[preAt] * 0.015f;
+            pre[preAt] = input; preAt = (preAt + 1) % PreDelay;
+            float l = 0, r = 0;
+            for (int c = 0; c < 16; c++)
             {
                 var buf = combs[c];
-                int i = n % buf.Length;
+                int i = combAt[c];
                 float output = buf[i];
-                store[c] = output * 0.6f + store[c] * 0.4f;   // the walls swallow the highs
-                buf[i] = input + store[c] * 0.87f;
-                sum += output;
+                store[c] = output * (1 - Damp) + store[c] * Damp;
+                buf[i] = x + store[c] * Feedback;
+                combAt[c] = (i + 1) % buf.Length;
+                if (c < 8) l += output; else r += output;
             }
-            for (int a = 0; a < alls.Length; a++)
-            {
-                var buf = alls[a];
-                int i = n % buf.Length;
-                float back = buf[i];
-                buf[i] = sum + back * 0.5f;
-                sum = back - sum;
-            }
-            rev[n] = sum;
-            revPeak = MathF.Max(revPeak, MathF.Abs(sum));
+            for (int a = 0; a < 4; a++) { l = AllPass(a, l); r = AllPass(a + 4, r); }
+            L = l * 3; R = r * 3;
+        }
+
+        float AllPass(int a, float input)
+        {
+            var buf = alls[a];
+            int i = allAt[a];
+            float back = buf[i];
+            buf[i] = input + back * 0.5f;
+            allAt[a] = (i + 1) % buf.Length;
+            return back - input;
+        }
+    }
+
+    /// <summary>
+    /// Puts a sound into the room, so that it seems to float far away. wet: how much of the room is heard.
+    /// The result is stereo: left and right samples take turns (L R L R ...).
+    /// </summary>
+    static float[] Space(float[] dry, float wet, float tail = 2.6f)
+    {
+        int length = dry.Length + (int)(tail * Rate);
+        var room = new Room();
+        var rev = new float[2 * length];
+        float dryPeak = 0, revPeak = 0;
+        for (int n = 0; n < length; n++)
+        {
+            float input = n < dry.Length ? dry[n] : 0;
+            dryPeak = MathF.Max(dryPeak, MathF.Abs(input));
+            room.Run(input);
+            rev[2 * n] = room.L; rev[2 * n + 1] = room.R;
+            revPeak = MathF.Max(revPeak, MathF.Max(MathF.Abs(room.L), MathF.Abs(room.R)));
         }
         float k = revPeak > 0 ? dryPeak / revPeak : 0;
-        for (int n = 0; n < o.Length; n++) o[n] = (n < dry.Length ? dry[n] : 0) * (1 - 0.5f * wet) + rev[n] * k * wet;
+        var o = new float[2 * length];
+        for (int n = 0; n < length; n++)
+        {
+            float d = (n < dry.Length ? dry[n] : 0) * (1 - 0.5f * wet);
+            o[2 * n] = d + rev[2 * n] * k * wet;
+            o[2 * n + 1] = d + rev[2 * n + 1] * k * wet;
+        }
         return o;
     }
 
     /// <summary>
-    /// Makes a sound dull and distant, as if heard through water: two soft low-pass filters in a row, whose
-    /// limit sways slowly up and down.
+    /// Makes a stereo sound dull and distant, as if heard through water: two soft low-pass filters in a row, whose
+    /// limit sways slowly up and down, a little differently on each side. A last, very low filter takes away any
+    /// offset from zero, so that nothing clicks.
     /// </summary>
     static void Muffle(float[] o)
     {
-        var first = new Filter(); var second = new Filter();
-        for (int n = 0; n < o.Length; n++)
+        for (int c = 0; c < 2; c++)
         {
-            float t = n / (float)Rate, cutoff = 650 + 200 * MathF.Sin(MathF.Tau * 0.6f * t);
-            first.Run(o[n], cutoff, 1.4f);
-            second.Run(first.Low, cutoff, 1.4f);
-            o[n] = second.Low;
+            var first = new Filter(); var second = new Filter();
+            float lastIn = 0, lastOut = 0;
+            for (int n = c; n < o.Length; n += 2)
+            {
+                float t = n / 2 / (float)Rate, cutoff = 650 + 200 * MathF.Sin(MathF.Tau * 0.6f * t + c * 1.3f);
+                first.Run(o[n], cutoff, 1.4f);
+                second.Run(first.Low, cutoff, 1.4f);
+                float x = second.Low;
+                lastOut = x - lastIn + 0.9995f * lastOut;
+                lastIn = x;
+                o[n] = lastOut;
+            }
         }
     }
 
-    /// <summary>Scales a sound so that its loudest point lies at 0.9, and fades out the last 30 ms without a click.</summary>
+    /// <summary>
+    /// Finishes a sound: into the room (stereo), dull as under water, the loudest point at 0.9, and soft edges
+    /// at the start (3 ms) and the end (80 ms), so that nothing clicks.
+    /// </summary>
     static float[] Finish(float[] o, float space = 0)
     {
-        if (space > 0) o = Space(o, space);
-        Muffle(o);
+        float[] st;
+        if (space > 0) st = Space(o, space);
+        else { st = new float[2 * o.Length]; for (int n = 0; n < o.Length; n++) st[2 * n] = st[2 * n + 1] = o[n]; }
+        Muffle(st);
         float peak = 0;
-        foreach (var v in o) peak = MathF.Max(peak, MathF.Abs(v));
+        foreach (var v in st) peak = MathF.Max(peak, MathF.Abs(v));
         float k = peak > 0 ? 0.9f / peak : 0;
-        int fade = Math.Min(o.Length, (int)(0.03f * Rate));
-        for (int n = 0; n < o.Length; n++)
+        int frames = st.Length / 2, fadeIn = Math.Min(frames, (int)(0.003f * Rate)), fadeOut = Math.Min(frames, (int)(0.08f * Rate));
+        for (int n = 0; n < frames; n++)
         {
-            float edge = n >= o.Length - fade ? (o.Length - n) / (float)fade : 1;
-            o[n] *= k * edge;
+            float edge = 1;
+            if (n < fadeIn) edge *= 0.5f - 0.5f * MathF.Cos(MathF.PI * n / fadeIn);
+            if (n >= frames - fadeOut) edge *= 0.5f - 0.5f * MathF.Cos(MathF.PI * (frames - n) / fadeOut);
+            st[2 * n] *= k * edge;
+            st[2 * n + 1] *= k * edge;
         }
-        return o;
+        return st;
     }
 
     // ---------------------------------------------------------------- the sounds
@@ -381,11 +443,80 @@ static class Synth
 
     // ---------------------------------------------------------------- the quiet background
 
-    /// <summary>The notes of the drone: D1, A1, D2, each played twice, slightly detuned, so that they beat slowly.</summary>
-    public static readonly float[] DroneNotes = { 36.71f, 55f, 73.42f };
+    /// <summary>
+    /// The chords of the background, deep down: tonic (D), subdominant (G) and dominant (A). Every chord has a root,
+    /// a fifth, an octave, and a major and a minor third; which third is heard depends on the mood of the realities.
+    /// Notes that two chords share are the same note, so they simply stay when the chord changes.
+    /// </summary>
+    public static readonly float[][] Chords =
+    {
+        new[] { 36.71f, 55f, 73.42f, 92.5f, 87.31f },      // D1 A1 D2, F#2 / F2
+        new[] { 49f, 73.42f, 98f, 123.47f, 116.54f },      // G1 D2 G2, B2 / Bb2
+        new[] { 55f, 82.41f, 110f, 138.59f, 130.81f },     // A1 E2 A2, C#3 / C3
+    };
+    /// <summary>The loudness of root, fifth and octave.</summary>
     public static readonly float[] DroneGains = { 0.016f, 0.012f, 0.008f };
-    /// <summary>The third above the drone: major (F#3) when the realities feel good, minor (F3) when they don't.</summary>
-    public const float MajorThird = 92.5f, MinorThird = 87.31f;
+    /// <summary>The way through the chords: home, subdominant, home, dominant, and again from the start.</summary>
+    public static readonly int[] Progression = { 0, 1, 0, 2 };
+    /// <summary>Every chord lasts this long (seconds), and the last part of it slowly flows into the next one.</summary>
+    public const float ChordLength = 24, ChordBlend = 10;
+
+    /// <summary>How much of each chord is heard at time t (they always add up to 1).</summary>
+    public static float[] ChordWeights(float t)
+    {
+        var w = new float[Chords.Length];
+        int step = (int)MathF.Floor(t / ChordLength);
+        float within = t - step * ChordLength;
+        int now = Progression[step % Progression.Length], next = Progression[(step + 1) % Progression.Length];
+        float blend = Smooth(Math.Clamp((within - (ChordLength - ChordBlend)) / ChordBlend, 0, 1));
+        w[now] += 1 - blend;
+        w[next] += blend;
+        return w;
+    }
+
+    /// <summary>The tone color of the background: a sine with a little of the octave and the twelfth, so that even the
+    /// deepest notes can be heard on small speakers.</summary>
+    public static float DroneWave(float phase) => MathF.Sin(phase) + 0.25f * MathF.Sin(2 * phase) + 0.08f * MathF.Sin(3 * phase);
+
+    /// <summary>
+    /// The sea far below: deep, slowly swelling noise, in stereo (L R L R ...), 16 seconds long and seamless
+    /// when repeated (the end flows into the start).
+    /// </summary>
+    public static float[] Ocean()
+    {
+        const float seconds = 16, overlap = 3;
+        int length = (int)(seconds * Rate), extra = (int)(overlap * Rate);
+        var o = new float[2 * length];
+        float peak = 0;
+        for (int c = 0; c < 2; c++)
+        {
+            var noise = new Noise(21 + 8 * (uint)c); var first = new Filter(); var second = new Filter();
+            var raw = new float[length + extra];
+            for (int n = 0; n < raw.Length; n++)
+            {
+                float t = n / (float)Rate;
+                float cutoff = 170 + 70 * MathF.Sin(MathF.Tau * t / 8 + c);
+                first.Run(noise.Next(), cutoff, 1.2f);
+                second.Run(first.Low, cutoff, 1.2f);
+                float swell = 0.55f + 0.3f * MathF.Sin(MathF.Tau * t / 8 + 2 * c) + 0.15f * MathF.Sin(MathF.Tau * t * 3 / 16 + 1);
+                raw[n] = second.Low * swell;
+            }
+            for (int n = 0; n < length; n++)
+            {
+                float v = raw[n];
+                if (n < extra)
+                {
+                    float u = n / (float)extra;
+                    v = raw[n] * MathF.Sin(MathF.PI / 2 * u) + raw[n + length] * MathF.Cos(MathF.PI / 2 * u);
+                }
+                o[2 * n + c] = v;
+                peak = MathF.Max(peak, MathF.Abs(v));
+            }
+        }
+        for (int n = 0; n < o.Length; n++) o[n] *= 0.9f / peak;
+        return o;
+    }
+
     /// <summary>Every reality sings a very quiet note of its own, chosen by its color, from two octaves of D major pentatonic.</summary>
     public static readonly float[] VoiceNotes = { 146.83f, 164.81f, 185f, 220f, 246.94f, 293.66f, 329.63f, 369.99f, 440f };
     public static float VoiceNote(float hue) => VoiceNotes[(int)(hue / 360f * VoiceNotes.Length) % VoiceNotes.Length];

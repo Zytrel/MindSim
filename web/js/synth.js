@@ -1,5 +1,6 @@
-// The sounds of MindSim are not recordings: every one is computed here from sine waves, filtered noise and
-// a plucked string, so the program needs no sound files. A line-by-line copy of Gui/Synth.cs of the desktop
+// The sounds of MindSim are not recordings: every one is computed here from sine waves and filtered noise,
+// so the program needs no sound files. Every sound is put into a wide stereo room and made dull, as if heard
+// from far away under water. A line-by-line copy of Gui/Synth.cs of the desktop
 // version, so both versions sound alike. All sounds are tuned to D major pentatonic (D E F# A B).
 export const RATE = 44100;
 const TAU = Math.PI * 2;
@@ -38,67 +39,121 @@ function bell(o, start, freq, gain, attack, ...partials) {
   for (let n = s0; n < o.length; n++) {
     const t = (n - s0) / RATE;
     let v = 0;
-    for (const [ratio, amp, decay] of partials) v += amp * Math.sin(TAU * freq * ratio * t) * envelope(t, attack, decay);
+    for (const [ratio, amp, decay] of partials) {
+      // Every partial sounds twice, the second a hair higher: a slow shimmer, as with a real bell.
+      const w = TAU * freq * ratio * t;
+      v += ((amp * (Math.sin(w) + 0.35 * Math.sin(w * 1.0013 + 1))) / 1.35) * envelope(t, attack, decay);
+    }
     o[n] += v * gain;
   }
 }
 
 /**
- * A wide, soft space around a sound (a reverb in the style of Freeverb: six damped echo loops and two diffusers),
- * so that every sound seems to float far away in space. wet: how much of the space is heard.
+ * A room far away, in stereo (in the style of Freeverb): a short pause before the first echo, eight damped echo
+ * loops per side and four diffusers. The right side uses slightly longer loops, which makes the room wide.
+ * The effects run through it once when they are computed; the background runs through its echo (see roomEcho).
  */
-function space(dry, wet, tail = 2.2) {
-  const o = new Float32Array(dry.length + Math.floor(tail * RATE));
-  const combs = [1116, 1188, 1277, 1356, 1422, 1491].map((n) => new Float32Array(n));
-  const alls = [556, 341].map((n) => new Float32Array(n));
-  const store = new Float32Array(combs.length), rev = new Float32Array(o.length);
-  let dryPeak = 0, revPeak = 0;
-  for (let n = 0; n < o.length; n++) {
-    const input = n < dry.length ? dry[n] : 0;
-    let sum = 0;
-    dryPeak = Math.max(dryPeak, Math.abs(input));
-    for (let c = 0; c < combs.length; c++) {
-      const buf = combs[c], i = n % buf.length, output = buf[i];
-      store[c] = output * 0.6 + store[c] * 0.4; // the walls swallow the highs
-      buf[i] = input + store[c] * 0.87;
-      sum += output;
-    }
-    for (let a = 0; a < alls.length; a++) {
-      const buf = alls[a], i = n % buf.length, back = buf[i];
-      buf[i] = sum + back * 0.5;
-      sum = back - sum;
-    }
-    rev[n] = sum;
-    revPeak = Math.max(revPeak, Math.abs(sum));
+const COMB_LENGTHS = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617], ALL_LENGTHS = [556, 441, 341, 225];
+const SPREAD = 23, PRE_DELAY = 1100;   // 25 ms until the first echo
+const FEEDBACK = 0.84, DAMP = 0.45;     // a long tail; the walls swallow the highs
+export class Room {
+  constructor() {
+    this.combs = []; this.alls = [];
+    for (let c = 0; c < 16; c++) this.combs.push(new Float32Array(COMB_LENGTHS[c % 8] + (c < 8 ? 0 : SPREAD)));
+    for (let a = 0; a < 8; a++) this.alls.push(new Float32Array(ALL_LENGTHS[a % 4] + (a < 4 ? 0 : SPREAD)));
+    this.store = new Float32Array(16); this.pre = new Float32Array(PRE_DELAY);
+    this.combAt = new Int32Array(16); this.allAt = new Int32Array(8);
+    this.preAt = 0; this.l = 0; this.r = 0;
   }
-  const k = revPeak > 0 ? dryPeak / revPeak : 0;
-  for (let n = 0; n < o.length; n++) o[n] = (n < dry.length ? dry[n] : 0) * (1 - 0.5 * wet) + rev[n] * k * wet;
+
+  run(input) {
+    const x = this.pre[this.preAt] * 0.015;
+    this.pre[this.preAt] = input; this.preAt = (this.preAt + 1) % PRE_DELAY;
+    let l = 0, r = 0;
+    for (let c = 0; c < 16; c++) {
+      const buf = this.combs[c], i = this.combAt[c], output = buf[i];
+      this.store[c] = output * (1 - DAMP) + this.store[c] * DAMP;
+      buf[i] = x + this.store[c] * FEEDBACK;
+      this.combAt[c] = (i + 1) % buf.length;
+      if (c < 8) l += output; else r += output;
+    }
+    for (let a = 0; a < 4; a++) { l = this.allPass(a, l); r = this.allPass(a + 4, r); }
+    this.l = l * 3; this.r = r * 3;
+  }
+
+  allPass(a, input) {
+    const buf = this.alls[a], i = this.allAt[a], back = buf[i];
+    buf[i] = input + back * 0.5;
+    this.allAt[a] = (i + 1) % buf.length;
+    return back - input;
+  }
+}
+
+/**
+ * Puts a sound into the room, so that it seems to float far away. wet: how much of the room is heard.
+ * The result is stereo: left and right samples take turns (L R L R ...).
+ */
+function space(dry, wet, tail = 2.6) {
+  const length = dry.length + Math.floor(tail * RATE), room = new Room(), rev = new Float32Array(2 * length);
+  let dryPeak = 0, revPeak = 0;
+  for (let n = 0; n < length; n++) {
+    const input = n < dry.length ? dry[n] : 0;
+    dryPeak = Math.max(dryPeak, Math.abs(input));
+    room.run(input);
+    rev[2 * n] = room.l; rev[2 * n + 1] = room.r;
+    revPeak = Math.max(revPeak, Math.abs(room.l), Math.abs(room.r));
+  }
+  const k = revPeak > 0 ? dryPeak / revPeak : 0, o = new Float32Array(2 * length);
+  for (let n = 0; n < length; n++) {
+    const d = (n < dry.length ? dry[n] : 0) * (1 - 0.5 * wet);
+    o[2 * n] = d + rev[2 * n] * k * wet;
+    o[2 * n + 1] = d + rev[2 * n + 1] * k * wet;
+  }
   return o;
 }
 
 /**
- * Makes a sound dull and distant, as if heard through water: two soft low-pass filters in a row, whose
- * limit sways slowly up and down.
+ * Makes a stereo sound dull and distant, as if heard through water: two soft low-pass filters in a row, whose
+ * limit sways slowly up and down, a little differently on each side. A last, very low filter takes away any
+ * offset from zero, so that nothing clicks.
  */
 function muffle(o) {
-  const first = new Filter(), second = new Filter();
-  for (let n = 0; n < o.length; n++) {
-    const t = n / RATE, cutoff = 650 + 200 * Math.sin(TAU * 0.6 * t);
-    first.run(o[n], cutoff, 1.4);
-    second.run(first.low, cutoff, 1.4);
-    o[n] = second.low;
+  for (let c = 0; c < 2; c++) {
+    const first = new Filter(), second = new Filter();
+    let lastIn = 0, lastOut = 0;
+    for (let n = c; n < o.length; n += 2) {
+      const t = Math.floor(n / 2) / RATE, cutoff = 650 + 200 * Math.sin(TAU * 0.6 * t + c * 1.3);
+      first.run(o[n], cutoff, 1.4);
+      second.run(first.low, cutoff, 1.4);
+      const x = second.low;
+      lastOut = x - lastIn + 0.9995 * lastOut;
+      lastIn = x;
+      o[n] = lastOut;
+    }
   }
 }
 
-/** Scales a sound so that its loudest point lies at 0.9, and fades out the last 30 ms without a click. */
+/**
+ * Finishes a sound: into the room (stereo), dull as under water, the loudest point at 0.9, and soft edges
+ * at the start (3 ms) and the end (80 ms), so that nothing clicks.
+ */
 function finish(o, wet = 0) {
-  if (wet > 0) o = space(o, wet);
-  muffle(o);
+  let st;
+  if (wet > 0) st = space(o, wet);
+  else { st = new Float32Array(2 * o.length); for (let n = 0; n < o.length; n++) st[2 * n] = st[2 * n + 1] = o[n]; }
+  muffle(st);
   let peak = 0;
-  for (const v of o) peak = Math.max(peak, Math.abs(v));
-  const k = peak > 0 ? 0.9 / peak : 0, fade = Math.min(o.length, Math.floor(0.03 * RATE));
-  for (let n = 0; n < o.length; n++) o[n] *= k * (n >= o.length - fade ? (o.length - n) / fade : 1);
-  return o;
+  for (const v of st) peak = Math.max(peak, Math.abs(v));
+  const k = peak > 0 ? 0.9 / peak : 0, frames = st.length / 2;
+  const fadeIn = Math.min(frames, Math.floor(0.003 * RATE)), fadeOut = Math.min(frames, Math.floor(0.08 * RATE));
+  for (let n = 0; n < frames; n++) {
+    let edge = 1;
+    if (n < fadeIn) edge *= 0.5 - 0.5 * Math.cos((Math.PI * n) / fadeIn);
+    if (n >= frames - fadeOut) edge *= 0.5 - 0.5 * Math.cos((Math.PI * (frames - n)) / fadeOut);
+    st[2 * n] *= k * edge;
+    st[2 * n + 1] *= k * edge;
+  }
+  return st;
 }
 
 // ---------------------------------------------------------------- the sounds
@@ -288,11 +343,74 @@ export function awaken() {
 
 // ---------------------------------------------------------------- the quiet background
 
-/** The notes of the drone: D1, A1, D2, each played twice, slightly detuned, so that they beat slowly. */
-export const DRONE_NOTES = [36.71, 55, 73.42];
+/**
+ * The chords of the background, deep down: tonic (D), subdominant (G) and dominant (A). Every chord has a root,
+ * a fifth, an octave, and a major and a minor third; which third is heard depends on the mood of the realities.
+ * Notes that two chords share are the same note, so they simply stay when the chord changes.
+ */
+export const CHORDS = [
+  [36.71, 55, 73.42, 92.5, 87.31],      // D1 A1 D2, F#2 / F2
+  [49, 73.42, 98, 123.47, 116.54],      // G1 D2 G2, B2 / Bb2
+  [55, 82.41, 110, 138.59, 130.81],     // A1 E2 A2, C#3 / C3
+];
+/** The loudness of root, fifth and octave. */
 export const DRONE_GAINS = [0.016, 0.012, 0.008];
-/** The third above the drone: major (F#3) when the realities feel good, minor (F3) when they don't. */
-export const MAJOR_THIRD = 92.5, MINOR_THIRD = 87.31;
+/** The way through the chords: home, subdominant, home, dominant, and again from the start. */
+export const PROGRESSION = [0, 1, 0, 2];
+/** Every chord lasts this long (seconds), and the last part of it slowly flows into the next one. */
+export const CHORD_LENGTH = 24, CHORD_BLEND = 10;
+
+/** How much of each chord is heard at time t (they always add up to 1). */
+export function chordWeights(t) {
+  const w = new Array(CHORDS.length).fill(0);
+  const step = Math.floor(t / CHORD_LENGTH), within = t - step * CHORD_LENGTH;
+  const now = PROGRESSION[step % PROGRESSION.length], next = PROGRESSION[(step + 1) % PROGRESSION.length];
+  const blend = smooth(Math.min(1, Math.max(0, (within - (CHORD_LENGTH - CHORD_BLEND)) / CHORD_BLEND)));
+  w[now] += 1 - blend;
+  w[next] += blend;
+  return w;
+}
+
+/** The tone color of the background (for a PeriodicWave): a sine with a little of the octave and the twelfth,
+ * so that even the deepest notes can be heard on small speakers. Gui/Synth.cs computes it as DroneWave. */
+export const DRONE_WAVE = [0, 1, 0.25, 0.08];
+
+/**
+ * The sea far below: deep, slowly swelling noise, in stereo (L R L R ...), 16 seconds long and seamless
+ * when repeated (the end flows into the start).
+ */
+export function ocean() {
+  const seconds = 16, overlap = 3, length = Math.floor(seconds * RATE), extra = Math.floor(overlap * RATE);
+  const o = new Float32Array(2 * length);
+  let peak = 0;
+  for (let c = 0; c < 2; c++) {
+    const noise = new Noise(21 + 8 * c), first = new Filter(), second = new Filter(), raw = new Float32Array(length + extra);
+    for (let n = 0; n < raw.length; n++) {
+      const t = n / RATE, cutoff = 170 + 70 * Math.sin((TAU * t) / 8 + c);
+      first.run(noise.next(), cutoff, 1.2);
+      second.run(first.low, cutoff, 1.2);
+      const swell = 0.55 + 0.3 * Math.sin((TAU * t) / 8 + 2 * c) + 0.15 * Math.sin((TAU * t * 3) / 16 + 1);
+      raw[n] = second.low * swell;
+    }
+    for (let n = 0; n < length; n++) {
+      let v = raw[n];
+      if (n < extra) { const u = n / extra; v = raw[n] * Math.sin((Math.PI / 2) * u) + raw[n + length] * Math.cos((Math.PI / 2) * u); }
+      o[2 * n + c] = v;
+      peak = Math.max(peak, Math.abs(v));
+    }
+  }
+  for (let n = 0; n < o.length; n++) o[n] *= 0.9 / peak;
+  return o;
+}
+
+/** The echo of the room for one click (stereo, L R L R ...): the background is folded with it (web only; the
+ * desktop version sends the background through a Room directly, which sounds the same). */
+export function roomEcho(seconds = 3.5) {
+  const length = Math.floor(seconds * RATE), room = new Room(), o = new Float32Array(2 * length);
+  for (let n = 0; n < length; n++) { room.run(n === 0 ? 1 : 0); o[2 * n] = room.l; o[2 * n + 1] = room.r; }
+  return o;
+}
+
 /** Every reality sings a very quiet note of its own, chosen by its color, from two octaves of D major pentatonic. */
 export const VOICE_NOTES = [146.83, 164.81, 185, 220, 246.94, 293.66, 329.63, 369.99, 440];
 export const voiceNote = (hue) => VOICE_NOTES[Math.floor((hue / 360) * VOICE_NOTES.length) % VOICE_NOTES.length];
