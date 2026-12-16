@@ -43,8 +43,42 @@ function bell(o, start, freq, gain, attack, ...partials) {
   }
 }
 
+/**
+ * A wide, soft space around a sound (a reverb in the style of Freeverb: six damped echo loops and two diffusers),
+ * so that every sound seems to float far away in space. wet: how much of the space is heard.
+ */
+function space(dry, wet, tail = 2.2) {
+  const o = new Float32Array(dry.length + Math.floor(tail * RATE));
+  const combs = [1116, 1188, 1277, 1356, 1422, 1491].map((n) => new Float32Array(n));
+  const alls = [556, 341].map((n) => new Float32Array(n));
+  const store = new Float32Array(combs.length), rev = new Float32Array(o.length);
+  let dryPeak = 0, revPeak = 0;
+  for (let n = 0; n < o.length; n++) {
+    const input = n < dry.length ? dry[n] : 0;
+    let sum = 0;
+    dryPeak = Math.max(dryPeak, Math.abs(input));
+    for (let c = 0; c < combs.length; c++) {
+      const buf = combs[c], i = n % buf.length, output = buf[i];
+      store[c] = output * 0.6 + store[c] * 0.4; // the walls swallow the highs
+      buf[i] = input + store[c] * 0.87;
+      sum += output;
+    }
+    for (let a = 0; a < alls.length; a++) {
+      const buf = alls[a], i = n % buf.length, back = buf[i];
+      buf[i] = sum + back * 0.5;
+      sum = back - sum;
+    }
+    rev[n] = sum;
+    revPeak = Math.max(revPeak, Math.abs(sum));
+  }
+  const k = revPeak > 0 ? dryPeak / revPeak : 0;
+  for (let n = 0; n < o.length; n++) o[n] = (n < dry.length ? dry[n] : 0) * (1 - 0.5 * wet) + rev[n] * k * wet;
+  return o;
+}
+
 /** Scales a sound so that its loudest point lies at 0.9, and fades out the last 30 ms without a click. */
-function finish(o) {
+function finish(o, wet = 0) {
+  if (wet > 0) o = space(o, wet);
   let peak = 0;
   for (const v of o) peak = Math.max(peak, Math.abs(v));
   const k = peak > 0 ? 0.9 / peak : 0, fade = Math.min(o.length, Math.floor(0.03 * RATE));
@@ -54,21 +88,19 @@ function finish(o) {
 
 // ---------------------------------------------------------------- the sounds
 
-/** Something good happens: a small glass bell (A5). */
-export function chime() { const o = buffer(1.6); bell(o, 0, 880, 1, 0.004, [1, 1, 0.55], [2.0, 0.15, 0.3], [2.756, 0.3, 0.18], [5.404, 0.12, 0.08]); return finish(o); }
+/** Something good happens: a small, soft bell (A5). */
+export function chime() { const o = buffer(1.6); bell(o, 0, 880, 1, 0.02, [1, 1, 0.7], [2, 0.2, 0.35], [3, 0.06, 0.15]); return finish(o, 0.75); }
 
-/** Something bad happens: a muffled, low knock that sinks a little. */
+/** Something bad happens: a soft, low, muffled tone that sinks a little (D3 towards C3). */
 export function knock() {
-  const o = buffer(0.8), noise = new Noise(7), filter = new Filter();
+  const o = buffer(1.2);
   let phase = 0;
   for (let n = 0; n < o.length; n++) {
-    const t = n / RATE, freq = 98 - 12 * smooth(Math.min(1, t / 0.5));
+    const t = n / RATE, freq = 146.83 - 16 * smooth(Math.min(1, t / 0.8));
     phase += (TAU * freq) / RATE;
-    const tone = (Math.sin(phase) + 0.35 * Math.sin(2 * phase)) * envelope(t, 0.008, 0.22);
-    filter.run(noise.next(), 260, 0.7);
-    o[n] = tone + 0.6 * filter.low * envelope(t, 0.002, 0.05);
+    o[n] = (Math.sin(phase) + 0.2 * Math.sin(2 * phase)) * envelope(t, 0.04, 0.4);
   }
-  return finish(o);
+  return finish(o, 0.6);
 }
 
 /** A new reality appears: a soft tone that swells and rises a fifth (G4 to D5). */
@@ -82,36 +114,34 @@ export function birth() {
     const shimmer = 0.18 * Math.sin(4 * phase) * (0.5 + 0.5 * Math.sin(TAU * 7 * t));
     o[n] = (Math.sin(phase) + 0.3 * Math.sin(2 * phase) + shimmer) * env;
   }
-  return finish(o);
+  return finish(o, 0.8);
 }
 
 /** A reality has found its result: four quick, rising points of light (D6 E6 F#6 A6). */
 export function gather() {
   const o = buffer(1.1), notes = [1174.7, 1318.5, 1480, 1760];
-  notes.forEach((f, k) => bell(o, k * 0.09, f, 0.6 + 0.1 * k, 0.003, [1, 1, 0.25], [2, 0.2, 0.1]));
-  return finish(o);
+  notes.forEach((f, k) => bell(o, k * 0.11, f, 0.6 + 0.1 * k, 0.015, [1, 1, 0.3], [2, 0.1, 0.1]));
+  return finish(o, 0.85);
 }
 
 /** The result arrives at the Mind: a warm D major chord that rings out slowly. */
 export function arrive() {
   const o = buffer(3.2), notes = [146.83, 220, 293.66, 369.99, 440];
   notes.forEach((f, k) => {
-    bell(o, k * 0.03, f, 1 / (1 + k * 0.25), 0.02, [1, 1, 1.6], [2, 0.2, 0.7]);
-    bell(o, k * 0.03, f * 1.003, 0.5 / (1 + k * 0.25), 0.02, [1, 1, 1.4]);
+    bell(o, k * 0.06, f, 1 / (1 + k * 0.25), 0.12, [1, 1, 1.6], [2, 0.12, 0.7]);
+    bell(o, k * 0.06, f * 1.003, 0.5 / (1 + k * 0.25), 0.12, [1, 1, 1.4]);
   });
-  return finish(o);
+  return finish(o, 0.7);
 }
 
-/** A reality freezes (blue screen): a short, stuttering buzz. */
+/** A reality freezes (blue screen): a soft tone that falters for a moment. */
 export function glitch() {
-  const o = buffer(0.3), filter = new Filter();
+  const o = buffer(0.5);
   for (let n = 0; n < o.length; n++) {
-    const t = n / RATE, square = Math.sin(TAU * 180 * t) >= 0 ? 1 : -1;
-    filter.run(square, 900, 0.5);
-    const gate = Math.floor(t / 0.03) % 3 === 1 ? 0.15 : 1;
-    o[n] = filter.low * gate * envelope(t, 0.003, 0.12);
+    const t = n / RATE, gate = 0.55 + 0.45 * Math.cos(TAU * 14 * t);
+    o[n] = (Math.sin(TAU * 220 * t) + 0.3 * Math.sin(TAU * 233 * t)) * gate * envelope(t, 0.03, 0.15);
   }
-  return finish(o);
+  return finish(o, 0.6);
 }
 
 /** The frozen reality goes out like an old tube screen: a tone that drops away. */
@@ -119,27 +149,26 @@ export function powerOff() {
   const o = buffer(0.6);
   let phase = 0;
   for (let n = 0; n < o.length; n++) {
-    const t = n / RATE, freq = 60 + 840 * Math.exp(-t / 0.09);
+    const t = n / RATE, freq = 70 + 520 * Math.exp(-t / 0.15);
     phase += (TAU * freq) / RATE;
-    const click = t < 0.0015 ? 1 - t / 0.0015 : 0;
-    o[n] = Math.sin(phase) * envelope(t, 0.002, 0.16) + 0.5 * click;
+    o[n] = Math.sin(phase) * envelope(t, 0.02, 0.2);
   }
-  return finish(o);
+  return finish(o, 0.65);
 }
 
 /** Two soft notes: falling asleep goes down (A4 to E4), waking up goes up. */
 export function twoNotes(down) {
   const o = buffer(1.4), a = down ? 440 : 329.63, b = down ? 329.63 : 440;
-  bell(o, 0, a, 1, 0.06, [1, 1, 0.5], [3, 0.1, 0.2]);
-  bell(o, 0.35, b, 0.9, 0.06, [1, 1, 0.55], [3, 0.1, 0.2]);
-  return finish(o);
+  bell(o, 0, a, 1, 0.12, [1, 1, 0.5], [3, 0.05, 0.2]);
+  bell(o, 0.4, b, 0.9, 0.12, [1, 1, 0.55], [3, 0.05, 0.2]);
+  return finish(o, 0.75);
 }
 
 /** Feedback before sleep: a light sprinkle of five high points. */
 export function sparkle() {
   const o = buffer(0.9), notes = [1480, 1760, 1318.5, 1975.5, 2349.3];
-  notes.forEach((f, k) => bell(o, k * 0.05, f, 1 - k * 0.12, 0.002, [1, 1, 0.12]));
-  return finish(o);
+  notes.forEach((f, k) => bell(o, k * 0.07, f, 1 - k * 0.12, 0.01, [1, 1, 0.15]));
+  return finish(o, 0.85);
 }
 
 /** A quantum echo: a wavering tone (D6) that comes back twice, more faintly each time. */
@@ -155,7 +184,7 @@ export function echo() {
       o[n] += Math.sin(phase) * env * gain;
     }
   }
-  return finish(o);
+  return finish(o, 0.7);
 }
 
 /** An interaction flies: a breath of wind that rises. */
@@ -163,34 +192,34 @@ export function whoosh() {
   const o = buffer(1.1), noise = new Noise(11), filter = new Filter();
   for (let n = 0; n < o.length; n++) {
     const t = n / RATE, u = t / 1.1;
-    filter.run(noise.next(), 400 + 2000 * u * u, 0.35);
+    filter.run(noise.next(), 300 + 1100 * u * u, 0.5);
     const env = Math.sin(Math.PI * u);
     o[n] = filter.band * env * env;
   }
-  return finish(o);
+  return finish(o, 0.6);
 }
 
 /** An interaction hits: a clear glass touch (D6). */
-export function touch() { const o = buffer(1.3); bell(o, 0, 1174.7, 1, 0.003, [1, 1, 0.4], [2, 0.25, 0.2], [3.01, 0.1, 0.1]); return finish(o); }
+export function touch() { const o = buffer(1.3); bell(o, 0, 1174.7, 1, 0.015, [1, 1, 0.45], [2, 0.12, 0.2]); return finish(o, 0.75); }
 
-/** A button: a very short, soft tick. */
+/** A button: a very short, soft drop of sound. */
 export function click() {
-  const o = buffer(0.07), noise = new Noise(3);
-  for (let n = 0; n < o.length; n++) { const t = n / RATE; o[n] = (Math.sin(TAU * 1800 * t) + 0.15 * noise.next()) * Math.exp(-t / 0.012); }
-  return finish(o);
+  const o = buffer(0.12);
+  for (let n = 0; n < o.length; n++) { const t = n / RATE; o[n] = Math.sin(TAU * 1174.7 * t) * envelope(t, 0.004, 0.025); }
+  return finish(o, 0.3);
 }
 
 /** A new phase of life begins: a plucked string (D4), computed like a real string (Karplus-Strong). */
 export function pluck() {
   const o = buffer(1.6), noise = new Noise(5), period = Math.floor(RATE / 293.66), line = new Float32Array(period);
   let last = 0;
-  for (let k = 0; k < period; k++) { last = 0.5 * last + 0.5 * noise.next(); line[k] = last; }
+  for (let k = 0; k < period; k++) { last = 0.8 * last + 0.2 * noise.next(); line[k] = last; }
   for (let n = 0; n < o.length; n++) {
     const k = n % period, next = (k + 1) % period, v = line[k];
-    line[k] = 0.996 * 0.5 * (line[k] + line[next]);
+    line[k] = 0.995 * 0.5 * (line[k] + line[next]);
     o[n] = v;
   }
-  return finish(o);
+  return finish(o, 0.7);
 }
 
 /** Night mode: the light goes down, a tone sinks (A3 to D3). */
@@ -200,9 +229,9 @@ export function dim() {
   for (let n = 0; n < o.length; n++) {
     const t = n / RATE, freq = 220 - 73 * smooth(Math.min(1, t / 0.6));
     phase += (TAU * freq) / RATE;
-    o[n] = (Math.sin(phase) + 0.2 * Math.sin(2 * phase)) * envelope(t, 0.05, 0.35);
+    o[n] = (Math.sin(phase) + 0.2 * Math.sin(2 * phase)) * envelope(t, 0.08, 0.35);
   }
-  return finish(o);
+  return finish(o, 0.65);
 }
 
 /** Before the supernova: a trembling, high glimmer that grows for almost two seconds. */
@@ -212,9 +241,9 @@ export function glimmer() {
     const t = n / RATE, u = Math.min(1, t / 1.8), tremble = 0.6 + 0.4 * Math.sin(TAU * (9 + 4 * u) * t);
     filter.run(noise.next(), 3000, 0.3);
     const fade = t > 1.8 ? Math.max(0, 1 - (t - 1.8) / 0.2) : 1;
-    o[n] = (0.5 * Math.sin(TAU * 2349.3 * t) + 0.4 * Math.sin(TAU * 2637 * t) + 0.5 * filter.band) * tremble * u * u * fade;
+    o[n] = (0.5 * Math.sin(TAU * 2349.3 * t) + 0.4 * Math.sin(TAU * 2637 * t) + 0.3 * filter.band) * tremble * u * u * fade;
   }
-  return finish(o);
+  return finish(o, 0.6);
 }
 
 /** The supernova: a deep, falling thunder with a rush of noise and a bright shimmer. */
@@ -227,12 +256,12 @@ export function boom() {
     const rumble = Math.sin(phase) * envelope(t, 0.005, 1.2), x = noise.next();
     low.run(x, 80 + 220 * Math.exp(-t / 0.8), 0.6);
     high.run(x, 2000, 0.4);
-    o[n] = 0.9 * rumble + 0.6 * low.low * envelope(t, 0.004, 1.8) + 0.15 * high.band * envelope(t, 0.003, 0.6);
+    o[n] = 0.9 * rumble + 0.45 * low.low * envelope(t, 0.03, 1.8) + 0.05 * high.band * envelope(t, 0.02, 0.6);
   }
   // Afterglow: a few faint points of light in the pentatonic scale, fewer and fewer.
   const notes = [1174.7, 1318.5, 1480, 1760, 1975.5, 2349.3];
-  for (let k = 0; k < 14; k++) bell(o, 0.3 + 3 * Math.pow(k / 14, 1.4), notes[(k * 5 + 2) % notes.length], 0.08 * (1 - k / 16), 0.003, [1, 1, 0.3]);
-  return finish(o);
+  for (let k = 0; k < 14; k++) bell(o, 0.3 + 3 * Math.pow(k / 14, 1.4), notes[(k * 5 + 2) % notes.length], 0.08 * (1 - k / 16), 0.01, [1, 1, 0.3]);
+  return finish(o, 0.55);
 }
 
 /** The Mind is there: a broad, slowly swelling D major chord. */
@@ -242,14 +271,14 @@ export function awaken() {
     bell(o, 0, f, 1 / (1 + k * 0.3), 0.25, [1, 1, 2.5], [2, 0.15, 1.2]);
     bell(o, 0, f * 0.997, 0.5 / (1 + k * 0.3), 0.25, [1, 1, 2.3]);
   });
-  return finish(o);
+  return finish(o, 0.6);
 }
 
 // ---------------------------------------------------------------- the quiet background
 
 /** The notes of the drone: D2, A2, D3, each played twice, slightly detuned, so that they beat slowly. */
 export const DRONE_NOTES = [73.42, 110, 146.83];
-export const DRONE_GAINS = [0.025, 0.018, 0.012];
+export const DRONE_GAINS = [0.016, 0.012, 0.008];
 /** The third above the drone: major (F#3) when the realities feel good, minor (F3) when they don't. */
 export const MAJOR_THIRD = 185, MINOR_THIRD = 174.61;
 /** Every reality sings a very quiet note of its own, chosen by its color, from two octaves of D major pentatonic. */

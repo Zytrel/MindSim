@@ -5,9 +5,9 @@ import * as S from './synth.js';
 
 export const Sfx = { Chime: 0, Knock: 1, Birth: 2, Gather: 3, Arrive: 4, Glitch: 5, PowerOff: 6, Sleep: 7, Wake: 8, Sparkle: 9, Echo: 10, Whoosh: 11, Touch: 12, Click: 13, Pluck: 14, Dim: 15, Glimmer: 16, Boom: 17, Awaken: 18 };
 // Loudness of every effect (before distance and the master volume) and the shortest gap between two of the same kind.
-const VOLUME = [0.10, 0.14, 0.10, 0.09, 0.16, 0.06, 0.09, 0.05, 0.05, 0.04, 0.06, 0.05, 0.08, 0.10, 0.09, 0.06, 0.20, 0.55, 0.24];
-const MIN_GAP = [0.12, 0.14, 0.5, 0.3, 0.4, 0.3, 0.3, 1.5, 1.5, 0.6, 0.8, 0.25, 0.15, 0.04, 0.35, 1, 0, 0, 0];
-const MASTER = 0.85, GLIDE = 0.4;   // gains glide to their target within about 0.4 s
+const VOLUME = [0.06, 0.07, 0.06, 0.06, 0.10, 0.04, 0.05, 0.03, 0.03, 0.03, 0.04, 0.03, 0.05, 0.05, 0.05, 0.035, 0.12, 0.35, 0.16];
+const MIN_GAP = [0.3, 0.35, 0.8, 0.4, 0.6, 0.4, 0.4, 2.5, 2.5, 1, 1.2, 0.4, 0.3, 0.04, 0.6, 1.5, 0, 0, 0];
+const MASTER = 0.6, GLIDE = 0.4;   // gains glide to their target within about 0.4 s
 const MAKERS = [S.chime, S.knock, S.birth, S.gather, S.arrive, S.glitch, S.powerOff, () => S.twoNotes(true), () => S.twoNotes(false),
   S.sparkle, S.echo, S.whoosh, S.touch, S.click, S.pluck, S.dim, S.glimmer, S.boom, S.awaken];
 

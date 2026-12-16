@@ -82,9 +82,9 @@ namespace MindSim
             else if (floaters.Count(f => f.Bubble == b) < 2) floaters.Add(new(b, null, good ? "+" : "−", color, 0, 1.4f, Rnd(-10, 10), false));
             // Events of the selected reality are always heard, the others only now and then and more quietly.
             double now = Raylib.GetTime();
-            if (!close && now - lastBackgroundEvent < 0.55) return;
+            if (!close && now - lastBackgroundEvent < 1.1) return;
             if (!close) lastBackgroundEvent = now;
-            PlayAt(good ? Sfx.Chime : Sfx.Knock, b.Position, b, close ? 1 : 0.6f, StepOf(b.Reality));
+            PlayAt(good ? Sfx.Chime : Sfx.Knock, b.Position, b, close ? 1 : 0.5f, StepOf(b.Reality));
         }
 
         /// <summary>Changes inside a living reality: new phase of life, falling asleep, waking up, night mode, a thought that comes true.</summary>
@@ -123,7 +123,7 @@ namespace MindSim
         {
             for (int k = ripples.Count - 1; k >= 0; k--)
             {
-                var p = ripples[k]; p.T += dt / 0.9f;
+                var p = ripples[k]; p.T += dt / 1.6f;
                 if (p.T >= 1 || !bubbles.ContainsKey(p.Bubble.Reality)) ripples.RemoveAt(k); else ripples[k] = p;
             }
             for (int k = floaters.Count - 1; k >= 0; k--)
@@ -156,7 +156,7 @@ namespace MindSim
             var voices = bubbles.Values.Where(b => !b.Returning).Select(b =>
             {
                 var i = b.Reality;
-                float level = i.Resting ? 0.0025f : i.NightMode > 0 ? 0.002f : 0.004f * b.Light;
+                float level = i.Resting ? 0.0018f : i.NightMode > 0 ? 0.0015f : 0.003f * b.Light;
                 if (b == selected) level *= 2.5f;
                 return ((object)b, i.Physics.Hue, level * b.Size * presence);
             });
@@ -218,7 +218,7 @@ namespace MindSim
                 {
                     case Setting.Prison:
                         // Bars all around, and two rings holding them.
-                        var bar = new Color(160, 160, 178, (int)(140 * (0.4f + 0.6f * b.Light)));
+                        var bar = new Color(160, 160, 178, (int)(85 * (0.4f + 0.6f * b.Light)));
                         for (int k = 0; k < 10; k++)
                         {
                             float a = k * MathF.Tau / 10;
@@ -236,19 +236,19 @@ namespace MindSim
                             float fall = (t * (0.9f + 0.4f * Hash(k, 33)) + Hash(k, 34)) % 1f;
                             float top = MathF.Sqrt(MathF.Max(0, R * R * 0.8f - d * d));
                             var p0 = P + new Vector3(MathF.Cos(a) * d, top - fall * 2 * top, MathF.Sin(a) * d);
-                            Raylib.DrawLine3D(p0, p0 + new Vector3(0.03f, 0.22f * s, 0), new Color(150, 175, 210, (int)(120 * b.Light)));
+                            Raylib.DrawLine3D(p0, p0 + new Vector3(0.03f, 0.22f * s, 0), new Color(150, 175, 210, (int)(70 * b.Light)));
                         }
                         break;
                     case Setting.Power:
                         // A small golden crown above the bubble.
                         var crown = P + Vector3.UnitY * R * 1.15f;
-                        Raylib.DrawCircle3D(crown, R * 0.42f, Vector3.UnitX, 90, new Color(255, 215, 120, (int)(170 * b.Light)));
+                        Raylib.DrawCircle3D(crown, R * 0.42f, Vector3.UnitX, 90, new Color(255, 215, 120, (int)(105 * b.Light)));
                         for (int k = 0; k < 5; k++)
                         {
                             float a = t * 0.6f + k * MathF.Tau / 5;
                             var p0 = crown + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * R * 0.42f;
-                            Raylib.DrawLine3D(p0, p0 + Vector3.UnitY * R * 0.16f, new Color(255, 225, 140, (int)(200 * b.Light)));
-                            Raylib.DrawSphereEx(p0 + Vector3.UnitY * R * 0.17f, 0.035f * s, 5, 5, new Color(255, 235, 170, 255));
+                            Raylib.DrawLine3D(p0, p0 + Vector3.UnitY * R * 0.16f, new Color(255, 225, 140, (int)(120 * b.Light)));
+                            Raylib.DrawSphereEx(p0 + Vector3.UnitY * R * 0.17f, 0.035f * s, 5, 5, new Color(255, 235, 170, 190));
                         }
                         break;
                     case Setting.Criminal:
@@ -257,20 +257,20 @@ namespace MindSim
                         var cp = P + new Vector3(MathF.Cos(ca), 0.35f, MathF.Sin(ca)) * R * 1.02f;
                         bool red = ((int)(t * 2.5f)) % 2 == 0;
                         Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
-                        Raylib.DrawSphereEx(cp, 0.22f * s, 8, 8, red ? new Color(255, 60, 70, (int)(110 * b.Light)) : new Color(70, 120, 255, (int)(110 * b.Light)));
+                        Raylib.DrawSphereEx(cp, 0.22f * s, 8, 8, red ? new Color(255, 60, 70, (int)(60 * b.Light)) : new Color(70, 120, 255, (int)(60 * b.Light)));
                         Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
-                        Raylib.DrawSphereEx(cp, 0.05f * s, 5, 5, red ? new Color(255, 120, 120, 255) : new Color(140, 170, 255, 255));
+                        Raylib.DrawSphereEx(cp, 0.05f * s, 5, 5, red ? new Color(255, 140, 140, 170) : new Color(150, 180, 255, 170));
                         break;
                     case Setting.Seclusion:
                         // A quiet, pale veil inside.
                         Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
                         Raylib.DrawSphereEx(P, R * (0.55f + 0.03f * MathF.Sin(t * 0.7f + b.Phase)), 14, 14, new Color(220, 225, 255, (int)(16 * b.Light)));
                         Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
-                        Raylib.DrawCircle3D(P, R * 0.6f, Vector3.UnitY, t * 6, new Color(220, 225, 255, (int)(70 * b.Light)));
+                        Raylib.DrawCircle3D(P, R * 0.6f, Vector3.UnitY, t * 6, new Color(220, 225, 255, (int)(42 * b.Light)));
                         break;
                     case Setting.Alien:
                         // Rings that turn around axes no one here knows.
-                        var violet = new Color(200, 150, 255, (int)(150 * b.Light));
+                        var violet = new Color(200, 150, 255, (int)(95 * b.Light));
                         Raylib.DrawCircle3D(P, R * 1.12f, Vector3.Normalize(new Vector3(1, 0.3f, 0)), t * 37 + b.Phase * 50, violet);
                         Raylib.DrawCircle3D(P, R * 1.18f, Vector3.Normalize(new Vector3(0.2f, 1, 0.5f)), -t * 29 + b.Phase * 30, Alpha(violet, 0.4f * b.Light));
                         break;
@@ -281,7 +281,7 @@ namespace MindSim
                         {
                             float u = k / 30f, a = u * 9 - t * 2.4f;
                             var p0 = P + new Vector3(MathF.Cos(a) * u * R * 0.7f, (u - 0.5f) * R * 0.3f, MathF.Sin(a) * u * R * 0.7f);
-                            Raylib.DrawLine3D(old, p0, Alpha(Raylib.ColorFromHSV((i.Physics.Hue + u * 120) % 360, 0.6f, 1), 0.35f * b.Light));
+                            Raylib.DrawLine3D(old, p0, Alpha(Raylib.ColorFromHSV((i.Physics.Hue + u * 120) % 360, 0.6f, 1), 0.22f * b.Light));
                             old = p0;
                         }
                         break;
@@ -295,7 +295,7 @@ namespace MindSim
                     {
                         float a = t * 2.2f - k * 0.12f;
                         var p0 = P + new Vector3(MathF.Cos(a), MathF.Sin(t * 1.3f - k * 0.07f) * 0.35f, MathF.Sin(a)) * R * 1.25f;
-                        Raylib.DrawSphereEx(p0, (k == 0 ? 0.07f : 0.05f * (1 - k / 8f)) * s, 6, 6, Alpha(thought, k == 0 ? 1 : 0.6f * (1 - k / 7f)));
+                        Raylib.DrawSphereEx(p0, (k == 0 ? 0.07f : 0.05f * (1 - k / 8f)) * s, 6, 6, Alpha(thought, k == 0 ? 0.75f : 0.45f * (1 - k / 7f)));
                     }
                 }
 
@@ -316,7 +316,7 @@ namespace MindSim
             {
                 Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
                 foreach (var w in mindWaves)
-                    Raylib.DrawSphereEx(wobble[0], 2.0f * (1.1f + 3f * Smooth(w)), 24, 24, new Color(255, 220, 170, (int)(45 * MathF.Pow(1 - w, 2))));
+                    Raylib.DrawSphereEx(wobble[0], 2.0f * (1.1f + 3f * Smooth(w)), 24, 24, new Color(255, 220, 170, (int)(30 * MathF.Pow(1 - w, 2))));
                 Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
             }
         }
@@ -344,7 +344,7 @@ namespace MindSim
                 var i = b.Reality;
                 bool close = b == selected || hoverCard?.Reality == i;
                 var color = i.IsThis ? Blue : PathColor(i.Course.Kind);
-                float a = (close ? 0.85f : 0.4f) * (0.45f + 0.55f * b.Light), r0 = rs * 1.17f;
+                float a = (close ? 0.75f : 0.28f) * (0.45f + 0.55f * b.Light), r0 = rs * 1.17f;
                 float progress = Math.Clamp((float)i.SubjectiveTime / i.Physics.Lifespan, 0, 1);
                 Raylib.DrawRing(m, r0, r0 + 1.2f, 0, 360, 64, Alpha(color, 0.1f * a));
                 if (progress > 0) Raylib.DrawRing(m, r0 - 0.3f, r0 + 1.6f, -90, -90 + 360 * progress, 64, Alpha(color, a));
@@ -366,8 +366,10 @@ namespace MindSim
                 if (!InFront(p.Bubble.Position)) continue;
                 var (m, rs) = ScreenCircle(p.Bubble);
                 if (rs < 4) continue;
-                float r = rs * (1 + 0.5f * Smooth(p.T));
-                Raylib.DrawRing(m, r, r + 1.5f, 0, 360, 48, Alpha(p.Color, 0.5f * MathF.Pow(1 - p.T, 2)));
+                // A soft, widening halo instead of a sharp line.
+                float r = rs * (1 + 0.8f * Smooth(p.T)), fade = MathF.Sin(MathF.PI * MathF.Min(1, p.T * 1.15f));
+                Raylib.DrawRing(m, r - 3, r + 3, 0, 360, 48, Alpha(p.Color, 0.06f * fade));
+                Raylib.DrawRing(m, r - 0.5f, r + 0.5f, 0, 360, 48, Alpha(p.Color, 0.22f * fade));
             }
 
             // Rising signs, words and new phases of life.
@@ -381,13 +383,13 @@ namespace MindSim
                 {
                     var p = OnScreen(b.Position - Vector3.UnitY * (Bubble.Radius * b.Size + 0.35f));
                     string s = f.Text!;
-                    Text(s, p.X - TextWidth(s, 15) / 2, p.Y + 6 - Smooth(f.T) * 12, 15, Alpha(f.Color, visible));
+                    Text(s, p.X - TextWidth(s, 15) / 2, p.Y + 6 - Smooth(f.T) * 12, 15, Alpha(f.Color, visible * 0.8f));
                 }
                 else
                 {
                     var p = OnScreen(b.Position + right * Bubble.Radius * b.Size * 0.85f) + new Vector2(f.Dx, -Smooth(f.T) * 34);
-                    if (f.Text != null) Text(Shorten(f.Text, 13, 230), p.X + 6, p.Y - 8, 13, Alpha(f.Color, visible * 0.95f));
-                    else Text(f.Mark, p.X, p.Y - 10, 18, Alpha(f.Color, visible * 0.9f));
+                    if (f.Text != null) Text(Shorten(f.Text, 13, 230), p.X + 6, p.Y - 8, 13, Alpha(f.Color, visible * 0.8f));
+                    else Text(f.Mark, p.X, p.Y - 8, 15, Alpha(f.Color, visible * 0.5f));
                 }
             }
         }

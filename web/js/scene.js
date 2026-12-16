@@ -227,7 +227,7 @@ export class Scene {
       switch (i.setting) {
         case 'Prison': {
           // Bars all around, and two rings holding them.
-          const bar = c255(160, 160, 178), a = (140 / 255) * (0.4 + 0.6 * L);
+          const bar = c255(160, 160, 178), a = (85 / 255) * (0.4 + 0.6 * L);
           for (let k = 0; k < 10; k++) {
             const an = (k * Math.PI * 2) / 10, x = Math.cos(an) * R2 * 0.75, z = Math.sin(an) * R2 * 0.75;
             ln.add(P.x + x, P.y - R2 * 0.66, P.z + z, P.x + x, P.y + R2 * 0.66, P.z + z, bar[0], bar[1], bar[2], a);
@@ -242,18 +242,18 @@ export class Scene {
             const an = thash(k, 31) * Math.PI * 2, d = Math.sqrt(thash(k, 32)) * 0.5 * R2;
             const fall = (t * (0.9 + 0.4 * thash(k, 33)) + thash(k, 34)) % 1, top = Math.sqrt(Math.max(0, R2 * R2 * 0.8 - d * d));
             const x = P.x + Math.cos(an) * d, y = P.y + top - fall * 2 * top, z = P.z + Math.sin(an) * d;
-            ln.add(x, y, z, x + 0.03, y + 0.22 * s, z, 150 / 255, 175 / 255, 210 / 255, (120 / 255) * L);
+            ln.add(x, y, z, x + 0.03, y + 0.22 * s, z, 150 / 255, 175 / 255, 210 / 255, (70 / 255) * L);
           }
           break;
         }
         case 'Power': {
           // A small golden crown above the bubble.
           const crown = new THREE.Vector3(P.x, P.y + R2 * 1.15, P.z);
-          this.ring(ln, crown, R2 * 0.42, c255(255, 215, 120), (170 / 255) * L);
+          this.ring(ln, crown, R2 * 0.42, c255(255, 215, 120), (105 / 255) * L);
           for (let k = 0; k < 5; k++) {
             const an = t * 0.6 + (k * Math.PI * 2) / 5, x = crown.x + Math.cos(an) * R2 * 0.42, z = crown.z + Math.sin(an) * R2 * 0.42;
-            ln.add(x, crown.y, z, x, crown.y + R2 * 0.16, z, 1, 225 / 255, 140 / 255, (200 / 255) * L);
-            this.dots.add(x, crown.y + R2 * 0.17, z, 0.07 * s, 1, 235 / 255, 170 / 255, 1);
+            ln.add(x, crown.y, z, x, crown.y + R2 * 0.16, z, 1, 225 / 255, 140 / 255, (120 / 255) * L);
+            this.dots.add(x, crown.y + R2 * 0.17, z, 0.07 * s, 1, 235 / 255, 170 / 255, 190 / 255);
           }
           break;
         }
@@ -261,20 +261,20 @@ export class Scene {
           // A light at the edge that circles and flashes red and blue.
           const ca = t * 1.3 + b.phase, red = Math.floor(t * 2.5) % 2 === 0;
           const x = P.x + Math.cos(ca) * R2 * 1.02, y = P.y + 0.35 * R2 * 1.02, z = P.z + Math.sin(ca) * R2 * 1.02;
-          this.glowSpheres.add(x, y, z, 0.22 * s, red ? c255(255, 60, 70) : c255(70, 120, 255), (110 / 255) * L);
-          const c = red ? c255(255, 120, 120) : c255(140, 170, 255);
-          this.dots.add(x, y, z, 0.1 * s, c[0], c[1], c[2], 1);
+          this.glowSpheres.add(x, y, z, 0.22 * s, red ? c255(255, 60, 70) : c255(70, 120, 255), (60 / 255) * L);
+          const c = red ? c255(255, 140, 140) : c255(150, 180, 255);
+          this.dots.add(x, y, z, 0.1 * s, c[0], c[1], c[2], 170 / 255);
           break;
         }
         case 'Seclusion':
           // A quiet, pale veil inside.
           this.glowSpheres.add(P.x, P.y, P.z, R2 * (0.55 + 0.03 * Math.sin(t * 0.7 + b.phase)), c255(220, 225, 255), (16 / 255) * L);
-          this.ring(ln, P, R2 * 0.6, c255(220, 225, 255), (70 / 255) * L, Y, t * 6, 0);
+          this.ring(ln, P, R2 * 0.6, c255(220, 225, 255), (42 / 255) * L, Y, t * 6, 0);
           break;
         case 'Alien': {
           // Rings that turn around axes no one here knows.
           const violet = c255(200, 150, 255);
-          this.ring(ln, P, R2 * 1.12, violet, (150 / 255) * L, new THREE.Vector3(1, 0.3, 0), t * 37 + b.phase * 50, 0);
+          this.ring(ln, P, R2 * 1.12, violet, (95 / 255) * L, new THREE.Vector3(1, 0.3, 0), t * 37 + b.phase * 50, 0);
           this.ring(ln, P, R2 * 1.18, violet, 0.4 * L, new THREE.Vector3(0.2, 1, 0.5), -t * 29 + b.phase * 30, 0);
           break;
         }
@@ -285,7 +285,7 @@ export class Scene {
             const u = k / 30, an = u * 9 - t * 2.4;
             const x = P.x + Math.cos(an) * u * R2 * 0.7, y = P.y + (u - 0.5) * R2 * 0.3, z = P.z + Math.sin(an) * u * R2 * 0.7;
             const c = hsv((i.physics.hue + u * 120) % 360, 0.6, 1);
-            ln.add(ox, oy, oz, x, y, z, c[0], c[1], c[2], 0.35 * L);
+            ln.add(ox, oy, oz, x, y, z, c[0], c[1], c[2], 0.22 * L);
             ox = x; oy = y; oz = z;
           }
           break;
@@ -297,7 +297,7 @@ export class Scene {
         for (let k = 0; k < 7; k++) {
           const an = t * 2.2 - k * 0.12, r = R2 * 1.25;
           this.dots.add(P.x + Math.cos(an) * r, P.y + Math.sin(t * 1.3 - k * 0.07) * 0.35 * r, P.z + Math.sin(an) * r,
-            2 * (k === 0 ? 0.07 : 0.05 * (1 - k / 8)) * s, 130 / 255, 220 / 255, 240 / 255, k === 0 ? 1 : 0.6 * (1 - k / 7));
+            2 * (k === 0 ? 0.07 : 0.05 * (1 - k / 8)) * s, 130 / 255, 220 / 255, 240 / 255, k === 0 ? 0.75 : 0.45 * (1 - k / 7));
         }
       }
       // A knot where the particles get stuck.
@@ -307,7 +307,7 @@ export class Scene {
     }
     // Waves from the Mind when a result has arrived.
     const o = v.wobble[0];
-    for (const w of v.details.mindWaves) this.glowSpheres.add(o.x, o.y, o.z, 2 * (1.1 + 3 * smooth(w)), c255(255, 220, 170), (45 * (1 - w) ** 2) / 255);
+    for (const w of v.details.mindWaves) this.glowSpheres.add(o.x, o.y, o.z, 2 * (1.1 + 3 * smooth(w)), c255(255, 220, 170), (30 * (1 - w) ** 2) / 255);
   }
 
   flowPlace(f, t) {

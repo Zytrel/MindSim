@@ -81,9 +81,9 @@ export class Details {
     else if (this.floaters.filter((f) => f.b === b).length < 2) this.floaters.push({ b, text: null, mark: good ? '+' : '−', color, t: 0, duration: 1.4, dx: rand(-10, 10), below: false });
     // Events of the selected reality are always heard, the others only now and then and more quietly.
     const now = this.now();
-    if (!close && now - this.lastBackgroundEvent < 0.55) return;
+    if (!close && now - this.lastBackgroundEvent < 1.1) return;
     if (!close) this.lastBackgroundEvent = now;
-    this.playAt(good ? Sfx.Chime : Sfx.Knock, b.position, b, close ? 1 : 0.6, stepOf(b.reality));
+    this.playAt(good ? Sfx.Chime : Sfx.Knock, b.position, b, close ? 1 : 0.5, stepOf(b.reality));
   }
 
   /** Changes inside a living reality: new phase of life, falling asleep, waking up, night mode, a thought that comes true. */
@@ -112,7 +112,7 @@ export class Details {
 
   update(dt) {
     const v = this.view;
-    this.ripples = this.ripples.filter((p) => (p.t += dt / 0.9) < 1 && v.bubbles.has(p.b.reality));
+    this.ripples = this.ripples.filter((p) => (p.t += dt / 1.6) < 1 && v.bubbles.has(p.b.reality));
     this.floaters = this.floaters.filter((f) => (f.t += dt / f.duration) < 1 && v.bubbles.has(f.b.reality) && !f.b.returning);
     this.mindWaves = this.mindWaves.filter((w, k, a) => (a[k] = w + dt / 2.4) < 1);
     this.background();
@@ -130,7 +130,7 @@ export class Details {
     for (const b of v.bubbles.values()) {
       if (b.returning) continue;
       const i = b.reality;
-      let level = i.resting ? 0.0025 : i.nightMode > 0 ? 0.002 : 0.004 * b.light;
+      let level = i.resting ? 0.0018 : i.nightMode > 0 ? 0.0015 : 0.003 * b.light;
       if (b === v.selected) level *= 2.5;
       voices.push({ key: b, hue: i.physics.hue, level: level * b.size * presence });
     }

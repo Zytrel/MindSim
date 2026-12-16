@@ -94,7 +94,7 @@ export class Overlay {
       const sc = this.circle(b, right); if (!sc || sc.r < 9) continue;
       const i = b.reality, close = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
       const color = i.isThis ? [140, 210, 255] : pathColor(i.course.kind);
-      const a = (close ? 0.85 : 0.4) * (0.45 + 0.55 * b.light), r0 = sc.r * 1.17;
+      const a = (close ? 0.75 : 0.28) * (0.45 + 0.55 * b.light), r0 = sc.r * 1.17;
       const progress = clamp(i.subjectiveTime / i.physics.lifespan, 0, 1);
       c.lineWidth = 1.2; c.strokeStyle = rgba(color, 0.1 * a); c.beginPath(); c.arc(sc.m.x, sc.m.y, r0 + 0.6, 0, TAU); c.stroke();
       if (progress > 0) { c.lineWidth = 1.9; c.strokeStyle = rgba(color, a); c.beginPath(); c.arc(sc.m.x, sc.m.y, r0 + 0.6, -Math.PI / 2, -Math.PI / 2 + TAU * progress); c.stroke(); }
@@ -112,11 +112,13 @@ export class Overlay {
       c.arc(sc.m.x + Math.cos(head) * (r0 + 0.6), sc.m.y + Math.sin(head) * (r0 + 0.6), close ? 2.6 : 2, 0, TAU); c.fill();
     }
     // Ripples of events.
-    c.lineWidth = 1.5;
     for (const p of d.ripples) {
       if (!infront(p.b.position)) continue;
       const sc = this.circle(p.b, right); if (!sc || sc.r < 4) continue;
-      c.strokeStyle = rgba(p.color, 0.5 * (1 - p.t) ** 2); c.beginPath(); c.arc(sc.m.x, sc.m.y, sc.r * (1 + 0.5 * smooth(p.t)) + 0.75, 0, TAU); c.stroke();
+      // A soft, widening halo instead of a sharp line.
+      const r = sc.r * (1 + 0.8 * smooth(p.t)), fade = Math.sin(Math.PI * Math.min(1, p.t * 1.15));
+      c.lineWidth = 6; c.strokeStyle = rgba(p.color, 0.06 * fade); c.beginPath(); c.arc(sc.m.x, sc.m.y, r, 0, TAU); c.stroke();
+      c.lineWidth = 1; c.strokeStyle = rgba(p.color, 0.22 * fade); c.beginPath(); c.arc(sc.m.x, sc.m.y, r, 0, TAU); c.stroke();
     }
     // Rising signs, words and new phases of life.
     c.textBaseline = 'top';
@@ -125,7 +127,7 @@ export class Overlay {
       const vis = Math.min(1, f.t * 6) * Math.min(1, (1 - f.t) * 3);
       if (f.below) {
         const p = this.screen(b.position.clone().add(new THREE.Vector3(0, -(R * b.size + 0.35), 0))); if (!p) continue;
-        c.font = `15px ${FONT}`; c.textAlign = 'center'; c.fillStyle = rgba(f.color, vis);
+        c.font = `15px ${FONT}`; c.textAlign = 'center'; c.fillStyle = rgba(f.color, vis * 0.8);
         c.fillText(str(f.text), p.x, p.y + 6 - smooth(f.t) * 12); c.textAlign = 'left';
       } else {
         const p = this.screen(b.position.clone().addScaledVector(right, R * b.size * 0.85)); if (!p) continue;
@@ -133,8 +135,8 @@ export class Overlay {
         if (f.text) {
           c.font = `13px ${FONT}`; let s = str(f.text);
           while (s.length > 3 && c.measureText(s).width > 230) s = s.slice(0, -2).trimEnd() + '…';
-          c.fillStyle = rgba(f.color, vis * 0.95); c.fillText(s, x + 6, y - 8);
-        } else { c.font = `18px ${FONT}`; c.fillStyle = rgba(f.color, vis * 0.9); c.fillText(f.mark, x, y - 10); }
+          c.fillStyle = rgba(f.color, vis * 0.8); c.fillText(s, x + 6, y - 8);
+        } else { c.font = `15px ${FONT}`; c.fillStyle = rgba(f.color, vis * 0.5); c.fillText(f.mark, x, y - 8); }
       }
     }
   }
