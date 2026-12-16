@@ -18,9 +18,10 @@ class Noise {
 
 /** State-variable filter: low, band and high pass of the same signal. */
 class Filter {
-  constructor() { this.l = 0; this.b = 0; this.low = 0; this.band = 0; this.high = 0; }
+  constructor() { this.l = 0; this.b = 0; this.low = 0; this.band = 0; this.high = 0; this.lastCutoff = -1; this.f = 0; }
   run(input, cutoff, damping) {
-    const f = 2 * Math.sin((Math.PI * Math.min(cutoff, RATE / 6)) / RATE);
+    if (cutoff !== this.lastCutoff) { this.f = 2 * Math.sin((Math.PI * Math.min(cutoff, RATE / 6)) / RATE); this.lastCutoff = cutoff; }
+    const f = this.f;
     this.low = this.l + f * this.b;
     this.high = input - this.low - damping * this.b;
     this.band = this.b + f * this.high;
@@ -120,9 +121,10 @@ function space(dry, wet, tail = 2.6) {
 function muffle(o) {
   for (let c = 0; c < 2; c++) {
     const first = new Filter(), second = new Filter();
-    let lastIn = 0, lastOut = 0;
+    let lastIn = 0, lastOut = 0, cutoff = 0;
     for (let n = c; n < o.length; n += 2) {
-      const t = Math.floor(n / 2) / RATE, cutoff = 650 + 200 * Math.sin(TAU * 0.6 * t + c * 1.3);
+      // The limit is set anew every 32 samples: that is smooth enough for a slow sway.
+      if (Math.floor(n / 2) % 32 === 0) cutoff = 650 + 200 * Math.sin((TAU * 0.6 * Math.floor(n / 2)) / RATE + c * 1.3);
       first.run(o[n], cutoff, 1.4);
       second.run(first.low, cutoff, 1.4);
       const x = second.low;
@@ -344,36 +346,39 @@ export function awaken() {
 // ---------------------------------------------------------------- the quiet background
 
 /**
- * The chords of the background, deep down: tonic (D), subdominant (G) and dominant (A). Every chord has a root,
- * a fifth, an octave, and a major and a minor third; which third is heard depends on the mood of the realities.
- * Notes that two chords share are the same note, so they simply stay when the chord changes.
+ * The chords of the background: tonic (D), subdominant (G) and dominant (A), in a warm, middle register.
+ * Each has a root, a fifth, an octave, a major and a minor third, and a high fifth on top.
  */
-export const CHORDS = [
-  [36.71, 55, 73.42, 92.5, 87.31],      // D1 A1 D2, F#2 / F2
-  [49, 73.42, 98, 123.47, 116.54],      // G1 D2 G2, B2 / Bb2
-  [55, 82.41, 110, 138.59, 130.81],     // A1 E2 A2, C#3 / C3
+export const PAD_CHORDS = [
+  [73.42, 110, 146.83, 185, 174.61, 220],       // D2 A2 D3, F#3 / F3, A3
+  [98, 146.83, 196, 246.94, 233.08, 293.66],    // G2 D3 G3, B3 / Bb3, D4
+  [110, 164.81, 220, 277.18, 261.63, 329.63],   // A2 E3 A3, C#4 / C4, E4
 ];
-/** The loudness of root, fifth and octave. */
-export const DRONE_GAINS = [0.016, 0.012, 0.008];
 /** The way through the chords: home, subdominant, home, dominant, and again from the start. */
 export const PROGRESSION = [0, 1, 0, 2];
-/** Every chord lasts this long (seconds), and the last part of it slowly flows into the next one. */
-export const CHORD_LENGTH = 24, CHORD_BLEND = 10;
+/** Every chord is the one of its time for this long (seconds). */
+export const CHORD_LENGTH = 26;
 
-/** How much of each chord is heard at time t (they always add up to 1). */
-export function chordWeights(t) {
-  const w = new Array(CHORDS.length).fill(0);
-  const step = Math.floor(t / CHORD_LENGTH), within = t - step * CHORD_LENGTH;
-  const now = PROGRESSION[step % PROGRESSION.length], next = PROGRESSION[(step + 1) % PROGRESSION.length];
-  const blend = smooth(Math.min(1, Math.max(0, (within - (CHORD_LENGTH - CHORD_BLEND)) / CHORD_BLEND)));
-  w[now] += 1 - blend;
-  w[next] += blend;
-  return w;
+/** Which chord belongs to time t. */
+export const chordAt = (t) => PROGRESSION[Math.floor(t / CHORD_LENGTH) % PROGRESSION.length];
+
+/**
+ * One breath of the background: a chord that swells up softly over four seconds, its notes entering one
+ * after another, and then fades away slowly into the room. No steady tone: between two breaths it is quiet.
+ */
+export function pad(chord, minor) {
+  const o = buffer(12), c = PAD_CHORDS[chord];
+  const notes = [c[0], c[1], c[2], minor ? c[4] : c[3], c[5]], gains = [1, 0.7, 0.6, 0.5, 0.3];
+  for (let k = 0; k < notes.length; k++) {
+    const s0 = Math.floor(0.35 * k * RATE);
+    for (let n = s0; n < o.length; n++) {
+      const t = (n - s0) / RATE, w = TAU * notes[k] * t;
+      const env = t < 4 ? smooth(t / 4) : Math.exp(-(t - 4) / 2.4);
+      o[n] += gains[k] * (Math.sin(w) + 0.12 * Math.sin(2 * w)) * env;
+    }
+  }
+  return finish(o, 0.8);
 }
-
-/** The tone color of the background (for a PeriodicWave): a sine with a little of the octave and the twelfth,
- * so that even the deepest notes can be heard on small speakers. Gui/Synth.cs computes it as DroneWave. */
-export const DRONE_WAVE = [0, 1, 0.25, 0.08];
 
 /**
  * The sea far below: deep, slowly swelling noise, in stereo (L R L R ...), 16 seconds long and seamless

@@ -1,19 +1,19 @@
 // Playing the sounds: short effects (computed once at the start, see Synth.cs) and a quiet background
-// that is computed continuously: deep chords that slowly move from home to the subdominant, home and the
-// dominant, the sea far below, and, very softly, one note for every running reality. The background runs
-// through a wide room (the same one as the effects), in stereo and with full precision (32 bit).
+// of slow breaths: now and then a chord swells up softly and fades away (moving from home to the subdominant,
+// home and the dominant), with quiet in between. Below, computed continuously, the sea far away and, very
+// softly, one note for every running reality, through a wide room, in stereo and with full precision (32 bit).
 // Everything can be switched off with the "Sound" button. Without a sound device the program simply stays silent.
 using Raylib_cs;
 
 namespace MindSim;
 
-enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, Sparkle, Echo, Whoosh, Touch, Click, Pluck, Dim, Glimmer, Boom, Awaken }
+enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, Sparkle, Echo, Whoosh, Touch, Click, Pluck, Dim, Glimmer, Boom, Awaken, PadI, PadIMinor, PadIV, PadIVMinor, PadV, PadVMinor }
 
 sealed unsafe class Audio
 {
     // Loudness of every effect (before distance and the master volume) and the shortest gap between two of the same kind.
-    static readonly float[] Volume = { 0.05f, 0.06f, 0.025f, 0.06f, 0.10f, 0.04f, 0.05f, 0.03f, 0.03f, 0.03f, 0.04f, 0.03f, 0.05f, 0.05f, 0.05f, 0.035f, 0.12f, 0.35f, 0.16f };
-    static readonly float[] MinGap = { 0.5f, 0.5f, 2f, 0.4f, 0.6f, 0.4f, 0.4f, 2.5f, 2.5f, 1f, 1.2f, 0.4f, 0.3f, 0.04f, 0.6f, 1.5f, 0, 0, 0 };
+    static readonly float[] Volume = { 0.05f, 0.06f, 0.025f, 0.06f, 0.10f, 0.04f, 0.05f, 0.03f, 0.03f, 0.03f, 0.04f, 0.03f, 0.05f, 0.05f, 0.05f, 0.035f, 0.12f, 0.35f, 0.16f, 0.09f, 0.09f, 0.09f, 0.09f, 0.09f, 0.09f };
+    static readonly float[] MinGap = { 0.5f, 0.5f, 2f, 0.4f, 0.6f, 0.4f, 0.4f, 2.5f, 2.5f, 1f, 1.2f, 0.4f, 0.3f, 0.04f, 0.6f, 1.5f, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     public const float MasterVolume = 0.4f;
 
     bool ready, muted;
@@ -27,7 +27,6 @@ sealed unsafe class Audio
     readonly float[] chunk = new float[2 * Chunk];
     readonly float[] mix = new float[Chunk];
     readonly List<Oscillator> oscillators = new();
-    float[] droneFreqs = Array.Empty<float>();
     readonly Synth.Room room = new();
     float[] ocean = Array.Empty<float>();
     int oceanAt;
@@ -39,10 +38,10 @@ sealed unsafe class Audio
     sealed class Oscillator
     {
         public float Freq, Phase, Gain, Target, Lfo;
-        public bool Vibrato;   // a note of a reality: a gentle vibrato and a plainer tone than the chords
+        public bool Vibrato;
     }
 
-    static readonly int[] Order = { 16, 17, 18, 13, 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6 };
+    static readonly int[] Order = { 16, 17, 18, 13, 19, 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24 };
     readonly System.Collections.Concurrent.ConcurrentQueue<(int Kind, byte[] Wav)> computed = new();
 
     public bool Ready => ready;
@@ -69,6 +68,8 @@ sealed unsafe class Audio
             Synth.Chime, Synth.Knock, Synth.Birth, Synth.Gather, Synth.Arrive, Synth.Glitch, Synth.PowerOff,
             () => Synth.TwoNotes(true), () => Synth.TwoNotes(false), Synth.Sparkle, Synth.Echo, Synth.Whoosh,
             Synth.Touch, Synth.Click, Synth.Pluck, Synth.Dim, Synth.Glimmer, Synth.Boom, Synth.Awaken,
+            () => Synth.Pad(0, false), () => Synth.Pad(0, true), () => Synth.Pad(1, false), () => Synth.Pad(1, true),
+            () => Synth.Pad(2, false), () => Synth.Pad(2, true),
         };
         voices = new Sound[sounds.Length][];
         nextVoice = new int[sounds.Length];
@@ -79,13 +80,6 @@ sealed unsafe class Audio
             foreach (int k in Order) computed.Enqueue((k, ToWav(sounds[k]())));
         });
 
-        // Every note of the chords once (shared notes only once), each played twice, slightly detuned, so that they beat slowly.
-        droneFreqs = Synth.Chords.SelectMany(c => c).Distinct().ToArray();
-        foreach (var f in droneFreqs)
-        {
-            oscillators.Add(new Oscillator { Freq = f });
-            oscillators.Add(new Oscillator { Freq = f + 0.12f });
-        }
         ocean = Synth.Ocean();
         Raylib.SetAudioStreamBufferSizeDefault(Chunk);
         stream = Raylib.LoadAudioStream(Synth.Rate, 32, 2);
@@ -114,21 +108,10 @@ sealed unsafe class Audio
         foreach (var v in voices[(int)s]) Raylib.StopSound(v);
     }
 
-    /// <summary>
-    /// Sets the background: how much of each chord is heard (chords), how loud root, fifth, octave, major and minor
-    /// third are (roles), how loud the sea is, and which realities sing how loudly.
-    /// </summary>
-    public void SetBackground(float[] chords, float[] roles, float sea, IEnumerable<(object Key, float Hue, float Level)> realities)
+    /// <summary>Sets the background: how loud the sea is, and which realities sing how loudly.</summary>
+    public void SetBackground(float sea, IEnumerable<(object Key, float Hue, float Level)> realities)
     {
         if (!ready) return;
-        for (int k = 0; k < droneFreqs.Length; k++)
-        {
-            float target = 0;
-            for (int c = 0; c < Synth.Chords.Length; c++)
-                for (int r = 0; r < roles.Length; r++)
-                    if (Synth.Chords[c][r] == droneFreqs[k]) target += chords[c] * roles[r];
-            oscillators[2 * k].Target = oscillators[2 * k + 1].Target = target / 2;
-        }
         oceanTarget = sea;
         foreach (var o in realityVoices.Values) o.Target = 0;
         foreach (var (key, hue, level) in realities)
@@ -169,7 +152,7 @@ sealed unsafe class Audio
                     float wobble = 1;
                     if (o.Vibrato) { o.Lfo += MathF.Tau * 4.5f / Synth.Rate; wobble = 1 + 0.003f * MathF.Sin(o.Lfo); }
                     o.Phase += step * wobble;
-                    mix[n] += (o.Vibrato ? MathF.Sin(o.Phase) + 0.1f * MathF.Sin(2 * o.Phase) : Synth.DroneWave(o.Phase)) * o.Gain;
+                    mix[n] += (MathF.Sin(o.Phase) + 0.1f * MathF.Sin(2 * o.Phase)) * o.Gain;
                 }
                 o.Phase %= MathF.Tau;
                 o.Lfo %= MathF.Tau;

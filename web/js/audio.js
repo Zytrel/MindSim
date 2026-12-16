@@ -1,22 +1,19 @@
 // Playing the sounds (Web Audio): short effects (computed once, see synth.js) and a quiet background:
-// deep chords that slowly move from home to the subdominant, home and the dominant, the sea far below, and,
-// very softly, one note for every running reality. The background runs through the echo of the same wide
-// room as the effects. Like Gui/Audio.cs of the desktop version.
+// slow breaths: now and then a chord swells up softly and fades away (moving from home to the subdominant,
+// home and the dominant), with quiet in between. Below, the sea far away and, very softly, one note for every
+// running reality, through the echo of the same wide room as the effects. Like Gui/Audio.cs of the desktop version.
 // Browsers only allow sound after the first click or key press, so everything starts then. The effects are
-// computed one after another in small steps, so that the page never stalls.
+// computed beside the page in a Web Worker (synthworker.js), so that the page never stalls; where that is
+// not possible, they are computed here, one per step.
 import * as S from './synth.js';
+import { MAKERS, ORDER, make } from './effects.js';
 
-export const Sfx = { Chime: 0, Knock: 1, Birth: 2, Gather: 3, Arrive: 4, Glitch: 5, PowerOff: 6, Sleep: 7, Wake: 8, Sparkle: 9, Echo: 10, Whoosh: 11, Touch: 12, Click: 13, Pluck: 14, Dim: 15, Glimmer: 16, Boom: 17, Awaken: 18 };
+export const Sfx = { Chime: 0, Knock: 1, Birth: 2, Gather: 3, Arrive: 4, Glitch: 5, PowerOff: 6, Sleep: 7, Wake: 8, Sparkle: 9, Echo: 10, Whoosh: 11, Touch: 12, Click: 13, Pluck: 14, Dim: 15, Glimmer: 16, Boom: 17, Awaken: 18, PadI: 19, PadIMinor: 20, PadIV: 21, PadIVMinor: 22, PadV: 23, PadVMinor: 24 };
 // Loudness of every effect (before distance and the master volume) and the shortest gap between two of the same kind.
-const VOLUME = [0.05, 0.06, 0.025, 0.06, 0.10, 0.04, 0.05, 0.03, 0.03, 0.03, 0.04, 0.03, 0.05, 0.05, 0.05, 0.035, 0.12, 0.35, 0.16];
-const MIN_GAP = [0.5, 0.5, 2, 0.4, 0.6, 0.4, 0.4, 2.5, 2.5, 1, 1.2, 0.4, 0.3, 0.04, 0.6, 1.5, 0, 0, 0];
+const VOLUME = [0.05, 0.06, 0.025, 0.06, 0.10, 0.04, 0.05, 0.03, 0.03, 0.03, 0.04, 0.03, 0.05, 0.05, 0.05, 0.035, 0.12, 0.35, 0.16, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09];
+const MIN_GAP = [0.5, 0.5, 2, 0.4, 0.6, 0.4, 0.4, 2.5, 2.5, 1, 1.2, 0.4, 0.3, 0.04, 0.6, 1.5, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const MASTER = 0.4, GLIDE = 0.4;   // gains glide to their target within about 0.4 s
 const DRY = 0.8, WET = 0.65;
-// The order in which the effects are computed: the ones needed first come first.
-const ORDER = [18, 13, 17, 16, 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6];
-const MAKERS = [S.chime, S.knock, S.birth, S.gather, S.arrive, S.glitch, S.powerOff, () => S.twoNotes(true), () => S.twoNotes(false),
-  S.sparkle, S.echo, S.whoosh, S.touch, S.click, S.pluck, S.dim, S.glimmer, S.boom, S.awaken];
-
 export class Audio {
   constructor() {
     this.ctx = null; this.ready = false; this.muted = false;
@@ -36,38 +33,42 @@ export class Audio {
       const ctx = this.ctx = new AC({ sampleRate: S.RATE });
       this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : MASTER; this.master.connect(ctx.destination);
       this.buffers = MAKERS.map(() => null);
-      // The background: every note of the chords once (shared notes only once), each played twice, slightly
-      // detuned, so that they beat slowly; dry and through the echo of the room.
+      // The background: the notes of the realities, dry and through the echo of the room.
       this.bed = ctx.createGain(); this.bed.gain.value = DRY; this.bed.connect(this.master);
       this.sing = ctx.createGain();
       this.sing.connect(this.bed);
       const echo = ctx.createConvolver(); echo.normalize = false; echo.buffer = this.stereo(S.roomEcho());
       const wet = ctx.createGain(); wet.gain.value = WET;
       this.sing.connect(echo); echo.connect(wet); wet.connect(this.master);
-      const real = new Float32Array(S.DRONE_WAVE.length), imag = new Float32Array(S.DRONE_WAVE);
-      this.droneWave = ctx.createPeriodicWave(real, imag, { disableNormalization: true });
       this.voiceWave = ctx.createPeriodicWave(new Float32Array(3), new Float32Array([0, 1, 0.1]), { disableNormalization: true });
-      const osc = (freq) => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.setPeriodicWave(this.droneWave); o.frequency.value = freq; g.gain.value = 0; o.connect(g); g.connect(this.sing); o.start();
-        return g;
-      };
-      this.droneFreqs = [...new Set(S.CHORDS.flat())];
-      this.drone = this.droneFreqs.map((f) => [osc(f), osc(f + 0.12)]);
       // The sea far below, over and over.
       this.sea = ctx.createGain(); this.sea.gain.value = 0; this.sea.connect(this.master);
-      const sea = ctx.createBufferSource(); sea.buffer = this.stereo(S.ocean()); sea.loop = true; sea.connect(this.sea); sea.start();
       this.ready = true;
-      // The effects, one per step.
-      let k = 0;
-      const next = () => {
-        if (k >= ORDER.length) return;
-        const s = ORDER[k++];
-        this.buffers[s] = this.stereo(MAKERS[s]());
-        setTimeout(next, 0);
-      };
-      setTimeout(next, 0);
+      this.compute();
     } catch (e) { this.ready = false; }
+  }
+
+  /** Has the effects (and the sea) computed, preferably in a Web Worker, and takes each one as it arrives. */
+  compute() {
+    const take = (job, data) => {
+      if (job !== 'ocean') { this.buffers[job] = this.stereo(data); return; }
+      const sea = this.ctx.createBufferSource(); sea.buffer = this.stereo(data); sea.loop = true; sea.connect(this.sea); sea.start();
+    };
+    let k = 0;
+    const here = () => {   // without a worker: one job per step
+      if (k >= ORDER.length) return;
+      const job = ORDER[k++];
+      take(job, make(job));
+      setTimeout(here, 0);
+    };
+    try {
+      // The single file (MindSim.html) carries the worker as text; served as modules, it is its own file.
+      const el = document.getElementById('synth-worker');
+      const worker = el ? new Worker(URL.createObjectURL(new Blob([el.textContent], { type: 'text/javascript' })))
+        : new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = (e) => { k++; take(e.data.job, e.data.data); };
+      worker.onerror = (e) => { e.preventDefault(); worker.terminate(); here(); };
+    } catch (e) { here(); }
   }
 
   /** A computed stereo sound (L R L R ...) as a buffer for Web Audio. */
@@ -99,18 +100,10 @@ export class Audio {
 
   stop(s) { if (!this.ready) return; for (const src of this.playing[s]) { try { src.stop(); } catch (e) { /* already stopped */ } } this.playing[s].clear(); }
 
-  /**
-   * Sets the background: how much of each chord is heard (chords), how loud root, fifth, octave, major and minor
-   * third are (roles), how loud the sea is, and which realities sing how loudly.
-   */
-  setBackground(chords, roles, sea, realities) {
+  /** Sets the background: how loud the sea is, and which realities sing how loudly. */
+  setBackground(sea, realities) {
     if (!this.ready) return;
     const ctx = this.ctx, now = ctx.currentTime;
-    this.droneFreqs.forEach((f, k) => {
-      let target = 0;
-      for (let c = 0; c < S.CHORDS.length; c++) for (let r = 0; r < roles.length; r++) if (S.CHORDS[c][r] === f) target += chords[c] * roles[r];
-      for (const g of this.drone[k]) g.gain.setTargetAtTime(target / 2, now, GLIDE);
-    });
     this.sea.gain.setTargetAtTime(sea, now, GLIDE);
     const seen = new Set();
     for (const { key, hue, level } of realities) {

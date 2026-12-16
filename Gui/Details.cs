@@ -23,6 +23,7 @@ namespace MindSim
         readonly List<Floater> floaters = new();
         readonly List<float> mindWaves = new();
         double lastBackgroundEvent;
+        float nextBreath = 4;
 
         /// <summary>Pentatonic steps: every reality has its own note, chosen by its color.</summary>
         static readonly float[] Steps = { 1f, 9 / 8f, 5 / 4f, 3 / 2f, 5 / 3f };
@@ -141,28 +142,29 @@ namespace MindSim
         }
 
         /// <summary>
-        /// The quiet background: deep chords that wander slowly from home to the subdominant, home and the dominant,
-        /// each note breathing at its own pace; a third that turns major or minor with the mood of all realities; the
-        /// sea far below; and a very soft note for every running reality (louder for the selected one, quieter in sleep).
+        /// The quiet background: every 11 to 17 seconds one breath, the chord of its time (home, subdominant, home,
+        /// dominant), major or minor with the mood of all realities, with quiet in between; the sea far below; and a
+        /// very soft note for every running reality (louder for the selected one, quieter in sleep).
         /// </summary>
         void UpdateBackground()
         {
             if (!audio.Ready) return;
             float t = viewTime, presence = Math.Clamp((introTime - AwakenAt) / 3, 0, 1);
-            var roles = new float[5];
-            for (int k = 0; k < 3; k++) roles[k] = Synth.DroneGains[k] * (0.75f + 0.25f * MathF.Sin(MathF.Tau * t / (17 + 6 * k) + k)) * presence;
-            var human = mind.Active.Where(i => !i.Alien).ToList();
-            float mood = human.Count == 0 ? 0 : (float)human.Average(i => i.Mindset);
-            roles[3] = (0.004f + 0.016f * Math.Clamp(mood * 2, 0, 1)) * presence;
-            roles[4] = 0.016f * Math.Clamp(-mood * 2, 0, 1) * presence;
+            if (presence >= 1 && t >= nextBreath)
+            {
+                var human = mind.Active.Where(i => !i.Alien).ToList();
+                float mood = human.Count == 0 ? 0 : (float)human.Average(i => i.Mindset);
+                audio.Play(Sfx.PadI + 2 * Synth.ChordAt(t) + (mood < -0.1f ? 1 : 0));
+                nextBreath = t + Rnd(11, 17);
+            }
             var voices = bubbles.Values.Where(b => !b.Returning).Select(b =>
             {
                 var i = b.Reality;
-                float level = i.Resting ? 0.0018f : i.NightMode > 0 ? 0.0015f : 0.003f * b.Light;
-                if (b == selected) level *= 2.5f;
+                float level = i.Resting ? 0.0012f : i.NightMode > 0 ? 0.001f : 0.002f * b.Light;
+                if (b == selected) level *= 3f;
                 return ((object)b, i.Physics.Hue, level * b.Size * presence);
             });
-            audio.SetBackground(Synth.ChordWeights(t), roles, 0.03f * presence, voices);
+            audio.SetBackground(0.02f * presence, voices);
         }
 
         // ---------------------------------------------------------------- particles

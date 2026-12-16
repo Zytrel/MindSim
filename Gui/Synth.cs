@@ -24,11 +24,11 @@ static class Synth
     /// <summary>State-variable filter: low, band and high pass of the same signal.</summary>
     sealed class Filter
     {
-        float low, band;
+        float low, band, lastCutoff = -1, f;
         public float Low, Band, High;
         public void Run(float input, float cutoff, float damping)
         {
-            float f = 2 * MathF.Sin(MathF.PI * MathF.Min(cutoff, Rate / 6f) / Rate);
+            if (cutoff != lastCutoff) { f = 2 * MathF.Sin(MathF.PI * MathF.Min(cutoff, Rate / 6f) / Rate); lastCutoff = cutoff; }
             Low = low + f * band;
             High = input - Low - damping * band;
             Band = band + f * High;
@@ -153,10 +153,11 @@ static class Synth
         for (int c = 0; c < 2; c++)
         {
             var first = new Filter(); var second = new Filter();
-            float lastIn = 0, lastOut = 0;
+            float lastIn = 0, lastOut = 0, cutoff = 0;
             for (int n = c; n < o.Length; n += 2)
             {
-                float t = n / 2 / (float)Rate, cutoff = 650 + 200 * MathF.Sin(MathF.Tau * 0.6f * t + c * 1.3f);
+                // The limit is set anew every 32 samples: that is smooth enough for a slow sway.
+                if (n / 2 % 32 == 0) cutoff = 650 + 200 * MathF.Sin(MathF.Tau * 0.6f * (n / 2) / Rate + c * 1.3f);
                 first.Run(o[n], cutoff, 1.4f);
                 second.Run(first.Low, cutoff, 1.4f);
                 float x = second.Low;
@@ -444,39 +445,45 @@ static class Synth
     // ---------------------------------------------------------------- the quiet background
 
     /// <summary>
-    /// The chords of the background, deep down: tonic (D), subdominant (G) and dominant (A). Every chord has a root,
-    /// a fifth, an octave, and a major and a minor third; which third is heard depends on the mood of the realities.
-    /// Notes that two chords share are the same note, so they simply stay when the chord changes.
+    /// The chords of the background: tonic (D), subdominant (G) and dominant (A), in a warm, middle register.
+    /// Each has a root, a fifth, an octave, a major and a minor third, and a high fifth on top.
     /// </summary>
-    public static readonly float[][] Chords =
+    public static readonly float[][] PadChords =
     {
-        new[] { 36.71f, 55f, 73.42f, 92.5f, 87.31f },      // D1 A1 D2, F#2 / F2
-        new[] { 49f, 73.42f, 98f, 123.47f, 116.54f },      // G1 D2 G2, B2 / Bb2
-        new[] { 55f, 82.41f, 110f, 138.59f, 130.81f },     // A1 E2 A2, C#3 / C3
+        new[] { 73.42f, 110f, 146.83f, 185f, 174.61f, 220f },        // D2 A2 D3, F#3 / F3, A3
+        new[] { 98f, 146.83f, 196f, 246.94f, 233.08f, 293.66f },     // G2 D3 G3, B3 / Bb3, D4
+        new[] { 110f, 164.81f, 220f, 277.18f, 261.63f, 329.63f },    // A2 E3 A3, C#4 / C4, E4
     };
-    /// <summary>The loudness of root, fifth and octave.</summary>
-    public static readonly float[] DroneGains = { 0.016f, 0.012f, 0.008f };
     /// <summary>The way through the chords: home, subdominant, home, dominant, and again from the start.</summary>
     public static readonly int[] Progression = { 0, 1, 0, 2 };
-    /// <summary>Every chord lasts this long (seconds), and the last part of it slowly flows into the next one.</summary>
-    public const float ChordLength = 24, ChordBlend = 10;
+    /// <summary>Every chord is the one of its time for this long (seconds).</summary>
+    public const float ChordLength = 26;
 
-    /// <summary>How much of each chord is heard at time t (they always add up to 1).</summary>
-    public static float[] ChordWeights(float t)
+    /// <summary>Which chord belongs to time t.</summary>
+    public static int ChordAt(float t) => Progression[(int)MathF.Floor(t / ChordLength) % Progression.Length];
+
+    /// <summary>
+    /// One breath of the background: a chord that swells up softly over four seconds, its notes entering one
+    /// after another, and then fades away slowly into the room. No steady tone: between two breaths it is quiet.
+    /// </summary>
+    public static float[] Pad(int chord, bool minor)
     {
-        var w = new float[Chords.Length];
-        int step = (int)MathF.Floor(t / ChordLength);
-        float within = t - step * ChordLength;
-        int now = Progression[step % Progression.Length], next = Progression[(step + 1) % Progression.Length];
-        float blend = Smooth(Math.Clamp((within - (ChordLength - ChordBlend)) / ChordBlend, 0, 1));
-        w[now] += 1 - blend;
-        w[next] += blend;
-        return w;
+        var o = Buffer(12);
+        var c = PadChords[chord];
+        float[] notes = { c[0], c[1], c[2], minor ? c[4] : c[3], c[5] };
+        float[] gains = { 1, 0.7f, 0.6f, 0.5f, 0.3f };
+        for (int k = 0; k < notes.Length; k++)
+        {
+            int s0 = (int)(0.35f * k * Rate);
+            for (int n = s0; n < o.Length; n++)
+            {
+                float t = (n - s0) / (float)Rate, w = MathF.Tau * notes[k] * t;
+                float env = t < 4 ? Smooth(t / 4) : MathF.Exp(-(t - 4) / 2.4f);
+                o[n] += gains[k] * (MathF.Sin(w) + 0.12f * MathF.Sin(2 * w)) * env;
+            }
+        }
+        return Finish(o, 0.8f);
     }
-
-    /// <summary>The tone color of the background: a sine with a little of the octave and the twelfth, so that even the
-    /// deepest notes can be heard on small speakers.</summary>
-    public static float DroneWave(float phase) => MathF.Sin(phase) + 0.25f * MathF.Sin(2 * phase) + 0.08f * MathF.Sin(3 * phase);
 
     /// <summary>
     /// The sea far below: deep, slowly swelling noise, in stereo (L R L R ...), 16 seconds long and seamless

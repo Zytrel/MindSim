@@ -5,10 +5,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const dir = dirname(fileURLToPath(import.meta.url));
-const js = (await build({ entryPoints: [join(dir, 'js/main.js')], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020' })).outputFiles[0].text;
+const pack = async (entry) => (await build({ entryPoints: [join(dir, entry)], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', logLevel: 'error' })).outputFiles[0].text;
+const js = await pack('js/main.js');
+// The worker that computes the sounds travels along as text (see audio.js).
+const worker = await pack('js/synthworker.js');
 let html = readFileSync(join(dir, 'index.html'), 'utf8');
 const css = readFileSync(join(dir, 'style.css'), 'utf8');
 html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}\n</style>`)
-  .replace('<script type="module" src="js/main.js"></script>', () => `<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`);
+  .replace('<script type="module" src="js/main.js"></script>', () =>
+    `<script type="text/js-worker" id="synth-worker">\n${worker.replace(/<\/script/gi, '<\\/script')}\n</script>\n` +
+    `<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`);
 writeFileSync(join(dir, 'MindSim.html'), html);
 console.log('MindSim.html', (html.length / 1024).toFixed(0), 'KB');
