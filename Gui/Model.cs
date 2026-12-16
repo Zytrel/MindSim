@@ -81,6 +81,8 @@ class Reality
     public int Ending { get; }                    // which of the possible life evenings was drawn
     public Txt PhaseName => HasPhases ? Course.PhaseName(Phase, Ending) : Txt.Empty;
     public Txt Stage => HasPhases ? Course.Stage(Phase, Ending) : Txt.Empty;
+    /// <summary>The surroundings this life is in right now (prison, street …). This reality is always settled.</summary>
+    public Setting Setting => HasPhases ? Course.SettingAt(Phase, Ending) : Setting.Settled;
     public Physics Physics { get; }
     public bool IsThis { get; }               // the reality that is "you" right now
     public State State { get; private set; } = State.Awake;

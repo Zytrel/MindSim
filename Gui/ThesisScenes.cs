@@ -1,0 +1,480 @@
+// A small animated picture below every thesis, showing what the thesis says. The web version draws the same
+// pictures (web/js/thesisscenes.js). Every picture runs in a loop, is drawn from simple shapes and light,
+// and fades in after the text has settled.
+using System.Numerics;
+using Raylib_cs;
+
+namespace MindSim
+{
+    partial class View
+    {
+        // ---------------------------------------------------------------- drawing helpers
+
+        static Color Hsv(float hue, float sat, float val, float a) => Alpha(Raylib.ColorFromHSV((hue % 360 + 360) % 360, sat, val), a);
+
+        /// <summary>A soft glow: light that fades from the middle to the edge (additive), with a brighter core.</summary>
+        static void Glow(Vector2 p, float r, Color c, float a)
+        {
+            if (a <= 0.003f || r <= 0) return;
+            Raylib.BeginBlendMode(BlendMode.Additive);
+            Raylib.DrawCircleGradient(p, r, Alpha(c, a * 0.5f), Alpha(c, 0));
+            Raylib.DrawCircleGradient(p, r * 0.45f, Alpha(c, a * 0.5f), Alpha(c, 0));
+            Raylib.EndBlendMode();
+        }
+
+        static void Ring(Vector2 p, float r, float width, Color c) { if (r > 0.5f && c.A > 0) Raylib.DrawRing(p, MathF.Max(0, r - width / 2), r + width / 2, 0, 360, 64, c); }
+        static void Arc(Vector2 p, float r, float width, float from, float to, Color c) { if (r > 0.5f && c.A > 0 && to > from) Raylib.DrawRing(p, MathF.Max(0, r - width / 2), r + width / 2, from, to, 48, c); }
+        static void Line(Vector2 a, Vector2 b, float width, Color c) { if (c.A > 0) Raylib.DrawLineEx(a, b, width, c); }
+        static void Dot(Vector2 p, float r, Color c) { if (c.A > 0 && r > 0) Raylib.DrawCircleV(p, r, c); }
+
+        /// <summary>A reality as a bubble: a pale shell, a rim and a few particles moving inside.</summary>
+        void SceneBubble(Vector2 p, float r, float hue, float a, float t, int seed, float light = 1, bool frozen = false)
+        {
+            if (a <= 0.003f || r < 1) return;
+            Dot(p, r, Hsv(hue, 0.5f, 0.6f * light, 0.16f * a));
+            Ring(p, r, 1.4f, Hsv(hue, 0.35f, light, 0.65f * a));
+            for (int k = 0; k < 7; k++)
+            {
+                float time = frozen ? 0 : t;
+                float ang = Hash(seed, k) * MathF.Tau + time * (0.6f + Hash(seed, k + 9)) * (k % 2 == 0 ? 1 : -1);
+                float d = r * (0.2f + 0.55f * Hash(seed, k + 20));
+                Dot(p + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * d, MathF.Max(1.2f, r * 0.07f), Hsv(hue, 0.7f, light, 0.9f * a));
+            }
+        }
+
+        /// <summary>The Mind: a warm, bright ball of light.</summary>
+        static void SceneMind(Vector2 p, float r, float a, float pulse = 0)
+        {
+            Glow(p, r * (2.6f + pulse), new Color(255, 200, 140, 255), 0.35f * a);
+            Dot(p, r * (1 + 0.15f * pulse), Alpha(new Color(255, 245, 225, 255), a));
+        }
+
+        // ---------------------------------------------------------------- the pictures
+
+        /// <summary>Draws the picture for thesis k into the stage (a rectangle in logical pixels).</summary>
+        void DrawThesisScene(int k, Rectangle stage, float time, float a)
+        {
+            if (a <= 0.003f || stage.Height < 50) return;
+            var c = new Vector2(stage.X + stage.Width / 2, stage.Y + stage.Height / 2);
+            float u = stage.Height / 2, t = time;
+            Raylib.BeginScissorMode((int)(stage.X * ui), (int)(stage.Y * ui), (int)(stage.Width * ui), (int)(stage.Height * ui));
+            switch (k)
+            {
+                case 0: SceneSimulation(c, u, t, a); break;
+                case 1: SceneParallel(c, u, t, a, stage); break;
+                case 2: SceneQuantum(c, u, t, a); break;
+                case 3: SceneClocks(c, u, t, a); break;
+                case 4: SceneLaws(c, u, t, a); break;
+                case 5: SceneSleep(c, u, t, a); break;
+                case 6: SceneResult(c, u, t, a); break;
+                case 7: SceneBluescreen(c, u, t, a); break;
+                case 8: SceneLightBalls(c, u, t, a); break;
+                case 9: SceneMindset(c, u, t, a); break;
+                case 10: SceneProof(c, u, t, a); break;
+                default: SceneMore(c, u, t, a); break;
+            }
+            Raylib.EndScissorMode();
+        }
+
+        /// <summary>1: We start inside one reality, then the view pulls back: it is one of many, all computed by the Mind.</summary>
+        void SceneSimulation(Vector2 c, float u, float t, float a)
+        {
+            float zoom = 1 + 5 * (1 - Smooth(Math.Clamp((t - 1.2f) / 5f, 0, 1)));
+            var mine = c + new Vector2(u * 1.15f, -u * 0.25f);
+            Vector2 Map(Vector2 p) => c + (p - c - (mine - c) * (zoom - 1) / zoom * 1.2f) * zoom;
+            float reveal = Smooth(Math.Clamp((t - 2.5f) / 3f, 0, 1));
+            for (int k = 0; k < 7; k++)
+            {
+                float ang = k * MathF.Tau / 7 + t * 0.05f + 0.4f;
+                var p = c + new Vector2(MathF.Cos(ang) * u * 1.9f, MathF.Sin(ang) * u * 0.62f);
+                Line(Map(c), Map(p), 1, Hsv(30 + k * 47, 0.4f, 1, 0.18f * a * reveal));
+                SceneBubble(Map(p), u * 0.17f * zoom, 30 + k * 47, a * reveal, t, k + 3);
+            }
+            Line(Map(c), Map(mine), 1.2f, Alpha(Blue, 0.4f * a));
+            SceneMind(Map(c), u * 0.32f * zoom, a * reveal, 0.15f * MathF.Sin(t * 1.3f));
+            SceneBubble(Map(mine), u * 0.2f * zoom, 205, a, t, 1);
+            Ring(Map(mine), u * 0.27f * zoom, 1.2f, Alpha(Blue, 0.7f * a));
+        }
+
+        /// <summary>2: Realities without end: rows of bubbles coming out of the depth, more and more of them.</summary>
+        void SceneParallel(Vector2 c, float u, float t, float a, Rectangle stage)
+        {
+            for (int layer = 5; layer >= 0; layer--)
+            {
+                float z = layer - (t * 0.35f % 1);   // drifts towards the viewer
+                if (z < -0.2f) continue;
+                float scale = 1 / (1 + z * 0.9f), fade = Math.Clamp(1.1f - z * 0.2f, 0, 1) * Math.Clamp((z + 0.2f) * 3, 0, 1);
+                float r = u * 0.26f * scale, spacing = r * 3.4f;
+                int count = (int)(stage.Width / spacing) + 2;
+                float y = c.Y - u * 0.55f + u * 1.45f * scale;
+                for (int k = -count / 2; k <= count / 2; k++)
+                {
+                    int id = layer * 31 + k + (int)(t * 0.35f) * 7;
+                    var p = new Vector2(c.X + k * spacing + (layer % 2) * spacing / 2, y);
+                    SceneBubble(p, r, Hash(id, 5) * 360, a * fade, t, id);
+                }
+            }
+            Glow(new Vector2(c.X, c.Y - u * 0.55f), u * 0.7f, new Color(170, 190, 255, 255), 0.25f * a);
+        }
+
+        /// <summary>3: Two realities far apart. A wave travels between them, and when it arrives, a thought circles in the other one.</summary>
+        void SceneQuantum(Vector2 c, float u, float t, float a)
+        {
+            var left = c - new Vector2(u * 1.9f, 0);
+            var right = c + new Vector2(u * 1.9f, 0);
+            float cycle = t % 4.8f;
+            bool toRight = (int)(t / 4.8f) % 2 == 0;
+            var (from, to) = toRight ? (left, right) : (right, left);
+            float travel = Math.Clamp((cycle - 0.4f) / 2.2f, 0, 1);
+            var turquoise = new Color(80, 240, 255, 255);
+            var across = new Vector2(0, 1);
+            Vector2 old = from;
+            for (int s = 1; s <= 60; s++)
+            {
+                float v = s / 60f;
+                var p = Vector2.Lerp(from, to, v) + across * (MathF.Sin(v * 26 - t * 8) * 6 * MathF.Sin(v * MathF.PI) - MathF.Sin(v * MathF.PI) * u * 0.35f);
+                float bright = MathF.Max(0, 1 - MathF.Abs(v - travel) * 5) * (travel > 0 && travel < 1 ? 1 : 0);
+                Line(old, p, 1.4f, Alpha(turquoise, (0.12f + 0.8f * bright) * a));
+                old = p;
+            }
+            float arrived = Math.Clamp((cycle - 2.6f) / 2f, 0, 1);
+            SceneBubble(left, u * 0.42f, 200, a, t, 11);
+            SceneBubble(right, u * 0.42f, 320, a, t, 12);
+            if (arrived > 0 && arrived < 1)
+            {
+                Glow(to, u * 0.6f * (1 + arrived * 0.4f), turquoise, 0.4f * (1 - arrived) * a);
+                for (int k = 0; k < 6; k++)
+                {
+                    float ang = t * 2.4f - k * 0.16f;
+                    Dot(to + new Vector2(MathF.Cos(ang), MathF.Sin(ang) * 0.5f) * u * 0.58f, k == 0 ? 3 : 2.2f * (1 - k / 7f), Alpha(new Color(130, 220, 240, 255), a * MathF.Min(1, (1 - arrived) * 3) * (k == 0 ? 1 : 0.6f)));
+                }
+            }
+            // Entangled spins: always opposite, flipping together.
+            bool up = (int)(t * 0.8f) % 2 == 0;
+            foreach (var (p, spin) in new[] { (left, up), (right, !up) })
+            {
+                var tip = p + new Vector2(0, (spin ? -1 : 1) * u * 0.25f);
+                Line(p, tip, 1.5f, Alpha(turquoise, 0.8f * a));
+                Line(tip, tip + new Vector2(-4, spin ? 5 : -5), 1.5f, Alpha(turquoise, 0.8f * a));
+                Line(tip, tip + new Vector2(4, spin ? 5 : -5), 1.5f, Alpha(turquoise, 0.8f * a));
+            }
+        }
+
+        /// <summary>4: There is no shared clock. Every reality has its own, each running at its own, changing pace. One sleeps.</summary>
+        void SceneClocks(Vector2 c, float u, float t, float a)
+        {
+            float[] speeds = { 0.35f, 1.4f, 0.8f, 0f, 2.3f };
+            float r = u * 0.42f, gap = MathF.Min(u * 1.25f, r * 3f);
+            for (int k = 0; k < speeds.Length; k++)
+            {
+                var p = c + new Vector2((k - 2) * gap, 0);
+                float hue = 30 + k * 70;
+                // Each clock runs in its own rhythm, sometimes faster, sometimes slower.
+                float time = speeds[k] * (t + 0.6f * MathF.Sin(t * (0.7f + k * 0.3f) + k));
+                Dot(p, r, Hsv(hue, 0.4f, 0.4f, 0.25f * a));
+                Ring(p, r, 1.6f, Hsv(hue, 0.35f, 1, 0.7f * a));
+                for (int m = 0; m < 12; m++)
+                {
+                    float ang = m * MathF.Tau / 12;
+                    var dir = new Vector2(MathF.Cos(ang), MathF.Sin(ang));
+                    Line(p + dir * r * 0.82f, p + dir * r * 0.95f, 1, Hsv(hue, 0.3f, 1, 0.5f * a));
+                }
+                float hand = time * 1.6f - MathF.PI / 2 + k;
+                Line(p, p + new Vector2(MathF.Cos(hand), MathF.Sin(hand)) * r * 0.78f, 2, Alpha(Color.White, 0.9f * a));
+                float small = time * 0.13f - MathF.PI / 2 + k * 2;
+                Line(p, p + new Vector2(MathF.Cos(small), MathF.Sin(small)) * r * 0.5f, 2.5f, Hsv(hue, 0.4f, 1, 0.9f * a));
+                Dot(p, 2.5f, Alpha(Color.White, a));
+                if (speeds[k] == 0)
+                    for (int z = 0; z < 2; z++)
+                    {
+                        float rise = (t * 0.5f + z * 0.5f) % 1;
+                        Text("z", p.X + r * 0.7f + rise * 14, p.Y - r * 0.6f - rise * 26, 12 + rise * 8, Alpha(new Color(170, 190, 255, 255), MathF.Sin(rise * MathF.PI) * a));
+                    }
+            }
+        }
+
+        /// <summary>5: Three realities with different laws: light, heavy, ours. Ours stays fixed, the others could be anything.</summary>
+        void SceneLaws(Vector2 c, float u, float t, float a)
+        {
+            float r = u * 0.72f, gap = MathF.Min(u * 2.1f, r * 2.9f);
+            for (int b = 0; b < 3; b++)
+            {
+                var p = c + new Vector2((b - 1) * gap, -u * 0.08f);
+                bool ours = b == 1;
+                float hue = ours ? 205 : b == 0 ? 120 : 15;
+                // Gravity: ours fixed at 9.81, the others change their parameters now and then.
+                int epoch = (int)(t / 2.2f);
+                float g = ours ? 9.81f : b == 0 ? 0.5f + 4 * Hash(epoch, 70) : 15 + 12 * Hash(epoch, 71);
+                Dot(p, r, Hsv(hue, 0.5f, 0.6f, 0.15f * a));
+                Ring(p, r, ours ? 2 : 1.4f, Hsv(hue, 0.35f, 1, (ours ? 0.85f : 0.55f) * a));
+                for (int k = 0; k < 9; k++)
+                {
+                    // Bouncing particles: high and slow when gravity is weak, low and fast when it is strong.
+                    float height = r * 1.2f / MathF.Sqrt(g * 0.4f + 0.4f), omega = MathF.Sqrt(g) * 0.9f;
+                    float x = (Hash(k, b + 40) - 0.5f) * r * 1.2f;
+                    float y = r * 0.7f - MathF.Min(r * 1.35f, height * MathF.Abs(MathF.Sin(t * omega + Hash(k, b + 50) * 6)));
+                    Dot(p + new Vector2(x, y), MathF.Max(1.5f, r * 0.06f), Hsv(hue, 0.7f, 1, 0.9f * a));
+                }
+                string label = $"g = {g:0.00}".Replace('.', Lang.English ? '.' : ',');
+                Text(label, p.X - TextWidth(label, 14) / 2, p.Y + r + 6, 14, ours ? Alpha(Gold, a) : Alpha(Gray, a * (0.6f + 0.4f * MathF.Abs(MathF.Sin(t * 3)))));
+            }
+        }
+
+        /// <summary>6: A reality lives, counts its cycles, falls asleep: everything stops, the count stands still. Then it wakes up.</summary>
+        void SceneSleep(Vector2 c, float u, float t, float a)
+        {
+            const float period = 9;
+            float p = t % period;
+            int round = (int)(t / period);
+            float sleep = p < 4 ? 0 : p < 4.8f ? Smooth((p - 4) / 0.8f) : p < 7.6f ? 1 : 1 - Smooth((p - 7.6f) / 0.8f);
+            float awakeTime = MathF.Min(p, 4) + MathF.Max(0, p - 8.4f);
+            int cycle = 12 + round * 12 + (int)(awakeTime * 2.5f);
+            var centre = c - new Vector2(u * 0.4f, 0);
+            float r = u * 0.75f * (1 + 0.04f * sleep * MathF.Sin(t * 1.4f));
+            float light = 1 - 0.65f * sleep;
+            Dot(centre, r, Hsv(205, 0.5f, 0.6f * light, 0.16f * a));
+            Ring(centre, r, 1.6f, Alpha(Brighten(Mix(new Color(150, 200, 255, 255), new Color(110, 130, 255, 255), sleep), 0.4f + 0.6f * light), 0.7f * a));
+            Glow(centre, r * 1.2f, new Color(110, 130, 255, 255), 0.25f * sleep * a);
+            for (int k = 0; k < 12; k++)
+            {
+                float ang = Hash(k, 60) * MathF.Tau + awakeTime * (0.8f + Hash(k, 61)) * (k % 2 == 0 ? 1 : -1);
+                var moving = centre + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * r * (0.2f + 0.6f * Hash(k, 62));
+                var resting = centre + new Vector2((Hash(k, 63) - 0.5f) * r * 1.1f, r * (0.72f - 0.12f * Hash(k, 64)));
+                Dot(Vector2.Lerp(moving, resting, sleep), MathF.Max(1.5f, r * 0.06f), Hsv(205, 0.7f, light, 0.9f * a));
+            }
+            for (int z = 0; z < 3 && sleep > 0.5f; z++)
+            {
+                float rise = (t * 0.45f + z / 3f) % 1;
+                Text("z", centre.X + r * 0.75f + rise * 18, centre.Y - r * 0.5f - rise * 30, 13 + rise * 10, Alpha(new Color(170, 190, 255, 255), MathF.Sin(rise * MathF.PI) * sleep * a));
+            }
+            // The count of cycles: it stops while the reality sleeps.
+            var info = new Vector2(c.X + u * 0.75f, c.Y - 22);
+            Text($"{L("Zyklus", "Cycle")} {cycle}", info.X, info.Y, 22, Alpha(sleep > 0.5f ? Gray : Ivory, a));
+            Text(sleep > 0.5f ? L("pausiert", "paused") : L("läuft", "running"), info.X, info.Y + 30, 15, Alpha(sleep > 0.5f ? new Color(150, 165, 255, 255) : Gold, a));
+            if (sleep > 0.5f)
+            {
+                Raylib.DrawRectangleRec(new Rectangle(info.X + 90, info.Y + 32, 4, 14), Alpha(new Color(150, 165, 255, 255), a));
+                Raylib.DrawRectangleRec(new Rectangle(info.X + 98, info.Y + 32, 4, 14), Alpha(new Color(150, 165, 255, 255), a));
+            }
+        }
+
+        /// <summary>7: A life comes full circle, contracts into a ball of light, and its result travels to the Mind. Then a new one begins.</summary>
+        void SceneResult(Vector2 c, float u, float t, float a)
+        {
+            const float period = 8;
+            float p = t % period;
+            var mindPos = c + new Vector2(u * 1.7f, 0);
+            var life = c - new Vector2(u * 1.3f, 0);
+            float progress = Math.Clamp(p / 4.2f, 0, 1);
+            float contract = Smooth(Math.Clamp((p - 4.4f) / 0.9f, 0, 1));
+            float travel = Smooth(Math.Clamp((p - 5.3f) / 1.4f, 0, 1));
+            float arrived = p > 6.7f ? 1 - Math.Clamp((p - 6.7f) / 1.3f, 0, 1) : 0;
+            float hue = Hash((int)(t / period), 80) * 360;
+            SceneMind(mindPos, u * 0.38f, a, arrived * 0.6f);
+            if (arrived > 0) Ring(mindPos, u * 0.38f * (1.2f + 2.2f * (1 - arrived)), 2, Alpha(new Color(255, 220, 170, 255), arrived * 0.6f * a));
+            Line(life, mindPos, 1, Hsv(hue, 0.4f, 0.9f, 0.2f * a * (1 - travel)));
+            float r = u * 0.6f * (1 - contract) * Smooth(Math.Clamp(p / 0.6f, 0, 1));
+            SceneBubble(life, r, hue, a, t, (int)(t / period));
+            // The ring of life fills up.
+            if (contract < 1) Arc(life, u * 0.72f, 2, -90, -90 + 360 * progress, Hsv(hue, 0.4f, 1, 0.8f * a * (1 - contract)));
+            if (contract > 0 && travel < 1)
+            {
+                var ball = Vector2.Lerp(life, mindPos, travel);
+                Glow(ball, u * 0.35f, new Color(255, 240, 210, 255), 0.6f * a);
+                Dot(ball, 3 + 4 * contract, Alpha(Color.White, a));
+            }
+            if (contract > 0 && contract < 1) Glow(life, u * (0.4f + 0.8f * contract), new Color(255, 235, 200, 255), 0.5f * contract * a);
+        }
+
+        /// <summary>8: A life stops before its time: it freezes, turns blue, goes out like an old screen. Nothing reaches the Mind.</summary>
+        void SceneBluescreen(Vector2 c, float u, float t, float a)
+        {
+            const float period = 8;
+            float p = t % period;
+            var mindPos = c + new Vector2(u * 1.7f, 0);
+            var life = c - new Vector2(u * 1.3f, 0);
+            float frozen = p > 2.4f ? 1 : 0, appear = Smooth(Math.Clamp(p / 0.6f, 0, 1));
+            float off = Math.Clamp((p - 5f) / 0.9f, 0, 1);
+            SceneMind(mindPos, u * 0.38f, a * 0.85f);
+            // The thread to the Mind tears when the reality freezes.
+            if (frozen == 0) Line(life, mindPos, 1, Alpha(new Color(150, 170, 220, 255), 0.25f * a));
+            else
+            {
+                Line(life, Vector2.Lerp(life, mindPos, 0.3f), 1, Alpha(new Color(150, 170, 220, 255), 0.2f * a * (1 - off)));
+                Line(Vector2.Lerp(life, mindPos, 0.55f), mindPos, 1, Alpha(new Color(150, 170, 220, 255), 0.12f * a));
+            }
+            float progress = MathF.Min(p, 2.4f) / 6f;
+            if (frozen == 0)
+            {
+                SceneBubble(life, u * 0.6f * appear, 280, a, t, 5);
+                Arc(life, u * 0.72f, 2, -90, -90 + 360 * progress, Hsv(280, 0.4f, 1, 0.8f * a));
+                return;
+            }
+            // The blue screen: it switches on, flickers, then contracts to a line and a dot.
+            float height = off < 0.6f ? 1 - Smooth(off / 0.6f) * 0.985f : 0.015f;
+            float width = off < 0.6f ? 1 : 1 - Smooth((off - 0.6f) / 0.4f);
+            float w = u * 1.3f * width, h = u * 0.9f * height;
+            if (off < 1 && w > 1)
+            {
+                bool flicker = p < 2.6f && ((int)(t * 30) & 1) == 0;
+                Raylib.DrawRectangleRec(new Rectangle(life.X - w / 2, life.Y - h / 2, w, h), Alpha(BluescreenBlue, (flicker ? 0.4f : 0.92f) * a));
+                if (height > 0.6f)
+                {
+                    Text(":(", life.X - w / 2 + w * 0.1f, life.Y - h / 2 + h * 0.08f, u * 0.32f, Alpha(Color.White, a));
+                    Text(L("kein Ergebnis", "no result"), life.X - w / 2 + w * 0.1f, life.Y - h / 2 + h * 0.58f, 13, Alpha(new Color(200, 220, 255, 255), a));
+                }
+            }
+            else if (off >= 1 && p < 6.6f) Dot(life, 2.5f * (1 - (p - 5.9f) / 0.7f), Alpha(new Color(220, 235, 255, 255), a));
+            Arc(life, u * 0.72f, 2, -90, -90 + 360 * progress, Alpha(BluescreenBlue, 0.7f * a * (1 - off)));
+        }
+
+        /// <summary>9: Bright balls of light practising: threads of light fly between them, some hit gently, some too hard, some miss.</summary>
+        void SceneLightBalls(Vector2 c, float u, float t, float a)
+        {
+            const int n = 5;
+            Vector2 Pos(int k) => c + new Vector2((k - 2) * u * 1.05f, MathF.Sin(k * 1.7f + t * 0.4f) * u * 0.35f);
+            float[] wobble = new float[n];
+            // A new attempt every 1.1 seconds; the last few are still visible.
+            int now = (int)(t / 1.1f);
+            for (int j = now - 2; j <= now; j++)
+            {
+                if (j < 0) continue;
+                int from = (int)(Hash(j, 90) * n) % n, to = (from + 1 + (int)(Hash(j, 91) * (n - 1))) % n;
+                bool hit = Hash(j, 92) > 0.35f;
+                float strength = 0.4f + 1.2f * Hash(j, 93);
+                float f = (t - j * 1.1f) / 0.9f;
+                if (f < 0 || f > 2) continue;
+                var aPos = Pos(from);
+                var bPos = Pos(to) + (hit ? Vector2.Zero : new Vector2(0, (Hash(j, 94) > 0.5f ? 1 : -1) * u * 0.7f));
+                if (f < 1)
+                {
+                    float head = Smooth(f);
+                    var color = Hsv(Hash(from, 95) * 360, 0.3f, 1, 1);
+                    for (int s = 0; s < 10; s++)
+                    {
+                        float v = MathF.Max(0, head - 0.3f) + (head - MathF.Max(0, head - 0.3f)) * s / 9f;
+                        var p = Vector2.Lerp(aPos, bPos, v) - new Vector2(0, MathF.Sin(v * MathF.PI) * u * 0.45f);
+                        Dot(p, 1 + 2.5f * s / 9f, Alpha(color, a * s / 9f * (hit ? 1 : 1 - MathF.Max(0, f - 0.6f) / 0.4f)));
+                    }
+                }
+                else if (hit)
+                {
+                    float d = f - 1;
+                    wobble[to] += MathF.Sin(d * 18) * MathF.Exp(-d * 4) * strength * u * 0.08f;
+                    Glow(Pos(to), u * 0.5f, Color.White, 0.3f * (1 - d) * a);
+                }
+            }
+            for (int k = 0; k < n; k++)
+            {
+                var p = Pos(k) + new Vector2(wobble[k], 0);
+                var color = Hsv(Hash(k, 95) * 360, 0.25f, 1, 1);
+                Glow(p, u * 0.5f, color, 0.35f * a);
+                Dot(p, u * 0.16f, Alpha(Brighten(color, 1.1f), a));
+            }
+        }
+
+        /// <summary>10: The mindset rises and falls. With it, what happens around the reality turns golden or red, though it does nothing for it.</summary>
+        void SceneMindset(Vector2 c, float u, float t, float a)
+        {
+            float m = MathF.Sin(t * 0.45f) * 0.9f;
+            var centre = c + new Vector2(u * 0.6f, 0);
+            var color = MindsetColor(m);
+            // The bar on the left.
+            float bx = c.X - u * 2.2f, bw = u * 1.6f, by = c.Y;
+            Text("Mindset", bx, by - 30, 15, Alpha(Ivory, a));
+            Raylib.DrawRectangleRec(new Rectangle(bx, by, bw, 8), Alpha(new Color(40, 42, 60, 255), a));
+            float mid = bx + bw / 2, l = m * bw / 2;
+            Raylib.DrawRectangleRec(new Rectangle(MathF.Min(mid, mid + l), by, MathF.Abs(l), 8), Alpha(color, a));
+            Dot(new Vector2(mid + l, by + 4), 7, Alpha(Color.White, a));
+            Dot(new Vector2(mid + l, by + 4), 4.5f, Alpha(color, a));
+            string chance = L($"Chance auf Gutes: {0.5f + 0.45f * m:P0}", $"Chance of good: {0.5f + 0.45f * m:P0}");
+            Text(chance, bx, by + 18, 13, Alpha(Gray, a));
+            // The reality with its aura.
+            Glow(centre, u * 1.1f, color, 0.35f * MathF.Abs(m) * a);
+            SceneBubble(centre, u * 0.55f, 205, a, t, 21);
+            // Events coming out of nowhere: every 0.3 seconds one, golden or red depending on the mindset.
+            int now = (int)(t / 0.3f);
+            for (int j = now - 6; j <= now; j++)
+            {
+                if (j < 0) continue;
+                float age = (t - j * 0.3f) / 1.8f;
+                if (age < 0 || age > 1) continue;
+                float mAt = MathF.Sin(j * 0.3f * 0.45f) * 0.9f;
+                bool good = Hash(j, 97) < 0.5f + 0.45f * mAt;
+                float ang = Hash(j, 98) * MathF.Tau;
+                var start = centre + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * u * 1.4f;
+                var p = Vector2.Lerp(start, centre, Smooth(MathF.Min(1, age * 1.6f)) * 0.55f);
+                var ec = good ? new Color(255, 210, 100, 255) : new Color(240, 90, 90, 255);
+                float vis = MathF.Sin(age * MathF.PI);
+                Glow(p, 9, ec, 0.5f * vis * a);
+                Text(good ? "+" : "−", p.X - 4, p.Y - 10, 16, Alpha(ec, vis * a));
+            }
+        }
+
+        /// <summary>11: Something that has no words here: a shape that keeps changing, surrounded by signs that cannot be read.</summary>
+        void SceneProof(Vector2 c, float u, float t, float a)
+        {
+            // The shape morphs between a circle, a triangle, a square and a star, each only an analogy.
+            float phase = t * 0.35f;
+            int from = (int)phase % 4, to = (from + 1) % 4;
+            float mix = Smooth(phase - MathF.Floor(phase));
+            float Radius(int shape, float ang) => shape switch
+            {
+                0 => 1,
+                1 => MathF.Cos(MathF.PI / 3) / MathF.Cos((ang % (MathF.Tau / 3)) - MathF.PI / 3),
+                2 => MathF.Cos(MathF.PI / 4) / MathF.Cos((ang % (MathF.Tau / 4)) - MathF.PI / 4),
+                _ => 0.65f + 0.35f * MathF.Cos(ang * 5),
+            };
+            for (int layer = 0; layer < 3; layer++)
+            {
+                float rot = t * (0.2f + layer * 0.13f) * (layer % 2 == 0 ? 1 : -1), size = u * (0.75f - layer * 0.18f);
+                Vector2 old = default;
+                for (int s = 0; s <= 120; s++)
+                {
+                    float ang = s / 120f * MathF.Tau;
+                    float rr = size * (Radius(from, ang) * (1 - mix) + Radius(to, ang) * mix);
+                    var p = c + new Vector2(MathF.Cos(ang + rot), MathF.Sin(ang + rot)) * rr;
+                    if (s > 0) Line(old, p, 1.5f, Hsv(30 + layer * 25 + 20 * MathF.Sin(t), 0.45f, 1, (0.75f - layer * 0.2f) * a));
+                    old = p;
+                }
+            }
+            Glow(c, u * 0.4f, new Color(255, 220, 180, 255), 0.25f * a);
+            // Signs drifting around and dissolving.
+            for (int k = 0; k < 16; k++)
+            {
+                float life = (t * 0.25f + Hash(k, 100)) % 1;
+                float ang = Hash(k, 101) * MathF.Tau + t * 0.1f;
+                float d = u * (1.0f + 0.9f * Hash(k, 102)) + life * 12;
+                var p = c + new Vector2(MathF.Cos(ang) * d * 1.5f, MathF.Sin(ang) * d * 0.8f);
+                string glyph = Cryptic.Glyphs[(int)(Hash(k, 103 + (int)(t * 0.25f + Hash(k, 100))) * Cryptic.Glyphs.Length) % Cryptic.Glyphs.Length].ToString();
+                Text(glyph, p.X, p.Y, 18, Alpha(PathColor(PathKind.Alien), MathF.Sin(life * MathF.PI) * 0.8f * a));
+            }
+        }
+
+        /// <summary>12: From one small reality the view grows: ring after ring of realities, all held by something far larger.</summary>
+        void SceneMore(Vector2 c, float u, float t, float a)
+        {
+            const float period = 12;
+            float p = t % period;
+            float grow = Smooth(Math.Clamp((p - 0.8f) / 7f, 0, 1));
+            float fadeOut = 1 - Smooth(Math.Clamp((p - 10.8f) / 1.2f, 0, 1));
+            Glow(c, u * (0.6f + 1.4f * grow), new Color(255, 200, 140, 255), 0.3f * grow * a * fadeOut);
+            for (int ring = 1; ring <= 4; ring++)
+            {
+                float show = Smooth(Math.Clamp(grow * 5 - ring + 0.5f, 0, 1)) * fadeOut;
+                if (show <= 0) continue;
+                int count = ring * 6;
+                float rad = u * 0.45f * ring * (0.6f + 0.4f * show);
+                for (int k = 0; k < count; k++)
+                {
+                    float ang = k * MathF.Tau / count + t * 0.06f * (ring % 2 == 0 ? 1 : -1);
+                    var pos = c + new Vector2(MathF.Cos(ang) * rad * 1.5f, MathF.Sin(ang) * rad * 0.75f);
+                    Line(c, pos, 1, Hsv(k * 37 + ring * 50, 0.4f, 1, 0.12f * show * a));
+                    SceneBubble(pos, u * (0.16f - ring * 0.015f), k * 37 + ring * 50, show * a, t, ring * 40 + k);
+                }
+            }
+            SceneBubble(c, u * 0.22f, 205, a, t, 1);
+            Ring(c, u * 0.3f, 1.4f, Alpha(Blue, 0.8f * a));
+        }
+    }
+}

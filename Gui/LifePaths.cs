@@ -27,7 +27,7 @@ record LifeEnding(Txt Place, Txt Stage, Setting Setting)
 record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, double[] Mood, Setting[] Settings)
 {
     // At which fraction of the lifespan the next stage begins.
-    static readonly double[] Limits = { 0.07, 0.20, 0.32, 0.78 };
+    public static readonly double[] Limits = { 0.07, 0.20, 0.32, 0.78 };
 
     static readonly Txt[] HumanPhases = { new("Baby", "Baby"), new("Kindheit", "Childhood"), new("Jugend", "Youth"), new("Erwachsenenalter", "Adulthood") };
     static readonly Txt[] AlienPhases = new[] { "Keimung", "Ausstülpung", "Resonanz", "Vielfaltung" }.Select(Cryptic.Txt).ToArray();

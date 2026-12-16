@@ -1,0 +1,428 @@
+// Small details that show what is going on inside the realities right now, and the sounds that go with them.
+//  - A seed of light in the middle of every bubble grows with the insight it gathers (it becomes its result).
+//  - A thin ring around every bubble shows how far its life has come, with a mark for every phase.
+//  - The number of particles grows with the phase of life (a baby has few), in the evening of life they calm down and turn warm.
+//  - The surroundings of a life can be seen: bars in prison, rain on the street, a crown of power, a slow swirl
+//    in addiction, a quiet veil in seclusion, flashing lights in a criminal life, turning rings in alien realities.
+//  - A circling thought (premonition) circles the bubble as a small turquoise point; when it comes true, it flashes.
+//  - Being stuck pulls the particles together into a knot.
+//  - Every event sends a ripple over the bubble and a small "+" or "−" rises (for the selected reality the event itself).
+//  - A new phase of life rises below the bubble as a word; a result that arrives makes the Mind send out a wave.
+using System.Numerics;
+using Raylib_cs;
+
+namespace MindSim
+{
+    record struct Ripple(Bubble Bubble, float T, Color Color);
+    record struct Floater(Bubble Bubble, Txt? Text, string Mark, Color Color, float T, float Duration, float Dx, bool Below);
+
+    partial class View
+    {
+        readonly Audio audio = new();
+        readonly List<Ripple> ripples = new();
+        readonly List<Floater> floaters = new();
+        readonly List<float> mindWaves = new();
+        double lastBackgroundEvent;
+
+        /// <summary>Pentatonic steps: every reality has its own note, chosen by its color.</summary>
+        static readonly float[] Steps = { 1f, 9 / 8f, 5 / 4f, 3 / 2f, 5 / 3f };
+        static float StepOf(Reality i) => Steps[(int)(i.Physics.Hue / 360f * Steps.Length) % Steps.Length];
+
+        /// <summary>How many particles a reality shows in each phase of life: a baby has few, an adult all.</summary>
+        static int ParticlesFor(Reality i) => !i.HasPhases ? 36 : i.Phase switch { 0 => 12, 1 => 22, 2 => 30, _ => 36 };
+
+        // ---------------------------------------------------------------- sound helpers
+
+        /// <summary>Loudness and stereo position of something that happens at a place in space.</summary>
+        (float Volume, float Pan) Place(Vector3 p, Bubble? b = null)
+        {
+            float distance = Vector3.Distance(camera.Position, p);
+            float volume = Math.Clamp(22 / MathF.Max(1, distance), 0.3f, 1);
+            if (b != null && (b == selected || hoverCard?.Reality == b.Reality)) volume *= 1.5f;
+            float pan = 0;
+            if (Vector3.Dot(p - camera.Position, camera.Target - camera.Position) > 0)
+                pan = Math.Clamp(Raylib.GetWorldToScreen(p, camera).X / MathF.Max(1, Raylib.GetScreenWidth()) * 2 - 1, -1, 1) * 0.7f;
+            return (volume, pan);
+        }
+
+        void PlayAt(Sfx s, Vector3 p, Bubble? b = null, float volume = 1, float pitch = 1)
+        {
+            var (v, pan) = Place(p, b);
+            audio.Play(s, v * volume, pan, pitch);
+        }
+
+        void ToggleSound() => audio.Muted = !audio.Muted;
+
+        /// <summary>Hooks the sounds to what the mind reports.</summary>
+        void HookSounds()
+        {
+            mind.Started += i => audio.Play(Sfx.Birth, 0.8f, 0, i.IsThis ? 1 : StepOf(i));
+            mind.Completed += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Gather, b.Position, b); };
+            mind.Aborted += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Glitch, b.Position, b); };
+            mind.Echo += (sender, target, _) => { if (bubbles.TryGetValue(target, out var b)) PlayAt(Sfx.Echo, b.Position, b); };
+            mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) PlayAt(Sfx.Sparkle, b.Position, b, 1, StepOf(rm.Sender)); };
+            mind.Computed += i =>
+            {
+                if (!bubbles.TryGetValue(i, out var b)) return;
+                b.Trail.Add((i.SubjectiveTime, (float)i.Mindset));
+                if (b.Trail.Count > 140) b.Trail.RemoveAt(0);
+            };
+        }
+
+        /// <summary>An event in a reality: ripple, rising sign, sound.</summary>
+        void EventDetails(Bubble b, Entry e)
+        {
+            bool good = e.Kind == Kind.Good;
+            var color = good ? new Color(255, 210, 100, 255) : new Color(240, 90, 90, 255);
+            ripples.Add(new(b, 0, color));
+            b.Marks.Add((e.Section, good));
+            if (b.Marks.Count > 200) b.Marks.RemoveAt(0);
+            bool close = b == selected || hoverCard?.Reality == b.Reality;
+            if (close) floaters.Add(new(b, e.Text, "", color, 0, 3.2f, Rnd(-6, 6), false));
+            else if (floaters.Count(f => f.Bubble == b) < 2) floaters.Add(new(b, null, good ? "+" : "−", color, 0, 1.4f, Rnd(-10, 10), false));
+            // Events of the selected reality are always heard, the others only now and then and more quietly.
+            double now = Raylib.GetTime();
+            if (!close && now - lastBackgroundEvent < 0.55) return;
+            if (!close) lastBackgroundEvent = now;
+            PlayAt(good ? Sfx.Chime : Sfx.Knock, b.Position, b, close ? 1 : 0.6f, StepOf(b.Reality));
+        }
+
+        /// <summary>Changes inside a living reality: new phase of life, falling asleep, waking up, night mode, a thought that comes true.</summary>
+        void WatchBubble(Bubble b, float dt)
+        {
+            var i = b.Reality;
+            b.Grown += (ParticlesFor(i) - b.Grown) * MathF.Min(1, dt * 1.2f);
+            b.ThoughtFlash = MathF.Max(0, b.ThoughtFlash - dt * 1.2f);
+            b.PhaseFlash = MathF.Max(0, b.PhaseFlash - dt * 0.8f);
+            if (i.HasPhases && i.Phase != b.LastPhase)
+            {
+                b.LastPhase = i.Phase;
+                b.PhaseFlash = 1;
+                floaters.Add(new(b, Txt.Both(en => "→ " + (en ? i.PhaseName.En : i.PhaseName.De)), "", PathColor(i.Course.Kind), 0, 3.4f, 0, true));
+                PlayAt(Sfx.Pluck, b.Position, b, 1, Steps[Math.Min(i.Phase, Steps.Length - 1)]);
+            }
+            if (i.State != b.LastState)
+            {
+                if (i.State == State.Sleeping) PlayAt(Sfx.Sleep, b.Position, b);
+                else if (b.LastState == State.Sleeping && i.State == State.Awake) PlayAt(Sfx.Wake, b.Position, b);
+                b.LastState = i.State;
+            }
+            bool night = i.NightMode > 0;
+            if (night && !b.WasNight) PlayAt(Sfx.Dim, b.Position, b);
+            b.WasNight = night;
+            if (i.Premonition != null) b.HadThought = true;
+            else if (b.HadThought)
+            {
+                b.HadThought = false;
+                b.ThoughtFlash = 1;
+                PlayAt(Sfx.Touch, b.Position, b, 0.7f, 1.5f);
+            }
+        }
+
+        void UpdateDetails(float dt)
+        {
+            for (int k = ripples.Count - 1; k >= 0; k--)
+            {
+                var p = ripples[k]; p.T += dt / 0.9f;
+                if (p.T >= 1 || !bubbles.ContainsKey(p.Bubble.Reality)) ripples.RemoveAt(k); else ripples[k] = p;
+            }
+            for (int k = floaters.Count - 1; k >= 0; k--)
+            {
+                var f = floaters[k]; f.T += dt / f.Duration;
+                if (f.T >= 1 || !bubbles.ContainsKey(f.Bubble.Reality) || f.Bubble.Returning) floaters.RemoveAt(k); else floaters[k] = f;
+            }
+            for (int k = mindWaves.Count - 1; k >= 0; k--)
+            {
+                mindWaves[k] += dt / 2.4f;
+                if (mindWaves[k] >= 1) mindWaves.RemoveAt(k);
+            }
+            UpdateBackground();
+            audio.Update();
+        }
+
+        /// <summary>
+        /// The quiet background: a drone that breathes slowly, a third that turns major or minor with the mood of all
+        /// realities, and a very soft note for every running reality (louder for the selected one, quieter in sleep).
+        /// </summary>
+        void UpdateBackground()
+        {
+            if (!audio.Ready) return;
+            float t = viewTime, presence = Math.Clamp((introTime - AwakenAt) / 3, 0, 1);
+            var drone = new float[Synth.DroneGains.Length];
+            for (int k = 0; k < drone.Length; k++) drone[k] = Synth.DroneGains[k] * (0.75f + 0.25f * MathF.Sin(MathF.Tau * t / (17 + 6 * k) + k)) * presence;
+            var human = mind.Active.Where(i => !i.Alien).ToList();
+            float mood = human.Count == 0 ? 0 : (float)human.Average(i => i.Mindset);
+            float major = 0.02f * Math.Clamp(mood * 2, 0, 1) * presence, minor = 0.02f * Math.Clamp(-mood * 2, 0, 1) * presence;
+            var voices = bubbles.Values.Where(b => !b.Returning).Select(b =>
+            {
+                var i = b.Reality;
+                float level = i.Resting ? 0.0025f : i.NightMode > 0 ? 0.002f : 0.004f * b.Light;
+                if (b == selected) level *= 2.5f;
+                return ((object)b, i.Physics.Hue, level * b.Size * presence);
+            });
+            audio.SetBackground(drone, major, minor, voices);
+        }
+
+        // ---------------------------------------------------------------- particles
+
+        /// <summary>Extra forces on the particles: the surroundings, being stuck, the calm of the evening of life.</summary>
+        void ParticleForces(Bubble b, float dt)
+        {
+            var i = b.Reality;
+            var setting = i.Setting;
+            float fixation = (float)i.Fixation;
+            for (int k = 0; k < b.Particles.Length; k++)
+            {
+                var v = b.Velocity[k];
+                var p = b.Particles[k];
+                if (setting == Setting.Addiction) v += Vector3.Cross(Vector3.UnitY, p) * 2.2f * dt;   // a slow whirl
+                if (setting == Setting.Seclusion) v *= 1 - dt * 1.2f;                               // stillness
+                if (fixation > 0.3f) v += (b.Knot - p) * (fixation - 0.3f) * 8 * dt;               // pulled into a knot
+                if (i.HasPhases && i.Phase == 4 && v.Length() > 0.9f) v *= 1 - dt * 1.5f;           // calmer in the evening of life
+                b.Velocity[k] = v;
+            }
+        }
+
+        /// <summary>The color of a particle: warmer in the evening of life, gray on the street, shifting colors in addiction.</summary>
+        Color ParticleColor(Bubble b, int k)
+        {
+            var i = b.Reality;
+            float hue = i.Physics.Hue;
+            if (i.Setting == Setting.Addiction) hue = (hue + 40 * MathF.Sin(viewTime * 2 + k * 0.4f) + 360) % 360;
+            var c = Raylib.ColorFromHSV(hue, 0.7f, 1f);
+            if (i.HasPhases && i.Phase == 4) c = Mix(c, new Color(255, 215, 160, 255), 0.35f);
+            if (i.Setting == Setting.Street) c = Mix(c, new Color(150, 150, 160, 255), 0.5f);
+            return Brighten(c, 0.25f + 0.75f * b.Light);
+        }
+
+        /// <summary>Particle k is visible as far as the reality has grown (soft when a new one appears).</summary>
+        static float ParticleScale(Bubble b, int k) => Math.Clamp(b.Grown - k, 0, 1);
+
+        // ---------------------------------------------------------------- 3D details
+
+        void DrawDetails3D()
+        {
+            float t = viewTime;
+            foreach (var b in bubbles.Values)
+            {
+                if (b.Returning || b.Size <= 0.01f) continue;
+                var i = b.Reality;
+                var P = b.Position;
+                float s = b.Size, R = Bubble.Radius * s;
+
+                // The seed of light: everything this reality has understood so far. At the end it becomes its result.
+                float seed = s * MathF.Min(0.3f, 0.05f + 0.018f * MathF.Sqrt((float)i.Insight)) * (1 + 0.06f * MathF.Sin(t * 2 + b.Phase));
+                Raylib.DrawSphereEx(P, seed, 10, 10, Brighten(new Color(255, 238, 205, 255), 0.35f + 0.65f * b.Light));
+
+                switch (i.Setting)
+                {
+                    case Setting.Prison:
+                        // Bars all around, and two rings holding them.
+                        var bar = new Color(160, 160, 178, (int)(140 * (0.4f + 0.6f * b.Light)));
+                        for (int k = 0; k < 10; k++)
+                        {
+                            float a = k * MathF.Tau / 10;
+                            var x = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * R * 0.75f;
+                            Raylib.DrawLine3D(P + x - Vector3.UnitY * R * 0.66f, P + x + Vector3.UnitY * R * 0.66f, bar);
+                        }
+                        Raylib.DrawCircle3D(P + Vector3.UnitY * R * 0.66f, R * 0.75f, Vector3.UnitX, 90, bar);
+                        Raylib.DrawCircle3D(P - Vector3.UnitY * R * 0.66f, R * 0.75f, Vector3.UnitX, 90, bar);
+                        break;
+                    case Setting.Street:
+                        // Rain falling through the bubble.
+                        for (int k = 0; k < 9; k++)
+                        {
+                            float a = Hash(k, 31) * MathF.Tau, d = MathF.Sqrt(Hash(k, 32)) * 0.5f * R;
+                            float fall = (t * (0.9f + 0.4f * Hash(k, 33)) + Hash(k, 34)) % 1f;
+                            float top = MathF.Sqrt(MathF.Max(0, R * R * 0.8f - d * d));
+                            var p0 = P + new Vector3(MathF.Cos(a) * d, top - fall * 2 * top, MathF.Sin(a) * d);
+                            Raylib.DrawLine3D(p0, p0 + new Vector3(0.03f, 0.22f * s, 0), new Color(150, 175, 210, (int)(120 * b.Light)));
+                        }
+                        break;
+                    case Setting.Power:
+                        // A small golden crown above the bubble.
+                        var crown = P + Vector3.UnitY * R * 1.15f;
+                        Raylib.DrawCircle3D(crown, R * 0.42f, Vector3.UnitX, 90, new Color(255, 215, 120, (int)(170 * b.Light)));
+                        for (int k = 0; k < 5; k++)
+                        {
+                            float a = t * 0.6f + k * MathF.Tau / 5;
+                            var p0 = crown + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * R * 0.42f;
+                            Raylib.DrawLine3D(p0, p0 + Vector3.UnitY * R * 0.16f, new Color(255, 225, 140, (int)(200 * b.Light)));
+                            Raylib.DrawSphereEx(p0 + Vector3.UnitY * R * 0.17f, 0.035f * s, 5, 5, new Color(255, 235, 170, 255));
+                        }
+                        break;
+                    case Setting.Criminal:
+                        // A light at the edge that circles and flashes red and blue.
+                        float ca = t * 1.3f + b.Phase;
+                        var cp = P + new Vector3(MathF.Cos(ca), 0.35f, MathF.Sin(ca)) * R * 1.02f;
+                        bool red = ((int)(t * 2.5f)) % 2 == 0;
+                        Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
+                        Raylib.DrawSphereEx(cp, 0.22f * s, 8, 8, red ? new Color(255, 60, 70, (int)(110 * b.Light)) : new Color(70, 120, 255, (int)(110 * b.Light)));
+                        Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+                        Raylib.DrawSphereEx(cp, 0.05f * s, 5, 5, red ? new Color(255, 120, 120, 255) : new Color(140, 170, 255, 255));
+                        break;
+                    case Setting.Seclusion:
+                        // A quiet, pale veil inside.
+                        Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
+                        Raylib.DrawSphereEx(P, R * (0.55f + 0.03f * MathF.Sin(t * 0.7f + b.Phase)), 14, 14, new Color(220, 225, 255, (int)(16 * b.Light)));
+                        Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+                        Raylib.DrawCircle3D(P, R * 0.6f, Vector3.UnitY, t * 6, new Color(220, 225, 255, (int)(70 * b.Light)));
+                        break;
+                    case Setting.Alien:
+                        // Rings that turn around axes no one here knows.
+                        var violet = new Color(200, 150, 255, (int)(150 * b.Light));
+                        Raylib.DrawCircle3D(P, R * 1.12f, Vector3.Normalize(new Vector3(1, 0.3f, 0)), t * 37 + b.Phase * 50, violet);
+                        Raylib.DrawCircle3D(P, R * 1.18f, Vector3.Normalize(new Vector3(0.2f, 1, 0.5f)), -t * 29 + b.Phase * 30, Alpha(violet, 0.4f * b.Light));
+                        break;
+                    case Setting.Addiction:
+                        // A faint spiral turning inside.
+                        Vector3 old = P;
+                        for (int k = 1; k <= 30; k++)
+                        {
+                            float u = k / 30f, a = u * 9 - t * 2.4f;
+                            var p0 = P + new Vector3(MathF.Cos(a) * u * R * 0.7f, (u - 0.5f) * R * 0.3f, MathF.Sin(a) * u * R * 0.7f);
+                            Raylib.DrawLine3D(old, p0, Alpha(Raylib.ColorFromHSV((i.Physics.Hue + u * 120) % 360, 0.6f, 1), 0.35f * b.Light));
+                            old = p0;
+                        }
+                        break;
+                }
+
+                // The circling thought.
+                if (i.Premonition != null)
+                {
+                    var thought = new Color(130, 220, 240, 255);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float a = t * 2.2f - k * 0.12f;
+                        var p0 = P + new Vector3(MathF.Cos(a), MathF.Sin(t * 1.3f - k * 0.07f) * 0.35f, MathF.Sin(a)) * R * 1.25f;
+                        Raylib.DrawSphereEx(p0, (k == 0 ? 0.07f : 0.05f * (1 - k / 8f)) * s, 6, 6, Alpha(thought, k == 0 ? 1 : 0.6f * (1 - k / 7f)));
+                    }
+                }
+
+                Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
+                Raylib.DrawSphereEx(P, seed * 2.6f, 10, 10, new Color(255, 225, 180, (int)(30 * b.Light)));
+                // A knot where the particles get stuck.
+                if (i.Fixation > 0.35)
+                    Raylib.DrawSphereEx(P + b.Knot * s, 0.3f * s, 10, 10, new Color(120, 110, 255, (int)(60 * (i.Fixation - 0.35) / 0.65)));
+                if (b.ThoughtFlash > 0)
+                    Raylib.DrawSphereEx(P, R * (1.05f + 0.5f * (1 - b.ThoughtFlash)), 16, 16, new Color(130, 220, 240, (int)(60 * b.ThoughtFlash)));
+                if (b.PhaseFlash > 0)
+                    Raylib.DrawSphereEx(P, R * (1.05f + 0.7f * Smooth(1 - b.PhaseFlash)), 16, 16, Alpha(PathColor(i.Course.Kind), 0.22f * b.PhaseFlash * b.PhaseFlash));
+                Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+            }
+
+            // Waves from the Mind when a result has arrived.
+            if (mindWaves.Count > 0)
+            {
+                Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
+                foreach (var w in mindWaves)
+                    Raylib.DrawSphereEx(wobble[0], 2.0f * (1.1f + 3f * Smooth(w)), 24, 24, new Color(255, 220, 170, (int)(45 * MathF.Pow(1 - w, 2))));
+                Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+            }
+        }
+
+        // ---------------------------------------------------------------- 2D details (over the scene)
+
+        /// <summary>Middle of a bubble on the screen and its radius there (in logical pixels).</summary>
+        (Vector2 Middle, float Radius) ScreenCircle(Bubble b)
+        {
+            var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+            var m = OnScreen(b.Position);
+            return (m, Vector2.Distance(m, OnScreen(b.Position + right * Bubble.Radius * b.Size)));
+        }
+
+        bool InFront(Vector3 p) => Vector3.Dot(p - camera.Position, camera.Target - camera.Position) > 0;
+
+        void DrawDetails2D()
+        {
+            // The ring of life: how far each reality has come, with a mark for every phase.
+            foreach (var b in bubbles.Values)
+            {
+                if (b.Returning || b.Size < 0.5f || !InFront(b.Position)) continue;
+                var (m, rs) = ScreenCircle(b);
+                if (rs < 9) continue;
+                var i = b.Reality;
+                bool close = b == selected || hoverCard?.Reality == i;
+                var color = i.IsThis ? Blue : PathColor(i.Course.Kind);
+                float a = (close ? 0.85f : 0.4f) * (0.45f + 0.55f * b.Light), r0 = rs * 1.17f;
+                float progress = Math.Clamp((float)i.SubjectiveTime / i.Physics.Lifespan, 0, 1);
+                Raylib.DrawRing(m, r0, r0 + 1.2f, 0, 360, 64, Alpha(color, 0.1f * a));
+                if (progress > 0) Raylib.DrawRing(m, r0 - 0.3f, r0 + 1.6f, -90, -90 + 360 * progress, 64, Alpha(color, a));
+                if (i.HasPhases)
+                    foreach (var limit in LifeCourse.Limits)
+                    {
+                        float ang = -MathF.PI / 2 + MathF.Tau * (float)limit;
+                        var dir = new Vector2(MathF.Cos(ang), MathF.Sin(ang));
+                        Raylib.DrawLineEx(m + dir * (r0 - 3), m + dir * (r0 + 4), 1.2f, Alpha(color, a * (progress >= limit ? 1 : 0.5f)));
+                    }
+                // The head of the ring: a small point where life is right now.
+                float head = -MathF.PI / 2 + MathF.Tau * progress;
+                Raylib.DrawCircleV(m + new Vector2(MathF.Cos(head), MathF.Sin(head)) * (r0 + 0.6f), close ? 2.6f : 2f, Alpha(Brighten(color, 1.2f), a));
+            }
+
+            // Ripples of events.
+            foreach (var p in ripples)
+            {
+                if (!InFront(p.Bubble.Position)) continue;
+                var (m, rs) = ScreenCircle(p.Bubble);
+                if (rs < 4) continue;
+                float r = rs * (1 + 0.5f * Smooth(p.T));
+                Raylib.DrawRing(m, r, r + 1.5f, 0, 360, 48, Alpha(p.Color, 0.5f * MathF.Pow(1 - p.T, 2)));
+            }
+
+            // Rising signs, words and new phases of life.
+            var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
+            foreach (var f in floaters)
+            {
+                var b = f.Bubble;
+                if (!InFront(b.Position)) continue;
+                float visible = MathF.Min(1, f.T * 6) * MathF.Min(1, (1 - f.T) * 3);
+                if (f.Below)
+                {
+                    var p = OnScreen(b.Position - Vector3.UnitY * (Bubble.Radius * b.Size + 0.35f));
+                    string s = f.Text!;
+                    Text(s, p.X - TextWidth(s, 15) / 2, p.Y + 6 - Smooth(f.T) * 12, 15, Alpha(f.Color, visible));
+                }
+                else
+                {
+                    var p = OnScreen(b.Position + right * Bubble.Radius * b.Size * 0.85f) + new Vector2(f.Dx, -Smooth(f.T) * 34);
+                    if (f.Text != null) Text(Shorten(f.Text, 13, 230), p.X + 6, p.Y - 8, 13, Alpha(f.Color, visible * 0.95f));
+                    else Text(f.Mark, p.X, p.Y - 10, 18, Alpha(f.Color, visible * 0.9f));
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- the panel chart
+
+        /// <summary>
+        /// The mindset over the life so far: a line from birth to now, the phases of life as marks, and below and
+        /// above it every good (golden) and bad (red) event as a small tick.
+        /// </summary>
+        void DrawMoodChart(Bubble b, float x, float y, float w, float h)
+        {
+            var i = b.Reality;
+            Raylib.DrawRectangleRounded(new Rectangle(x, y, w, h), 0.15f, 4, new Color(18, 20, 42, 220));
+            float life = MathF.Max(1, i.Physics.Lifespan), mid = y + h / 2, span = h / 2 - 7;
+            float X(float cycle) => x + 4 + (w - 8) * Math.Clamp(cycle / life, 0, 1);
+            Raylib.DrawLineEx(new Vector2(x + 4, mid), new Vector2(x + w - 4, mid), 1, new Color(70, 75, 110, 255));
+            if (i.HasPhases)
+                foreach (var limit in LifeCourse.Limits)
+                    Raylib.DrawLineEx(new Vector2(X((float)limit * life), y + 3), new Vector2(X((float)limit * life), y + h - 3), 1, Alpha(PathColor(i.Course.Kind), 0.3f));
+            foreach (var (cycle, good) in b.Marks)
+            {
+                float mx = X(cycle);
+                if (good) Raylib.DrawLineEx(new Vector2(mx, y + 1), new Vector2(mx, y + 5), 1.2f, new Color(255, 210, 100, 200));
+                else Raylib.DrawLineEx(new Vector2(mx, y + h - 5), new Vector2(mx, y + h - 1), 1.2f, new Color(240, 90, 90, 200));
+            }
+            for (int k = 1; k < b.Trail.Count; k++)
+            {
+                var (c0, m0) = b.Trail[k - 1];
+                var (c1, m1) = b.Trail[k];
+                Raylib.DrawLineEx(new Vector2(X(c0), mid - m0 * span), new Vector2(X(c1), mid - m1 * span), 1.6f, MindsetColor((m0 + m1) / 2));
+            }
+            var now = new Vector2(X(i.SubjectiveTime), mid - (float)i.Mindset * span);
+            Raylib.DrawLineEx(new Vector2(now.X, y + 3), new Vector2(now.X, y + h - 3), 1, new Color(200, 205, 230, 60));
+            Raylib.DrawCircleV(now, 3, MindsetColor(i.Mindset));
+        }
+    }
+}

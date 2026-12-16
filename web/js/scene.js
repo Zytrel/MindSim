@@ -2,6 +2,8 @@
 // A port of View.Draw() of the desktop version. Everything is redrawn each frame from the state in main.js.
 import { THREE, Dots, Segs, wireSphereGeometry, hsv, smooth, clamp } from './gfx.js';
 import { lang } from './lang.js';
+import { thash } from './details.js';
+import { pathColor } from './ui.js';
 
 const R = 1.5; // Bubble.RADIUS
 const sphereGeo = new THREE.SphereGeometry(1, 28, 18);
@@ -122,10 +124,16 @@ export class Scene {
       const i = b.reality, P = b.position, hue = i.physics.hue;
       // Life thread: the mind computes this reality. Torn with a blue screen.
       if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(0, 0, 0, P.x, P.y, P.z, c[0], c[1], c[2], 0.18 + b.light * 0.15); }
-      const tf = brighten(hsv(hue, 0.7, 1), 0.25 + 0.75 * b.light);
-      for (let k = 0; k < 36; k++)
-        dots.add(P.x + b.particles[k * 3] * b.size, P.y + b.particles[k * 3 + 1] * b.size, P.z + b.particles[k * 3 + 2] * b.size, 0.12 * b.size, tf[0], tf[1], tf[2], 1);
+      // Particles: as many as the phase of life allows, colored by their surroundings (see details.js).
+      const dot = i.hasPhases && i.phase === 0 ? 0.09 : 0.12;
+      for (let k = 0; k < 36; k++) {
+        const scale = b.returning ? 1 : clamp(b.grown - k, 0, 1);
+        if (scale <= 0.02) continue;
+        const tf = this.particleColor(b, k);
+        dots.add(P.x + b.particles[k * 3] * b.size, P.y + b.particles[k * 3 + 1] * b.size, P.z + b.particles[k * 3 + 2] * b.size, dot * b.size * scale, tf[0], tf[1], tf[2], 1);
+      }
     }
+    this.drawDetails();
     for (const p of v.pulses) {
       if (p.target.returning) continue;
       const P = p.target.position;
@@ -193,6 +201,113 @@ export class Scene {
     dots.end(); ad.end(); ln.end(); al.end(); this.stars.end();
     // Far shells first (three sorts transparent objects by distance on its own).
     this.renderer.render(this.scene, cam);
+  }
+
+  /** The color of a particle: warmer in the evening of life, gray on the street, shifting colors in addiction. */
+  particleColor(b, k) {
+    const i = b.reality;
+    let hue = i.physics.hue;
+    if (i.setting === 'Addiction') hue = (hue + 40 * Math.sin(this.view.viewTime * 2 + k * 0.4) + 360) % 360;
+    let c = hsv(hue, 0.7, 1);
+    if (i.hasPhases && i.phase === 4) c = mix(c, c255(255, 215, 160), 0.35);
+    if (i.setting === 'Street') c = mix(c, c255(150, 150, 160), 0.5);
+    return brighten(c, 0.25 + 0.75 * b.light);
+  }
+
+  /** What is going on inside: seed of light, surroundings, circling thought, knot, flashes, and the waves of the Mind. */
+  drawDetails() {
+    const v = this.view, t = v.viewTime, ln = this.lines, Y = new THREE.Vector3(0, 1, 0);
+    for (const b of v.bubbles.values()) {
+      if (b.returning || b.size <= 0.01) continue;
+      const i = b.reality, P = b.position, s = b.size, R2 = R * s, L = b.light;
+      // The seed of light: everything this reality has understood so far. At the end it becomes its result.
+      const seed = s * Math.min(0.3, 0.05 + 0.018 * Math.sqrt(i.insight)) * (1 + 0.06 * Math.sin(t * 2 + b.phase));
+      this.solid.add(P.x, P.y, P.z, seed, brighten(c255(255, 238, 205), 0.35 + 0.65 * L), 1);
+      this.glowSpheres.add(P.x, P.y, P.z, seed * 2.6, c255(255, 225, 180), (30 / 255) * L);
+      switch (i.setting) {
+        case 'Prison': {
+          // Bars all around, and two rings holding them.
+          const bar = c255(160, 160, 178), a = (140 / 255) * (0.4 + 0.6 * L);
+          for (let k = 0; k < 10; k++) {
+            const an = (k * Math.PI * 2) / 10, x = Math.cos(an) * R2 * 0.75, z = Math.sin(an) * R2 * 0.75;
+            ln.add(P.x + x, P.y - R2 * 0.66, P.z + z, P.x + x, P.y + R2 * 0.66, P.z + z, bar[0], bar[1], bar[2], a);
+          }
+          this.ring(ln, new THREE.Vector3(P.x, P.y + R2 * 0.66, P.z), R2 * 0.75, bar, a);
+          this.ring(ln, new THREE.Vector3(P.x, P.y - R2 * 0.66, P.z), R2 * 0.75, bar, a);
+          break;
+        }
+        case 'Street': {
+          // Rain falling through the bubble.
+          for (let k = 0; k < 9; k++) {
+            const an = thash(k, 31) * Math.PI * 2, d = Math.sqrt(thash(k, 32)) * 0.5 * R2;
+            const fall = (t * (0.9 + 0.4 * thash(k, 33)) + thash(k, 34)) % 1, top = Math.sqrt(Math.max(0, R2 * R2 * 0.8 - d * d));
+            const x = P.x + Math.cos(an) * d, y = P.y + top - fall * 2 * top, z = P.z + Math.sin(an) * d;
+            ln.add(x, y, z, x + 0.03, y + 0.22 * s, z, 150 / 255, 175 / 255, 210 / 255, (120 / 255) * L);
+          }
+          break;
+        }
+        case 'Power': {
+          // A small golden crown above the bubble.
+          const crown = new THREE.Vector3(P.x, P.y + R2 * 1.15, P.z);
+          this.ring(ln, crown, R2 * 0.42, c255(255, 215, 120), (170 / 255) * L);
+          for (let k = 0; k < 5; k++) {
+            const an = t * 0.6 + (k * Math.PI * 2) / 5, x = crown.x + Math.cos(an) * R2 * 0.42, z = crown.z + Math.sin(an) * R2 * 0.42;
+            ln.add(x, crown.y, z, x, crown.y + R2 * 0.16, z, 1, 225 / 255, 140 / 255, (200 / 255) * L);
+            this.dots.add(x, crown.y + R2 * 0.17, z, 0.07 * s, 1, 235 / 255, 170 / 255, 1);
+          }
+          break;
+        }
+        case 'Criminal': {
+          // A light at the edge that circles and flashes red and blue.
+          const ca = t * 1.3 + b.phase, red = Math.floor(t * 2.5) % 2 === 0;
+          const x = P.x + Math.cos(ca) * R2 * 1.02, y = P.y + 0.35 * R2 * 1.02, z = P.z + Math.sin(ca) * R2 * 1.02;
+          this.glowSpheres.add(x, y, z, 0.22 * s, red ? c255(255, 60, 70) : c255(70, 120, 255), (110 / 255) * L);
+          const c = red ? c255(255, 120, 120) : c255(140, 170, 255);
+          this.dots.add(x, y, z, 0.1 * s, c[0], c[1], c[2], 1);
+          break;
+        }
+        case 'Seclusion':
+          // A quiet, pale veil inside.
+          this.glowSpheres.add(P.x, P.y, P.z, R2 * (0.55 + 0.03 * Math.sin(t * 0.7 + b.phase)), c255(220, 225, 255), (16 / 255) * L);
+          this.ring(ln, P, R2 * 0.6, c255(220, 225, 255), (70 / 255) * L, Y, t * 6, 0);
+          break;
+        case 'Alien': {
+          // Rings that turn around axes no one here knows.
+          const violet = c255(200, 150, 255);
+          this.ring(ln, P, R2 * 1.12, violet, (150 / 255) * L, new THREE.Vector3(1, 0.3, 0), t * 37 + b.phase * 50, 0);
+          this.ring(ln, P, R2 * 1.18, violet, 0.4 * L, new THREE.Vector3(0.2, 1, 0.5), -t * 29 + b.phase * 30, 0);
+          break;
+        }
+        case 'Addiction': {
+          // A faint spiral turning inside.
+          let ox = P.x, oy = P.y, oz = P.z;
+          for (let k = 1; k <= 30; k++) {
+            const u = k / 30, an = u * 9 - t * 2.4;
+            const x = P.x + Math.cos(an) * u * R2 * 0.7, y = P.y + (u - 0.5) * R2 * 0.3, z = P.z + Math.sin(an) * u * R2 * 0.7;
+            const c = hsv((i.physics.hue + u * 120) % 360, 0.6, 1);
+            ln.add(ox, oy, oz, x, y, z, c[0], c[1], c[2], 0.35 * L);
+            ox = x; oy = y; oz = z;
+          }
+          break;
+        }
+        default: break;
+      }
+      // The circling thought.
+      if (i.premonition) {
+        for (let k = 0; k < 7; k++) {
+          const an = t * 2.2 - k * 0.12, r = R2 * 1.25;
+          this.dots.add(P.x + Math.cos(an) * r, P.y + Math.sin(t * 1.3 - k * 0.07) * 0.35 * r, P.z + Math.sin(an) * r,
+            2 * (k === 0 ? 0.07 : 0.05 * (1 - k / 8)) * s, 130 / 255, 220 / 255, 240 / 255, k === 0 ? 1 : 0.6 * (1 - k / 7));
+        }
+      }
+      // A knot where the particles get stuck.
+      if (i.fixation > 0.35) this.glowSpheres.add(P.x + b.knot.x * s, P.y + b.knot.y * s, P.z + b.knot.z * s, 0.3 * s, c255(120, 110, 255), ((60 / 255) * (i.fixation - 0.35)) / 0.65);
+      if (b.thoughtFlash > 0) this.glowSpheres.add(P.x, P.y, P.z, R2 * (1.05 + 0.5 * (1 - b.thoughtFlash)), c255(130, 220, 240), (60 / 255) * b.thoughtFlash);
+      if (b.phaseFlash > 0) this.glowSpheres.add(P.x, P.y, P.z, R2 * (1.05 + 0.7 * smooth(1 - b.phaseFlash)), pathColor(i.course.kind).map((x) => x / 255), 0.22 * b.phaseFlash * b.phaseFlash);
+    }
+    // Waves from the Mind when a result has arrived.
+    const o = v.wobble[0];
+    for (const w of v.details.mindWaves) this.glowSpheres.add(o.x, o.y, o.z, 2 * (1.1 + 3 * smooth(w)), c255(255, 220, 170), (45 * (1 - w) ** 2) / 255);
   }
 
   flowPlace(f, t) {

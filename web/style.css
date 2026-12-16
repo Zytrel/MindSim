@@ -93,6 +93,7 @@ p { margin: 0; }
 .bar.edit .knob { display: block; }
 .bar.edit { cursor: pointer; }
 #side .hist { margin-top: 2px; }
+#side canvas.chart { position: static; display: block; width: 100%; height: 46px; margin-top: 4px; }
 #side .hist div { font-size: 14px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #side .pnum { color: var(--dim); display: inline-block; min-width: 26px; text-align: right; margin-right: 6px; }
 

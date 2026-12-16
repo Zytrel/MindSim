@@ -1,6 +1,8 @@
 // The interface: panels, list, buttons, hover card. Everything is plain HTML; the scene itself is drawn by main.js.
 import { L, str, lang, cryptic } from './lang.js';
 import { State, Kind } from './model.js';
+import { LIMITS } from './lifepaths.js';
+import { Sfx } from './audio.js';
 import { clamp } from './gfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -64,6 +66,9 @@ export class UI {
     on('bHelp', () => v.setHelp(!v.help));
     on('bTheses', () => v.thesesView.toggle());
     on('bProof', () => v.proofView.openView());
+    on('bSound', () => v.details.toggleSound());
+    // Every button ticks softly.
+    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
     $('toggleUi').onclick = () => document.body.classList.toggle('ui-hidden');
     // Hover card for the list: it stays beside the list.
@@ -99,12 +104,18 @@ export class UI {
       'Golden sparks: good · red ones: bad · turquoise waves: quantum echoes',
       'Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests',
       'Violet glyphs: an alien reality, there are no words in our language for what happens there',
+      'Ring around a reality: how far its life has come, a mark for every phase · seed of light inside: its insight',
+      'Small signs show its surroundings: bars, rain, a crown, a swirl, a veil · turquoise point: a circling thought',
+      'Sound: a quiet note for every reality, bells for good, a soft knock for bad · switch it off with “Sound” (or M)',
     ] : [
       'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
       'Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück',
       'Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos',
       'Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht',
       'Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter',
+      'Ring um eine Realität: wie weit ihr Leben ist, eine Marke für jede Phase · Lichtkern innen: ihre Erkenntnis',
+      'Kleine Zeichen zeigen ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier · türkiser Punkt: ein kreisender Gedanke',
+      'Ton: ein leiser Klang für jede Realität, Glocken für Gutes, ein dumpfes Klopfen für Schlechtes · abschalten mit „Ton“ (oder M)',
     ];
     const hl = $('helpLines'); hl.textContent = '';
     for (const l of lines) hl.appendChild(el('div', '', l));
@@ -123,6 +134,9 @@ export class UI {
     $('bHelp').classList.toggle('active', v.help);
     $('bPause').classList.toggle('active', v.paused);
     $('bMine').classList.toggle('active', v.selected?.reality.isThis === true);
+    // Sound on or off (the button shows the current state).
+    $('bSound').textContent = v.audio.muted ? L('Ton: aus', 'Sound: off') : L('Ton: an', 'Sound: on');
+    $('bSound').classList.toggle('active', !v.audio.muted && v.audio.ready);
     if (document.activeElement !== $('speedSlider')) $('speedSlider').value = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
     this.tick += dt;
     if (this.tick < 0.12) return;   // the texts are refreshed about eight times a second
@@ -234,6 +248,9 @@ export class UI {
     r.physTitle = el('h2', 'sec'); side.appendChild(r.physTitle);
     r.p1 = ln('s15 gray'); r.p2 = ln('s15 gray'); r.p3 = ln('s15 gray');
     r.chance = ln('s15'); r.extra = ln('s15');
+    // The mindset over the life so far, with the phases and every good and bad event.
+    side.appendChild(el('h2', 'sec', L('Mindset im Lebensverlauf', 'Mindset over this life')));
+    r.chart = el('canvas', 'chart'); side.appendChild(r.chart);
     r.histTitle = el('h2', 'sec', L('Verlauf', 'History')); side.appendChild(r.histTitle);
     r.hist = el('div', 'hist'); side.appendChild(r.hist);
     return r;
@@ -276,6 +293,8 @@ export class UI {
     if (i.premonition) { r.extra.textContent = L(`Kreisender Gedanke: „${str(i.premonition.thought)}“`, `Circling thought: “${str(i.premonition.thought)}”`); r.extra.style.color = '#82dcf0'; }
     else if (i.alien) { r.extra.textContent = L('Für das, was hier geschieht, hat unsere Sprache keine Wörter.', 'Our language has no words for what happens here.'); r.extra.style.color = css(pathColor('alien')); }
     else r.extra.textContent = '';
+    const bubble = this.view.bubbles.get(i);
+    if (bubble) this.chart(r.chart, bubble);
     // The history fills the space down to the bottom of the panel.
     const space = Math.max(1, Math.floor((this.side.clientHeight - (r.hist.offsetTop) - 8) / 19));
     r.hist.textContent = '';
@@ -283,6 +302,33 @@ export class UI {
       const d = el('div'); d.style.color = css(entryColor(e.kind));
       d.append(el('span', 'pnum', String(e.section)), document.createTextNode(`: ${str(e.text)}`)); r.hist.appendChild(d);
     }
+  }
+
+  /** The mindset over the life so far: a line from birth to now, phase marks, and every good (top) and bad (bottom) event as a tick. */
+  chart(cv, b) {
+    const i = b.reality, w = cv.clientWidth, h = cv.clientHeight;
+    if (w < 10) return;
+    const k = (window.devicePixelRatio || 1) * this.view.ui, W = Math.round(w * k), H = Math.round(h * k);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const c = cv.getContext('2d');
+    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h);
+    c.fillStyle = 'rgba(18,20,42,0.86)'; c.beginPath(); c.roundRect ? c.roundRect(0, 0, w, h, 6) : c.rect(0, 0, w, h); c.fill();
+    const life = Math.max(1, i.physics.lifespan), mid = h / 2, span = h / 2 - 7;
+    const X = (cycle) => 4 + (w - 8) * clamp(cycle / life, 0, 1);
+    const line = (x0, y0, x1, y1, color, width) => { c.strokeStyle = color; c.lineWidth = width; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+    line(4, mid, w - 4, mid, 'rgb(70,75,110)', 1);
+    if (i.hasPhases) { const pc = pathColor(i.course.kind); for (const l of LIMITS) line(X(l * life), 3, X(l * life), h - 3, `rgba(${pc[0]},${pc[1]},${pc[2]},0.3)`, 1); }
+    for (const [cycle, good] of b.marks) {
+      const x = X(cycle);
+      if (good) line(x, 1, x, 5, 'rgba(255,210,100,0.8)', 1.2); else line(x, h - 5, x, h - 1, 'rgba(240,90,90,0.8)', 1.2);
+    }
+    for (let n = 1; n < b.trail.length; n++) {
+      const [c0, m0] = b.trail[n - 1], [c1, m1] = b.trail[n];
+      line(X(c0), mid - m0 * span, X(c1), mid - m1 * span, css(mindsetColor((m0 + m1) / 2)), 1.6);
+    }
+    const nx = X(i.subjectiveTime), ny = mid - i.mindset * span;
+    line(nx, 3, nx, h - 3, 'rgba(200,205,230,0.24)', 1);
+    c.fillStyle = css(mindsetColor(i.mindset)); c.beginPath(); c.arc(nx, ny, 3, 0, Math.PI * 2); c.fill();
   }
 
   buildBall(ball) {

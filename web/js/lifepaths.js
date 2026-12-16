@@ -7,7 +7,7 @@ import { txt, pair, both, EMPTY, crypticTxt } from './lang.js';
 
 export const Setting = { Settled: 'Settled', Street: 'Street', Criminal: 'Criminal', Prison: 'Prison', Addiction: 'Addiction', Power: 'Power', Seclusion: 'Seclusion', Alien: 'Alien' };
 
-const LIMITS = [0.07, 0.20, 0.32, 0.78];   // at which fraction of the lifespan the next stage begins
+export const LIMITS = [0.07, 0.20, 0.32, 0.78];   // at which fraction of the lifespan the next stage begins
 const HUMAN_PHASES = [txt('Baby', 'Baby'), txt('Kindheit', 'Childhood'), txt('Jugend', 'Youth'), txt('Erwachsenenalter', 'Adulthood')];
 const ALIEN_PHASES = ['Keimung', 'Ausstülpung', 'Resonanz', 'Vielfaltung'].map(crypticTxt);
 

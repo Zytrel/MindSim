@@ -47,8 +47,9 @@ namespace MindSim
         {
             float before = introTime;
             introTime += dt;
-            if (before < IgniteAt && introTime >= IgniteAt) Explode();
-            if (before < AwakenAt && introTime >= AwakenAt) Awaken();
+            if (before < GlimmerAt && introTime >= GlimmerAt) audio.Play(Sfx.Glimmer);
+            if (before < IgniteAt && introTime >= IgniteAt) { Explode(); audio.Play(Sfx.Boom); }
+            if (before < AwakenAt && introTime >= AwakenAt) { Awaken(); audio.Play(Sfx.Awaken); }
             // The camera slowly comes closer while the mind is born.
             if (!IntroDone) distance = 26 + 16 * (1 - Smooth(Math.Clamp(introTime / IntroEnd, 0, 1)));
 
@@ -70,7 +71,12 @@ namespace MindSim
         /// <summary>A click during the supernova jumps straight to the moment the mind is there.</summary>
         void SkipIntro()
         {
-            if (introTime < AwakenAt) Awaken();
+            if (introTime < AwakenAt)
+            {
+                Awaken();
+                audio.Stop(Sfx.Glimmer); audio.Stop(Sfx.Boom);
+                audio.Play(Sfx.Awaken);
+            }
             introTime = IntroEnd;
             distance = 26;
         }
@@ -170,7 +176,12 @@ namespace MindSim
             {
                 if (introTime < ballArrivalAt[i] || ballArrival[i] >= 1) continue;
                 ballArrival[i] = MathF.Min(1, ballArrival[i] + dt / 7f);
-                if (ballArrival[i] >= 1) { community.Balls[i].Present = true; ballFlash[i] = 1; }
+                if (ballArrival[i] >= 1)
+                {
+                    community.Balls[i].Present = true; ballFlash[i] = 1;
+                    var (_, pan) = Place(ballPlace[i]);
+                    audio.Play(Sfx.Sparkle, 0.8f, pan, 0.75f);
+                }
             }
         }
 

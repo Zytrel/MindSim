@@ -1,7 +1,7 @@
 // MindSim 3D: a presentation of the theory (web version).
 // Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a mind,
 // everything else via the buttons at the bottom right and in the panels.
-// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, L, H, +/-, arrow up/down.
+// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, L, H, M (sound), +/-, arrow up/down.
 // Parts: model.js (the rules), scene.js (the 3D view), overlay.js (labels, blue screen, glow at the edge),
 // ui.js (panels), thesesview.js (the theses and the proof).
 import { THREE, clamp, smooth, rand } from './gfx.js';
@@ -11,6 +11,8 @@ import { UI } from './ui.js';
 import { ThesesView, ProofView } from './thesesview.js';
 import { Scene } from './scene.js';
 import { Overlay } from './overlay.js';
+import { Details, stepOf } from './details.js';
+import { Sfx } from './audio.js';
 
 const R = 1.5;   // radius of a reality bubble
 const rnd = Math.random;
@@ -56,6 +58,8 @@ export class View {
     this.sparks = []; this.pulses = []; this.quantum = []; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
     this.novaDust = []; this.nebula = []; this.shellPoints = [];
     this.readCount = 0; this.fixed = null;
+    this.details = new Details(this);
+    this.audio = this.details.audio;
 
     this.newMind();
     // "There is not only me, but many others. They appeared to me as bright balls of light."
@@ -101,6 +105,8 @@ export class View {
     this.fixed = q.has('theses') ? 'theses' : q.has('proof') ? 'proof' : null;
     if (this.fixed === 'theses') this.thesesView.openView();
     if (this.fixed === 'proof') this.proofView.openView();
+    // ?thesis=7&tt=5.5: thesis 7 at 5.5 seconds (for checking the pictures of the theses).
+    if (q.has('thesis')) { this.fixed = 'theses'; this.thesesView.openView(); this.thesesView.show(parseInt(q.get('thesis'), 10) - 1); this.thesesView.time = parseFloat(q.get('tt') || '6'); }
     if (q.has('mine')) this.selectMine();
     if (q.has('help')) this.setHelp(true);
   }
@@ -119,9 +125,10 @@ export class View {
     m.onEcho = (s, t) => { const a = this.bubbles.get(s), b = this.bubbles.get(t); if (a && b) this.quantum.push({ sender: a, target: b, t: 0 }); };
     // Before falling asleep: the first light point of the feedback stream starts immediately.
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; } };
+    this.details.hook(m);
   }
 
-  newBubble(i) { this.bubbles.set(i, new Bubble(i)); }
+  newBubble(i) { const b = new Bubble(i); this.details.init(b); this.bubbles.set(i, b); }
 
   // ---------------------------------------------------------------- state helpers used by the interface
 
@@ -156,6 +163,7 @@ export class View {
     const deflection = s.hit ? new THREE.Vector3() : new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(6, 11));
     const duration = Math.max(0.3, this.ballPlace[sender].distanceTo(this.ballPlace[target]) / 22);
     this.flights.push({ interaction: s, sender, target, deflection, t: 0, duration });
+    if (this.audio.ready) this.audio.play(Sfx.Whoosh, sender === 0 || target === 0 ? 1 : 0.6, this.details.place(this.ballPlace[sender]).pan, 0.9 + (0.2 * s.strength) / 2);
   }
 
   // ---------------------------------------------------------------- intro (supernova)
@@ -174,8 +182,9 @@ export class View {
   updateIntro(dt) {
     const before = this.introTime;
     this.introTime += dt;
-    if (before < this.IGNITE_AT && this.introTime >= this.IGNITE_AT) this.explode();
-    if (before < this.AWAKEN_AT && this.introTime >= this.AWAKEN_AT) this.awaken();
+    if (before < this.GLIMMER_AT && this.introTime >= this.GLIMMER_AT) this.audio.play(Sfx.Glimmer);
+    if (before < this.IGNITE_AT && this.introTime >= this.IGNITE_AT) { this.explode(); this.audio.play(Sfx.Boom); }
+    if (before < this.AWAKEN_AT && this.introTime >= this.AWAKEN_AT) { this.awaken(); this.audio.play(Sfx.Awaken); }
     // The camera slowly comes closer while the mind is born.
     if (!this.introDone) this.distance = 26 + 16 * (1 - smooth(clamp(this.introTime / this.INTRO_END, 0, 1)));
     for (let k = this.novaDust.length - 1; k >= 0; k--) {
@@ -189,7 +198,11 @@ export class View {
 
   /** A click during the supernova jumps straight to the moment the mind is there. */
   skipIntro() {
-    if (this.introTime < this.AWAKEN_AT) this.awaken();
+    if (this.introTime < this.AWAKEN_AT) {
+      this.awaken();
+      this.audio.start();   // the click that skips is also the moment the browser allows sound
+      this.audio.stop(Sfx.Glimmer); this.audio.stop(Sfx.Boom); this.audio.play(Sfx.Awaken);
+    }
     this.introTime = this.INTRO_END; this.distance = 26;
   }
 
@@ -230,7 +243,10 @@ export class View {
     for (let i = 1; i < this.ballArrival.length; i++) {
       if (this.introTime < this.ballArrivalAt[i] || this.ballArrival[i] >= 1) continue;
       this.ballArrival[i] = Math.min(1, this.ballArrival[i] + dt / 7);
-      if (this.ballArrival[i] >= 1) { this.community.balls[i].present = true; this.ballFlash[i] = 1; }
+      if (this.ballArrival[i] >= 1) {
+        this.community.balls[i].present = true; this.ballFlash[i] = 1;
+        if (this.audio.ready) this.audio.play(Sfx.Sparkle, 0.8, this.details.place(this.ballPlace[i]).pan, 0.75);
+      }
     }
   }
 
@@ -249,6 +265,8 @@ export class View {
           this.wobbleVelocity[f.target].addScaledVector(dir, f.interaction.strength * 6);
           this.ballFlash[f.target] = 1;
           if (f.target === 0) this.mindPulse = Math.max(this.mindPulse, 0.6 * f.interaction.strength);
+          if (this.audio.ready) this.audio.play(Sfx.Touch, Math.min(1, 0.4 + 0.4 * f.interaction.strength) * (f.sender === 0 || f.target === 0 ? 1 : 0.6),
+            this.details.place(this.ballPlace[f.target]).pan, 1.25 - 0.25 * Math.min(2, f.interaction.strength));
         }
         this.flights.splice(k, 1);
       }
@@ -297,11 +315,13 @@ export class View {
       return true;
     });
     this.sleepMarks = this.sleepMarks.filter((a) => (a.t += dt / 3.4) < 1 && this.bubbles.has(a.sender.reality));
+    this.details.update(dt);
   }
 
   happening(e) {
     const b = this.bubbles.get(e.source);
     if (!b || e.kind === Kind.Signal) return;
+    if (!b.returning) this.details.event(b, e);
     const color = e.kind === Kind.Good ? [255 / 255, 205 / 255, 80 / 255] : [200 / 255, 40 / 255, 50 / 255];
     for (let k = 0; k < 14; k++) {
       const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
@@ -315,7 +335,9 @@ export class View {
     const i = b.reality;
     if (b.bluescreen) {
       // Blue screen: everything freezes, the bubble turns blue, in the end it collapses like an old screen being switched off.
+      const before = b.returnT;
       b.returnT += dt / 3.6;
+      if (before < 0.75 && b.returnT >= 0.75) this.details.playAt(Sfx.PowerOff, b.position);
       b.size = b.returnT < 0.75 ? 1 : Math.max(0, 1 - smooth((b.returnT - 0.75) / 0.25));
       if (b.returnT >= 1) this.bubbles.delete(i);
       return;
@@ -334,12 +356,18 @@ export class View {
           this.sparks.push({ pos: b.position.clone(), velocity: d.multiplyScalar(rand(1.5, 4.5)), color: [1, 240 / 255, 200 / 255], life: rand(0.6, 1.3) });
         }
       }
-      if (b.returnT >= 1) { this.bubbles.delete(i); this.mindPulse = 1.2; }
+      if (b.returnT >= 1) {
+        this.bubbles.delete(i); this.mindPulse = 1.2;
+        this.details.mindWaves.push(0);
+        const st = stepOf(i);
+        this.audio.play(Sfx.Arrive, 1, 0, i.isThis ? 1 : st >= 1.4 ? st / 2 : st);
+      }
       return;
     }
 
     b.size = Math.min(1, b.size + dt * 0.7);
     b.pulse = Math.max(0, b.pulse - dt * 3);
+    this.details.watch(b, dt);
     const resting = i.resting;
     b.sleep = resting ? Math.min(1, b.sleep + dt * 0.6) : Math.max(0, b.sleep - dt * 1.5);
 
@@ -374,6 +402,7 @@ export class View {
     }
 
     // Particles in the bubble obey the fixed laws of exactly this reality.
+    this.details.forces(b, dt);
     const ph = i.physics, g = ph.gravity * 0.12, c = ph.lightSpeed * 1.4, el = ph.elasticity, inner = R * 0.85;
     for (let k = 0; k < 36; k++) {
       let vx = v[k * 3], vy = v[k * 3 + 1] - g * dt, vz = v[k * 3 + 2];
@@ -472,6 +501,7 @@ export class View {
       else if (k === 't' || k === 'T') this.thesesView.toggle();
       else if (k === 'l' || k === 'L') this.toggleLanguage();
       else if (k === 'h' || k === 'H') this.setHelp(!this.help);
+      else if (k === 'm' || k === 'M') this.details.toggleSound();
       else if (k === '+' || k === '=' || k === ']') this.setUiScale(this.ui + 0.1);
       else if (k === '-' || k === '/') this.setUiScale(this.ui - 0.1);
       else if (k === 'd' || k === 'D') this.selectMine();

@@ -54,6 +54,7 @@ namespace MindSim
         // Letters of the current thesis with their places, computed once per thesis, language and font size.
         (int Thesis, bool English, float Ui, float Width) letterKey;
         readonly List<(string Letter, Vector2 Place)> letters = new();
+        int letterLines;
 
         void LayOutLetters(float width, float middle, float top)
         {
@@ -62,6 +63,7 @@ namespace MindSim
             letterKey = key;
             letters.Clear();
             var lines = Wrap(Theses[thesis], TextSize, width);
+            letterLines = lines.Count;
             float lineHeight = TextSize * 1.5f, y = top - lines.Count * lineHeight / 2;
             foreach (var line in lines)
             {
@@ -80,7 +82,8 @@ namespace MindSim
             float t = viewTime;
             Raylib.DrawRectangle(0, 0, w, h, new Color(3, 4, 14, 242));
             uiAreasNew.Add(new Rectangle(0, 0, w, h));
-            var middle = new Vector2(w / 2f, h * 0.53f);
+            // The text sits a little above the middle; below it the picture for this thesis.
+            var middle = new Vector2(w / 2f, h * 0.41f);
 
             DrawInterference(w, h, t, middle);
             DrawEntangledPairs(w, h, t);
@@ -121,6 +124,10 @@ namespace MindSim
 
             // Navigation: back, one point per thesis, next. The theses also move on by themselves.
             float by = h - 78;
+            float textBottom = middle.Y + letterLines * TextSize * 1.5f / 2;
+            float stageWidth = MathF.Min(780, w - 80), stageTop = textBottom + 18;
+            float sceneAlpha = Smooth(Math.Clamp((thesisTime - 1.2f) / 1.2f, 0, 1)) * (1 - leave);
+            DrawThesisScene(thesis, new Rectangle(w / 2f - stageWidth / 2, stageTop, stageWidth, MathF.Min(260, by - 18 - stageTop)), thesisTime, sceneAlpha);
             if (Button(w / 2f - 290, by, 150, 34, L("‹ Zurück", "‹ Back"))) ShowThesis(thesis - 1);
             if (Button(w / 2f + 140, by, 150, 34, L("Weiter ›", "Next ›"))) ShowThesis(thesis + 1);
             float dotsLeft = w / 2f - (Theses.Length - 1) * 18 / 2f;

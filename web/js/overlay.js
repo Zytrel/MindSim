@@ -5,6 +5,7 @@ import { L, str } from './lang.js';
 import { hash } from './scene.js';
 import { State } from './model.js';
 import { stateWord, pathColor } from './ui.js';
+import { LIMITS } from './lifepaths.js';
 
 const FONT = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "DejaVu Sans", sans-serif';
 const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${clamp(a, 0, 1)})`;
@@ -46,6 +47,7 @@ export class Overlay {
     const toward = new THREE.Vector3(), look = new THREE.Vector3(); cam.getWorldDirection(look);
     const infront = (p) => toward.subVectors(p, cam.position).dot(look) > 0;
     const right = new THREE.Vector3().crossVectors(look, new THREE.Vector3(0, 1, 0)).add(new THREE.Vector3(0.001, 0, 0)).normalize();
+    this.details(c, right, infront);
     for (const b of v.bubbles.values()) if (b.bluescreen) this.bluescreen(c, b, right, infront);
     // "z" of sleeping realities.
     for (const a of v.sleepMarks) {
@@ -74,6 +76,65 @@ export class Overlay {
         let st = str(i.stage);
         while (st.length > 3 && c.measureText(st).width > 260) st = st.slice(0, -2).trimEnd() + '…';
         c.fillStyle = rgba(pathColor(i.course.kind), 0.75); c.fillText(st, s.x - 40, s.y - 3);
+      }
+    }
+  }
+
+  /** Middle of a bubble on the screen and its radius there (in logical pixels). */
+  circle(b, right) {
+    const m = this.screen(b.position), e = this.screen(b.position.clone().addScaledVector(right, R * b.size));
+    return m && e ? { m, r: Math.hypot(e.x - m.x, e.y - m.y) } : null;
+  }
+
+  /** The ring of life around every reality, ripples of events, rising signs and new phases of life (see details.js). */
+  details(c, right, infront) {
+    const v = this.view, d = v.details, TAU = Math.PI * 2;
+    for (const b of v.bubbles.values()) {
+      if (b.returning || b.size < 0.5 || !infront(b.position)) continue;
+      const sc = this.circle(b, right); if (!sc || sc.r < 9) continue;
+      const i = b.reality, close = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
+      const color = i.isThis ? [140, 210, 255] : pathColor(i.course.kind);
+      const a = (close ? 0.85 : 0.4) * (0.45 + 0.55 * b.light), r0 = sc.r * 1.17;
+      const progress = clamp(i.subjectiveTime / i.physics.lifespan, 0, 1);
+      c.lineWidth = 1.2; c.strokeStyle = rgba(color, 0.1 * a); c.beginPath(); c.arc(sc.m.x, sc.m.y, r0 + 0.6, 0, TAU); c.stroke();
+      if (progress > 0) { c.lineWidth = 1.9; c.strokeStyle = rgba(color, a); c.beginPath(); c.arc(sc.m.x, sc.m.y, r0 + 0.6, -Math.PI / 2, -Math.PI / 2 + TAU * progress); c.stroke(); }
+      if (i.hasPhases) {
+        c.lineWidth = 1.2;
+        for (const limit of LIMITS) {
+          const an = -Math.PI / 2 + TAU * limit, dx = Math.cos(an), dy = Math.sin(an);
+          c.strokeStyle = rgba(color, a * (progress >= limit ? 1 : 0.5)); c.beginPath();
+          c.moveTo(sc.m.x + dx * (r0 - 3), sc.m.y + dy * (r0 - 3)); c.lineTo(sc.m.x + dx * (r0 + 4), sc.m.y + dy * (r0 + 4)); c.stroke();
+        }
+      }
+      // The head of the ring: a small point where life is right now.
+      const head = -Math.PI / 2 + TAU * progress;
+      c.fillStyle = rgba(color.map((x) => Math.min(255, x * 1.2)), a); c.beginPath();
+      c.arc(sc.m.x + Math.cos(head) * (r0 + 0.6), sc.m.y + Math.sin(head) * (r0 + 0.6), close ? 2.6 : 2, 0, TAU); c.fill();
+    }
+    // Ripples of events.
+    c.lineWidth = 1.5;
+    for (const p of d.ripples) {
+      if (!infront(p.b.position)) continue;
+      const sc = this.circle(p.b, right); if (!sc || sc.r < 4) continue;
+      c.strokeStyle = rgba(p.color, 0.5 * (1 - p.t) ** 2); c.beginPath(); c.arc(sc.m.x, sc.m.y, sc.r * (1 + 0.5 * smooth(p.t)) + 0.75, 0, TAU); c.stroke();
+    }
+    // Rising signs, words and new phases of life.
+    c.textBaseline = 'top';
+    for (const f of d.floaters) {
+      const b = f.b; if (!infront(b.position)) continue;
+      const vis = Math.min(1, f.t * 6) * Math.min(1, (1 - f.t) * 3);
+      if (f.below) {
+        const p = this.screen(b.position.clone().add(new THREE.Vector3(0, -(R * b.size + 0.35), 0))); if (!p) continue;
+        c.font = `15px ${FONT}`; c.textAlign = 'center'; c.fillStyle = rgba(f.color, vis);
+        c.fillText(str(f.text), p.x, p.y + 6 - smooth(f.t) * 12); c.textAlign = 'left';
+      } else {
+        const p = this.screen(b.position.clone().addScaledVector(right, R * b.size * 0.85)); if (!p) continue;
+        const x = p.x + f.dx, y = p.y - smooth(f.t) * 34;
+        if (f.text) {
+          c.font = `13px ${FONT}`; let s = str(f.text);
+          while (s.length > 3 && c.measureText(s).width > 230) s = s.slice(0, -2).trimEnd() + '…';
+          c.fillStyle = rgba(f.color, vis * 0.95); c.fillText(s, x + 6, y - 8);
+        } else { c.font = `18px ${FONT}`; c.fillStyle = rgba(f.color, vis * 0.9); c.fillText(f.mark, x, y - 10); }
       }
     }
   }

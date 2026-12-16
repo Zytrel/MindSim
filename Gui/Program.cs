@@ -1,7 +1,7 @@
 // MindSim 3D: a presentation of the theory.
 // Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a mind,
 // everything else via the buttons at the bottom right and in the panels.
-// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, L, H, +/-, arrow up/down.
+// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, L, H, M (sound), +/-, arrow up/down.
 // Further parts of the view: Intro.cs (supernova and arrivals), Theses.cs (the theses), EdgeGlow.cs (the glow at the edge).
 using System.Numerics;
 using Raylib_cs;
@@ -37,6 +37,15 @@ namespace MindSim
         public Vector3[] RestPlace = new Vector3[36];   // where the particles lie down during sleep
         public bool Returning; public float ReturnT;
         public bool Bluescreen;       // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the mind.
+        // Details of what is going on inside (see Details.cs).
+        public float Grown;            // how many particles are visible: grows with the phase of life
+        public int LastPhase;
+        public State LastState;
+        public bool HadThought, WasNight;
+        public float ThoughtFlash, PhaseFlash;
+        public Vector3 Knot;           // where the particles get stuck when the reality clings to something
+        public readonly List<(int Cycle, float Mindset)> Trail = new();
+        public readonly List<(int Cycle, bool Good)> Marks = new();
         public const float Radius = 1.5f;
     }
 
@@ -140,6 +149,7 @@ namespace MindSim
             mind.Echo += (sender, target, _) => { if (bubbles.TryGetValue(sender, out var a) && bubbles.TryGetValue(target, out var b)) quantum.Add(new(a, b, 0)); };
             // Before falling asleep: the first light point of the feedback stream starts immediately.
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; } };
+            HookSounds();
             foreach (var i in mind.Active) NewBubble(i);
         }
 
@@ -156,6 +166,10 @@ namespace MindSim
                 Phase = Rnd(0, MathF.Tau),
             };
             b.Angle = b.Phase;
+            b.Grown = ParticlesFor(i);
+            b.LastPhase = i.Phase;
+            b.LastState = i.State;
+            b.Knot = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * 0.45f;
             for (int k = 0; k < b.Particles.Length; k++)
             {
                 b.Particles[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)) * 0.6f;
@@ -175,6 +189,7 @@ namespace MindSim
             fontPath = FindFont();
             FitToScreen();
             camera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
+            if (screenshot == null) audio.Init();
 
             if (screenshot != null)
             {
@@ -193,16 +208,24 @@ namespace MindSim
                     "evening" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.HasPhases && b.Reality.Phase == 4),
                     "dark" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Dark && b.Reality.Phase >= 3),
                     "sleep" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Resting && b.Sleep > 0.95f && sleepMarks.Count(a => a.Sender == b) >= 2),
+                    "setting" => bubbles.Values.FirstOrDefault(b => !b.Returning && !b.Reality.Resting && b.Reality.Setting is not (Setting.Settled or Setting.Alien) && b.Size > 0.99f),
                     _ => null,
                 };
-                bool bubbleFocus = focus is "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
+                bool bubbleFocus = focus is "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
-                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; distance = focus == "sleep" ? 16 : 22; camera.Target = g.Position * 0.6f; Update(0); }
+                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; distance = focus is "sleep" or "setting" ? 14 : 22; camera.Target = g.Position * 0.6f; Update(0); }
                 showCard = focus == "card";
                 help = focus == "help";
                 if (help || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
+                // "thesis7" or "thesis7@5.5": thesis 7 at 5.5 seconds (for checking the pictures of the theses).
+                if (focus != null && focus.StartsWith("thesis") && int.TryParse(focus[6..].Split('@')[0], out var tn))
+                {
+                    selected = null; theses = true; thesis = (tn - 1) % Theses.Length;
+                    thesisTime = focus.Contains('@') ? float.Parse(focus.Split('@')[1], System.Globalization.CultureInfo.InvariantCulture) : 6;
+                    viewTime += thesisTime;
+                }
                 for (int f = 0; f < 3; f++) Draw();
                 Raylib.TakeScreenshot(screenshot);
                 Raylib.CloseWindow();
@@ -215,6 +238,7 @@ namespace MindSim
                 Update(Raylib.GetFrameTime());
                 Draw();
             }
+            audio.Close();
             Raylib.CloseWindow();
         }
 
@@ -303,6 +327,7 @@ namespace MindSim
             if (Raylib.IsKeyPressed(KeyboardKey.T)) ToggleTheses();
             if (Raylib.IsKeyPressed(KeyboardKey.L)) Lang.English = !Lang.English;
             if (Raylib.IsKeyPressed(KeyboardKey.H)) help = !help;
+            if (Raylib.IsKeyPressed(KeyboardKey.M)) ToggleSound();
             if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) ui = MathF.Min(3f, ui + FontStep);
             if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract) || Raylib.IsKeyPressed(KeyboardKey.Slash)) ui = MathF.Max(0.6f, ui - FontStep);
             if (Raylib.IsKeyPressed(KeyboardKey.D)) { selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning); selectedBall = null; }
@@ -352,6 +377,8 @@ namespace MindSim
             var deflection = s.Hit ? Vector3.Zero : Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * Rnd(6, 11);
             float duration = Vector3.Distance(ballPlace[sender], ballPlace[target]) / 22f;
             flights.Add(new(s, sender, target, deflection, 0, duration));
+            var (_, pan) = Place(ballPlace[sender]);
+            audio.Play(Sfx.Whoosh, sender == 0 || target == 0 ? 1 : 0.6f, pan, 0.9f + 0.2f * (float)s.Strength / 2);
         }
 
         /// <summary>The minds in the distance buzz around slowly: wide, leisurely orbits with small loops.</summary>
@@ -391,6 +418,8 @@ namespace MindSim
                         wobbleVelocity[f.Target] += direction * (float)f.Interaction.Strength * 6f;
                         ballFlash[f.Target] = 1;
                         if (f.Target == 0) mindPulse = MathF.Max(mindPulse, 0.6f * (float)f.Interaction.Strength);
+                        var (_, pan) = Place(ballPlace[f.Target]);
+                        audio.Play(Sfx.Touch, MathF.Min(1, 0.4f + 0.4f * (float)f.Interaction.Strength) * (f.Sender == 0 || f.Target == 0 ? 1 : 0.6f), pan, 1.25f - 0.25f * MathF.Min(2, (float)f.Interaction.Strength));
                     }
                     flights.RemoveAt(k);
                 }
@@ -457,6 +486,7 @@ namespace MindSim
                 var a = sleepMarks[k]; a.T += dt / 3.4f;
                 if (a.T >= 1 || !bubbles.ContainsKey(a.Sender.Reality)) sleepMarks.RemoveAt(k); else sleepMarks[k] = a;
             }
+            UpdateDetails(dt);
         }
 
         int readCount;
@@ -464,6 +494,7 @@ namespace MindSim
         void Happening(Entry e)
         {
             if (!bubbles.TryGetValue(e.Source, out var b) || e.Kind == Kind.Signal) return;
+            if (!b.Returning) EventDetails(b, e);
             var color = e.Kind == Kind.Good ? new Color(255, 205, 80, 255) : new Color(200, 40, 50, 255);
             for (int k = 0; k < 14; k++)
             {
@@ -480,7 +511,9 @@ namespace MindSim
             {
                 // Blue screen: everything freezes (the particles no longer move), the bubble turns blue,
                 // in the end it collapses like an old screen being switched off. No light travels to the mind.
+                float before = b.ReturnT;
                 b.ReturnT += dt / 3.6f;
+                if (before < 0.75f && b.ReturnT >= 0.75f) PlayAt(Sfx.PowerOff, b.Position);
                 b.Size = b.ReturnT < 0.75f ? 1 : MathF.Max(0, 1 - Smooth((b.ReturnT - 0.75f) / 0.25f));
                 if (b.ReturnT >= 1) bubbles.Remove(i);
                 return;
@@ -504,12 +537,18 @@ namespace MindSim
                         sparks.Add(new(b.Position, d * Rnd(1.5f, 4.5f), new Color(255, 240, 200, 255), Rnd(0.6f, 1.3f)));
                     }
                 }
-                if (b.ReturnT >= 1) { bubbles.Remove(i); mindPulse = 1.2f; }
+                if (b.ReturnT >= 1)
+                {
+                    bubbles.Remove(i); mindPulse = 1.2f;
+                    mindWaves.Add(0);
+                    audio.Play(Sfx.Arrive, 1, 0, i.IsThis ? 1 : StepOf(i) >= 1.4f ? StepOf(i) / 2 : StepOf(i));
+                }
                 return;
             }
 
             b.Size = MathF.Min(1, b.Size + dt * 0.7f);
             b.Pulse = MathF.Max(0, b.Pulse - dt * 3);
+            WatchBubble(b, dt);
             bool resting = i.Resting;
             b.Sleep = resting ? MathF.Min(1, b.Sleep + dt * 0.6f) : MathF.Max(0, b.Sleep - dt * 1.5f);
 
@@ -564,6 +603,7 @@ namespace MindSim
             var ph = i.Physics;
             float g = (float)ph.Gravity * 0.12f, c = (float)ph.LightSpeed * 1.4f, el = (float)ph.Elasticity;
             float inner = Bubble.Radius * 0.85f;
+            ParticleForces(b, dt);
             for (int k = 0; k < b.Particles.Length; k++)
             {
                 var v = b.Velocity[k];
@@ -615,10 +655,15 @@ namespace MindSim
                 // With a blue screen it is torn.
                 if (!b.Bluescreen)
                     Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), 0.18f + b.Light * 0.15f));
-                // Particles
-                var tf = Brighten(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.7f, 1f), 0.25f + 0.75f * b.Light);
-                foreach (var t in b.Particles) Raylib.DrawSphereEx(b.Position + t * b.Size, 0.06f * b.Size, 4, 5, tf);
+                // Particles: as many as the phase of life allows, colored by their surroundings (see Details.cs).
+                float dot = b.Reality.HasPhases && b.Reality.Phase == 0 ? 0.045f : 0.06f;
+                for (int k = 0; k < b.Particles.Length; k++)
+                {
+                    float scale = b.Returning ? 1 : ParticleScale(b, k);
+                    if (scale > 0.02f) Raylib.DrawSphereEx(b.Position + b.Particles[k] * b.Size, dot * b.Size * scale, 4, 5, ParticleColor(b, k));
+                }
             }
+            DrawDetails3D();
 
             foreach (var p in pulses)
             {
@@ -990,6 +1035,7 @@ namespace MindSim
 
         void DrawLabels()
         {
+            DrawDetails2D();
             foreach (var b in bubbles.Values)
                 if (b.Bluescreen) DrawBluescreen(b);
             foreach (var a in sleepMarks)
@@ -1053,7 +1099,9 @@ namespace MindSim
             float g = 15;
             string t = Shorten(text, g, w - 8);
             Text(t, x + (w - TextWidth(t, g)) / 2, y + (h - g * 1.25f) / 2, g, active || hovered ? Color.White : new Color(215, 220, 240, 255));
-            return Clicked(f);
+            bool clicked = Clicked(f);
+            if (clicked) audio.Play(Sfx.Click);
+            return clicked;
         }
 
         /// <summary>Continuous slider for the speed, exponential: every equal distance doubles (or multiplies) the speed.</summary>
@@ -1370,6 +1418,9 @@ namespace MindSim
                 "Golden sparks: good · red ones: bad · turquoise waves: quantum echoes",
                 "Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests",
                 "Violet glyphs: an alien reality, there are no words in our language for what happens there",
+                "Ring around a reality: how far its life has come, a mark for every phase · seed of light inside: its insight",
+                "Small signs show its surroundings: bars, rain, a crown, a swirl, a veil · turquoise point: a circling thought",
+                "Sound: a quiet note for every reality, bells for good, a soft knock for bad · switch it off with “Sound” (or M)",
             } : new[]
             {
                 "Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad: zoomen",
@@ -1377,6 +1428,9 @@ namespace MindSim
                 "Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos",
                 "Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht",
                 "Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter",
+                "Ring um eine Realität: wie weit ihr Leben ist, eine Marke für jede Phase · Lichtkern innen: ihre Erkenntnis",
+                "Kleine Zeichen zeigen ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier · türkiser Punkt: ein kreisender Gedanke",
+                "Ton: ein leiser Klang für jede Realität, Glocken für Gutes, ein dumpfes Klopfen für Schlechtes · abschalten mit „Ton“ (oder M)",
             };
             if (fontPath != null && GlyphSet.Error != null) glyphSets = glyphSets.Append(L($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}", $"Note: sharp font not available, {GlyphSet.Error}")).ToArray();
             var lines = glyphSets.SelectMany(z => Wrap(z, 15, w - 28)).ToList();
@@ -1424,8 +1478,10 @@ namespace MindSim
             if (Button(x + 222, y + 102, 84, 28, L("Schrift +", "Font +"))) ui = MathF.Min(3f, ui + FontStep);
             if (Button(x + 313, y + 102, 105, 28, L("Hilfe", "Help"), help)) help = !help;
 
-            if (Button(x + 14, y + 138, 201, 28, L("Die Thesen", "The theses"))) ToggleTheses();
-            if (Button(x + 222, y + 138, 196, 28, L("Der Beweis", "The proof"))) proof = true;
+            if (Button(x + 14, y + 138, 135, 28, L("Die Thesen", "The theses"))) ToggleTheses();
+            if (Button(x + 156, y + 138, 135, 28, L("Der Beweis", "The proof"))) proof = true;
+            // Sound on or off (the button shows the current state).
+            if (Button(x + 298, y + 138, 120, 28, audio.Muted ? L("Ton: aus", "Sound: off") : L("Ton: an", "Sound: on"), !audio.Muted && audio.Ready)) ToggleSound();
         }
 
         /// <summary>Right: the selected reality. The history fills the space down to the buttons.</summary>
@@ -1440,7 +1496,7 @@ namespace MindSim
         void DrawRealityPanel(Reality i, float x, float y, float h)
         {
             float w = RightWidth, inner = w - 28;
-            h = MathF.Max(h, 382);
+            h = MathF.Max(h, 460);
             Panel(x, y, w, h);
             Text(i.Name, x + 14, y + 10, 26, i.IsThis ? Blue : Ivory);
             if (i.IsThis) Text(L("Die Realität, die du gerade erlebst", "The reality you are experiencing right now"), x + 14, y + 40, 15, Gray);
@@ -1502,8 +1558,11 @@ namespace MindSim
             if (i.Premonition != null) Text(Shorten(L($"Kreisender Gedanke: „{i.Premonition.Thought}“", $"Circling thought: “{i.Premonition.Thought}”"), 15, inner), x + 14, y + 310, 15, new Color(130, 220, 240, 255));
             else if (i.Alien) Text(Shorten(L("Für das, was hier geschieht, hat unsere Sprache keine Wörter.", "Our language has no words for what happens here."), 14, inner), x + 14, y + 310, 14, Alpha(PathColor(PathKind.Alien), 0.8f));
 
-            Text(L("Verlauf", "History"), x + 14, y + 336, 17, Gold);
-            float ly = y + 360;
+            // The mindset over the life so far, with the phases and every good and bad event.
+            Text(L("Mindset im Lebensverlauf", "Mindset over this life"), x + 14, y + 334, 17, Gold);
+            if (bubbles.TryGetValue(i, out var bubble)) DrawMoodChart(bubble, x + 14, y + 358, inner, 46);
+            Text(L("Verlauf", "History"), x + 14, y + 414, 17, Gold);
+            float ly = y + 438;
             int space = Math.Max(1, (int)((y + h - 8 - ly) / 19));
             foreach (var e in i.History.TakeLast(space).Reverse())
             {

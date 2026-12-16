@@ -56,6 +56,8 @@ export class Reality {
   get hasPhases() { return !this.isThis; }
   get phaseName() { return this.hasPhases ? this.course.phaseName(this.phase, this.ending) : EMPTY; }
   get stage() { return this.hasPhases ? this.course.stage(this.phase, this.ending) : EMPTY; }
+  /** The surroundings this life is in right now (prison, street …). This reality is always settled. */
+  get setting() { return this.hasPhases ? this.course.settingAt(this.phase, this.ending) : 'Settled'; }
   get resting() { return this.state === State.Sleeping; }
 
   /** A new reality with random physics and a random life path. The mindset starts at the path's basic mood. */

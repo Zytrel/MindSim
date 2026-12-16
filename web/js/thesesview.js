@@ -5,6 +5,7 @@
 import { THESES } from './theses.js';
 import { L, lang } from './lang.js';
 import { smooth, clamp } from './gfx.js';
+import { ThesisScenes } from './thesisscenes.js';
 
 const DURATION = 16;
 const hash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h & 0xffff) / 65535; };
@@ -19,7 +20,8 @@ export class ThesesView {
     this.canvas = document.getElementById('thesesCanvas');
     this.ctx = this.canvas.getContext('2d');
     this.open = false; this.index = 0; this.time = 0;
-    this.letters = []; this.key = '';
+    this.letters = []; this.key = ''; this.lineCount = 0;
+    this.scenes = new ThesisScenes(this.ctx);
     this.dots = document.getElementById('dots');
     this.progress = document.querySelector('#thesisProgress i');
     THESES.forEach((_, k) => { const d = document.createElement('i'); d.onclick = () => this.show(k); this.dots.appendChild(d); });
@@ -61,6 +63,7 @@ export class ThesesView {
       if (line && ctx.measureText(probe).width > width) { lines.push(line); line = w; } else line = probe;
     }
     if (line) lines.push(line);
+    this.lineCount = lines.length;
     const lh = size * 1.5; let y = top - (lines.length * lh) / 2;
     for (const ln of lines) {
       const x0 = middle - ctx.measureText(ln).width / 2;
@@ -84,7 +87,8 @@ export class ThesesView {
     ctx.fillStyle = 'rgba(3,4,14,0.95)'; ctx.fillRect(0, 0, w, h);
     const compact = w < 700;
     const size = compact ? Math.max(15, Math.min(24, w / 18)) : Math.max(22, Math.min(30, w / 50));
-    const middle = { x: w / 2, y: h * 0.53 };
+    // The text sits a little above the middle; below it the picture for this thesis.
+    const middle = { x: w / 2, y: h * (compact ? 0.45 : 0.41) };
     this.interference(w, h, t, middle);
     this.entangled(w, h, t);
     this.orbital(w / 2, compact ? 100 : 118, t);
@@ -119,6 +123,10 @@ export class ThesesView {
       ctx.fillStyle = rgba(c[0], c[1], c[2], (0.25 + 0.75 * u) * shown * (1 - leave));
       ctx.fillText(ch, x + sx * spread + wx, y + sy * spread + wy);
     });
+    // The picture for this thesis, between the text and the navigation.
+    const by = h - 78, stageTop = middle.y + (this.lineCount * size * 1.5) / 2 + 18, stageWidth = Math.min(780, w - (compact ? 20 : 80));
+    const sceneAlpha = smooth(clamp((th - 1.2) / 1.2, 0, 1)) * (1 - leave);
+    this.scenes.draw(this.index, { x: w / 2 - stageWidth / 2, y: stageTop, w: stageWidth, h: Math.min(260, by - 18 - stageTop) }, th, sceneAlpha);
   }
 
   /** Two wave sources drift slowly; where their waves meet, bright and dark bands appear (like behind a double slit). */
