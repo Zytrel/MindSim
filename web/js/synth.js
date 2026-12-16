@@ -76,9 +76,24 @@ function space(dry, wet, tail = 2.2) {
   return o;
 }
 
+/**
+ * Makes a sound dull and distant, as if heard through water: two soft low-pass filters in a row, whose
+ * limit sways slowly up and down.
+ */
+function muffle(o) {
+  const first = new Filter(), second = new Filter();
+  for (let n = 0; n < o.length; n++) {
+    const t = n / RATE, cutoff = 650 + 200 * Math.sin(TAU * 0.6 * t);
+    first.run(o[n], cutoff, 1.4);
+    second.run(first.low, cutoff, 1.4);
+    o[n] = second.low;
+  }
+}
+
 /** Scales a sound so that its loudest point lies at 0.9, and fades out the last 30 ms without a click. */
 function finish(o, wet = 0) {
   if (wet > 0) o = space(o, wet);
+  muffle(o);
   let peak = 0;
   for (const v of o) peak = Math.max(peak, Math.abs(v));
   const k = peak > 0 ? 0.9 / peak : 0, fade = Math.min(o.length, Math.floor(0.03 * RATE));
@@ -209,15 +224,12 @@ export function click() {
   return finish(o, 0.3);
 }
 
-/** A new phase of life begins: a plucked string (D4), computed like a real string (Karplus-Strong). */
+/** A new phase of life begins: a soft, low, rounded tone (D3 with a faint D4), like a felt mallet far away. */
 export function pluck() {
-  const o = buffer(1.6), noise = new Noise(5), period = Math.floor(RATE / 293.66), line = new Float32Array(period);
-  let last = 0;
-  for (let k = 0; k < period; k++) { last = 0.8 * last + 0.2 * noise.next(); line[k] = last; }
+  const o = buffer(1.6);
   for (let n = 0; n < o.length; n++) {
-    const k = n % period, next = (k + 1) % period, v = line[k];
-    line[k] = 0.995 * 0.5 * (line[k] + line[next]);
-    o[n] = v;
+    const t = n / RATE;
+    o[n] = (Math.sin(TAU * 146.83 * t) + 0.3 * Math.sin(TAU * 293.66 * t)) * envelope(t, 0.06, 0.6);
   }
   return finish(o, 0.7);
 }

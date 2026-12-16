@@ -97,10 +97,27 @@ static class Synth
         return o;
     }
 
+    /// <summary>
+    /// Makes a sound dull and distant, as if heard through water: two soft low-pass filters in a row, whose
+    /// limit sways slowly up and down.
+    /// </summary>
+    static void Muffle(float[] o)
+    {
+        var first = new Filter(); var second = new Filter();
+        for (int n = 0; n < o.Length; n++)
+        {
+            float t = n / (float)Rate, cutoff = 650 + 200 * MathF.Sin(MathF.Tau * 0.6f * t);
+            first.Run(o[n], cutoff, 1.4f);
+            second.Run(first.Low, cutoff, 1.4f);
+            o[n] = second.Low;
+        }
+    }
+
     /// <summary>Scales a sound so that its loudest point lies at 0.9, and fades out the last 30 ms without a click.</summary>
     static float[] Finish(float[] o, float space = 0)
     {
         if (space > 0) o = Space(o, space);
+        Muffle(o);
         float peak = 0;
         foreach (var v in o) peak = MathF.Max(peak, MathF.Abs(v));
         float k = peak > 0 ? 0.9f / peak : 0;
@@ -279,21 +296,14 @@ static class Synth
         return Finish(o, 0.3f);
     }
 
-    /// <summary>A new phase of life begins: a plucked string (D4), computed like a real string (Karplus-Strong).</summary>
+    /// <summary>A new phase of life begins: a soft, low, rounded tone (D3 with a faint D4), like a felt mallet far away.</summary>
     public static float[] Pluck()
     {
         var o = Buffer(1.6f);
-        var noise = new Noise(5);
-        int period = (int)(Rate / 293.66f);
-        var line = new float[period];
-        float last = 0;
-        for (int k = 0; k < period; k++) { last = 0.8f * last + 0.2f * noise.Next(); line[k] = last; }
         for (int n = 0; n < o.Length; n++)
         {
-            int k = n % period, next = (k + 1) % period;
-            float v = line[k];
-            line[k] = 0.995f * 0.5f * (line[k] + line[next]);
-            o[n] = v;
+            float t = n / (float)Rate;
+            o[n] = (MathF.Sin(MathF.Tau * 146.83f * t) + 0.3f * MathF.Sin(MathF.Tau * 293.66f * t)) * Envelope(t, 0.06f, 0.6f);
         }
         return Finish(o, 0.7f);
     }
