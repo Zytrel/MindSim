@@ -103,14 +103,17 @@ namespace MindSim
             {
                 float z = layer - (t * 0.35f % 1);   // drifts towards the viewer
                 if (z < -0.2f) continue;
-                float scale = 1 / (1 + z * 0.9f), fade = Math.Clamp(1.1f - z * 0.2f, 0, 1) * Math.Clamp((z + 0.2f) * 3, 0, 1);
+                // Each row keeps its own number while it drifts forward, so the loop has no seam.
+                int row = layer + (int)(t * 0.35f);
+                float scale = 1 / (1 + z * 0.9f);
+                float fade = Math.Clamp(1.1f - z * 0.2f, 0, 1) * Math.Clamp((z + 0.2f) * 3, 0, 1) * Math.Clamp(5 - z, 0, 1);
                 float r = u * 0.26f * scale, spacing = r * 3.4f;
                 int count = (int)(stage.Width / spacing) + 2;
                 float y = c.Y - u * 0.55f + u * 1.45f * scale;
                 for (int k = -count / 2; k <= count / 2; k++)
                 {
-                    int id = layer * 31 + k + (int)(t * 0.35f) * 7;
-                    var p = new Vector2(c.X + k * spacing + (layer % 2) * spacing / 2, y);
+                    int id = row * 31 + k;
+                    var p = new Vector2(c.X + k * spacing + (row % 2) * spacing / 2, y);
                     SceneBubble(p, r, Hash(id, 5) * 360, a * fade, t, id);
                 }
             }
@@ -226,9 +229,10 @@ namespace MindSim
             const float period = 9;
             float p = t % period;
             int round = (int)(t / period);
-            float sleep = p < 4 ? 0 : p < 4.8f ? Smooth((p - 4) / 0.8f) : p < 7.6f ? 1 : 1 - Smooth((p - 7.6f) / 0.8f);
-            float awakeTime = MathF.Min(p, 4) + MathF.Max(0, p - 8.4f);
-            int cycle = 12 + round * 12 + (int)(awakeTime * 2.5f);
+            float sleep = p < 4 ? 0 : p < 4.8f ? Smooth((p - 4) / 0.8f) : p < 7.6f ? 1 : p < 8.4f ? 1 - Smooth((p - 7.6f) / 0.8f) : 0;
+            // The time awake keeps growing over all rounds, so nothing jumps when the picture starts over.
+            float awakeTime = round * 4.6f + MathF.Min(p, 4) + MathF.Max(0, p - 8.4f);
+            int cycle = 12 + (int)(awakeTime * 2.5f);
             var centre = c - new Vector2(u * 0.4f, 0);
             float r = u * 0.75f * (1 + 0.04f * sleep * MathF.Sin(t * 1.4f));
             float light = 1 - 0.65f * sleep;

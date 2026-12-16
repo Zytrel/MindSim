@@ -94,12 +94,14 @@ export class ThesisScenes {
     for (let layer = 5; layer >= 0; layer--) {
       const z = layer - ((t * 0.35) % 1);   // drifts towards the viewer
       if (z < -0.2) continue;
-      const scale = 1 / (1 + z * 0.9), fade = clamp(1.1 - z * 0.2, 0, 1) * clamp((z + 0.2) * 3, 0, 1);
+      // Each row keeps its own number while it drifts forward, so the loop has no seam.
+      const row = layer + Math.floor(t * 0.35), scale = 1 / (1 + z * 0.9);
+      const fade = clamp(1.1 - z * 0.2, 0, 1) * clamp((z + 0.2) * 3, 0, 1) * clamp(5 - z, 0, 1);
       const r = u * 0.26 * scale, spacing = r * 3.4, count = Math.floor(stage.w / spacing) + 2;
       const y = c.y - u * 0.55 + u * 1.45 * scale;
       for (let k = -Math.trunc(count / 2); k <= Math.trunc(count / 2); k++) {
-        const id = layer * 31 + k + Math.floor(t * 0.35) * 7;
-        this.bubble({ x: c.x + k * spacing + (layer % 2) * spacing / 2, y }, r, hash(id, 5) * 360, a * fade, t, id);
+        const id = row * 31 + k;
+        this.bubble({ x: c.x + k * spacing + (row % 2) * spacing / 2, y }, r, hash(id, 5) * 360, a * fade, t, id);
       }
     }
     this.glow(add(c, 0, -u * 0.55), u * 0.7, [170, 190, 255], 0.25 * a);
@@ -184,8 +186,9 @@ export class ThesisScenes {
   /** 6: A reality lives, counts its cycles, falls asleep: everything stops, the count stands still. Then it wakes up. */
   sleep(c, u, t, a) {
     const period = 9, p = t % period, round = Math.floor(t / period);
-    const sleep = p < 4 ? 0 : p < 4.8 ? smooth((p - 4) / 0.8) : p < 7.6 ? 1 : 1 - smooth((p - 7.6) / 0.8);
-    const awakeTime = Math.min(p, 4) + Math.max(0, p - 8.4), cycle = 12 + round * 12 + Math.floor(awakeTime * 2.5);
+    const sleep = p < 4 ? 0 : p < 4.8 ? smooth((p - 4) / 0.8) : p < 7.6 ? 1 : p < 8.4 ? 1 - smooth((p - 7.6) / 0.8) : 0;
+    // The time awake keeps growing over all rounds, so nothing jumps when the picture starts over.
+    const awakeTime = round * 4.6 + Math.min(p, 4) + Math.max(0, p - 8.4), cycle = 12 + Math.floor(awakeTime * 2.5);
     const centre = add(c, -u * 0.4, 0), r = u * 0.75 * (1 + 0.04 * sleep * Math.sin(t * 1.4)), light = 1 - 0.65 * sleep;
     this.dot(centre, r, hsvc(205, 0.5, 0.6 * light), 0.16 * a);
     this.ring(centre, r, 1.6, bright(mixc([150, 200, 255], [110, 130, 255], sleep), 0.4 + 0.6 * light), 0.7 * a);
