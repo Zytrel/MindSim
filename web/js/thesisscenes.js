@@ -77,9 +77,9 @@ export class ThesisScenes {
 
   /** The Mind: a warm, bright ball of light. */
   mind(p, r, a, pulse = 0) {
-    this.glow(p, r * (2.6 + pulse), [255, 200, 140], 0.35 * a);
+    this.glow(p, r * (2.6 + pulse), [255, 226, 190], 0.35 * a);
     const size = r * (1 + .15 * pulse);
-    this.glow(p, 3.1 * size, [255,133,64], .66 * a);
+    this.glow(p, 3.1 * size, [255,196,130], .66 * a);
     for (let i = 0; i < 80; i++) {
       const angle = TAU * hash(i, 7), length = (1 + .68 * hash(i, 12)) * size;
       this.line(p, add(p, length * Math.cos(angle), length * Math.sin(angle)), 1, GOLD, .21 * a);
@@ -89,16 +89,32 @@ export class ThesisScenes {
 
   // ---------------------------------------------------------------- the pictures
 
-  /** Draws the picture for thesis k into the stage {x, y, w, h} (CSS pixels). */
+  /** Draws the picture for thesis k into the stage {x, y, w, h} (CSS pixels). The picture is drawn into its own
+   *  layer first and then added to the sky like light, with edges that fade out softly (as in the desktop version). */
   draw(k, stage, time, a) {
     if (a <= 0.003 || stage.h < 50) return;
-    const c = this.c, ctr = { x: stage.x + stage.w / 2, y: stage.y + stage.h / 2 }, u = stage.h / 2, t = time;
-    c.save();
-    // Let the final halo fade into the surrounding sky.
-    if (k !== 11) { c.beginPath(); c.rect(stage.x, stage.y, stage.w, stage.h); c.clip(); }
     const scenes = [this.simulation, this.parallel, this.quantum, this.clocks, this.laws, this.sleep, this.result, this.bluescreen, this.lightBalls, this.mindset, this.proof, this.more];
-    scenes[Math.min(k, scenes.length - 1)].call(this, ctr, u, t, a, stage);
-    c.restore();
+    const picture = () => scenes[Math.min(k, scenes.length - 1)].call(this, { x: stage.x + stage.w / 2, y: stage.y + stage.h / 2 }, stage.h / 2, time, a, stage);
+    const main = this.c;
+    // The last picture lets its halo fade into the surrounding sky on its own.
+    if (k === 11) { main.save(); picture(); main.restore(); return; }
+    const mx = stage.w * .04, my = stage.h * .12, region = { x: stage.x - mx, y: stage.y - my, w: stage.w + 2 * mx, h: stage.h + 2 * my };
+    const dpr = main.getTransform().a, pw = Math.max(1, Math.ceil(region.w * dpr)), ph = Math.max(1, Math.ceil(region.h * dpr));
+    if (!this.layer) { this.layer = document.createElement('canvas'); this.lc = this.layer.getContext('2d'); }
+    const layer = this.layer, lc = this.lc;
+    if (layer.width !== pw || layer.height !== ph) { layer.width = pw; layer.height = ph; } else { lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, pw, ph); }
+    lc.save(); lc.setTransform(dpr, 0, 0, dpr, -region.x * dpr, -region.y * dpr);
+    this.c = lc; picture(); this.c = main;
+    lc.restore();
+    // Fade over the margin and a little into the stage, like the shader of the desktop version (smoothstep in x and y).
+    lc.save(); lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalCompositeOperation = 'destination-in';
+    const fade = (g, band) => { for (let i = 0; i <= 8; i++) { const x = i / 8, v = x * x * (3 - 2 * x); g.addColorStop(x * band, `rgba(0,0,0,${v})`); g.addColorStop(1 - x * band, `rgba(0,0,0,${v})`); } return g; };
+    lc.fillStyle = fade(lc.createLinearGradient(0, 0, pw, 0), .12); lc.fillRect(0, 0, pw, ph);
+    lc.fillStyle = fade(lc.createLinearGradient(0, 0, 0, ph), .3); lc.fillRect(0, 0, pw, ph);
+    lc.restore();
+    main.save(); main.globalCompositeOperation = 'lighter';
+    main.drawImage(layer, region.x, region.y, region.w, region.h);
+    main.restore();
   }
 
   /** 1: We start inside one reality, then the view pulls back: it is one of many, all computed by the Mind. */

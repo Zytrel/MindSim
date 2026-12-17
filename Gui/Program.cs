@@ -1027,12 +1027,15 @@ namespace MindSim
 
         int Pixel(float size) => Math.Max(6, (int)MathF.Round(size * ui));
 
+        // While a thesis picture is drawn into its own layer, the text moves with it (in screen pixels).
+        int textShiftX, textShiftY;
+
         void Text(string s, float x, float y, float size, Color color)
         {
             // At exactly the required pixel size, rasterized with hinting and set 1:1 onto whole screen pixels:
             // that keeps the text sharp.
             int pixel = Pixel(size);
-            int sx = (int)MathF.Round(x * ui), sy = (int)MathF.Round(y * ui);
+            int sx = (int)MathF.Round(x * ui) - textShiftX, sy = (int)MathF.Round(y * ui) - textShiftY;
             var glyphSet = GlyphSetFor(pixel);
             if (glyphSet != null)
             {

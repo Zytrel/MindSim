@@ -73,7 +73,7 @@ namespace MindSim
         /// <summary>The Mind: a warm, bright ball of light.</summary>
         void SceneMind(Vector2 p, float r, float a, float pulse = 0)
         {
-            Glow(p, r * (2.6f + pulse), new Color(255, 200, 140, 255), 0.35f * a);
+            Glow(p, r * (2.6f + pulse), new Color(255, 226, 190, 255), 0.35f * a);
             float size = r * (1 + .15f * pulse);
             if (corona.Id != 0)
             {
@@ -88,14 +88,62 @@ namespace MindSim
 
         // ---------------------------------------------------------------- the pictures
 
-        /// <summary>Draws the picture for thesis k into the stage (a rectangle in logical pixels).</summary>
+        RenderTexture2D stageTarget;
+        Shader stageFade;
+        int stageFadeBands = -1;
+
+        /// <summary>Draws the picture for thesis k into the stage (a rectangle in logical pixels).
+        /// The picture is drawn into its own layer first and then laid onto the sky with edges that fade out softly.</summary>
         void DrawThesisScene(int k, Rectangle stage, float time, float a)
         {
             if (a <= 0.003f || stage.Height < 50) return;
+            // The last picture lets its halo fade into the surrounding sky on its own.
+            if (k == 11) { DrawThesisPicture(k, stage, time, a); return; }
+            float mx = stage.Width * .04f, my = stage.Height * .12f;
+            // The layer starts on a whole screen pixel, so that its text stays sharp.
+            float rx = MathF.Floor((stage.X - mx) * ui) / ui, ry = MathF.Floor((stage.Y - my) * ui) / ui;
+            var region = new Rectangle(rx, ry, stage.Width + 2 * mx, stage.Height + 2 * my);
+            int pw = Math.Max(1, (int)MathF.Round(region.Width * ui)), ph = Math.Max(1, (int)MathF.Round(region.Height * ui));
+            region.Width = pw / ui; region.Height = ph / ui;   // one texel per screen pixel
+            if (stageTarget.Id == 0 || stageTarget.Texture.Width != pw || stageTarget.Texture.Height != ph)
+            {
+                if (stageTarget.Id != 0) Raylib.UnloadRenderTexture(stageTarget);
+                stageTarget = Raylib.LoadRenderTexture(pw, ph);
+                Raylib.SetTextureFilter(stageTarget.Texture, TextureFilter.Bilinear);
+            }
+            if (stageFadeBands == -1)
+            {
+                stageFade = Raylib.LoadShaderFromMemory(null!, "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec2 bands; out vec4 finalColor;\n"
+                    + "void main(){ vec2 u=fragTexCoord; float m=smoothstep(0.,bands.x,u.x)*smoothstep(0.,bands.x,1.-u.x)*smoothstep(0.,bands.y,u.y)*smoothstep(0.,bands.y,1.-u.y);"
+                    + " finalColor=vec4(texture(texture0,u).rgb*m*fragColor.a,1.); }");
+                stageFadeBands = Raylib.GetShaderLocation(stageFade, "bands");
+            }
+            // Draw the picture on black; it is added to the sky afterwards, like light.
+            Raylib.BeginTextureMode(stageTarget);
+            Raylib.ClearBackground(Color.Black);
+            Rlgl.PushMatrix();
+            Rlgl.LoadIdentity();
+            Rlgl.Scalef(ui, ui, 1);
+            Rlgl.Translatef(-region.X, -region.Y, 0);
+            textShiftX = (int)MathF.Round(rx * ui); textShiftY = (int)MathF.Round(ry * ui);
+            DrawThesisPicture(k, stage, time, a);
+            textShiftX = textShiftY = 0;
+            Rlgl.PopMatrix();
+            Raylib.EndTextureMode();
+            // Fade over the margin and a little into the stage: about a fifth of the width, a third of the height on each side.
+            Raylib.SetShaderValue(stageFade, stageFadeBands, new Vector2(.12f, .3f), ShaderUniformDataType.Vec2);
+            Raylib.BeginShaderMode(stageFade);
+            Raylib.BeginBlendMode(BlendMode.Additive);
+            var tex = stageTarget.Texture;
+            Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height), region, Vector2.Zero, 0, Color.White);
+            Raylib.EndBlendMode();
+            Raylib.EndShaderMode();
+        }
+
+        void DrawThesisPicture(int k, Rectangle stage, float time, float a)
+        {
             var c = new Vector2(stage.X + stage.Width / 2, stage.Y + stage.Height / 2);
             float u = stage.Height / 2, t = time;
-            // Let the final halo fade into the surrounding sky.
-            if (k != 11) Raylib.BeginScissorMode((int)(stage.X * ui), (int)(stage.Y * ui), (int)(stage.Width * ui), (int)(stage.Height * ui));
             switch (k)
             {
                 case 0: SceneSimulation(c, u, t, a); break;
@@ -111,7 +159,6 @@ namespace MindSim
                 case 10: SceneProof(c, u, t, a); break;
                 default: SceneMore(c, u, t, a); break;
             }
-            if (k != 11) Raylib.EndScissorMode();
         }
 
         /// <summary>1: We start inside one reality, then the view pulls back: it is one of many, all computed by the Mind.</summary>
