@@ -56,7 +56,9 @@ export class Scene {
   constructor(view, atmosphere) {
     this.view = view;
     this.canvas = document.getElementById('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // Phones with sharp screens hardly show jagged edges, but multisampling costs them a lot of time.
+    const sharpPhone = matchMedia('(pointer: coarse)').matches && (window.devicePixelRatio || 1) >= 2;
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !sharpPhone, alpha: false, powerPreference: 'high-performance' });
     // All scene colors and baked light maps already contain display-space values.
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(new THREE.Color(4 / 255, 5 / 255, 14 / 255), 1);

@@ -1,7 +1,7 @@
 // The continuous voices stream in real time. A worker renders the stereo
 // instruments from the same score as the desktop version.
 import * as S from './synth.js';
-import { MAKERS, ORDER, make, VOLUME, MIN_GAP, Sfx } from './effects.js';
+import { MAKERS, ORDER, make, split, VOLUME, MIN_GAP, Sfx } from './effects.js';
 export { Sfx };
 const GLIDE = 0.4;   // gains glide to their target within about 0.4 s
 const DRY = .58, WET = .49;
@@ -35,7 +35,7 @@ export class Audio {
       this.bed = ctx.createGain(); this.bed.gain.value = DRY; this.bed.connect(this.master);
       this.sing = ctx.createGain();
       this.sing.connect(this.bed);
-      const echo = ctx.createConvolver(); echo.normalize = false; echo.buffer = this.stereo(S.roomEcho());
+      const echo = this.echo = ctx.createConvolver(); echo.normalize = false;   // its room arrives from the worker
       const wet = ctx.createGain(); wet.gain.value = WET;
       this.sing.connect(echo); echo.connect(wet); wet.connect(this.master);
       this.voiceWave = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .17, .05]), { disableNormalization: true });
@@ -48,9 +48,10 @@ export class Audio {
 
   /** Has the effects (and the sea) computed, preferably in a Web Worker, and takes each one as it arrives. */
   compute() {
-    const take = (job, data) => {
+    const take = (job, [l, r]) => {
+      if (job === 'echo') { this.echo.buffer = this.channels(l, r); return; }
       if (job !== 'ocean') {
-        this.buffers[job] = this.stereo(data);
+        this.buffers[job] = this.channels(l, r);
         if (job === Sfx.Strings && this.pendingStrings) {
           if (this.reading) this.play(Sfx.Strings, 1, 0, this.pendingStrings);
           this.pendingStrings = null;
@@ -61,13 +62,14 @@ export class Audio {
         }
         return;
       }
-      const sea = this.ctx.createBufferSource(); sea.buffer = this.stereo(data); sea.loop = true; sea.connect(this.sea); sea.start();
+      const sea = this.ctx.createBufferSource(); sea.buffer = this.channels(l, r); sea.loop = true; sea.connect(this.sea); sea.start();
     };
+    const jobs = ['echo', ...ORDER];
     let k = 0;
     const here = () => {   // without a worker: one job per step
-      if (k >= ORDER.length) return;
-      const job = ORDER[k++];
-      take(job, make(job));
+      if (k >= jobs.length) return;
+      const job = jobs[k++];
+      take(job, split(job === 'echo' ? S.roomEcho() : make(job)));
       setTimeout(here, 0);
     };
     try {
@@ -75,15 +77,15 @@ export class Audio {
       const el = document.getElementById('synth-worker');
       const worker = el ? new Worker(URL.createObjectURL(new Blob([el.textContent], { type: 'text/javascript' })))
         : new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = (e) => { k++; take(e.data.job, e.data.data); };
+      worker.onmessage = (e) => { k++; take(e.data.job, [e.data.l, e.data.r]); };
       worker.onerror = (e) => { e.preventDefault(); worker.terminate(); here(); };
     } catch (e) { here(); }
   }
 
-  /** A computed stereo sound (L R L R ...) as a buffer for Web Audio. */
-  stereo(data) {
-    const frames = data.length / 2, b = this.ctx.createBuffer(2, frames, S.RATE), l = b.getChannelData(0), r = b.getChannelData(1);
-    for (let n = 0; n < frames; n++) { l[n] = data[2 * n]; r[n] = data[2 * n + 1]; }
+  /** A computed stereo sound as a buffer for Web Audio. */
+  channels(l, r) {
+    const b = this.ctx.createBuffer(2, l.length, S.RATE);
+    b.copyToChannel(l, 0); b.copyToChannel(r, 1);
     return b;
   }
 

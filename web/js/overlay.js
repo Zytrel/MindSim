@@ -22,7 +22,9 @@ export class Overlay {
   resize() {
     const dpr = this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.w = window.innerWidth; this.h = window.innerHeight;
-    for (const c of [this.fx, this.glow]) { c.width = Math.round(this.w * dpr); c.height = Math.round(this.h * dpr); }
+    this.fx.width = Math.round(this.w * dpr); this.fx.height = Math.round(this.h * dpr);
+    // The edge glow is soft anyway: one pixel per CSS pixel is enough and saves a lot on phones.
+    this.glow.width = this.w; this.glow.height = this.h; this.glowAge = 1;
   }
 
   /** Screen position (in CSS pixels) of a point in the world, or null when it is behind the camera. */
@@ -36,10 +38,15 @@ export class Overlay {
   draw(dt) {
     const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glow.width, this.glow.height);
     document.body.classList.toggle('theses', !!v.theses);
     if (v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden')) { c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c); }
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); this.edgeGlow(g);
+    // It undulates slowly, so about 20 pictures a second are plenty.
+    this.glowAge += dt;
+    if (this.glowAge >= 1 / 20) {
+      this.glowAge = 0;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glow.width, this.glow.height);
+      this.edgeGlow(g);
+    }
   }
 
   labels(c) {
