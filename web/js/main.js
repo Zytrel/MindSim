@@ -43,14 +43,14 @@ class Bubble {
 Bubble.RADIUS = R;
 
 export class View {
-  constructor() {
+  constructor(atmosphere, chapters) {
     this.SPEED_DEFAULT = 0.24; this.SPEED_MIN = 0.02; this.SPEED_MAX = 4; this.SPEED_STEP = 1.25;
     // Intro: the supernova.
     this.GLIMMER_AT = 0.8; this.IGNITE_AT = 2.6; this.AWAKEN_AT = 6; this.INTRO_END = 6.6;
     this.introTime = 0; this.viewTime = 0;
     this.speed = this.SPEED_DEFAULT; this.paused = false;
     this.help = false; this.ui = 1;
-    this.yaw = 0.6; this.pitch = 0.35; this.distance = 26; this.mindPulse = 0;
+    this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
     this.selected = null; this.selectedBall = null;
     this.hoverFromList = null; this.hoverAt = { x: 0, y: 0 }; this.hoverScene = null; this.hoverScenePos = { x: 0, y: 0 };
@@ -81,9 +81,9 @@ export class View {
     }
     this.moveLightBalls(0);
 
-    this.scene = new Scene(this);
+    this.scene = new Scene(this, atmosphere);
     this.overlay = new Overlay(this);
-    this.thesesView = new ThesesView(this);
+    this.thesesView = new ThesesView(this, chapters);
     this.proofView = new ProofView(this);
     this.panels = new UI(this);
     this.autoScale();
@@ -106,7 +106,11 @@ export class View {
     if (this.fixed === 'theses') this.thesesView.openView();
     if (this.fixed === 'proof') this.proofView.openView();
     // ?thesis=7&tt=5.5: thesis 7 at 5.5 seconds (for checking the pictures of the theses).
-    if (q.has('thesis')) { this.fixed = 'theses'; this.thesesView.openView(); this.thesesView.show(parseInt(q.get('thesis'), 10) - 1); this.thesesView.time = parseFloat(q.get('tt') || '6'); }
+    if (q.has('thesis')) {
+      this.fixed = 'theses'; this.thesesView.openView();
+      this.thesesView.show(clamp(parseInt(q.get('thesis'), 10) || 1, 1, this.thesesView.chapters.length) - 1);
+      this.thesesView.time = this.thesesView.pageTime = clamp(parseFloat(q.get('tt') || '6') || 0, 0, 15.99);
+    }
     if (q.has('mine')) this.selectMine();
     if (q.has('help')) this.setHelp(true);
   }
@@ -138,14 +142,27 @@ export class View {
   get proof() { return this.proofView.open; }
   get theses() { return this.thesesView.open; }
   closeProof() { if (this.proofView?.open) this.proofView.close(); }
-  setHelp(v) { this.help = v; }
+  setHelp(v) {
+    this.help = v;
+    if (v) document.body.classList.remove('list-open', 'ui-hidden');
+  }
   newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
-  selectMine() { this.selected = [...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null; this.selectedBall = null; }
-  overview() { this.selected = null; this.selectedBall = null; this.distance = 95; }
+  selectReality(b) {
+    this.selected = b; this.selectedBall = null;
+    if (b && this.zoomTarget === 95) this.zoomTarget = 26;
+  }
+  selectMine() { this.selectReality([...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null); }
+  overview() { this.selected = null; this.selectedBall = null; this.zoomTarget = 95; }
   toggleLanguage() { lang.english = !lang.english; this.relabel(); }
   relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); }
-  autoScale() { this.setUiScale(clamp(Math.min(innerWidth / 1250, innerHeight / 760), 0.7, 1.25) - 0.1); }   // one step (0.1) smaller by default
-  setUiScale(v) { this.ui = clamp(v, 0.6, 3); document.documentElement.style.setProperty('--ui', this.ui.toFixed(3)); }
+  autoScale() {
+    this.setUiScale(this.preferredScale ?? (innerWidth < 850 ? 1 : clamp(Math.min(innerWidth / 1330, innerHeight / 800), .8, 1.25)), false);
+  }
+  setUiScale(v, manual = true) {
+    this.ui = clamp(v, .6, Math.max(.6, Math.min(3, innerWidth / 315, innerHeight / 340)));
+    if (manual) this.preferredScale = this.ui;
+    document.documentElement.style.setProperty('--ui', this.ui.toFixed(3));
+  }
 
   /** You practise along: your mind interacts with the selected mind, otherwise a random one that is already there. */
   interact() {
@@ -171,7 +188,7 @@ export class View {
   get mindScale() {
     const t = this.introTime, G = this.GLIMMER_AT, I = this.IGNITE_AT, A = this.AWAKEN_AT;
     if (t < G) return 0;
-    if (t < I) { const u = (t - G) / (I - G); return 0.03 + 0.11 * u * u + 0.025 * u * Math.sin(t * 31); }
+    if (t < I) return .14 * smooth((t - G) / (I - G));
     const c = t - I;
     if (c < 0.4) return 0.14 - 0.12 * (c / 0.4);   // the core collapses right after the blast
     const v = clamp((c - 0.4) / (A - I - 0.4), 0, 1);
@@ -285,6 +302,7 @@ export class View {
   update(dt) {
     this.viewTime += dt;
     this.updateIntro(dt);
+    if (this.introDone) this.distance += (this.zoomTarget - this.distance) * (1 - Math.exp(-10 * dt));
     this.thesesView.time !== undefined && this.thesesView.update(dt);
     if (!this.proof) this.mind.compute(this.rate * dt);
     // New realities appear at the pace of the speed, until about ten are there.
@@ -293,8 +311,14 @@ export class View {
     this.updateLightBalls(dt);
 
     const target = this.selected ? this.selected.position : this.selectedBall != null ? this.ballPos(this.selectedBall) : new THREE.Vector3();
-    this.camTarget.lerp(target.clone().multiplyScalar(0.6), Math.min(1, dt * 2));
+    const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
+    this.camTarget.lerp(target.clone().multiplyScalar(narrow ? 1 : .72), Math.min(1, dt * 2));
     const cam = this.scene.camera;
+    // Keep the focus in the visible area above the bottom controls on phones.
+    const inset = narrow && this.introDone && !document.body.classList.contains('ui-hidden') ? this.panels.bottomInset || 0 : 0;
+    this.offsetY = (this.offsetY || 0) + (inset / 2 - (this.offsetY || 0)) * (1 - Math.exp(-9 * dt));
+    if (this.offsetY > .5) cam.setViewOffset(innerWidth, innerHeight, 0, this.offsetY, innerWidth, innerHeight);
+    else if (cam.view?.enabled) cam.clearViewOffset();
     cam.position.set(Math.cos(this.pitch) * Math.sin(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch) * Math.cos(this.yaw)).multiplyScalar(this.distance).add(this.camTarget);
     cam.lookAt(this.camTarget);
     cam.updateMatrixWorld();
@@ -439,7 +463,7 @@ export class View {
   }
 
   pick(x, y) {
-    this.selected = this.bubbleAt(x, y); this.selectedBall = null;
+    this.selectReality(this.bubbleAt(x, y));
     if (this.selected) return;
     const ray = this.rayAt(x, y);
     for (let i = 0; i < this.ballPlace.length; i++)
@@ -452,6 +476,21 @@ export class View {
     const gl = document.getElementById('gl');
     const pts = new Map();
     let start = null, moved = 0, pinch = 0;
+    let mouse = null;
+    const remember = e => {
+      if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
+    };
+    const leave = () => { mouse = null; this.hoverScene = null; gl.style.cursor = ''; };
+    // Both the camera and the realities can move under a stationary pointer.
+    this.updateSceneHover = () => {
+      if (!mouse || pts.size) return;
+      const { x, y } = mouse;
+      const b = this.introDone && !this.proof && !this.theses && !this.help ? this.bubbleAt(x, y) : null;
+      this.hoverScene = b?.reality ?? null;
+      if (b) this.hoverScenePos = { x: x / this.ui + 18, y: y / this.ui + 14 };
+      gl.style.cursor = b ? 'pointer' : '';
+    };
+    gl.addEventListener('pointerenter', remember);
     gl.addEventListener('pointerdown', (e) => {
       gl.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) { start = { x: e.clientX, y: e.clientY }; moved = 0; }
@@ -460,41 +499,53 @@ export class View {
     });
     gl.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId);
-      if (!p) {
-        if (e.pointerType === 'mouse' && !this.proof && !this.theses && this.introDone) {
-          const b = this.bubbleAt(e.clientX, e.clientY);
-          this.hoverScene = b ? b.reality : null; this.hoverScenePos = { x: e.clientX / this.ui + 18, y: e.clientY / this.ui + 14 };
-          gl.style.cursor = b ? 'pointer' : 'default';
-        }
-        return;
-      }
+      if (!p) return remember(e);
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yaw += dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
       else if (pts.size === 2) {
         const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-        this.distance = clamp(this.distance * (pinch / Math.max(1, d)), 6, 140); pinch = d;
+        this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 140); pinch = d;
       }
     });
     const up = (e) => {
       if (!pts.has(e.pointerId)) return;
       const wasSingle = pts.size === 1; pts.delete(e.pointerId); gl.style.cursor = 'default';
+      if (e.type === 'pointerup') remember(e); else leave();
       // A click (without dragging) into the scene selects, a click into the void returns to the overview.
       if (wasSingle && e.type === 'pointerup' && moved < 5 && start) {
         if (!this.introDone) this.skipIntro(); else if (!this.proof && !this.theses) this.pick(e.clientX, e.clientY);
       }
     };
     gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
-    gl.addEventListener('pointerleave', () => { this.hoverScene = null; });
+    gl.addEventListener('lostpointercapture', up);
+    gl.addEventListener('pointerleave', leave);
+    window.addEventListener('blur', () => { pts.clear(); leave(); });
     gl.addEventListener('wheel', (e) => {
       e.preventDefault();
       const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
-      this.distance = clamp(this.distance - clamp(notch, -3, 3) * 3, 6, 140);
+      this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 140);
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key;
-      if (k === 'Escape') { this.closeProof(); this.thesesView.close(); return; }
+      if (k === ' ' && e.target.matches?.('.sound-icon')) return;
+      if (k === 'Escape') {
+        this.closeProof(); this.thesesView.close(); this.setHelp(false);
+        document.body.classList.remove('list-open', 'ui-hidden'); return;
+      }
+      if (this.theses) {
+        if (k.startsWith('Arrow') && e.target.matches('input[type=range]')) return;
+        if (k === 'ArrowLeft') this.thesesView.show(this.thesesView.index - 1);
+        if (k === 'ArrowRight') this.thesesView.show(this.thesesView.index + 1);
+        if (k === ' ') { e.preventDefault(); if (!e.repeat) this.thesesView.toggleAuto(); }
+        if (k.toLowerCase() === 'm') this.details.toggleSound();
+        if (k.toLowerCase() === 'l') this.toggleLanguage();
+        if (k.toLowerCase() === 't') this.thesesView.close();
+        return;
+      }
+      if (k === 'i' || k === 'I') { if (!e.repeat) document.getElementById('hideUi').click(); return; }
+      if (k.startsWith('Arrow') && e.target.matches('input[type=range]')) return;
       if (k === '0' || k === ' ') { this.paused = !this.paused; e.preventDefault(); }
       else if ('1234'.includes(k) && k.length === 1) { this.speed = [0.1, 0.24, 0.6, 1.6][+k - 1]; this.paused = false; }
       else if (k === 'b' || k === 'B') (this.proof ? this.proofView.close() : this.proofView.openView());
@@ -514,6 +565,7 @@ export class View {
   }
 
   resize() {
+    this.autoScale();
     this.scene.resize(); this.overlay.resize(); this.thesesView.resize(); this.proofView.resize();
   }
 
@@ -527,6 +579,7 @@ export class View {
     }
     this.update(dt);
     this.scene.draw();
+    this.updateSceneHover();
     this.overlay.draw(dt);
     this.proofView.update();
     this.syncChrome();
@@ -534,7 +587,7 @@ export class View {
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** Intro caption and flash, and which parts of the interface are shown. */
+  /** Intro caption and which parts of the interface are shown. */
   syncChrome() {
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
@@ -544,16 +597,20 @@ export class View {
     if (!done) {
       const t = this.introTime, I = this.IGNITE_AT;
       const cap = document.getElementById('caption');
+      const since = t < I ? t : t - I, until = (t < I ? I : this.INTRO_END) - t;
+      const opacity = smooth(clamp((since - .6) / .8, 0, 1)) * smooth(clamp(until / .55, 0, 1));
+      document.getElementById('wordmark').style.opacity = opacity;
       cap.textContent = t < I ? (lang.english ? 'Out of nothing …' : 'Aus dem Nichts …') : (lang.english ? 'The Mind is born' : 'Der Geist entsteht');
-      cap.style.opacity = t < I ? clamp((t - 0.6) / 0.8, 0, 1) : clamp((t - I - 0.6) / 0.8, 0, 1) * clamp((this.INTRO_END - t) / 0.5, 0, 1);
+      cap.style.opacity = opacity;
       const hint = document.getElementById('skipHint');
-      hint.textContent = lang.english ? 'Click to skip' : 'Klicken zum Überspringen'; hint.style.opacity = 0.7 * clamp(t / 1.5, 0, 1);
+      hint.textContent = lang.english ? 'Click to skip' : 'Klicken zum Überspringen';
+      hint.style.opacity = .7 * clamp(t / 1.5, 0, 1) * smooth(clamp((this.INTRO_END - t) / .55, 0, 1));
     }
-    // The bright flash of the blast over the whole screen.
-    const c = this.introTime - this.IGNITE_AT;
-    document.getElementById('flash').style.opacity = c < 0 || c > 0.9 ? 0 : (1 - c / 0.9) ** 2 * 0.85;
   }
 }
 
 export { Bubble, State, config };
-window.mindsim = new View();
+const embedded = document.getElementById('atmosphere');
+if (embedded) window.mindsim = new View(embedded.textContent, JSON.parse(document.getElementById('chapters').textContent));
+else Promise.all([fetch('atmosphere.glsl').then(r => r.text()), fetch('chapters.json').then(r => r.json())])
+  .then(([source, chapters]) => { window.mindsim = new View(source, chapters); });

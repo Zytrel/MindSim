@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MindSim</RootNamespace>
+    <AssemblyName>MindSim3D</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.0.0-Alpha3</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>MindSim 3D</Product>
+    <Copyright>Copyright (C) 2026 Tobias (Zytrel)</Copyright>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../web/atmosphere.glsl" LogicalName="atmosphere.glsl" />
+    <EmbeddedResource Include="../web/chapters.json" LogicalName="chapters.json" />
+    <EmbeddedResource Include="../web/soundbank.json" LogicalName="soundbank.json" />
+    <PackageReference Include="Raylib-cs" Version="8.1.0" />
+    <PackageReference Include="FreeTypeSharp" Version="3.1.0" />
+  </ItemGroup>
+</Project>

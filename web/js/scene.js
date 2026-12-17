@@ -4,6 +4,7 @@ import { THREE, Dots, Segs, wireSphereGeometry, hsv, smooth, clamp } from './gfx
 import { lang } from './lang.js';
 import { thash } from './details.js';
 import { pathColor } from './ui.js';
+import { Atmosphere } from './atmosphere.js';
 
 const R = 1.5; // Bubble.RADIUS
 const sphereGeo = new THREE.SphereGeometry(1, 28, 18);
@@ -52,12 +53,15 @@ function mindsetColor(m) {
 }
 
 export class Scene {
-  constructor(view) {
+  constructor(view, atmosphere) {
     this.view = view;
     this.canvas = document.getElementById('gl');
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // All scene colors and baked light maps already contain display-space values.
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(new THREE.Color(4 / 255, 5 / 255, 14 / 255), 1);
     this.scene = new THREE.Scene();
+    this.atmosphere = new Atmosphere(this.scene, this.renderer, atmosphere);
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 600);
 
     // Stars: 700 fixed points far away.
@@ -114,8 +118,13 @@ export class Scene {
     this.solid.begin(); this.glowSpheres.begin(); this.shells.begin(); this.shellWires.begin(); this.shellGlow.begin();
     dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
 
+    this.atmosphere.begin(v);
+    if (v.theses) {
+      this.renderer.render(this.atmosphere.backdrop, cam);
+      return;
+    }
     const starLight = clamp(v.introTime / 1.2, 0, 1);
-    for (const s of this.starData) this.stars.add(s.d.x, s.d.y, s.d.z, s.size, 180 / 255, 190 / 255, 230 / 255, (200 / 255) * starLight);
+    for (const s of this.starData) this.stars.add(s.d.x, s.d.y, s.d.z, s.size * .65, .92, .92, .96, starLight * (.55 + .3 * Math.sin(t + s.d.x)));
     this.drawLightBalls(); this.drawMind(); this.drawSupernova();
 
     const cv = cam.position;
@@ -190,8 +199,9 @@ export class Scene {
       const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
       const aura = mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7);
       this.shells.add(P.x, P.y, P.z, rad, brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), 0.10 + 0.10 * b.light);
-      this.shellWires.add(P.x, P.y, P.z, rad * 1.02, brighten(aura, 0.4 + 0.6 * b.light), 0.25 + 0.35 * b.light);
-      this.shellGlow.add(P.x, P.y, P.z, rad * 1.25, aura, 0.05 + 0.08 * b.light * Math.abs(i.mindset));
+      this.shellWires.add(P.x, P.y, P.z, rad, aura, .05 + .12 * b.light);
+      const tint = brighten(mix(aura, hsv(i.physics.hue, .48, 1), .35), 1.28);
+      this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, .45 + .55 * b.light);
       if (b.sleep > 0.01) this.shellGlow.add(P.x, P.y, P.z, rad * 1.2, c255(110, 130, 255), (0.09 + 0.08 * (v.breath(b) + 1) / 2) * b.sleep);
       if (b === v.selected) this.ring(ln, P, rad * 1.45, WHITE, 1);
       if (i.isThis) this.ring(ln, P, rad * 1.3, c255(120, 200, 255), 200 / 255, null, 0, 90 + t * 20);
@@ -326,8 +336,8 @@ export class Scene {
     const v = this.view, s = v.mindScale;
     if (s <= 0.001) return;
     const t = v.viewTime, p = (Math.sin(t * 1.3) * 0.08 + v.mindPulse * 0.35) * s, o = v.wobble[0];
-    this.solid.add(o.x, o.y, o.z, 2 * s + p, c255(255, 245, 225), 1);
-    for (let k = 1; k <= 4; k++) this.glowSpheres.add(o.x, o.y, o.z, (2 + k * 0.35) * s + p, c255(255, 190, 120), (14 - k * 3) / 255);
+    this.solid.add(o.x, o.y, o.z, 2 * s + p, c255(255, 235, 193), 1);
+    this.atmosphere.glow(this.atmosphere.corona, o, (2 * s + p) * 8, WHITE, 1);
     const rings = clamp((v.introTime - v.AWAKEN_AT + 1.5) / 1.5, 0, 1);
     for (let k = 0; k < 3 && rings > 0; k++)
       this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 220, 170), (110 / 255) * rings, new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
@@ -339,8 +349,7 @@ export class Scene {
   drawMindAura(o, s) {
     const t = this.view.viewTime, g = this.glowSpheres, ad = this.additiveDots;
     const breath = 0.5 + 0.5 * Math.sin(t * 0.55);
-    g.add(o.x, o.y, o.z, 2 * s * (1.5 + 0.12 * breath), c255(255, 205, 150), (6 + 8 * breath) / 255);
-    g.add(o.x, o.y, o.z, 2 * s * (1.15 + 0.05 * breath), c255(255, 230, 190), (10 + 10 * breath) / 255);
+    this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 225, 190), .16);
     const wave = (t % 7) / 2.8;
     if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 225, 185), (22 * (1 - wave) ** 2) / 255);
     for (let k = 0; k < 18; k++) {
@@ -364,7 +373,7 @@ export class Scene {
       const flash = v.ballFlash[i], size = 0.35 + 0.65 * smooth(arrived), seen = clamp((v.introTime - v.ballArrivalAt[i]) / 1.5, 0, 1);
       if (arrived < 1) this.drawArrivalTrail(i, color, seen);
       this.solid.add(pos.x, pos.y, pos.z, (1.5 + flash * 0.4) * size, brighten(color, 1.1), seen);
-      for (let k = 1; k <= 3; k++) this.glowSpheres.add(pos.x, pos.y, pos.z, (1.5 + k * 0.7 + flash) * size, color, ((0.10 + flash * 0.15) / k) * seen);
+      this.atmosphere.glow(this.atmosphere.corona, pos, (1.5 + flash * .4) * size * 8, c255(90, 160, 255), seen);
       for (let m = 0; m < v.ballMoons[i] && arrived >= 1; m++) {
         const a = t * (0.1 + m * 0.03) + m * 1.7, d = 3 + m * 0.6;
         this.dots.add(pos.x + Math.cos(a) * d, pos.y + Math.sin(a * 0.7 + m), pos.z + Math.sin(a) * d, 0.36, color[0], color[1], color[2], 0.6);
@@ -404,13 +413,11 @@ export class Scene {
     const v = this.view, c = v.introTime - v.IGNITE_AT;
     if (v.introTime < v.GLIMMER_AT || c > 14) return;
     const ad = this.additiveDots, g = this.glowSpheres;
-    if (c < 0) {
-      // The trembling point of light before the blast, getting brighter.
-      const u = (v.introTime - v.GLIMMER_AT) / (v.IGNITE_AT - v.GLIMMER_AT), flicker = 0.7 + 0.3 * Math.sin(v.introTime * 37) * Math.sin(v.introTime * 13);
-      for (let k = 1; k <= 4; k++) g.add(0, 0, 0, (0.2 + k * 0.35) * (0.5 + u), c255(200, 220, 255), (40 * u * flicker / k) / 255);
-      return;
-    }
-    const u = clamp(c / 3.5, 0, 1), radius = 1 + 32 * (1 - (1 - u) ** 3), fade = (1 - u) ** 2;
+    const bloom = smooth(clamp((c + 1.8) / 2.15, 0, 1)) * (1 - smooth(clamp((c - .35) / 2, 0, 1)));
+    if (bloom > 0) this.atmosphere.glow(this.atmosphere.corona, new THREE.Vector3(), 6 + 20 * bloom, c255(175, 203, 255), bloom * .76);
+    if (c < 0) return;
+    const rise = smooth(clamp(c / .42, 0, 1));
+    const u = clamp(c / 3.5, 0, 1), radius = 1 + 21 * (1 - (1 - u) ** 3), fade = (1 - u) ** 2 * rise;
     if (u < 1) {
       for (let k = 1; k <= 5; k++) g.add(0, 0, 0, radius * 0.1 * k, c255(255, 235 - k * 12, 210 - k * 10), (36 * fade) / 255);
       for (const p of v.shellPoints) ad.add(p.x * radius, p.y * radius, p.z * radius, (0.12 + 0.2 * u) * 2, 150 / 255, 200 / 255, 1, (200 / 255) * fade);
@@ -418,7 +425,7 @@ export class Scene {
       this.ring(this.additiveLines, new THREE.Vector3(), radius * 0.92, c255(255, 200, 140), (160 / 255) * fade, new THREE.Vector3(1, 0, 1), 70, 0);
     }
     for (const d of v.novaDust) {
-      const a = d.life / d.maxLife;
+      const a = d.life / d.maxLife * rise;
       ad.add(d.pos.x, d.pos.y, d.pos.z, d.size * 2, d.color[0], d.color[1], d.color[2], a);
       ad.add(d.pos.x, d.pos.y, d.pos.z, d.size * 6, d.color[0], d.color[1], d.color[2], 0.12 * a);
     }

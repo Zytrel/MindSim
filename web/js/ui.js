@@ -18,7 +18,7 @@ export function mindsetColor(m) {
   return n.map((v, i) => Math.round(v + (t[i] - v) * a));
 }
 export const pathColor = (kind) => ({ dark: [240, 120, 110], turn: [120, 220, 200], alien: [200, 150, 255] })[kind] ?? [255, 215, 140];
-export const entryColor = (k) => (k === Kind.Good ? [255, 210, 100] : k === Kind.Bad ? [240, 90, 90] : [130, 220, 240]);
+export const entryColor = (k) => (k === Kind.Good ? [255, 225, 190] : k === Kind.Bad ? [255, 143, 143] : [112, 225, 222]);
 
 /** Alien realities: even their state can only be written in their own script. */
 export const say = (i, de, en) => (i.alien ? cryptic(de) : L(de, en));
@@ -44,7 +44,7 @@ export class UI {
   constructor(view) {
     this.view = view; this.items = new Map(); this.tick = 0; this.sideKey = '';
     this.stats = []; this.side = $('side');
-    for (let k = 0; k < 6; k++) { const d = el('div'); $('stats').appendChild(d); this.stats.push(d); }
+    for (let k = 0; k < 5; k++) { const d = el('div'); d.append(el('strong'), el('span')); $('stats').appendChild(d); this.stats.push(d); }
     this.wire();
     this.static();
   }
@@ -66,11 +66,22 @@ export class UI {
     on('bHelp', () => v.setHelp(!v.help));
     on('bTheses', () => v.thesesView.toggle());
     on('bProof', () => v.proofView.openView());
-    on('bSound', () => v.details.toggleSound());
+    this.soundIcons = document.querySelectorAll('.sound-icon');
+    for (const icon of this.soundIcons) icon.onclick = () => v.details.toggleSound();
+    this.volumes = [...document.querySelectorAll('.volume')];
+    for (const slider of this.volumes) slider.oninput = () => {
+      v.audio.setLevel(slider.valueAsNumber / 100);
+      v.audio.setMuted(slider.valueAsNumber === 0);
+    };
     // Every button ticks softly.
     document.addEventListener('click', (e) => { if (e.target.closest?.('.btn')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
-    $('toggleUi').onclick = () => document.body.classList.toggle('ui-hidden');
+    $('toggleUi').onclick = $('hideUi').onclick = () => {
+      document.body.classList.remove('list-open');
+      document.body.classList.toggle('ui-hidden');
+      v.hoverFromList = null;
+    };
+    $('toggleList').onclick = () => document.body.classList.toggle('list-open');
     // Hover card for the list: it stays beside the list.
     $('list').addEventListener('pointerleave', () => { v.hoverFromList = null; });
   }
@@ -79,10 +90,13 @@ export class UI {
   static() {
     const v = this.view;
     $('mindTitle').textContent = L('Der Geist', 'The Mind');
-    $('mindSub').textContent = L('Das eigentliche Ich, das alle Realitäten rechnet.', 'The actual I that computes all realities.');
-    $('clockNote').textContent = L('Es gibt keine globale Uhr. Jede Realität zählt nur ihre eigene, subjektive Zeit. Der Geist verteilt Rechenschritte in wechselndem Rhythmus.',
-      'There is no global clock. Every reality only counts its own, subjective time. The Mind hands out computation steps in a changing rhythm.');
-    $('distantNote').textContent = L('Die hellen Lichtbälle: Geister in der Ferne.', 'The bright balls of light: minds in the distance.');
+    $('mindSub').textContent = L('Das eigentliche Ich, das alle Realitäten rechnet.', 'The actual being that computes all realities.');
+    $('clockNote').textContent = L('Jede Realität erlebt ihre eigene Zeit. Der Geist verteilt die Rechenschritte in wechselndem Rhythmus.',
+      'Each reality has its own sense of time. The Mind distributes computation steps in a changing rhythm.');
+    [L('Aktiv', 'Running'), L('Beendet', 'Completed'), L('Erkenntnis', 'Insight'), L('Rückmeldungen vor dem Schlaf', 'Feedback before sleep'),
+      L('Suizide (Bluescreen)', 'Suicides (blue screen)')].forEach((t, i) => { this.stats[i].lastChild.textContent = t; });
+    $('hideUi').textContent = L('Ausblenden  ·  I', 'Hide UI  ·  I');
+    $('toggleUi').textContent = L('Anzeigen  ·  I', 'Show UI  ·  I');
     $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
     $('speedLabel').textContent = L('Geschwindigkeit', 'Speed');
@@ -99,6 +113,7 @@ export class UI {
     $('helpTitle').textContent = L("So geht's", 'How it works');
     $('helpHide').textContent = L('Klick auf diesen Hinweis blendet ihn aus.', 'Click this note to hide it.');
     const lines = lang.english ? [
+      'Press I to hide or show the controls. Click a distant light to interact with another mind.',
       'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
       'Click a reality or a mind: details · hover over a reality: short card · click into the void: back',
       'Golden sparks: good · red ones: bad · turquoise waves: quantum echoes',
@@ -106,8 +121,9 @@ export class UI {
       'Violet glyphs: an alien reality, there are no words in our language for what happens there',
       'Ring around a reality: how far its life has come, a mark for every phase · seed of light inside: its insight',
       'Small signs show its surroundings: bars, rain, a crown, a swirl, a veil · turquoise point: a circling thought',
-      'Sound: a quiet note for every reality, bells for good, a soft knock for bad · switch it off with “Sound” (or M)',
+      'Click the bars beside the volume slider or press M to mute or unmute.',
     ] : [
+      'Mit I blendest du die Anzeigen ein oder aus. Klicke auf eine ferne Lichtkugel, um mit einem Geist zu interagieren.',
       'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
       'Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück',
       'Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos',
@@ -115,7 +131,7 @@ export class UI {
       'Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter',
       'Ring um eine Realität: wie weit ihr Leben ist, eine Marke für jede Phase · Lichtkern innen: ihre Erkenntnis',
       'Kleine Zeichen zeigen ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier · türkiser Punkt: ein kreisender Gedanke',
-      'Ton: ein leiser Klang für jede Realität, Glocken für Gutes, ein dumpfes Klopfen für Schlechtes · abschalten mit „Ton“ (oder M)',
+      'Ein Klick auf die Balken am Lautstärkeregler oder die Taste M schaltet den Ton aus und ein.',
     ];
     const hl = $('helpLines'); hl.textContent = '';
     for (const l of lines) hl.appendChild(el('div', '', l));
@@ -131,32 +147,43 @@ export class UI {
   update(dt) {
     const v = this.view;
     $('help').hidden = !v.help;
+    $('toggleList').textContent = document.body.classList.contains('list-open') ? L('Schließen', 'Close') : L('Realitäten', 'Realities');
+    $('bPause').textContent = v.paused ? L('Weiter', 'Play') : 'Pause';
     $('bHelp').classList.toggle('active', v.help);
     $('bPause').classList.toggle('active', v.paused);
     $('bMine').classList.toggle('active', v.selected?.reality.isThis === true);
-    // Sound on or off (the button shows the current state).
-    $('bSound').textContent = v.audio.muted ? L('Ton: aus', 'Sound: off') : L('Ton: an', 'Sound: on');
-    $('bSound').classList.toggle('active', !v.audio.muted && v.audio.ready);
-    if (document.activeElement !== $('speedSlider')) $('speedSlider').value = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
+    for (const icon of this.soundIcons) {
+      icon.setAttribute('aria-pressed', String(v.audio.muted));
+      icon.setAttribute('aria-label', L('Stummschalten', 'Mute'));
+      icon.title = v.audio.muted ? L('Ton einschalten · M', 'Unmute · M') : L('Stummschalten · M', 'Mute · M');
+    }
+    for (const slider of this.volumes) {
+      slider.value = Math.round(v.audio.level * 100);
+      slider.title = L('Lautstärke', 'Volume') + ' ' + slider.value + '%';
+      slider.setAttribute('aria-label', slider.title);
+      slider.style.setProperty('--fill', slider.value + '%');
+      slider.style.opacity = v.audio.muted ? '.45' : '1';
+    }
+    $('speedSlider').value = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
+    $('speedSlider').style.setProperty('--fill', $('speedSlider').value / 10 + '%');
     this.tick += dt;
     if (this.tick < 0.12) return;   // the texts are refreshed about eight times a second
     this.tick = 0;
     $('speedValue').textContent = v.speedText;
     $('speedValue').style.color = v.paused ? '#ffe1be' : '';
     this.mindPanel(); this.list(); this.skill(); this.log(); this.sidePanel(); this.card();
+    const right = $('right').getBoundingClientRect();
+    this.bottomInset = right.height ? innerHeight - right.top : 0;
+    this.bounds = [...document.querySelectorAll('.panel:not(.empty), #topbar')].map(node => {
+      const r = node.getBoundingClientRect();
+      return { x: r.x / v.ui, y: r.y / v.ui, w: r.width / v.ui, h: r.height / v.ui };
+    }).filter(r => r.w && r.h);
   }
 
   mindPanel() {
     const m = this.view.mind;
-    const z = [
-      L(`Laufende Realitäten: ${m.active.length}`, `Running realities: ${m.active.length}`),
-      L(`Abgeschlossene Realitäten: ${m.results.length}`, `Completed realities: ${m.results.length}`),
-      L(`Rückmeldungen vor dem Schlaf: ${m.feedbackCount}`, `Feedback before sleep: ${m.feedbackCount}`),
-      L(`Suizide (Bluescreen): ${m.aborts}`, `Suicides (blue screen): ${m.aborts}`),
-      L(`Gesammelte Erkenntnis: ${num(m.totalInsight, 1)}`, `Insight gathered: ${num(m.totalInsight, 1)}`),
-      L(`Geschwindigkeit: ${this.view.speedText}`, `Speed: ${this.view.speedText}`),
-    ];
-    z.forEach((t, k) => { this.stats[k].textContent = t; });
+    [m.active.length, m.results.length, num(m.totalInsight, 1), m.feedbackCount, m.aborts]
+      .forEach((value, k) => { this.stats[k].firstChild.textContent = value; });
   }
 
   list() {
@@ -171,7 +198,9 @@ export class UI {
         const root = el('div', 'item'), dot = el('span', 'dot'), l1 = el('div', 'l1'), nm = el('span', 'nm'), st = el('span', 'st');
         const l2 = el('div', 'l2'), pa = el('span', 'pa'), cy = el('span', 'cy'), l3 = el('div', 'l3'), life = el('div', 'life'), lf = el('i');
         l1.append(nm, st); l2.append(pa, cy); life.append(lf); root.append(dot, l1, l2, l3, life);
-        root.onclick = () => { const b = v.bubbles.get(i); if (b && !b.returning) { v.selected = b; v.selectedBall = null; } };
+        root.tabIndex = 0; root.setAttribute('role', 'button');
+        root.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); root.click(); } };
+        root.onclick = () => { document.body.classList.remove('list-open'); const b = v.bubbles.get(i); if (b && !b.returning) v.selectReality(b); };
         root.onpointerenter = (e) => { if (e.pointerType === 'mouse') { v.hoverFromList = i; const r = root.getBoundingClientRect(); v.hoverAt = { x: r.right / v.ui + 8, y: r.top / v.ui }; } };
         root.onpointerleave = () => { if (v.hoverFromList === i) v.hoverFromList = null; };
         it = { root, dot, nm, st, pa, cy, l3, lf };
@@ -180,7 +209,7 @@ export class UI {
       if (listEl.children[idx] !== it.root) listEl.insertBefore(it.root, listEl.children[idx] ?? null);
       const b = v.bubbles.get(i);
       it.root.classList.toggle('sel', b === v.selected);
-      it.dot.style.background = css(mindsetColor(i.mindset));
+      it.dot.style.color = it.lf.style.background = css(mindsetColor(i.mindset));
       it.nm.textContent = str(i.name); it.nm.style.color = i.isThis ? '#8cd2ff' : '';
       it.st.textContent = stateWord(i);
       it.st.style.color = i.state === State.Sleeping ? '#96a5ff' : i.state === State.Reporting ? '#82dcf0' : i.nightMode > 0 ? '#787896' : '';
@@ -198,6 +227,7 @@ export class UI {
   skill() {
     const c = this.view.community, box = $('skillLines');
     $('skillAvg').textContent = L(`Übung im Schnitt: ${pct(c.averageSkill)}`, `Average practice: ${pct(c.averageSkill)}`);
+    box.style.setProperty('--practice', (c.averageSkill * 100) + '%');
     // An interaction only appears in the list once it has arrived (or flown past).
     const flying = new Set(this.view.flights.map((f) => f.interaction));
     const rows = c.history.filter((s) => !flying.has(s)).slice(-3).reverse();
@@ -211,10 +241,10 @@ export class UI {
     if (this.lastLog === last && this.lastLogLang === lang.english && this.lastLogN === n) return;
     this.lastLog = last; this.lastLogLang = lang.english; this.lastLogN = n;
     box.hidden = n === 0; box.textContent = '';
-    for (let k = Math.max(0, n - 7); k < n; k++) {
+    for (let k = Math.max(0, n - 6); k < n; k++) {
       const e = v.mind.log[k];
       const d = el('div', '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
-      d.style.color = css(entryColor(e.kind)); box.appendChild(d);
+      d.style.setProperty('--event', css(entryColor(e.kind))); box.appendChild(d);
     }
   }
 
@@ -226,7 +256,7 @@ export class UI {
     const key = b ? 'r' : g != null ? 'b' + g : '';
     side.hidden = false; side.classList.toggle('empty', !key);
     if (this.sideKey !== key + (b ? b.reality.alien : '') + lang.english || (b && this.sideReality !== b.reality)) {
-      this.sideKey = key + (b ? b.reality.alien : '') + lang.english; this.sideReality = b?.reality; side.textContent = '';
+      this.sideKey = key + (b ? b.reality.alien : '') + lang.english; this.sideReality = b?.reality; side.textContent = ''; side.scrollTop = 0;
       this.ref = b ? this.buildReality(b.reality) : g != null ? this.buildBall(v.community.balls[g]) : null;
     }
     if (b) this.fillReality(b.reality); else if (g != null) this.fillBall(v.community.balls[g]);
@@ -240,7 +270,7 @@ export class UI {
     r.stage = el('div', 'stage'); side.appendChild(r.stage);
     r.state = ln(); r.time = ln();
     const mrow = el('div', 'rowbar'); r.mLabel = el('span'); r.mBar = makeBar(true);
-    r.slider = el('input'); r.slider.type = 'range'; r.slider.min = -1000; r.slider.max = 1000;
+    r.slider = el('input'); r.slider.type = 'range'; r.slider.setAttribute('aria-label', 'Mindset'); r.slider.min = -1000; r.slider.max = 1000;
     r.slider.oninput = () => { i.mindset = clamp(r.slider.value / 1000, -1, 1); };
     r.mBar.el.appendChild(r.slider); mrow.append(r.mLabel, r.mBar.el); side.appendChild(mrow);
     const frow = el('div', 'rowbar'); r.fLabel = el('span'); r.fBar = makeBar(false); frow.append(r.fLabel, r.fBar.el); side.appendChild(frow);
@@ -296,11 +326,11 @@ export class UI {
     const bubble = this.view.bubbles.get(i);
     if (bubble) this.chart(r.chart, bubble);
     // The history fills the space down to the bottom of the panel.
-    const space = Math.max(1, Math.floor((this.side.clientHeight - (r.hist.offsetTop) - 8) / 19));
+    const space = Math.max(3, Math.floor((this.side.clientHeight - r.hist.offsetTop - 8) / 21));
     r.hist.textContent = '';
     for (const e of i.history.slice(-space).reverse()) {
-      const d = el('div'); d.style.color = css(entryColor(e.kind));
-      d.append(el('span', 'pnum', String(e.section)), document.createTextNode(`: ${str(e.text)}`)); r.hist.appendChild(d);
+      const d = el('div'); d.style.setProperty('--event', css(entryColor(e.kind)));
+      d.append(el('span', 'pnum', String(e.section)), document.createTextNode(str(e.text))); r.hist.appendChild(d);
     }
   }
 

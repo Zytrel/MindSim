@@ -27,26 +27,63 @@ namespace MindSim
         static void Line(Vector2 a, Vector2 b, float width, Color c) { if (c.A > 0) Raylib.DrawLineEx(a, b, width, c); }
         static void Dot(Vector2 p, float r, Color c) { if (c.A > 0 && r > 0) Raylib.DrawCircleV(p, r, c); }
 
+        // Directional rim light and the reflection of a second, smaller light.
+        void Lens(Vector2 p, float r, float hue, float a)
+        {
+            if (r < 5 || a < .01f) return;
+            var tint = Hsv(hue, .45f, 1, 1);
+            if (glass.Id != 0)
+            {
+                var tex = glass.Texture;
+                float d = r * 3.1f;
+                Raylib.BeginBlendMode(BlendMode.Additive);
+                Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height),
+                    new Rectangle(p.X, p.Y, d, d), new Vector2(d / 2), 0, Alpha(tint, .85f * a));
+                Raylib.EndBlendMode();
+            }
+            if (r < 22) return;
+            Arc(p, r * .88f, 1.4f, 214, 257, Alpha(Ivory, .35f * a));
+            Arc(p, r * .90f, 1, 40, 82, Alpha(tint, .52f * a));
+            Glow(p + new Vector2(-.59f, -.8f) * r, .24f * r, Ivory, .36f * a);
+        }
+
         /// <summary>A reality as a bubble: a pale shell, a rim and a few particles moving inside.</summary>
         void SceneBubble(Vector2 p, float r, float hue, float a, float t, int seed, float light = 1, bool frozen = false)
         {
             if (a <= 0.003f || r < 1) return;
             Dot(p, r, Hsv(hue, 0.5f, 0.6f * light, 0.16f * a));
-            Ring(p, r, 1.4f, Hsv(hue, 0.35f, light, 0.65f * a));
+            Ring(p, r, 1, Hsv(hue, .35f, light, .38f * a));
+            Lens(p, r, hue, a * light);
             for (int k = 0; k < 7; k++)
             {
                 float time = frozen ? 0 : t;
                 float ang = Hash(seed, k) * MathF.Tau + time * (0.6f + Hash(seed, k + 9)) * (k % 2 == 0 ? 1 : -1);
                 float d = r * (0.2f + 0.55f * Hash(seed, k + 20));
-                Dot(p + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * d, MathF.Max(1.2f, r * 0.07f), Hsv(hue, 0.7f, light, 0.9f * a));
+                float size = MathF.Max(1.15f, r * .048f);
+                for (int j = r > 20 ? 7 : 0; j >= 0; j--)
+                {
+                    float theta = ang - j * .035f * (k % 2 == 0 ? 1 : -1);
+                    var point = p + new Vector2(MathF.Cos(theta), MathF.Sin(theta)) * d;
+                    Dot(point, size * (1 - j * .09f), Hsv(hue, j == 0 ? .26f : .65f, light, a * (j == 0 ? 1 : .35f - j * .04f)));
+                    if (j == 0 && r > 20) Glow(point, size * 4, Hsv(hue, .5f, light, 1), a * .48f);
+                }
             }
         }
 
         /// <summary>The Mind: a warm, bright ball of light.</summary>
-        static void SceneMind(Vector2 p, float r, float a, float pulse = 0)
+        void SceneMind(Vector2 p, float r, float a, float pulse = 0)
         {
             Glow(p, r * (2.6f + pulse), new Color(255, 200, 140, 255), 0.35f * a);
-            Dot(p, r * (1 + 0.15f * pulse), Alpha(new Color(255, 245, 225, 255), a));
+            float size = r * (1 + .15f * pulse);
+            if (corona.Id != 0)
+            {
+                var tex = corona.Texture;
+                Raylib.BeginBlendMode(BlendMode.Additive);
+                Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height),
+                    new Rectangle(p.X, p.Y, size * 8, size * 8), new Vector2(size * 4), 0, Alpha(Color.White, a));
+                Raylib.EndBlendMode();
+            }
+            Dot(p, size, Alpha(new Color(255, 245, 225, 255), a));
         }
 
         // ---------------------------------------------------------------- the pictures
@@ -57,7 +94,8 @@ namespace MindSim
             if (a <= 0.003f || stage.Height < 50) return;
             var c = new Vector2(stage.X + stage.Width / 2, stage.Y + stage.Height / 2);
             float u = stage.Height / 2, t = time;
-            Raylib.BeginScissorMode((int)(stage.X * ui), (int)(stage.Y * ui), (int)(stage.Width * ui), (int)(stage.Height * ui));
+            // Let the final halo fade into the surrounding sky.
+            if (k != 11) Raylib.BeginScissorMode((int)(stage.X * ui), (int)(stage.Y * ui), (int)(stage.Width * ui), (int)(stage.Height * ui));
             switch (k)
             {
                 case 0: SceneSimulation(c, u, t, a); break;
@@ -73,7 +111,7 @@ namespace MindSim
                 case 10: SceneProof(c, u, t, a); break;
                 default: SceneMore(c, u, t, a); break;
             }
-            Raylib.EndScissorMode();
+            if (k != 11) Raylib.EndScissorMode();
         }
 
         /// <summary>1: We start inside one reality, then the view pulls back: it is one of many, all computed by the Mind.</summary>
@@ -83,11 +121,19 @@ namespace MindSim
             var mine = c + new Vector2(u * 1.15f, -u * 0.25f);
             Vector2 Map(Vector2 p) => c + (p - c - (mine - c) * (zoom - 1) / zoom * 1.2f) * zoom;
             float reveal = Smooth(Math.Clamp((t - 2.5f) / 3f, 0, 1));
+            for (int j = 0; j < 140; j++)
+            {
+                float ang = j * MathF.Tau / 140 + t * .05f;
+                var p = c + new Vector2(MathF.Cos(ang) * u * 1.9f, MathF.Sin(ang) * u * .62f);
+                Dot(Map(p), 1.1f, Alpha(Gold, a * reveal * .45f));
+            }
             for (int k = 0; k < 7; k++)
             {
                 float ang = k * MathF.Tau / 7 + t * 0.05f + 0.4f;
                 var p = c + new Vector2(MathF.Cos(ang) * u * 1.9f, MathF.Sin(ang) * u * 0.62f);
                 Line(Map(c), Map(p), 1, Hsv(30 + k * 47, 0.4f, 1, 0.18f * a * reveal));
+                float pulse = (t * .46f + k * .37f) % 1;
+                Glow(Vector2.Lerp(Map(c), Map(p), pulse), 9, Gold, a * reveal * MathF.Sin(pulse * MathF.PI));
                 SceneBubble(Map(p), u * 0.17f * zoom, 30 + k * 47, a * reveal, t, k + 3);
             }
             Line(Map(c), Map(mine), 1.2f, Alpha(Blue, 0.4f * a));
@@ -99,6 +145,12 @@ namespace MindSim
         /// <summary>2: Realities without end: rows of bubbles coming out of the depth, more and more of them.</summary>
         void SceneParallel(Vector2 c, float u, float t, float a, Rectangle stage)
         {
+            // Rays diverge from the same vanishing point as the rows of worlds.
+            for (int k = -12; k <= 12; k++)
+            {
+                var origin = c - Vector2.UnitY * u * .55f;
+                Line(origin, c + new Vector2(k * u * .46f, u), 1, Alpha(Blue, .09f * a));
+            }
             for (int layer = 5; layer >= 0; layer--)
             {
                 float z = layer - (t * 0.35f % 1);   // drifts towards the viewer
@@ -114,7 +166,7 @@ namespace MindSim
                 {
                     int id = row * 31 + k;
                     var p = new Vector2(c.X + k * spacing + (row % 2) * spacing / 2, y);
-                    SceneBubble(p, r, Hash(id, 5) * 360, a * fade, t, id);
+                    SceneBubble(p, r, 170 + Hash(id, 5) * 148, a * fade, t, id);
                 }
             }
             Glow(new Vector2(c.X, c.Y - u * 0.55f), u * 0.7f, new Color(170, 190, 255, 255), 0.25f * a);
@@ -130,15 +182,22 @@ namespace MindSim
             var (from, to) = toRight ? (left, right) : (right, left);
             float travel = Math.Clamp((cycle - 0.4f) / 2.2f, 0, 1);
             var turquoise = new Color(80, 240, 255, 255);
-            var across = new Vector2(0, 1);
-            Vector2 old = from;
-            for (int s = 1; s <= 60; s++)
+            for (int strand = -1; strand <= 1; strand += 2)
             {
-                float v = s / 60f;
-                var p = Vector2.Lerp(from, to, v) + across * (MathF.Sin(v * 26 - t * 8) * 6 * MathF.Sin(v * MathF.PI) - MathF.Sin(v * MathF.PI) * u * 0.35f);
-                float bright = MathF.Max(0, 1 - MathF.Abs(v - travel) * 5) * (travel > 0 && travel < 1 ? 1 : 0);
-                Line(old, p, 1.4f, Alpha(turquoise, (0.12f + 0.8f * bright) * a));
-                old = p;
+                Vector2 old = from;
+                var tint = strand < 0 ? turquoise : new Color(206, 154, 255, 255);
+                for (int j = 1; j <= 120; j++)
+                {
+                    float v = j / 120f, wave = v * MathF.Tau * 3 - t * 3.1f;
+                    float edge = MathF.Sin(v * MathF.PI);
+                    float envelope = MathF.Exp(-100 * (v - travel) * (v - travel));
+                    float lift = MathF.Sin(wave) * strand * (.16f + .15f * envelope) - .13f;
+                    var point = Vector2.Lerp(from, to, v) + new Vector2(0, lift * u * edge);
+                    Line(old, point, 1.3f + envelope * 2, Alpha(tint, a * (.42f + .5f * envelope + .11f * strand * MathF.Cos(wave))));
+                    if (j % 6 == 0) Dot(point, 1.7f, Alpha(Ivory, .7f * a));
+                    if (envelope > .25f && j % 3 == 0) Glow(point, 18, tint, a * .42f * envelope * edge);
+                    old = point;
+                }
             }
             float arrived = Math.Clamp((cycle - 2.6f) / 2f, 0, 1);
             SceneBubble(left, u * 0.42f, 200, a, t, 11);
@@ -175,7 +234,8 @@ namespace MindSim
                 // Each clock runs in its own rhythm, sometimes faster, sometimes slower.
                 float time = speeds[k] * (t + 0.6f * MathF.Sin(t * (0.7f + k * 0.3f) + k));
                 Dot(p, r, Hsv(hue, 0.4f, 0.4f, 0.25f * a));
-                Ring(p, r, 1.6f, Hsv(hue, 0.35f, 1, 0.7f * a));
+                Lens(p, r, hue, a);
+                Arc(p, r * 1.11f, 2, -90, -90 + 360 * ((time * .25f + k) % 1), Hsv(hue, .45f, 1, .6f * a));
                 for (int m = 0; m < 12; m++)
                 {
                     float ang = m * MathF.Tau / 12;
@@ -196,7 +256,7 @@ namespace MindSim
             }
         }
 
-        /// <summary>5: Three realities with different laws: light, heavy, ours. Ours stays fixed, the others could be anything.</summary>
+        /// <summary>5: The same launch under three constant accelerations.</summary>
         void SceneLaws(Vector2 c, float u, float t, float a)
         {
             float r = u * 0.72f, gap = MathF.Min(u * 2.1f, r * 2.9f);
@@ -204,22 +264,32 @@ namespace MindSim
             {
                 var p = c + new Vector2((b - 1) * gap, -u * 0.08f);
                 bool ours = b == 1;
-                float hue = ours ? 205 : b == 0 ? 120 : 15;
-                // Gravity: ours fixed at 9.81, the others change their parameters now and then.
-                int epoch = (int)(t / 2.2f);
-                float g = ours ? 9.81f : b == 0 ? 0.5f + 4 * Hash(epoch, 70) : 15 + 12 * Hash(epoch, 71);
-                Dot(p, r, Hsv(hue, 0.5f, 0.6f, 0.15f * a));
-                Ring(p, r, ours ? 2 : 1.4f, Hsv(hue, 0.35f, 1, (ours ? 0.85f : 0.55f) * a));
-                for (int k = 0; k < 9; k++)
+                float hue = ours ? 202 : b == 0 ? 165 : 26;
+                float gravity = ours ? 9.81f : b == 0 ? 3.72f : 24.79f;
+                var tint = Hsv(hue, .48f, 1, 1);
+                Dot(p, r, Alpha(tint, a * .07f));
+                Lens(p, r, hue, a);
+                // Equal launch speeds, different flight times. One radius represents one metre.
+                for (int k = 0; k < 7; k++)
                 {
-                    // Bouncing particles: high and slow when gravity is weak, low and fast when it is strong.
-                    float height = r * 1.2f / MathF.Sqrt(g * 0.4f + 0.4f), omega = MathF.Sqrt(g) * 0.9f;
-                    float x = (Hash(k, b + 40) - 0.5f) * r * 1.2f;
-                    float y = r * 0.7f - MathF.Min(r * 1.35f, height * MathF.Abs(MathF.Sin(t * omega + Hash(k, b + 50) * 6)));
-                    Dot(p + new Vector2(x, y), MathF.Max(1.5f, r * 0.06f), Hsv(hue, 0.7f, 1, 0.9f * a));
+                    float x = (k - 3) * .2f;
+                    float floor = MathF.Sqrt(.82f - x * x);
+                    float speed = 3.26f - .11f * MathF.Abs(k - 3);
+                    float period = 2 * speed / gravity;
+                    float age = (t + period * Hash(k, 40)) % period;
+                    Vector2 At(float s) => p + new Vector2(x, floor - speed * s + .5f * gravity * s * s) * r;
+                    for (int j = 1; j <= 14; j++)
+                    {
+                        float past = age - j * .009f;
+                        if (past < 0) break;
+                        Line(At(past), At(past + .009f), 1.7f, Alpha(tint, .65f * a * (1 - j / 15f)));
+                    }
+                    Glow(At(age), r * .19f, tint, a * .7f);
+                    Dot(At(age), MathF.Max(1.6f, r * .035f), Alpha(Ivory, a));
+                    Glow(At(0), r * .23f, tint, a * MathF.Exp(-age * 20) * .7f);
                 }
-                string label = $"g = {g:0.00}".Replace('.', Lang.English ? '.' : ',');
-                Text(label, p.X - TextWidth(label, 14) / 2, p.Y + r + 6, 14, ours ? Alpha(Gold, a) : Alpha(Gray, a * (0.6f + 0.4f * MathF.Abs(MathF.Sin(t * 3)))));
+                string label = $"g = {gravity:0.00}".Replace('.', Lang.English ? '.' : ',');
+                Centered(label, p.X, p.Y + r + 4, 15, Alpha(ours ? Gold : tint, a));
             }
         }
 
@@ -237,7 +307,14 @@ namespace MindSim
             float r = u * 0.75f * (1 + 0.04f * sleep * MathF.Sin(t * 1.4f));
             float light = 1 - 0.65f * sleep;
             Dot(centre, r, Hsv(205, 0.5f, 0.6f * light, 0.16f * a));
-            Ring(centre, r, 1.6f, Alpha(Brighten(Mix(new Color(150, 200, 255, 255), new Color(110, 130, 255, 255), sleep), 0.4f + 0.6f * light), 0.7f * a));
+            Lens(centre, r, 204 + sleep * 40, (1 - sleep * .42f) * a);
+            if (sleep > 0)
+            {
+                var moon = centre - new Vector2(.1f, .22f) * r;
+                Glow(moon, .64f * r, Blue, sleep * a * .41f);
+                Dot(moon, .29f * r, Alpha(Ivory, sleep * a));
+                Dot(moon + new Vector2(.12f, -.09f) * r, .26f * r, Alpha(new Color(32, 40, 81, 255), sleep * a));
+            }
             Glow(centre, r * 1.2f, new Color(110, 130, 255, 255), 0.25f * sleep * a);
             for (int k = 0; k < 12; k++)
             {
@@ -283,7 +360,10 @@ namespace MindSim
             if (contract < 1) Arc(life, u * 0.72f, 2, -90, -90 + 360 * progress, Hsv(hue, 0.4f, 1, 0.8f * a * (1 - contract)));
             if (contract > 0 && travel < 1)
             {
-                var ball = Vector2.Lerp(life, mindPos, travel);
+                Vector2 Trail(float v) => Vector2.Lerp(life, mindPos, v) - new Vector2(0, u * .36f * MathF.Sin(v * MathF.PI));
+                var ball = Trail(travel);
+                for (int j = 1; j < 26 && j * .01f < travel; j++)
+                    Dot(Trail(travel - j * .01f), 4 - .14f * j, Alpha(Gold, a * (1 - j / 26f)));
                 Glow(ball, u * 0.35f, new Color(255, 240, 210, 255), 0.6f * a);
                 Dot(ball, 3 + 4 * contract, Alpha(Color.White, a));
             }
@@ -372,7 +452,12 @@ namespace MindSim
             {
                 var p = Pos(k) + new Vector2(wobble[k], 0);
                 var color = Hsv(Hash(k, 95) * 360, 0.25f, 1, 1);
-                Glow(p, u * 0.5f, color, 0.35f * a);
+                Glow(p, u * .65f, color, .64f * a);
+                for (int moon = 0; moon < 3; moon++)
+                {
+                    float angle = t * (.45f + k * .1f) + moon * MathF.Tau / 3;
+                    Dot(p + new Vector2(.33f * MathF.Cos(angle), .22f * MathF.Sin(angle)) * u, 2, Alpha(color, a));
+                }
                 Dot(p, u * 0.16f, Alpha(Brighten(color, 1.1f), a));
             }
         }
@@ -383,9 +468,13 @@ namespace MindSim
             float m = MathF.Sin(t * 0.45f) * 0.9f;
             var centre = c + new Vector2(u * 0.6f, 0);
             var color = MindsetColor(m);
-            // The bar on the left.
+            // A ribbon records the recent swing of the mindset.
             float bx = c.X - u * 2.2f, bw = u * 1.6f, by = c.Y;
-            Text("Mindset", bx, by - 30, 15, Alpha(Ivory, a));
+            Vector2 Last(float f) => new(bx + bw * f, by - .41f * u - .2f * u * MathF.Sin(t * .45f - (1 - f) * 4));
+            for (int j = 1; j <= 70; j++)
+                Line(Last((j - 1) / 70f), Last(j / 70f), 1.5f, Alpha(color, a * j / 70));
+            Dot(Last(1), 3, Alpha(color, a));
+            Text("Mindset", bx, by - .86f * u, 15, Alpha(Ivory, a));
             Raylib.DrawRectangleRec(new Rectangle(bx, by, bw, 8), Alpha(new Color(40, 42, 60, 255), a));
             float mid = bx + bw / 2, l = m * bw / 2;
             Raylib.DrawRectangleRec(new Rectangle(MathF.Min(mid, mid + l), by, MathF.Abs(l), 8), Alpha(color, a));
@@ -429,16 +518,16 @@ namespace MindSim
                 2 => MathF.Cos(MathF.PI / 4) / MathF.Cos((ang % (MathF.Tau / 4)) - MathF.PI / 4),
                 _ => 0.65f + 0.35f * MathF.Cos(ang * 5),
             };
-            for (int layer = 0; layer < 3; layer++)
+            for (int layer = 0; layer < 14; layer++)
             {
-                float rot = t * (0.2f + layer * 0.13f) * (layer % 2 == 0 ? 1 : -1), size = u * (0.75f - layer * 0.18f);
+                float rot = t * .23f + layer * (.105f + .06f * MathF.Sin(t * .7f)), size = u * (.83f - layer * .046f);
                 Vector2 old = default;
                 for (int s = 0; s <= 120; s++)
                 {
                     float ang = s / 120f * MathF.Tau;
                     float rr = size * (Radius(from, ang) * (1 - mix) + Radius(to, ang) * mix);
                     var p = c + new Vector2(MathF.Cos(ang + rot), MathF.Sin(ang + rot)) * rr;
-                    if (s > 0) Line(old, p, 1.5f, Hsv(30 + layer * 25 + 20 * MathF.Sin(t), 0.45f, 1, (0.75f - layer * 0.2f) * a));
+                    if (s > 0) Line(old, p, 1.1f, Hsv(185 + layer * 8 + 14 * MathF.Sin(t), .46f, 1, (.72f - layer * .034f) * a));
                     old = p;
                 }
             }
@@ -472,7 +561,9 @@ namespace MindSim
                 for (int k = 0; k < count; k++)
                 {
                     float ang = k * MathF.Tau / count + t * 0.06f * (ring % 2 == 0 ? 1 : -1);
-                    var pos = c + new Vector2(MathF.Cos(ang) * rad * 1.5f, MathF.Sin(ang) * rad * 0.75f);
+                    var pos = c + new Vector2(MathF.Cos(ang) * rad * 1.5f, MathF.Sin(ang) * rad * .47f);
+                    var next = c + new Vector2(MathF.Cos(ang + MathF.Tau / count) * rad * 1.5f, MathF.Sin(ang + MathF.Tau / count) * rad * .47f);
+                    Line(pos, next, 1, Alpha(Aqua, .3f * show * a));
                     Line(c, pos, 1, Hsv(k * 37 + ring * 50, 0.4f, 1, 0.12f * show * a));
                     SceneBubble(pos, u * (0.16f - ring * 0.015f), k * 37 + ring * 50, show * a, t, ring * 40 + k);
                 }

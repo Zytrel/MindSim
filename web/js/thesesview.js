@@ -6,6 +6,7 @@ import { THESES } from './theses.js';
 import { L, lang } from './lang.js';
 import { smooth, clamp } from './gfx.js';
 import { ThesisScenes } from './thesisscenes.js';
+import { Sfx } from './audio.js';
 
 const DURATION = 16;
 const hash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h & 0xffff) / 65535; };
@@ -14,7 +15,10 @@ const hsl = (h, s, l, a) => `hsla(${h},${s}%,${l}%,${a})`;
 const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${a})`;
 
 export class ThesesView {
-  constructor(view) {
+  constructor(view, chapters) {
+    this.chapters = chapters;
+    this.auto = true;
+    document.getElementById('tAuto').onclick = () => this.toggleAuto();
     this.view = view;
     this.root = document.getElementById('thesesView');
     this.canvas = document.getElementById('thesesCanvas');
@@ -24,30 +28,58 @@ export class ThesesView {
     this.scenes = new ThesisScenes(this.ctx);
     this.dots = document.getElementById('dots');
     this.progress = document.querySelector('#thesisProgress i');
-    THESES.forEach((_, k) => { const d = document.createElement('i'); d.onclick = () => this.show(k); this.dots.appendChild(d); });
+    THESES.forEach((_, k) => { const d = document.createElement('button'); d.onclick = () => this.show(k); this.dots.appendChild(d); });
     document.getElementById('tBack').onclick = () => this.show(this.index - 1);
     document.getElementById('tNext').onclick = () => this.show(this.index + 1);
     document.getElementById('tClose').onclick = () => this.close();
     this.relabel();
   }
   relabel() {
+    this.fittedSize = null;
     document.getElementById('tBack').textContent = L('‹ Zurück', '‹ Back');
     document.getElementById('tNext').textContent = L('Weiter ›', 'Next ›');
     document.getElementById('tClose').textContent = L('Schließen', 'Close');
+    document.getElementById('tAuto').textContent = this.auto ? L('Anhalten', 'Hold') : L('Automatik', 'Auto');
+    document.getElementById('tAuto').classList.toggle('active', !this.auto);
+    [...this.dots.children].forEach((d, i) => {
+      const c = this.chapters[i];
+      d.title = (i + 1) + ' · ' + L(c.de, c.en);
+      d.setAttribute('aria-label', d.title);
+      d.setAttribute('aria-current', i === this.index ? 'step' : 'false');
+    });
+    const text = THESES[this.index];
+    this.canvas.setAttribute('aria-label', L(text.de, text.en));
+    document.getElementById('chapterCount').textContent = L('Die Thesen', 'The theses') + '    ' +
+      String(this.index + 1).padStart(2, '0') + '  /  ' + THESES.length;
   }
   toggle() { this.open ? this.close() : this.openView(); }
   openView() {
-    this.open = true; this.view.closeProof(); this.view.setHelp(false);
+    this.open = true; this.auto = true; this.view.audio.setReading(true); this.view.closeProof(); this.view.setHelp(false);
     this.root.style.display = 'block'; document.body.classList.add('theses');
     this.show(0); this.resize();
   }
-  close() { this.open = false; this.root.style.display = 'none'; document.body.classList.remove('theses'); }
-  show(k) { this.index = (k + THESES.length) % THESES.length; this.time = 0; [...this.dots.children].forEach((d, i) => d.classList.toggle('on', i === this.index)); }
+  toggleAuto() {
+    this.auto = !this.auto;
+    if (!this.auto) this.pageTime = Math.min(this.pageTime, DURATION - 1);
+    this.relabel();
+  }
+  close() {
+    if (!this.open) return;
+    this.open = false; this.view.audio.setReading(false);
+    this.root.style.display = 'none'; document.body.classList.remove('theses');
+  }
+  show(k) {
+    this.index = (k + THESES.length) % THESES.length;
+    this.time = this.pageTime = this.beat = this.nextNote = 0;
+    this.view.audio.beginChapter();
+    this.root.style.setProperty('--accent', this.chapters[this.index].color);
+    this.relabel();
+  }
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.w = window.innerWidth; this.h = window.innerHeight;
     this.canvas.width = this.w * dpr; this.canvas.height = this.h * dpr; this.dpr = dpr;
-    this.key = '';
+    this.key = ''; this.fittedSize = null;
   }
 
   layOut(width, middle, top, size) {
@@ -57,12 +89,21 @@ export class ThesesView {
     this.key = key; this.letters = [];
     const ctx = this.ctx; ctx.font = `${size}px ${FONT}`;
     const words = (lang.english ? t.en : t.de).split(' ');
-    const lines = []; let line = '';
-    for (const w of words) {
-      const probe = line ? line + ' ' + w : w;
-      if (line && ctx.measureText(probe).width > width) { lines.push(line); line = w; } else line = probe;
+    const wrap = limit => {
+      const lines = []; let line = '';
+      for (const w of words) {
+        const probe = line ? line + ' ' + w : w;
+        if (line && ctx.measureText(probe).width > limit) { lines.push(line); line = w; } else line = probe;
+      }
+      if (line) lines.push(line);
+      return lines;
+    };
+    let lines = wrap(width), low = width / 2, high = width;
+    for (let k = 0; k < 8; k++) {
+      const probe = (low + high) / 2, next = wrap(probe);
+      if (next.length > lines.length) low = probe;
+      else { high = probe; lines = next; }
     }
-    if (line) lines.push(line);
     this.lineCount = lines.length;
     const lh = size * 1.5; let y = top - (lines.length * lh) / 2;
     for (const ln of lines) {
@@ -74,9 +115,21 @@ export class ThesesView {
 
   update(dt) {
     if (!this.open) return;
+    if (this.auto) this.pageTime += dt;
+    if (this.pageTime >= DURATION) this.show(this.index + 1);
     this.time += dt;
-    if (this.time >= DURATION) this.show(this.index + 1);
-    this.progress.style.width = `${clamp(this.time / DURATION, 0, 1) * 100}%`;
+    this.beat *= Math.exp(-dt * 2.8);
+    const { notes, root } = this.chapters[this.index];
+    // On the first user gesture the worker may still be preparing the instruments.
+    const pending = this.view.audio.ready && !this.view.audio.buffers[Sfx.Glass];
+    while (this.nextNote < notes.length && notes[this.nextNote][0] <= this.time) {
+      if (pending && this.time < 1) break;
+      const [, semitones, pan] = notes[this.nextNote];
+      if (!this.nextNote) this.view.audio.play(Sfx.Strings, 1, 0, 2 ** ((root + 5) / 12));
+      this.view.audio.play(Sfx.Glass, this.nextNote ? .78 : 1, pan, 2 ** ((semitones - 12) / 12));
+      this.nextNote++; this.beat = 1;
+    }
+    this.progress.style.width = (this.pageTime / DURATION * 100) + '%';
     this.draw();
   }
 
@@ -84,33 +137,51 @@ export class ThesesView {
     const ctx = this.ctx, w = this.w, h = this.h, t = this.view.viewTime, th = this.time;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(3,4,14,0.95)'; ctx.fillRect(0, 0, w, h);
-    const compact = w < 700;
-    const size = compact ? Math.max(15, Math.min(24, w / 18)) : Math.max(22, Math.min(30, w / 50));
-    // The text sits a little above the middle; below it the picture for this thesis.
-    const middle = { x: w / 2, y: h * (compact ? 0.45 : 0.41) };
-    this.interference(w, h, t, middle);
-    this.entangled(w, h, t);
-    this.orbital(w / 2, compact ? 100 : 118, t);
+    ctx.fillStyle = 'rgba(3,8,21,.44)'; ctx.fillRect(0, 0, w, h);
+    const compact = w <= 760, short = h < 570, chapter = this.chapters[this.index];
+    const accent = chapter.color.match(/[a-f0-9]{2}/gi).map(hex => parseInt(hex, 16));
+    const cx = w / 2, cy = compact ? 105 : Math.max(100, h * .14);
+    const top = short ? 86 : cy + (compact ? 82 : 102);
+    const bottom = h - (compact ? 116 : 92);
+    const width = Math.min(965, w * (compact || short ? .918 : .78));
+    const middle = { x: cx, y: (top + bottom) / 2 };
+    this.interference(w, h, t, middle, accent);
+    if (!compact && !short) this.entangled(w, h, t);
+    if (!short) {
+      ctx.save(); ctx.translate(cx, cy); if (compact) ctx.scale(.77, .77);
+      const p = { x: 0, y: 0 }, s = this.scenes;
+      s.glow(p, 125, accent, .13 + this.beat * .11);
+      this.orbital(0, 0, t); s.ring(p, 38, 1, accent, .33);
+      for (const off of [0, 180]) s.arc(p, 43, 1.6, t * 19 + off, t * 19 + off + 88, accent, 1);
+      s.dot(p, 28, [7,18,35], .84);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ebebf5'; ctx.font = '29px ' + FONT;
+      ctx.fillText(String(this.index + 1).padStart(2, '0'), 0, 0); ctx.restore();
+    }
     ctx.textBaseline = 'top'; ctx.textAlign = 'center';
-    ctx.font = `22px ${FONT}`; ctx.fillStyle = '#ffe6c8'; ctx.fillText(L('Die Thesen', 'The theses'), w / 2, compact ? 20 : 30);
-    ctx.font = `34px ${FONT}`; ctx.fillStyle = '#fff5e6'; ctx.fillText(`${this.index + 1}`, w / 2, (compact ? 100 : 118) - 21);
-    ctx.font = `14px ${FONT}`; ctx.fillStyle = '#96aadc';
-    ctx.fillText(L(`These ${this.index + 1} von ${THESES.length}`, `Thesis ${this.index + 1} of ${THESES.length}`), w / 2, compact ? 150 : 168);
-
-    // The text: every letter appears first as a blur of several possible places and then collapses.
-    const width = Math.min(1040, w - (compact ? 40 : 220));
-    this.layOut(width, middle.x, middle.y, size);
-    ctx.textAlign = 'left'; ctx.font = `${size}px ${FONT}`;
-    const leave = clamp((th - (DURATION - 0.9)) / 0.9, 0, 1);   // at the end the letters drift apart again
+    ctx.fillStyle = chapter.color; ctx.font = '500 ' + (short ? 19 : compact ? 25 : 34) + 'px ' + FONT;
+    ctx.fillText(L(chapter.de, chapter.en), cx, short ? 54 : cy + (compact ? 45 : 56), w - 24);
+    let size = short ? 16 : compact ? Math.min(22, w / 19) : clamp(w / 49, 21, 30);
+    const maxText = Math.max(72, (bottom - top) * .63);
+    if (this.fittedSize) size = this.fittedSize;
+    do {
+      this.layOut(width, cx, 0, size);
+      if (this.lineCount * size * 1.5 <= maxText || size <= 13) break;
+      size--;
+    } while (true);
+    this.fittedSize = size;
+    const textHeight = this.lineCount * size * 1.5;
+    middle.y = Math.max(top + textHeight / 2, Math.min(h * .395, top + textHeight / 2 + 60));
+    ctx.save(); ctx.translate(0, middle.y);
+    ctx.textAlign = 'left'; ctx.font = size + 'px ' + FONT;
+    const leave = smooth(clamp((this.pageTime - (DURATION - .8)) / .8, 0, 1));
     const sweep = ((th % 6) / 6) * (width + 600) - 300 + (middle.x - width / 2);   // a band of light passing over the settled text
     this.letters.forEach(({ ch, x, y }, g) => {
-      const start = 0.3 + g * 0.012;
+      const start = .12 + g * .005;
       const shown = clamp((th - start + 0.5) / 0.5, 0, 1);
       if (shown <= 0) return;
       const u = smooth(clamp((th - start) / 0.9, 0, 1));
       const sx = (hash(g, 1) - 0.5) * 90, sy = (hash(g, 2) - 0.5) * 90, s2x = (hash(g, 3) - 0.5) * 70, s2y = (hash(g, 4) - 0.5) * 70;
-      const spread = 1 - u + leave * 1.4;
+      const spread = .55 * (1 - u) + leave * .65;
       const wx = Math.sin(t * 5 + g) * 6 * (1 - u), wy = Math.cos(t * 4.3 + g * 1.7) * 6 * (1 - u);
       // Superposition: two faint ghosts at other possible places.
       const ghosts = 0.3 * shown * (1 - u) + 0.25 * leave;
@@ -119,33 +190,37 @@ export class ThesesView {
         ctx.fillStyle = rgba(200, 140, 255, ghosts * 0.8); ctx.fillText(ch, x - sx * 0.6 * spread, y - sy * 0.6 * spread);
       }
       const glint = Math.max(0, 1 - Math.abs(x - sweep) / 120) * u * (1 - leave);
-      const c = [240 + (170 - 240) * glint, 236 + (235 - 236) * glint, 228 + (255 - 228) * glint].map(Math.round);
+      const c = [240,236,228].map((base, j) => Math.round(base + (accent[j] - base) * glint * .72));
       ctx.fillStyle = rgba(c[0], c[1], c[2], (0.25 + 0.75 * u) * shown * (1 - leave));
       ctx.fillText(ch, x + sx * spread + wx, y + sy * spread + wy);
     });
     // The picture for this thesis, between the text and the navigation.
-    const by = h - 78, stageTop = middle.y + (this.lineCount * size * 1.5) / 2 + 18, stageWidth = Math.min(780, w - (compact ? 20 : 80));
-    const sceneAlpha = smooth(clamp((th - 1.2) / 1.2, 0, 1)) * (1 - leave);
-    this.scenes.draw(this.index, { x: w / 2 - stageWidth / 2, y: stageTop, w: stageWidth, h: Math.min(260, by - 18 - stageTop) }, th, sceneAlpha);
+    ctx.restore();
+    const stageTop = Math.max(middle.y + textHeight / 2 + (short ? 4 : 16), h * .5);
+    const stageWidth = Math.min(940, w - (compact ? 12 : 70));
+    const stageHeight = Math.min(stageWidth / 3.08, bottom - stageTop);
+    const sceneAlpha = smooth(clamp((th - .38) / .95, 0, 1)) * (1 - leave);
+    this.scenes.glow({ x: cx, y: (bottom + stageTop) / 2 }, stageHeight, accent, sceneAlpha * (.075 + .035 * this.beat));
+    this.scenes.draw(this.index, { x: cx - stageWidth / 2, y: (bottom + stageTop - stageHeight) / 2,
+      w: stageWidth, h: stageHeight }, th, sceneAlpha);
   }
 
   /** Two wave sources drift slowly; where their waves meet, bright and dark bands appear (like behind a double slit). */
-  interference(w, h, t, middle) {
+  interference(w, h, t, middle, accent) {
     const ctx = this.ctx;
-    const s1 = { x: w * 0.28 + Math.sin(t * 0.13) * w * 0.08, y: h * 0.5 + Math.cos(t * 0.11) * h * 0.22 };
-    const s2 = { x: w * 0.72 + Math.cos(t * 0.09) * w * 0.08, y: h * 0.5 + Math.sin(t * 0.15) * h * 0.22 };
-    const spacing = Math.max(22, Math.sqrt((w * h) / 2600)), k = 0.05, omega = 1.7;
-    for (let y = spacing / 2; y < h; y += spacing)
-      for (let x = spacing / 2; x < w; x += spacing) {
-        const a = Math.cos(Math.hypot(x - s1.x, y - s1.y) * k - t * omega) + Math.cos(Math.hypot(x - s2.x, y - s2.y) * k - t * omega);
-        const intensity = (a * a) / 4;
-        // Calmer behind the text so it stays readable.
-        const dx = (x - middle.x) / (w * 0.42), dy = (y - middle.y) / (h * 0.2);
-        const calm = 0.3 + 0.7 * clamp(Math.hypot(dx, dy) - 0.6, 0, 1);
-        const hue = 205 + 45 * Math.sin(x * 0.004 + y * 0.003 + t * 0.1);
-        ctx.fillStyle = hsl(Math.round(hue), 60, 75, ((0.05 + 0.4 * intensity) * calm).toFixed(3));
-        ctx.beginPath(); ctx.arc(x, y, 0.7 + 1.8 * intensity, 0, 6.2832); ctx.fill();
+    for (const side of [-1, 1]) for (let k = 0; k < 18; k++) {
+      const q = k / 17;
+      ctx.beginPath();
+      for (let j = 0; j <= 100; j++) {
+        const v = j / 100;
+        const wave = Math.sin(v * 8 + q * 2 + t * .24 * side) + .55 * Math.sin(v * 14 - t * .32 + q);
+        const offset = .044 + .041 * wave + .095 * q;
+        ctx.lineTo(middle.x + side * w * (.5 - offset), h * v);
       }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = rgba(...accent, (.06 + .04 * Math.sin(q * 7 + t * .42)) * (w < 700 ? .42 : 1));
+      ctx.stroke();
+    }
   }
 
   /** Entangled pairs: two particles circle each other, joined by a flickering wave. Their spins always flip together. */
@@ -153,8 +228,8 @@ export class ThesesView {
     const ctx = this.ctx;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 6; k++) {
-      const cx = w * (0.08 + 0.84 * hash(k, 7)) + Math.sin(t * 0.07 + k) * 40, cy = h * (0.15 + 0.7 * hash(k, 8)) + Math.cos(t * 0.05 + k * 2) * 30;
-      const radius = 30 + 30 * hash(k, 9), angle = t * (0.4 + 0.3 * hash(k, 10)) * (k % 2 === 0 ? 1 : -1) + k;
+      const cx = w * (k % 2 ? .927 : .073) + Math.sin(t * .1 + k) * 18, cy = h * (.22 + .27 * Math.floor(k / 2)) + Math.cos(t * .09 + k) * 35;
+      const radius = 19 + 13 * hash(k, 9), angle = t * (0.4 + 0.3 * hash(k, 10)) * (k % 2 === 0 ? 1 : -1) + k;
       const ox = Math.cos(angle) * radius, oy = Math.sin(angle) * 0.55 * radius;
       const a = { x: cx + ox, y: cy + oy }, b = { x: cx - ox, y: cy - oy };
       const hue = Math.round(185 + 70 * hash(k, 11));
@@ -186,7 +261,7 @@ export class ThesesView {
     for (let k = 0; k < 260; k++) {
       const theta = hash(k, 20 + this.index) * Math.PI * 2 + t * 0.25;
       const shape = Math.abs(Math.cos(lobes * 0.5 * (theta - t * 0.25) * 2));
-      const rad = 18 + 46 * shape * Math.sqrt(hash(k, 40 + this.index));
+      const rad = 26 + 36 * shape * Math.sqrt(hash(k, 40 + this.index));
       const shimmer = 0.5 + 0.5 * Math.sin(t * 3 + k);
       ctx.fillStyle = hsl(Math.round(200 + 60 * hash(k, 5)), 50, 75, (0.15 + 0.35 * shimmer).toFixed(2));
       ctx.beginPath(); ctx.arc(cx + Math.cos(theta) * rad, cy + Math.sin(theta) * 0.8 * rad, 1.3, 0, 6.2832); ctx.fill();

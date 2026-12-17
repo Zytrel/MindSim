@@ -43,21 +43,48 @@ export class ThesisScenes {
   text(s, x, y, size, color, a) { if (a <= 0.003) return; const c = this.c; c.font = `${size}px ${FONT}`; c.textBaseline = 'top'; c.textAlign = 'left'; c.fillStyle = rgba(color, a); c.fillText(s, x, y); }
   width(s, size) { this.c.font = `${size}px ${FONT}`; return this.c.measureText(s).width; }
 
+  lens(p, r, hue, a) {
+    if (r < 5 || a < .01) return;
+    const c = this.c, tint = hsvc(hue, .45, 1);
+    const rim = c.createRadialGradient(p.x, p.y, r * .66, p.x, p.y, r * 1.27);
+    for (const [at, gain] of [[0,0],[.43,.17],[.55,.87],[.59,.32],[.7,.075],[1,0]])
+      rim.addColorStop(at, rgba(tint, a * gain));
+    c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = rim;
+    c.fillRect(p.x - 1.28*r, p.y - 1.28*r, 2.56*r, 2.56*r); c.restore();
+    if (r < 22) return;
+    this.arc(p, r * .88, 1.4, 214, 257, IVORY, .35 * a);
+    this.arc(p, r * .90, 1, 40, 82, tint, .52 * a);
+    this.glow(add(p, -.59 * r, -.8 * r), .36 * r, IVORY, .68 * a);
+  }
+
   /** A reality as a bubble: a pale shell, a rim and a few particles moving inside. */
   bubble(p, r, hue, a, t, seed, light = 1) {
     if (a <= 0.003 || r < 1) return;
     this.dot(p, r, hsvc(hue, 0.5, 0.6 * light), 0.16 * a);
-    this.ring(p, r, 1.4, hsvc(hue, 0.35, light), 0.65 * a);
+    this.ring(p, r, 1, hsvc(hue, .35, light), .38 * a);
+    this.lens(p, r, hue, a * light);
     for (let k = 0; k < 7; k++) {
       const ang = hash(seed, k) * TAU + t * (0.6 + hash(seed, k + 9)) * (k % 2 === 0 ? 1 : -1), d = r * (0.2 + 0.55 * hash(seed, k + 20));
-      this.dot(add(p, Math.cos(ang) * d, Math.sin(ang) * d), Math.max(1.2, r * 0.07), hsvc(hue, 0.7, light), 0.9 * a);
+      const size = Math.max(1.15, r * .048);
+      for (let j = r > 20 ? 7 : 0; j >= 0; j--) {
+        const theta = ang - j * .035 * (k % 2 === 0 ? 1 : -1);
+        const point = add(p, Math.cos(theta) * d, Math.sin(theta) * d);
+        this.dot(point, size * (1 - j * .09), hsvc(hue, j === 0 ? .26 : .65, light), a * (j === 0 ? 1 : .35 - j * .04));
+        if (j === 0 && r > 20) this.glow(point, size * 4, hsvc(hue, .5, light), a * .48);
+      }
     }
   }
 
   /** The Mind: a warm, bright ball of light. */
   mind(p, r, a, pulse = 0) {
     this.glow(p, r * (2.6 + pulse), [255, 200, 140], 0.35 * a);
-    this.dot(p, r * (1 + 0.15 * pulse), [255, 245, 225], a);
+    const size = r * (1 + .15 * pulse);
+    this.glow(p, 3.1 * size, [255,133,64], .66 * a);
+    for (let i = 0; i < 80; i++) {
+      const angle = TAU * hash(i, 7), length = (1 + .68 * hash(i, 12)) * size;
+      this.line(p, add(p, length * Math.cos(angle), length * Math.sin(angle)), 1, GOLD, .21 * a);
+    }
+    this.dot(p, size, [255, 245, 225], a);
   }
 
   // ---------------------------------------------------------------- the pictures
@@ -66,7 +93,9 @@ export class ThesisScenes {
   draw(k, stage, time, a) {
     if (a <= 0.003 || stage.h < 50) return;
     const c = this.c, ctr = { x: stage.x + stage.w / 2, y: stage.y + stage.h / 2 }, u = stage.h / 2, t = time;
-    c.save(); c.beginPath(); c.rect(stage.x, stage.y, stage.w, stage.h); c.clip();
+    c.save();
+    // Let the final halo fade into the surrounding sky.
+    if (k !== 11) { c.beginPath(); c.rect(stage.x, stage.y, stage.w, stage.h); c.clip(); }
     const scenes = [this.simulation, this.parallel, this.quantum, this.clocks, this.laws, this.sleep, this.result, this.bluescreen, this.lightBalls, this.mindset, this.proof, this.more];
     scenes[Math.min(k, scenes.length - 1)].call(this, ctr, u, t, a, stage);
     c.restore();
@@ -78,9 +107,15 @@ export class ThesisScenes {
     const mine = add(c, u * 1.15, -u * 0.25);
     const map = (p) => ({ x: c.x + (p.x - c.x - ((mine.x - c.x) * (zoom - 1) / zoom) * 1.2) * zoom, y: c.y + (p.y - c.y - ((mine.y - c.y) * (zoom - 1) / zoom) * 1.2) * zoom });
     const reveal = smooth(clamp((t - 2.5) / 3, 0, 1));
+    for (let j = 0; j < 140; j++) {
+      const ang = j * TAU / 140 + t * .05;
+      this.dot(map(add(c, Math.cos(ang) * u * 1.9, Math.sin(ang) * u * .62)), 1.1, GOLD, a * reveal * .45);
+    }
     for (let k = 0; k < 7; k++) {
       const ang = (k * TAU) / 7 + t * 0.05 + 0.4, p = add(c, Math.cos(ang) * u * 1.9, Math.sin(ang) * u * 0.62);
       this.line(map(c), map(p), 1, hsvc(30 + k * 47, 0.4, 1), 0.18 * a * reveal);
+      const pulse = (t * .46 + k * .37) % 1;
+      this.glow(lerp2(map(c), map(p), pulse), 9, GOLD, a * reveal * Math.sin(pulse * Math.PI));
       this.bubble(map(p), u * 0.17 * zoom, 30 + k * 47, a * reveal, t, k + 3);
     }
     this.line(map(c), map(mine), 1.2, BLUE, 0.4 * a);
@@ -91,6 +126,7 @@ export class ThesisScenes {
 
   /** 2: Realities without end: rows of bubbles coming out of the depth, more and more of them. */
   parallel(c, u, t, a, stage) {
+    for (let k = -12; k <= 12; k++) this.line(add(c, 0, -u * .55), add(c, k * u * .46, u), 1, BLUE, .09 * a);
     for (let layer = 5; layer >= 0; layer--) {
       const z = layer - ((t * 0.35) % 1);   // drifts towards the viewer
       if (z < -0.2) continue;
@@ -101,7 +137,7 @@ export class ThesisScenes {
       const y = c.y - u * 0.55 + u * 1.45 * scale;
       for (let k = -Math.trunc(count / 2); k <= Math.trunc(count / 2); k++) {
         const id = row * 31 + k;
-        this.bubble({ x: c.x + k * spacing + (row % 2) * spacing / 2, y }, r, hash(id, 5) * 360, a * fade, t, id);
+        this.bubble({ x: c.x + k * spacing + (row % 2) * spacing / 2, y }, r, 170 + hash(id, 5) * 148, a * fade, t, id);
       }
     }
     this.glow(add(c, 0, -u * 0.55), u * 0.7, [170, 190, 255], 0.25 * a);
@@ -112,12 +148,19 @@ export class ThesisScenes {
     const left = add(c, -u * 1.9, 0), right = add(c, u * 1.9, 0), cycle = t % 4.8, toRight = Math.floor(t / 4.8) % 2 === 0;
     const from = toRight ? left : right, to = toRight ? right : left;
     const travel = clamp((cycle - 0.4) / 2.2, 0, 1), turquoise = [80, 240, 255];
-    let old = from;
-    for (let s = 1; s <= 60; s++) {
-      const v = s / 60, p = lerp2(from, to, v);
-      p.y += Math.sin(v * 26 - t * 8) * 6 * Math.sin(v * Math.PI) - Math.sin(v * Math.PI) * u * 0.35;
-      const b = Math.max(0, 1 - Math.abs(v - travel) * 5) * (travel > 0 && travel < 1 ? 1 : 0);
-      this.line(old, p, 1.4, turquoise, (0.12 + 0.8 * b) * a); old = p;
+    for (const strand of [-1, 1]) {
+      let old = from;
+      const tint = strand < 0 ? turquoise : [206,154,255];
+      for (let j = 1; j <= 120; j++) {
+        const v = j / 120, wave = v * TAU * 3 - t * 3.1, edge = Math.sin(v * Math.PI);
+        const envelope = Math.exp(-100 * (v - travel) ** 2);
+        const lift = Math.sin(wave) * strand * (.16 + .15 * envelope) - .13;
+        const point = add(lerp2(from, to, v), 0, lift * u * edge);
+        this.line(old, point, 1.3 + envelope * 2, tint, a * (.42 + .5 * envelope + .11 * strand * Math.cos(wave)));
+        if (j % 6 === 0) this.dot(point, 1.7, IVORY, .7 * a);
+        if (envelope > .25 && j % 3 === 0) this.glow(point, 18, tint, a * .42 * envelope * edge);
+        old = point;
+      }
     }
     const arrived = clamp((cycle - 2.6) / 2, 0, 1);
     this.bubble(left, u * 0.42, 200, a, t, 11);
@@ -145,7 +188,8 @@ export class ThesisScenes {
       // Each clock runs in its own rhythm, sometimes faster, sometimes slower.
       const time = sp * (t + 0.6 * Math.sin(t * (0.7 + k * 0.3) + k));
       this.dot(p, r, hsvc(hue, 0.4, 0.4), 0.25 * a);
-      this.ring(p, r, 1.6, hsvc(hue, 0.35, 1), 0.7 * a);
+      this.lens(p, r, hue, a);
+      this.arc(p, r * 1.11, 2, -90, -90 + 360 * ((time * .25 + k) % 1), hsvc(hue, .45, 1), .6 * a);
       for (let m = 0; m < 12; m++) {
         const an = (m * TAU) / 12, dx = Math.cos(an), dy = Math.sin(an);
         this.line(add(p, dx * r * 0.82, dy * r * 0.82), add(p, dx * r * 0.95, dy * r * 0.95), 1, hsvc(hue, 0.3, 1), 0.5 * a);
@@ -166,20 +210,27 @@ export class ThesisScenes {
   laws(c, u, t, a) {
     const r = u * 0.72, gap = Math.min(u * 2.1, r * 2.9);
     for (let b = 0; b < 3; b++) {
-      const p = add(c, (b - 1) * gap, -u * 0.08), ours = b === 1, hue = ours ? 205 : b === 0 ? 120 : 15;
-      // Gravity: ours fixed at 9.81, the others change their parameters now and then.
-      const epoch = Math.floor(t / 2.2);
-      const g = ours ? 9.81 : b === 0 ? 0.5 + 4 * hash(epoch, 70) : 15 + 12 * hash(epoch, 71);
-      this.dot(p, r, hsvc(hue, 0.5, 0.6), 0.15 * a);
-      this.ring(p, r, ours ? 2 : 1.4, hsvc(hue, 0.35, 1), (ours ? 0.85 : 0.55) * a);
-      for (let k = 0; k < 9; k++) {
-        // Bouncing particles: high and slow when gravity is weak, low and fast when it is strong.
-        const height = (r * 1.2) / Math.sqrt(g * 0.4 + 0.4), omega = Math.sqrt(g) * 0.9;
-        const x = (hash(k, b + 40) - 0.5) * r * 1.2, y = r * 0.7 - Math.min(r * 1.35, height * Math.abs(Math.sin(t * omega + hash(k, b + 50) * 6)));
-        this.dot(add(p, x, y), Math.max(1.5, r * 0.06), hsvc(hue, 0.7, 1), 0.9 * a);
+      const p = add(c, (b - 1) * gap, -u * 0.08), ours = b === 1, hue = ours ? 202 : b === 0 ? 165 : 26;
+      const gravity = ours ? 9.81 : b === 0 ? 3.72 : 24.79, tint = hsvc(hue, .48, 1);
+      this.dot(p, r, tint, a * .07);
+      this.lens(p, r, hue, a);
+      for (let k = 0; k < 7; k++) {
+        const x = (k - 3) * .2, floor = Math.sqrt(.82 - x * x);
+        const speed = 3.26 - .11 * Math.abs(k - 3), period = 2 * speed / gravity;
+        const age = (t + period * hash(k, 40)) % period;
+        const at = s => add(p, x * r, (floor - speed * s + .5 * gravity * s * s) * r);
+        for (let j = 1; j <= 14; j++) {
+          const past = age - j * .009;
+          if (past < 0) break;
+          this.line(at(past), at(past + .009), 1.7, tint, .65 * a * (1 - j / 15));
+        }
+        this.glow(at(age), r * .19, tint, a * .7);
+        this.dot(at(age), Math.max(1.6, r * .035), IVORY, a);
+        this.glow(at(0), r * .23, tint, a * Math.exp(-age * 20) * .7);
       }
-      const label = `g = ${g.toFixed(2)}`.replace('.', lang.english ? '.' : ',');
-      this.text(label, p.x - this.width(label, 14) / 2, p.y + r + 6, 14, ours ? GOLD : GRAY, ours ? a : a * (0.6 + 0.4 * Math.abs(Math.sin(t * 3))));
+      const label = ('g = ' + gravity.toFixed(2)).replace('.', lang.english ? '.' : ',');
+      const size = clamp(u * .19, 11, 15);
+      this.text(label, p.x - this.width(label, size) / 2, p.y + r + 3, size, ours ? GOLD : tint, a);
     }
   }
 
@@ -191,7 +242,13 @@ export class ThesisScenes {
     const awakeTime = round * 4.6 + Math.min(p, 4) + Math.max(0, p - 8.4), cycle = 12 + Math.floor(awakeTime * 2.5);
     const centre = add(c, -u * 0.4, 0), r = u * 0.75 * (1 + 0.04 * sleep * Math.sin(t * 1.4)), light = 1 - 0.65 * sleep;
     this.dot(centre, r, hsvc(205, 0.5, 0.6 * light), 0.16 * a);
-    this.ring(centre, r, 1.6, bright(mixc([150, 200, 255], [110, 130, 255], sleep), 0.4 + 0.6 * light), 0.7 * a);
+    this.lens(centre, r, 204 + sleep * 40, (1 - sleep * .42) * a);
+    if (sleep > 0) {
+      const moon = add(centre, -.1 * r, -.22 * r);
+      this.glow(moon, .64 * r, BLUE, sleep * a * .41);
+      this.dot(moon, .29 * r, IVORY, sleep * a);
+      this.dot(add(moon, .12 * r, -.09 * r), .26 * r, [32,40,81], sleep * a);
+    }
     this.glow(centre, r * 1.2, [110, 130, 255], 0.25 * sleep * a);
     for (let k = 0; k < 12; k++) {
       const ang = hash(k, 60) * TAU + awakeTime * (0.8 + hash(k, 61)) * (k % 2 === 0 ? 1 : -1), d = r * (0.2 + 0.6 * hash(k, 62));
@@ -205,9 +262,13 @@ export class ThesisScenes {
     }
     // The count of cycles: it stops while the reality sleeps.
     const info = add(c, u * 0.75, -22), asleep = sleep > 0.5, pale = [150, 165, 255];
-    this.text(`${L('Zyklus', 'Cycle')} ${cycle}`, info.x, info.y, 22, asleep ? GRAY : IVORY, a);
-    this.text(asleep ? L('pausiert', 'paused') : L('läuft', 'running'), info.x, info.y + 30, 15, asleep ? pale : GOLD, a);
-    if (asleep) { this.c.fillStyle = rgba(pale, a); this.c.fillRect(info.x + 90, info.y + 32, 4, 14); this.c.fillRect(info.x + 98, info.y + 32, 4, 14); }
+    this.c.save(); this.c.translate(info.x, info.y);
+    const scale = Math.min(1, u / 78);
+    this.c.scale(scale, scale);
+    this.text(`${L('Zyklus', 'Cycle')} ${cycle}`, 0, 0, 22, asleep ? GRAY : IVORY, a);
+    this.text(asleep ? L('pausiert', 'paused') : L('läuft', 'running'), 0, 30, 15, asleep ? pale : GOLD, a);
+    if (asleep) { this.c.fillStyle = rgba(pale, a); this.c.fillRect(90, 32, 4, 14); this.c.fillRect(98, 32, 4, 14); }
+    this.c.restore();
   }
 
   /** 7: A life comes full circle, contracts into a ball of light, and its result travels to the Mind. Then a new one begins. */
@@ -222,7 +283,9 @@ export class ThesisScenes {
     // The ring of life fills up.
     if (contract < 1) this.arc(life, u * 0.72, 2, -90, -90 + 360 * progress, hsvc(hue, 0.4, 1), 0.8 * a * (1 - contract));
     if (contract > 0 && travel < 1) {
-      const ball = lerp2(life, mindPos, travel);
+      const trail = v => add(lerp2(life, mindPos, v), 0, -u * .36 * Math.sin(v * Math.PI));
+      const ball = trail(travel);
+      for (let j = 1; j < 26 && j * .01 < travel; j++) this.dot(trail(travel - j * .01), 4 - .14 * j, GOLD, a * (1 - j / 26));
       this.glow(ball, u * 0.35, [255, 240, 210], 0.6 * a);
       this.dot(ball, 3 + 4 * contract, WHITE, a);
     }
@@ -251,7 +314,7 @@ export class ThesisScenes {
       this.c.fillStyle = rgba(BLUESCREEN, (flicker ? 0.4 : 0.92) * a); this.c.fillRect(life.x - w / 2, life.y - h / 2, w, h);
       if (height > 0.6) {
         this.text(':(', life.x - w / 2 + w * 0.1, life.y - h / 2 + h * 0.08, u * 0.32, WHITE, a);
-        this.text(L('kein Ergebnis', 'no result'), life.x - w / 2 + w * 0.1, life.y - h / 2 + h * 0.58, 13, [200, 220, 255], a);
+        this.text(L('kein Ergebnis', 'no result'), life.x - w / 2 + w * 0.1, life.y - h / 2 + h * 0.58, Math.min(13, u * .15), [200, 220, 255], a);
       }
     } else if (off >= 1 && p < 6.6) this.dot(life, 2.5 * (1 - (p - 5.9) / 0.7), [220, 235, 255], a);
     this.arc(life, u * 0.72, 2, -90, -90 + 360 * progress, BLUESCREEN, 0.7 * a * (1 - off));
@@ -283,7 +346,11 @@ export class ThesisScenes {
     }
     for (let k = 0; k < n; k++) {
       const p = add(pos(k), wobble[k], 0), color = hsvc(hash(k, 95) * 360, 0.25, 1);
-      this.glow(p, u * 0.5, color, 0.35 * a);
+      this.glow(p, u * .65, color, .64 * a);
+      for (let moon = 0; moon < 3; moon++) {
+        const angle = t * (.45 + k * .1) + moon * TAU / 3;
+        this.dot(add(p, .33 * Math.cos(angle) * u, .22 * Math.sin(angle) * u), 2, color, a);
+      }
       this.dot(p, u * 0.16, bright(color, 1.1), a);
     }
   }
@@ -293,13 +360,16 @@ export class ThesisScenes {
     const m = Math.sin(t * 0.45) * 0.9, centre = add(c, u * 0.6, 0), color = mindsetColor(m);
     // The bar on the left.
     const bx = c.x - u * 2.2, bw = u * 1.6, by = c.y, ctx = this.c;
-    this.text('Mindset', bx, by - 30, 15, IVORY, a);
+    const last = f => ({ x: bx + bw * f, y: by - .41 * u - .2 * u * Math.sin(t * .45 - (1 - f) * 4) });
+    for (let j = 1; j <= 70; j++) this.line(last((j - 1) / 70), last(j / 70), 1.5, color, a * j / 70);
+    this.dot(last(1), 3, color, a);
+    this.text('Mindset', bx, by - .86 * u, 15, IVORY, a);
     ctx.fillStyle = rgba([40, 42, 60], a); ctx.fillRect(bx, by, bw, 8);
     const mid = bx + bw / 2, l = (m * bw) / 2;
     ctx.fillStyle = rgba(color, a); ctx.fillRect(Math.min(mid, mid + l), by, Math.abs(l), 8);
     this.dot({ x: mid + l, y: by + 4 }, 7, WHITE, a); this.dot({ x: mid + l, y: by + 4 }, 4.5, color, a);
     const pc = `${Math.round((0.5 + 0.45 * m) * 100)}${lang.english ? '%' : ' %'}`;
-    this.text(L(`Chance auf Gutes: ${pc}`, `Chance of good: ${pc}`), bx, by + 18, 13, GRAY, a);
+    this.text(u < 85 ? pc : L(`Chance auf Gutes: ${pc}`, `Chance of good: ${pc}`), bx, by + 18, 13, GRAY, a);
     // The reality with its aura.
     this.glow(centre, u * 1.1, color, 0.35 * Math.abs(m) * a);
     this.bubble(centre, u * 0.55, 205, a, t, 21);
@@ -323,13 +393,13 @@ export class ThesisScenes {
     const phase = t * 0.35, from = Math.floor(phase) % 4, to = (from + 1) % 4, mix = smooth(phase - Math.floor(phase));
     const radius = (shape, ang) => shape === 0 ? 1 : shape === 1 ? Math.cos(Math.PI / 3) / Math.cos((ang % (TAU / 3)) - Math.PI / 3)
       : shape === 2 ? Math.cos(Math.PI / 4) / Math.cos((ang % (TAU / 4)) - Math.PI / 4) : 0.65 + 0.35 * Math.cos(ang * 5);
-    for (let layer = 0; layer < 3; layer++) {
-      const rot = t * (0.2 + layer * 0.13) * (layer % 2 === 0 ? 1 : -1), size = u * (0.75 - layer * 0.18);
+    for (let layer = 0; layer < 14; layer++) {
+      const rot = t * .23 + layer * (.105 + .06 * Math.sin(t * .7)), size = u * (.83 - layer * .046);
       let old = null;
       for (let s = 0; s <= 120; s++) {
         const ang = (s / 120) * TAU, rr = size * (radius(from, ang) * (1 - mix) + radius(to, ang) * mix);
         const p = add(c, Math.cos(ang + rot) * rr, Math.sin(ang + rot) * rr);
-        if (old) this.line(old, p, 1.5, hsvc(30 + layer * 25 + 20 * Math.sin(t), 0.45, 1), (0.75 - layer * 0.2) * a);
+        if (old) this.line(old, p, 1.1, hsvc(185 + layer * 8 + 14 * Math.sin(t), .46, 1), (.72 - layer * .034) * a);
         old = p;
       }
     }
@@ -352,7 +422,9 @@ export class ThesisScenes {
       if (show <= 0) continue;
       const count = ring * 6, rad = u * 0.45 * ring * (0.6 + 0.4 * show);
       for (let k = 0; k < count; k++) {
-        const ang = (k * TAU) / count + t * 0.06 * (ring % 2 === 0 ? 1 : -1), pos = add(c, Math.cos(ang) * rad * 1.5, Math.sin(ang) * rad * 0.75);
+        const ang = (k * TAU) / count + t * 0.06 * (ring % 2 === 0 ? 1 : -1), pos = add(c, Math.cos(ang) * rad * 1.5, Math.sin(ang) * rad * .47);
+        const next = add(c, Math.cos(ang + TAU / count) * rad * 1.5, Math.sin(ang + TAU / count) * rad * .47);
+        this.line(pos, next, 1, [112,225,222], .3 * show * a);
         this.line(c, pos, 1, hsvc(k * 37 + ring * 50, 0.4, 1), 0.12 * show * a);
         this.bubble(pos, u * (0.16 - ring * 0.015), k * 37 + ring * 50, show * a, t, ring * 40 + k);
       }

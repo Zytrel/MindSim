@@ -1,11 +1,11 @@
-// The list of all effects (in the order of Sfx in audio.js) and the order in which they are computed:
-// the ones needed first come first. Shared by audio.js and synthworker.js.
-import * as S from './synth.js';
+// Stable IDs on both sides of the worker boundary. Sound settings live in one bank.
+import bank from '../soundbank.json' with { type: 'json' };
+import { render, ocean } from './synth.js';
 
-export const MAKERS = [S.chime, S.knock, S.birth, S.gather, S.arrive, S.glitch, S.powerOff, () => S.twoNotes(true), () => S.twoNotes(false),
-  S.sparkle, S.echo, S.whoosh, S.touch, S.click, S.pluck, S.dim, S.glimmer, S.boom, S.awaken,
-  () => S.pad(0, false), () => S.pad(0, true), () => S.pad(1, false), () => S.pad(1, true), () => S.pad(2, false), () => S.pad(2, true)];
-export const ORDER = [18, 13, 17, 16, 19, 'ocean', 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24];
-
-/** Computes one job of ORDER: an effect, or the sea. */
-export const make = (job) => (job === 'ocean' ? S.ocean() : MAKERS[job]());
+const names = ["Chime","Knock","Birth","Gather","Arrive","Glitch","PowerOff","Sleep","Wake","Sparkle","Echo","Whoosh","Touch","Click","Pluck","Dim","Glimmer","Boom","Awaken","PadI","PadIMinor","PadIV","PadIVMinor","PadV","PadVMinor","Glass","Strings"];
+export const Sfx = Object.fromEntries(names.map((name, i) => [name, i]));
+export const MAKERS = names.map(name => () => render(name));
+export const VOLUME = names.map(name => bank[name].gain);
+export const MIN_GAP = names.map(name => bank[name].gap);
+export const ORDER = [18, 13, 25, 16, 17, 26, 19, 'ocean', 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24];
+export const make = job => job === 'ocean' ? ocean() : MAKERS[job]();

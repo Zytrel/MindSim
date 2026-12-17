@@ -27,7 +27,7 @@ export class Details {
     this.view = view;
     this.audio = new Audio();
     this.ripples = []; this.floaters = []; this.mindWaves = [];
-    this.lastBackgroundEvent = -1e9; this.nextBreath = 4;
+    this.lastBackgroundEvent = -1e9; this.nextBreath = 4; this.phrase = 0;
   }
 
   now() { return performance.now() / 1000; }
@@ -44,7 +44,10 @@ export class Details {
 
   playAt(s, p, b = null, volume = 1, pitch = 1) { if (!this.audio.ready) return; const pl = this.place(p, b); this.audio.play(s, pl.volume * volume, pl.pan, pitch); }
 
-  toggleSound() { this.audio.setMuted(!this.audio.muted); }
+  toggleSound() {
+    if (this.audio.level === 0) this.audio.setLevel(.5);
+    this.audio.setMuted(!this.audio.muted);
+  }
 
   /** Hooks the sounds to what the mind reports (called for every new mind). */
   hook(m) {
@@ -118,20 +121,20 @@ export class Details {
     this.background();
   }
 
-  /**
-   * The quiet background: every 11 to 17 seconds one breath, the chord of its time (home, subdominant, home,
-   * dominant), major or minor with the mood of all realities, with quiet in between; the sea far below; and a
-   * very soft note for every running reality (louder for the selected one, quieter in sleep).
-   */
+  /** Overlapping chords follow the mood of the active realities. */
   background() {
     const v = this.view, a = this.audio;
     if (!a.ready) return;
     const t = v.viewTime, presence = clamp((v.introTime - v.AWAKEN_AT) / 3, 0, 1);
-    if (presence >= 1 && t >= this.nextBreath) {
+    if (!v.theses && presence >= 1 && t >= this.nextBreath) {
       const human = v.mind.active.filter((i) => !i.alien);
       const mood = human.length ? human.reduce((s, i) => s + i.mindset, 0) / human.length : 0;
-      a.play(Sfx.PadI + 2 * chordAt(t) + (mood < -0.1 ? 1 : 0));
-      this.nextBreath = t + 11 + 6 * Math.random();
+      const chord = Sfx.PadI + 2 * chordAt(this.phrase) + (mood < -0.1 ? 1 : 0);
+      if (!a.muted && a.buffers[chord]) {
+        a.play(chord);
+        this.phrase++;
+        this.nextBreath = t + 11.5 + 2 * Math.random();
+      }
     }
     const voices = [];
     for (const b of v.bubbles.values()) {
@@ -139,9 +142,11 @@ export class Details {
       const i = b.reality;
       let level = i.resting ? 0.0012 : i.nightMode > 0 ? 0.001 : 0.002 * b.light;
       if (b === v.selected) level *= 3;
-      voices.push({ key: b, hue: i.physics.hue, level: level * b.size * presence });
+      const { volume, pan } = this.place(b.position);
+      level *= v.theses ? .14 : .65 + .55 * volume;
+      voices.push({ key: b, hue: i.physics.hue, level: level * b.size * presence, pan });
     }
-    a.setBackground(0.02 * presence, voices);
+    a.setBackground((v.theses ? .008 : .014) * presence, voices);
   }
 
   /** Extra forces on the particles: the surroundings, being stuck, the calm of the evening of life. */

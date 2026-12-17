@@ -38,7 +38,7 @@ export class Overlay {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glow.width, this.glow.height);
     document.body.classList.toggle('theses', !!v.theses);
-    if (v.introDone && !v.theses && !v.proof) { c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c); }
+    if (v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden')) { c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); this.edgeGlow(g);
   }
 
@@ -59,25 +59,61 @@ export class Overlay {
       const s = this.screen(p); if (!s) continue;
       c.font = `${14 + t * 12}px ${FONT}`; c.fillStyle = `rgba(170,190,255,${clamp(Math.sin(t * Math.PI) * b.sleep, 0, 1) * 0.9})`; c.textBaseline = 'top'; c.fillText('z', s.x, s.y);
     }
-    const name = L('Der Geist', 'The Mind');
-    const sp = this.screen(new THREE.Vector3(0, 3.2, 0).add(v.wobble[0]));
-    if (sp && v.mindScale > 0.3) { c.font = `18px ${FONT}`; c.fillStyle = 'rgba(255,230,200,0.9)'; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillText(name, sp.x, sp.y - 10); c.textAlign = 'left'; }
+    this.nameplates(c, right);
+  }
+
+  // Reserve the projected circles and visible panels. Prefer the selected reality,
+  // then the current life and nearby worlds. A short name beats overlapping text.
+  nameplates(c, right) {
+    const v = this.view, w = this.w / v.ui, h = this.h / v.ui;
+    const occupied = [...(v.panels.bounds || [])];
+    const reserve = (p, r) => occupied.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
+    const origin = this.screen(v.wobble[0]);
+    const edge = this.screen(v.wobble[0].clone().addScaledVector(right, 2));
+    const core = origin && edge ? Math.hypot(edge.x - origin.x, edge.y - origin.y) : 0;
+    if (core) reserve(origin, core);
+    const visible = [];
     for (const b of v.bubbles.values()) {
-      if (b.returning || !infront(b.position)) continue;
-      const s = this.screen(b.position.clone().add(new THREE.Vector3(0, R + 0.5, 0))); if (!s) continue;
-      const i = b.reality, state = stateWord(i);
-      const extra = i.state !== State.Awake || i.nightMode > 0 ? '  · ' + state : '';
-      const color = i.isThis ? 'rgb(140,210,255)' : 'rgba(220,220,235,0.86)';
-      c.textBaseline = 'top';
-      c.font = `16px ${FONT}`; c.fillStyle = color; c.fillText(str(i.name) + extra, s.x - 40, s.y - 34);
-      const phase = i.hasPhases ? ` · ${str(i.phaseName)}` : '';
-      c.font = `13px ${FONT}`; c.fillStyle = 'rgba(160,165,190,0.78)'; c.fillText(`${L('Zyklus', 'Cycle')} ${i.subjectiveTime}/${i.physics.lifespan}${phase}`, s.x - 40, s.y - 18);
-      if (i.hasPhases && (b === v.selected || v.hoverScene === i || v.hoverFromList === i)) {
-        let st = str(i.stage);
-        while (st.length > 3 && c.measureText(st).width > 260) st = st.slice(0, -2).trimEnd() + '…';
-        c.fillStyle = rgba(pathColor(i.course.kind), 0.75); c.fillText(st, s.x - 40, s.y - 3);
-      }
+      if (b.returning || b.size < .3) continue;
+      const circle = this.circle(b, right);
+      if (!circle) continue;
+      const i = b.reality, focus = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
+      visible.push({ ...circle, i, focus, priority: focus ? 2 : i.isThis ? 1 : 0 });
+      reserve(circle.m, circle.r);
     }
+    visible.sort((a, b) => b.priority - a.priority || b.r - a.r);
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const caption = (p, radius, title, tint, detail, stage) => {
+      if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) return;
+      const lines = [title, detail, stage].filter(Boolean);
+      const widths = lines.map((s, j) => { c.font = (j ? '13px ' : '15px ') + FONT; return c.measureText(s).width; });
+      while (lines.length) {
+        const width = Math.max(...widths) + 18, height = 26 + (lines.length - 1) * 16;
+        const x = clamp(p.x - width / 2, 5, w - width - 5);
+        for (const y of [p.y - radius - height - 12, p.y + radius + 12]) {
+          if (y < 6 || y + height > h - 6 || width > w - 10) continue;
+          if (occupied.some(f => x < f.x + f.w && x + width > f.x && y < f.y + f.h && y + height > f.y)) continue;
+          occupied.push({ x: x - 3, y: y - 3, w: width + 6, h: height + 6 });
+          c.fillStyle = 'rgba(7,18,35,.81)'; c.beginPath(); c.roundRect(x, y, width, height, 7); c.fill();
+          lines.forEach((s, j) => {
+            c.font = (j ? '13px ' : '15px ') + FONT;
+            c.fillStyle = [tint, '#aaafc8', '#ffe1be'][j]; c.fillText(s, x + width / 2, y + 13 + j * 16);
+          });
+          return;
+        }
+        lines.pop(); widths.pop();
+      }
+    };
+    if (core) caption(origin, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be');
+    for (const { m, r, i, focus } of visible) {
+      const extra = i.state !== State.Awake || i.nightMode > 0 ? ' · ' + stateWord(i) : '';
+      const phase = i.hasPhases ? ' · ' + str(i.phaseName) : '';
+      const cycle = L('Zyklus', 'Cycle') + ' ' + i.subjectiveTime + '/' + i.physics.lifespan + phase;
+      const stage = focus && i.hasPhases ? str(i.stage) : '';
+      caption(m, r * 1.12, str(i.name) + extra, focus ? '#70e1de' : i.isThis ? '#8cd2ff' : '#ebebf5',
+        focus || r > 25 ? cycle : '', stage);
+    }
+    c.restore();
   }
 
   /** Middle of a bubble on the screen and its radius there (in logical pixels). */

@@ -15,6 +15,9 @@
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../web/atmosphere.glsl" LogicalName="atmosphere.glsl" />
+    <EmbeddedResource Include="../web/chapters.json" LogicalName="chapters.json" />
+    <EmbeddedResource Include="../web/soundbank.json" LogicalName="soundbank.json" />
     <PackageReference Include="Raylib-cs" Version="8.1.0" />
     <PackageReference Include="FreeTypeSharp" Version="3.1.0" />
   </ItemGroup>

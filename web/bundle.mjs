@@ -11,8 +11,12 @@ const js = await pack('js/main.js');
 const worker = await pack('js/synthworker.js');
 let html = readFileSync(join(dir, 'index.html'), 'utf8');
 const css = readFileSync(join(dir, 'style.css'), 'utf8');
+const atmosphere = readFileSync(join(dir, 'atmosphere.glsl'), 'utf8');
+const chapters = readFileSync(join(dir, 'chapters.json'), 'utf8');
 html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}\n</style>`)
   .replace('<script type="module" src="js/main.js"></script>', () =>
+    `<script type="text/x-glsl" id="atmosphere">\n${atmosphere}\n</script>\n` +
+    `<script type="application/json" id="chapters">${chapters.replace(/</g, '\\u003c')}</script>\n` +
     `<script type="text/js-worker" id="synth-worker">\n${worker.replace(/<\/script/gi, '<\\/script')}\n</script>\n` +
     `<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`);
 writeFileSync(join(dir, 'MindSim.html'), html);

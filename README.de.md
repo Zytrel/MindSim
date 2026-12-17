@@ -27,6 +27,8 @@ Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf ei
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 
+Mit **I** oder **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Drücke erneut **I** oder bewege die Maus nach oben rechts und klicke auf **Anzeigen**. In der Desktop-App geht auch **Tab**. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
+
 ## Lizenz
 
 Copyright (C) 2026 Tobias (Zytrel). MindSim ist freie Software: Du kannst sie unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder verändern, entweder gemäß Version 3 der Lizenz oder (nach Deiner Wahl) jeder späteren Version. Sie wird ohne jede Gewährleistung verbreitet. Der vollständige (englische) Lizenztext steht in [`LICENSE`](LICENSE).

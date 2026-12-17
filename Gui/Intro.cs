@@ -1,4 +1,4 @@
-// The beginning: the mind appears like a supernova. First a trembling point of light in the dark, then a
+// The beginning: the mind appears like a supernova. First a growing point of light in the dark, then a
 // blast with an expanding shell of light and glowing dust, then the mind condenses to its full size.
 // Only then does it begin to compute: "Diese Realität" appears first, the other realities follow one by one
 // (see Mind.Spawn), and the minds in the distance join slowly from far away.
@@ -28,7 +28,7 @@ namespace MindSim
                 if (introTime < IgniteAt)
                 {
                     float u = (introTime - GlimmerAt) / (IgniteAt - GlimmerAt);
-                    return 0.03f + 0.11f * u * u + 0.025f * u * MathF.Sin(introTime * 31);
+                    return .14f * Smooth(u);
                 }
                 float c = introTime - IgniteAt;
                 if (c < 0.4f) return 0.14f - 0.12f * (c / 0.4f);   // the core collapses right after the blast
@@ -109,19 +109,16 @@ namespace MindSim
             if (introTime < GlimmerAt || c > 14) return;
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
-            if (c < 0)
-            {
-                // The trembling point of light before the blast, getting brighter.
-                float u = (introTime - GlimmerAt) / (IgniteAt - GlimmerAt);
-                float flicker = 0.7f + 0.3f * MathF.Sin(introTime * 37) * MathF.Sin(introTime * 13);
-                for (int k = 1; k <= 4; k++)
-                    Raylib.DrawSphereEx(Vector3.Zero, (0.2f + k * 0.35f) * (0.5f + u), 16, 16, new Color(200, 220, 255, (int)(40 * u * flicker / k)));
-            }
-            else
+            // A continuous, local bloom across the moment of ignition.
+            float bloom = Smooth(Math.Clamp((c + 1.8f) / 2.15f, 0, 1)) * (1 - Smooth(Math.Clamp((c - .35f) / 2, 0, 1)));
+            if (bloom > 0) Radiance(corona, Vector3.Zero, 6 + 20 * bloom, Alpha(new Color(175, 203, 255, 255), bloom * .76f));
+            if (c >= 0)
             {
                 // Fireball and shell of light.
-                float u = Math.Clamp(c / 3.5f, 0, 1), radius = 1 + 32 * (1 - MathF.Pow(1 - u, 3));
-                float fade = MathF.Pow(1 - u, 2);
+                // Stay inside the nearest camera distance to avoid single-frame near-plane flashes.
+                float u = Math.Clamp(c / 3.5f, 0, 1), radius = 1 + 21 * (1 - MathF.Pow(1 - u, 3));
+                float rise = Smooth(Math.Clamp(c / .42f, 0, 1));
+                float fade = MathF.Pow(1 - u, 2) * rise;
                 if (u < 1)
                 {
                     for (int k = 1; k <= 5; k++)
@@ -134,7 +131,7 @@ namespace MindSim
                 // Glowing dust, each grain fading on its own.
                 foreach (var d in novaDust)
                 {
-                    float a = d.Life / d.MaxLife;
+                    float a = d.Life / d.MaxLife * rise;
                     Raylib.DrawSphereEx(d.Pos, d.Size, 6, 6, Alpha(d.Color, a));
                     Raylib.DrawSphereEx(d.Pos, d.Size * 3, 6, 6, Alpha(d.Color, 0.12f * a));
                 }
@@ -149,24 +146,17 @@ namespace MindSim
             Rlgl.EnableDepthMask();
         }
 
-        /// <summary>The bright flash of the blast over the whole screen (real pixels).</summary>
-        void DrawFlash()
-        {
-            float c = introTime - IgniteAt;
-            if (c < 0 || c > 0.9f) return;
-            float a = MathF.Pow(1 - c / 0.9f, 2) * 0.85f;
-            Raylib.BeginBlendMode(BlendMode.Additive);
-            Raylib.DrawRectangle(0, 0, Raylib.GetScreenWidth(), Raylib.GetScreenHeight(), new Color(220, 230, 255, (int)(255 * a)));
-            Raylib.EndBlendMode();
-        }
-
         void DrawIntroCaption()
         {
             int w = LogicalWidth, h = LogicalHeight;
             string caption = introTime < IgniteAt ? L("Aus dem Nichts …", "Out of nothing …") : L("Der Geist entsteht", "The Mind is born");
-            float a = introTime < IgniteAt ? Math.Clamp((introTime - 0.6f) / 0.8f, 0, 1) : Math.Clamp((introTime - IgniteAt - 0.6f) / 0.8f, 0, 1) * Math.Clamp((IntroEnd - introTime) / 0.5f, 0, 1);
-            Centered(caption, w / 2, h * 0.78f, 26, Alpha(new Color(255, 235, 210, 255), a));
-            Centered(L("Klicken zum Überspringen", "Click to skip"), w / 2, h - 40, 14, Alpha(new Color(140, 160, 210, 255), 0.7f * Math.Clamp(introTime / 1.5f, 0, 1)));
+            // Let the shell cross the title area while the two captions are between fades.
+            float since = introTime < IgniteAt ? introTime : introTime - IgniteAt;
+            float until = (introTime < IgniteAt ? IgniteAt : IntroEnd) - introTime;
+            float a = Smooth(Math.Clamp((since - .6f) / .8f, 0, 1)) * Smooth(Math.Clamp(until / .55f, 0, 1));
+            Centered("M I N D S I M     3 D", w / 2, h * .78f - 28, 15, Alpha(Aqua, a));
+            Centered(caption, w / 2, h * 0.78f, 29, Alpha(new Color(255, 235, 210, 255), a));
+            Centered(L("Klicken zum Überspringen", "Click to skip"), w / 2, h - 40, 14, Alpha(new Color(140, 160, 210, 255), 0.7f * Math.Clamp(introTime / 1.5f, 0, 1) * Smooth(Math.Clamp((IntroEnd - introTime) / .55f, 0, 1))));
         }
 
         /// <summary>The minds in the distance join one by one: each flies in from far away and slows down.</summary>
