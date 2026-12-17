@@ -1,5 +1,5 @@
 // The theses of the theory, shown one at a time over the whole screen. In the background a field of
-// interfering waves, entangled pairs of particles and a soft halo around the number. Every letter
+// interfering waves, entangled pairs of particles and an orbital cloud around the number. Every letter
 // first hovers in several places at once (superposition) and then collapses onto its place.
 // Also here: "the proof", which shows no words, only shapes.
 import { THESES } from './theses.js';
@@ -181,7 +181,7 @@ export class ThesesView {
       ctx.save(); ctx.translate(cx, cy); if (compact) ctx.scale(.77, .77);
       const p = { x: 0, y: 0 }, s = this.scenes;
       s.glow(p, 125, accent, .13 + this.swell * .11);
-      this.halo(0, 0); s.ring(p, 38, 1, accent, .33);
+      this.orbital(0, 0, t); s.ring(p, 38, 1, accent, .33);
       for (const off of [0, 180]) s.arc(p, 43, 1.6, t * 19 + off, t * 19 + off + 88, accent, 1);
       s.dot(p, 28, [7,18,35], .84);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ebebf5'; ctx.font = '29px ' + FONT;
@@ -286,10 +286,36 @@ export class ThesesView {
     ctx.restore();
   }
 
-  /** A soft halo behind the number. (The twinkling cloud of grains that was here read as flashes on phones.) */
-  halo(cx, cy) {
-    const ctx = this.ctx;
+  /** A probability cloud around the number of the thesis, like the orbital of an atom. Its shape changes with every thesis. */
+  /**
+   * A grain of the orbital cloud as a tiny picture. Hundreds of small filled circles in one frame made some phone
+   * graphics chips draw streaks like lightning across the screen; pictures avoid that path drawing entirely.
+   */
+  grain(shade) {
+    const k = Math.min(7, Math.floor(shade * 8));
+    this.grains ??= [];
+    if (!this.grains[k]) {
+      const g = document.createElement('canvas'); g.width = g.height = 16;
+      const c = g.getContext('2d');
+      c.fillStyle = hsl(Math.round(200 + 60 * (k + .5) / 8), 50, 75, 1);
+      c.beginPath(); c.arc(8, 8, 7.5, 0, 6.2832); c.fill();
+      this.grains[k] = g;
+    }
+    return this.grains[k];
+  }
+
+  orbital(cx, cy, t) {
+    const ctx = this.ctx, lobes = 2 + (this.index % 3);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 260; k++) {
+      const theta = hash(k, 20 + this.index) * Math.PI * 2 + t * 0.25;
+      const shape = Math.abs(Math.cos(lobes * 0.5 * (theta - t * 0.25) * 2));
+      const rad = 26 + 36 * shape * Math.sqrt(hash(k, 40 + this.index));
+      const shimmer = 0.5 + 0.5 * Math.sin(t * 3 + k);
+      ctx.globalAlpha = 0.15 + 0.35 * shimmer;
+      ctx.drawImage(this.grain(hash(k, 5)), cx + Math.cos(theta) * rad - 1.3, cy + Math.sin(theta) * 0.8 * rad - 1.3, 2.6, 2.6);
+    }
+    ctx.globalAlpha = 1;
     for (let g = 1; g <= 3; g++) { ctx.fillStyle = 'rgba(120,160,255,0.04)'; ctx.beginPath(); ctx.arc(cx, cy, 10 + g * 9, 0, 6.2832); ctx.fill(); }
     ctx.restore();
   }

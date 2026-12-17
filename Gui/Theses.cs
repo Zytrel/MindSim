@@ -1,5 +1,5 @@
 // The theses of the theory, shown one at a time over the whole screen. In the background a field of
-// interfering waves, entangled pairs of particles and a soft halo around the number. Every letter
+// interfering waves, entangled pairs of particles and an orbital cloud around the number. Every letter
 // first hovers in several places at once (superposition) and then collapses onto its place.
 using System.Numerics;
 using Raylib_cs;
@@ -110,7 +110,7 @@ namespace MindSim
             DrawEntangledPairs(w, h, t);
             var centre = new Vector2(cx, cy);
             Glow(centre, 125, accent, .13f + swell * .11f);
-            DrawHalo(centre);
+            DrawOrbital(centre, t);
             Ring(centre, 38, 1, Alpha(accent, .33f));
             Arc(centre, 43, 1.6f, t * 19 % 360, t * 19 % 360 + 88, accent);
             Arc(centre, 43, 1.6f, t * 19 % 360 + 180, t * 19 % 360 + 268, accent);
@@ -216,10 +216,20 @@ namespace MindSim
             Raylib.EndBlendMode();
         }
 
-        /// <summary>A soft halo behind the number. (The twinkling cloud of grains that was here read as flashes on phones.)</summary>
-        void DrawHalo(Vector2 centre)
+        /// <summary>A probability cloud around the number of the thesis, like the orbital of an atom. Its shape changes with every thesis.</summary>
+        void DrawOrbital(Vector2 centre, float t)
         {
+            int lobes = 2 + thesis % 3;
             Raylib.BeginBlendMode(BlendMode.Additive);
+            for (int k = 0; k < 260; k++)
+            {
+                float theta = Hash(k, 20 + thesis) * MathF.Tau + t * 0.25f;
+                float shape = MathF.Abs(MathF.Cos(lobes * 0.5f * (theta - t * 0.25f) * 2));
+                float rad = 26 + 36 * shape * MathF.Sqrt(Hash(k, 40 + thesis));
+                float shimmer = 0.5f + 0.5f * MathF.Sin(t * 3 + k);
+                var p = centre + new Vector2(MathF.Cos(theta), MathF.Sin(theta) * 0.8f) * rad;
+                Raylib.DrawCircleV(p, 1.3f, Alpha(Raylib.ColorFromHSV(200 + 60 * Hash(k, 5), 0.5f, 1f), 0.15f + 0.35f * shimmer));
+            }
             for (int g = 1; g <= 3; g++) Raylib.DrawCircleV(centre, 10 + g * 9, new Color(120, 160, 255, 10));
             Raylib.EndBlendMode();
         }

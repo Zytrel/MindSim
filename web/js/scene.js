@@ -59,6 +59,9 @@ export class Scene {
     // Phones with sharp screens hardly show jagged edges, but multisampling costs them a lot of time.
     const sharpPhone = matchMedia('(pointer: coarse)').matches && (window.devicePixelRatio || 1) >= 2;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !sharpPhone, alpha: false, powerPreference: 'high-performance' });
+    // During the supernova a phone draws the world with one pixel per screen point: the blast is soft light
+    // with a lot of overlapping glow, which is far too much for a phone at full resolution. Afterwards it is sharp again.
+    this.sharpPhone = this.lowRes = sharpPhone;
     // All scene colors and baked light maps already contain display-space values.
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(new THREE.Color(4 / 255, 5 / 255, 14 / 255), 1);
@@ -91,7 +94,7 @@ export class Scene {
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.lowRes ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix();
@@ -120,6 +123,8 @@ export class Scene {
     this.solid.begin(); this.glowSpheres.begin(); this.shells.begin(); this.shellWires.begin(); this.shellGlow.begin();
     dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
 
+    const lowRes = this.sharpPhone && (v.introTime < v.INTRO_END || (v.nebula.length > 0 && v.introTime - v.IGNITE_AT < 14));
+    if (lowRes !== this.lowRes) { this.lowRes = lowRes; this.resize(); }
     this.atmosphere.begin(v);
     if (v.theses) {
       this.renderer.render(this.atmosphere.backdrop, cam);
