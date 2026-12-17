@@ -852,10 +852,13 @@ namespace MindSim
                 {
                     // Below an open window the interface stays visible while the window fades, but takes no input.
                     inputOff = theses || proof;
-                    if (!cleanView && proofFade < 1) DrawLabels();
-                    if (!cleanView) DrawInterface();
-                    else if (Mouse.Y < 74 && Mouse.X > LogicalWidth - 200 &&
-                        Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen  ·  Tab", "Show UI  ·  Tab"))) cleanView = false;
+                    if (uiFade > 0) DrawFadingInterface();
+                    if (cleanView && Mouse.Y < 74 && Mouse.X > LogicalWidth - 200)
+                    {
+                        drawFade = Smooth(1 - uiFade);
+                        if (Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen  ·  Tab", "Show UI  ·  Tab"))) cleanView = false;
+                        drawFade = 1;
+                    }
                     inputOff = false;
                     if (proofFade > 0)
                     {

@@ -3,15 +3,15 @@ using Raylib_cs;
 
 namespace MindSim;
 
-// Windows and pages blend softly: the theses, the proof and the help fade in and out,
-// and turning a thesis crossfades from the old page to the new one (the same in the web version).
+// Windows and pages blend softly: the theses, the proof, the help and the whole interface (Hide UI)
+// fade in and out, and turning a thesis crossfades from the old page to the new one (the same in the web version).
 partial class View
 {
     const float FadeTime = .6f;
-    float thesesFade, proofFade, helpFade, pageFade = 0;
+    float thesesFade, proofFade, helpFade, pageFade = 0, uiFade = 1;
     float drawFade = 1;              // multiplies the alpha of panels and text while a window fades
     bool snapshotPage;               // the next frame keeps the old page for the crossfade
-    RenderTexture2D thesesLayer, pageLayer;
+    RenderTexture2D thesesLayer, pageLayer, uiLayer;
 
     static float Approach(float v, bool on, float step) => Math.Clamp(v + (on ? step : -step), 0, 1);
 
@@ -21,13 +21,14 @@ partial class View
         thesesFade = Approach(thesesFade, theses && IntroDone, step);
         proofFade = Approach(proofFade, proof, step);
         helpFade = Approach(helpFade, help && !cleanView, step);
+        uiFade = Approach(uiFade, !cleanView, step);
         pageFade = Math.Max(0, pageFade - step);
     }
 
     /// <summary>For preview images: every window is already fully shown or hidden.</summary>
     void SettleFades()
     {
-        thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; pageFade = 0;
+        thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; uiFade = cleanView ? 0 : 1; pageFade = 0;
     }
 
     static void FitLayer(ref RenderTexture2D layer, int w, int h)
@@ -78,4 +79,52 @@ partial class View
         if (pageFade > 0)
             Raylib.DrawTexturePro(pageLayer.Texture, full, new Rectangle(0, 0, w, h), Vector2.Zero, 0, Alpha(Color.White, Smooth(pageFade) * Smooth(thesesFade)));
     }
+
+    /// <summary>
+    /// The labels and panels of the interface. While Hide UI fades them, they are drawn into their own
+    /// transparent layer (colours premultiplied by their alpha) and laid over the world as strongly as they are shown.
+    /// </summary>
+    void DrawFadingInterface()
+    {
+        bool under = inputOff;
+        int areas = uiAreasNew.Count;
+        if (cleanView) inputOff = true;
+        if (uiFade >= 1)
+        {
+            if (proofFade < 1) DrawLabels();
+            DrawInterface();
+        }
+        else
+        {
+            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            FitLayer(ref uiLayer, w, h);
+            // Leave the scaled interface matrix (as DrawThesesLayer does) and set it up again inside the layer.
+            Rlgl.PopMatrix();
+            Raylib.BeginTextureMode(uiLayer);
+            Raylib.ClearBackground(Color.Blank);
+            Rlgl.PushMatrix();
+            Rlgl.LoadIdentity();
+            Rlgl.Scalef(ui, ui, 1);
+            // rgb is blended as usual (so it ends up multiplied by alpha), alpha adds up like coverage.
+            Rlgl.SetBlendFactorsSeparate(GlSrcAlpha, GlOneMinusSrcAlpha, GlOne, GlOneMinusSrcAlpha, GlFuncAdd, GlFuncAdd);
+            Raylib.BeginBlendMode(BlendMode.CustomSeparate);
+            if (proofFade < 1) DrawLabels();
+            DrawInterface();
+            Raylib.EndBlendMode();
+            Rlgl.PopMatrix();
+            Raylib.EndTextureMode();
+
+            float a = Smooth(uiFade);
+            Raylib.BeginBlendMode(BlendMode.AlphaPremultiply);
+            Raylib.DrawTexturePro(uiLayer.Texture, new Rectangle(0, 0, w, -h), new Rectangle(0, 0, w, h), Vector2.Zero, 0, new Color(a, a, a, a));
+            Raylib.EndBlendMode();
+            Rlgl.PushMatrix();
+            Rlgl.Scalef(ui, ui, 1);
+        }
+        // A fading interface takes no clicks: the world below it can be grabbed right away.
+        if (cleanView) uiAreasNew.RemoveRange(areas, uiAreasNew.Count - areas);
+        inputOff = under;
+    }
+
+    const int GlOne = 1, GlSrcAlpha = 0x0302, GlOneMinusSrcAlpha = 0x0303, GlFuncAdd = 0x8006;
 }

@@ -456,14 +456,14 @@ namespace MindSim
                 Arc(life, u * 0.72f, 2, -90, -90 + 360 * progress, Hsv(280, 0.4f, 1, 0.8f * a));
                 return;
             }
-            // The blue screen: it switches on, flickers, then contracts to a line and a dot.
+            // The blue screen: it glows up softly, then contracts to a line and a dot.
             float height = off < 0.6f ? 1 - Smooth(off / 0.6f) * 0.985f : 0.015f;
             float width = off < 0.6f ? 1 : 1 - Smooth((off - 0.6f) / 0.4f);
             float w = u * 1.3f * width, h = u * 0.9f * height;
             if (off < 1 && w > 1)
             {
-                bool flicker = p < 2.6f && ((int)(t * 30) & 1) == 0;
-                Raylib.DrawRectangleRec(new Rectangle(life.X - w / 2, life.Y - h / 2, w, h), Alpha(BluescreenBlue, (flicker ? 0.4f : 0.92f) * a));
+                float glowUp = Smooth(Math.Clamp((p - 2.4f) / 0.5f, 0, 1));
+                Raylib.DrawRectangleRec(new Rectangle(life.X - w / 2, life.Y - h / 2, w, h), Alpha(BluescreenBlue, 0.92f * glowUp * a));
                 if (height > 0.6f)
                 {
                     Text(":(", life.X - w / 2 + w * 0.1f, life.Y - h / 2 + h * 0.08f, u * 0.32f, Alpha(Color.White, a));

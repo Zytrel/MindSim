@@ -251,7 +251,7 @@ export class ThesesView {
     }
   }
 
-  /** Entangled pairs: two particles circle each other, joined by a flickering wave. Their spins always flip together. */
+  /** Entangled pairs: two particles circle each other, joined by a slow, softly breathing wave. Their spins always turn together, gently. */
   entangled(w, h, t) {
     const ctx = this.ctx;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -263,19 +263,21 @@ export class ThesesView {
       const hue = Math.round(185 + 70 * hash(k, 11));
       // The connecting wave.
       let nx = -(b.y - a.y), ny = b.x - a.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-      const flicker = 0.5 + 0.5 * Math.sin(t * 9 + k * 3);
-      ctx.strokeStyle = hsl(hue, 55, 70, 0.12 + 0.18 * flicker); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a.x, a.y);
+      const breath = 0.5 + 0.5 * Math.sin(t * .7 + k * 3);
+      ctx.strokeStyle = hsl(hue, 55, 70, 0.07 + 0.1 * breath); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a.x, a.y);
       for (let s = 1; s <= 24; s++) {
-        const u = s / 24, wv = Math.sin(u * Math.PI * 4 - t * 6) * 5 * Math.sin(u * Math.PI);
+        const u = s / 24, wv = Math.sin(u * Math.PI * 2 - t * 1.2) * 4 * Math.sin(u * Math.PI);
         ctx.lineTo(a.x + (b.x - a.x) * u + nx * wv, a.y + (b.y - a.y) * u + ny * wv);
       }
       ctx.stroke();
-      const up = Math.floor(t * 0.6 + hash(k, 12) * 5) % 2 === 0;
-      for (const [p, spinUp] of [[a, up], [b, !up]]) {
+      // The spin turns over slowly at the end of every period instead of jumping.
+      const phase = t * 0.3 + hash(k, 12) * 5, turn = smooth(clamp((phase % 1 - .6) / .4, 0, 1));
+      const spin = (Math.floor(phase) % 2 === 0 ? 1 : -1) * (1 - 2 * turn);
+      for (const [p, s] of [[a, spin], [b, -spin]]) {
         for (let g = 3; g >= 1; g--) { ctx.fillStyle = hsl(hue, 55, 70, 0.08); ctx.beginPath(); ctx.arc(p.x, p.y, 2.5 + g * 3, 0, 6.2832); ctx.fill(); }
         ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.2832); ctx.fill();
-        const tip = { x: p.x, y: p.y + (spinUp ? -14 : 14) }, d = spinUp ? 5 : -5;
-        ctx.strokeStyle = hsl(hue, 55, 70, 0.7); ctx.lineWidth = 1.5; ctx.beginPath();
+        const tip = { x: p.x, y: p.y - 14 * s }, d = 5 * s;
+        ctx.strokeStyle = hsl(hue, 55, 70, 0.55); ctx.lineWidth = 1.5; ctx.beginPath();
         ctx.moveTo(p.x, p.y); ctx.lineTo(tip.x, tip.y); ctx.moveTo(tip.x, tip.y); ctx.lineTo(tip.x - 4, tip.y + d); ctx.moveTo(tip.x, tip.y); ctx.lineTo(tip.x + 4, tip.y + d); ctx.stroke();
       }
     }

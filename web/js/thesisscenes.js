@@ -322,12 +322,12 @@ export class ThesisScenes {
       this.arc(life, u * 0.72, 2, -90, -90 + 360 * progress, hsvc(280, 0.4, 1), 0.8 * a);
       return;
     }
-    // The blue screen: it switches on, flickers, then contracts to a line and a dot.
+    // The blue screen: it glows up softly, then contracts to a line and a dot.
     const height = off < 0.6 ? 1 - smooth(off / 0.6) * 0.985 : 0.015, width = off < 0.6 ? 1 : 1 - smooth((off - 0.6) / 0.4);
     const w = u * 1.3 * width, h = u * 0.9 * height;
     if (off < 1 && w > 1) {
-      const flicker = p < 2.6 && (Math.floor(t * 30) & 1) === 0;
-      this.c.fillStyle = rgba(BLUESCREEN, (flicker ? 0.4 : 0.92) * a); this.c.fillRect(life.x - w / 2, life.y - h / 2, w, h);
+      const glowUp = smooth(clamp((p - 2.4) / 0.5, 0, 1));
+      this.c.fillStyle = rgba(BLUESCREEN, 0.92 * glowUp * a); this.c.fillRect(life.x - w / 2, life.y - h / 2, w, h);
       if (height > 0.6) {
         this.text(':(', life.x - w / 2 + w * 0.1, life.y - h / 2 + h * 0.08, u * 0.32, WHITE, a);
         this.text(L('kein Ergebnis', 'no result'), life.x - w / 2 + w * 0.1, life.y - h / 2 + h * 0.58, Math.min(13, u * .15), [200, 220, 255], a);

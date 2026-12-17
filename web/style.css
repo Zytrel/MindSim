@@ -19,7 +19,9 @@ body.theses #glow { z-index: 60; }
   width: calc(var(--vw, 100vw) / var(--ui)); height: calc(var(--vh, 100dvh) / var(--ui)); transform: scale(var(--ui)); transform-origin: 0 0; container-type: size; font-variant-numeric: tabular-nums;
   transition: opacity .6s ease, visibility .6s; }
 #ui.covered { opacity: 0; visibility: hidden; }
-body.ui-hidden #ui > :not(#topbar) { display: none !important; }
+/* Hide UI fades the panels out and in, like every other window. */
+#ui > :not(#topbar) { transition: opacity .6s ease, visibility .6s; }
+body.ui-hidden #ui > :not(#topbar) { opacity: 0; visibility: hidden; }
 .panel, .card, #topbar .btn { pointer-events: auto; }
 .panel { background: var(--panel); border-radius: 14px; padding: 10px 14px; position: absolute;
   border: 1px solid #71a6da42; box-shadow: 0 6px 24px #01051044; }

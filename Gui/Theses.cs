@@ -192,23 +192,25 @@ namespace MindSim
                 // The connecting wave.
                 var across = Vector2.Normalize(new Vector2(-(b - a).Y, (b - a).X) + new Vector2(0.001f, 0));
                 Vector2 old = a;
-                float flicker = 0.5f + 0.5f * MathF.Sin(t * 9 + k * 3);
+                float breath = 0.5f + 0.5f * MathF.Sin(t * .7f + k * 3);
                 for (int s = 1; s <= 24; s++)
                 {
                     float u = s / 24f;
-                    var p = Vector2.Lerp(a, b, u) + across * MathF.Sin(u * MathF.PI * 4 - t * 6) * 5 * MathF.Sin(u * MathF.PI);
-                    Raylib.DrawLineEx(old, p, 1.2f, Alpha(color, 0.12f + 0.18f * flicker));
+                    var p = Vector2.Lerp(a, b, u) + across * MathF.Sin(u * MathF.PI * 2 - t * 1.2f) * 4 * MathF.Sin(u * MathF.PI);
+                    Raylib.DrawLineEx(old, p, 1.2f, Alpha(color, 0.07f + 0.1f * breath));
                     old = p;
                 }
-                bool up = ((int)(t * 0.6f + Hash(k, 12) * 5)) % 2 == 0;
-                foreach (var (p, spinUp) in new[] { (a, up), (b, !up) })
+                // The spin turns over slowly at the end of every period instead of jumping.
+                float phase = t * 0.3f + Hash(k, 12) * 5, turn = Smooth(Math.Clamp((phase % 1 - .6f) / .4f, 0, 1));
+                float spin = ((int)phase % 2 == 0 ? 1 : -1) * (1 - 2 * turn);
+                foreach (var (p, s) in new[] { (a, spin), (b, -spin) })
                 {
                     for (int g = 3; g >= 1; g--) Raylib.DrawCircleV(p, 2.5f + g * 3, Alpha(color, 0.08f));
                     Raylib.DrawCircleV(p, 3, Alpha(Color.White, 0.9f));
-                    var tip = p + new Vector2(0, spinUp ? -14 : 14);
-                    Raylib.DrawLineEx(p, tip, 1.5f, Alpha(color, 0.7f));
-                    Raylib.DrawLineEx(tip, tip + new Vector2(-4, spinUp ? 5 : -5), 1.5f, Alpha(color, 0.7f));
-                    Raylib.DrawLineEx(tip, tip + new Vector2(4, spinUp ? 5 : -5), 1.5f, Alpha(color, 0.7f));
+                    var tip = p + new Vector2(0, -14 * s);
+                    Raylib.DrawLineEx(p, tip, 1.5f, Alpha(color, 0.55f));
+                    Raylib.DrawLineEx(tip, tip + new Vector2(-4, 5 * s), 1.5f, Alpha(color, 0.55f));
+                    Raylib.DrawLineEx(tip, tip + new Vector2(4, 5 * s), 1.5f, Alpha(color, 0.55f));
                 }
             }
             Raylib.EndBlendMode();

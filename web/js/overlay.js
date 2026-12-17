@@ -39,7 +39,15 @@ export class Overlay {
     const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
     document.body.classList.toggle('theses', !!v.theses);
-    if (v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden')) { c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c); }
+    // The labels in the scene fade with the interface (Hide UI) and under the theses and the proof.
+    const labelsOn = v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden');
+    this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
+    if (this.labelFade > 0) {
+      const f = this.labelFade;
+      c.save(); c.globalAlpha = f * f * (3 - 2 * f);
+      c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c);
+      c.restore();
+    }
     // It undulates slowly, so about 20 pictures a second are plenty.
     this.glowAge += dt;
     if (this.glowAge >= 1 / 20) {
