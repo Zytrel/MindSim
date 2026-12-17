@@ -64,7 +64,7 @@ partial class View
         var hit = new Rectangle(x - 6, y - 10, w + 12, 21);
         uiAreasNew.Add(hit);
         bool over = Raylib.CheckCollisionPointRec(Mouse, hit);
-        if (pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, hit))
+        if (UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, hit))
         {
             audio.Level = Math.Clamp((Mouse.X - x) / w, 0, 1);
             audio.Muted = audio.Level <= 0;

@@ -92,13 +92,36 @@ namespace MindSim
         Shader stageFade;
         int stageFadeBands = -1;
 
-        /// <summary>Draws the picture for thesis k into the stage (a rectangle in logical pixels).
-        /// The picture is drawn into its own layer first and then laid onto the sky with edges that fade out softly.</summary>
+        // Layers cannot be nested, and the theses themselves are drawn into a layer (so that they can fade).
+        // So the picture is rendered before that layer, with the stage of the previous frame (one frame later).
+        (int K, Rectangle Stage, float Time, float A)? stagePending;
+        Rectangle stageRegion;
+        int stageRendered = -1;
+
+        /// <summary>Lays the picture for thesis k onto the stage (a rectangle in logical pixels):
+        /// it fades out softly at the edges and is added to the sky like light.</summary>
         void DrawThesisScene(int k, Rectangle stage, float time, float a)
         {
             if (a <= 0.003f || stage.Height < 50) return;
             // The last picture lets its halo fade into the surrounding sky on its own.
             if (k == 11) { DrawThesisPicture(k, stage, time, a); return; }
+            stagePending = (k, stage, time, a);
+            if (stageRendered != k || stageTarget.Id == 0) return;
+            // Fade over the margin and a little into the stage: about a fifth of the width, a third of the height on each side.
+            Raylib.SetShaderValue(stageFade, stageFadeBands, new Vector2(.12f, .3f), ShaderUniformDataType.Vec2);
+            Raylib.BeginShaderMode(stageFade);
+            Raylib.BeginBlendMode(BlendMode.Additive);
+            var tex = stageTarget.Texture;
+            Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height), stageRegion, Vector2.Zero, 0, Color.White);
+            Raylib.EndBlendMode();
+            Raylib.EndShaderMode();
+        }
+
+        /// <summary>Renders the picture that DrawThesisScene asked for into its own layer, on black.</summary>
+        void RenderThesisPicture()
+        {
+            if (stagePending is not var (k, stage, time, a)) return;
+            stagePending = null;
             float mx = stage.Width * .04f, my = stage.Height * .12f;
             // The layer starts on a whole screen pixel, so that its text stays sharp.
             float rx = MathF.Floor((stage.X - mx) * ui) / ui, ry = MathF.Floor((stage.Y - my) * ui) / ui;
@@ -118,7 +141,6 @@ namespace MindSim
                     + " finalColor=vec4(texture(texture0,u).rgb*m*fragColor.a,1.); }");
                 stageFadeBands = Raylib.GetShaderLocation(stageFade, "bands");
             }
-            // Draw the picture on black; it is added to the sky afterwards, like light.
             Raylib.BeginTextureMode(stageTarget);
             Raylib.ClearBackground(Color.Black);
             Rlgl.PushMatrix();
@@ -130,14 +152,7 @@ namespace MindSim
             textShiftX = textShiftY = 0;
             Rlgl.PopMatrix();
             Raylib.EndTextureMode();
-            // Fade over the margin and a little into the stage: about a fifth of the width, a third of the height on each side.
-            Raylib.SetShaderValue(stageFade, stageFadeBands, new Vector2(.12f, .3f), ShaderUniformDataType.Vec2);
-            Raylib.BeginShaderMode(stageFade);
-            Raylib.BeginBlendMode(BlendMode.Additive);
-            var tex = stageTarget.Texture;
-            Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height), region, Vector2.Zero, 0, Color.White);
-            Raylib.EndBlendMode();
-            Raylib.EndShaderMode();
+            stageRegion = region; stageRendered = k;
         }
 
         void DrawThesisPicture(int k, Rectangle stage, float time, float a)

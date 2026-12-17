@@ -16,7 +16,9 @@ body.theses #glow { z-index: 60; }
 
 /* ---------------------------------------------------------------- interface */
 #ui { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none;
-  width: calc(var(--vw, 100vw) / var(--ui)); height: calc(var(--vh, 100dvh) / var(--ui)); transform: scale(var(--ui)); transform-origin: 0 0; container-type: size; font-variant-numeric: tabular-nums; }
+  width: calc(var(--vw, 100vw) / var(--ui)); height: calc(var(--vh, 100dvh) / var(--ui)); transform: scale(var(--ui)); transform-origin: 0 0; container-type: size; font-variant-numeric: tabular-nums;
+  transition: opacity .6s ease, visibility .6s; }
+#ui.covered { opacity: 0; visibility: hidden; }
 body.ui-hidden #ui > :not(#topbar) { display: none !important; }
 .panel, .card, #topbar .btn { pointer-events: auto; }
 .panel { background: var(--panel); border-radius: 14px; padding: 10px 14px; position: absolute;
@@ -84,7 +86,8 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 
 #help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(580px, 94%); max-height: 90%;
   overflow: auto; z-index: 6; cursor: pointer; background: #0a1325; box-shadow: 0 0 0 200vmax #030913ad; }
-#help[hidden] { display: none; }
+#help { transition: opacity .6s ease, visibility .6s; }
+#help.off { opacity: 0; visibility: hidden; pointer-events: none; }
 #helpLines div { font-size: 15px; line-height: 20px; margin-bottom: 2px; }
 #helpHide { margin-top: 8px; font-size: 14px; }
 
@@ -159,6 +162,9 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 
 #thesesView, #proofView { position: fixed; inset: 0; z-index: 50; display: none; background: #03040e; }
 #thesesView canvas, #proofView canvas { z-index: 0; }
 #thesesView { background: transparent; }
+/* Windows fade in and out softly (see fadeIn/fadeOut in thesesview.js). */
+#thesesView, #proofView { opacity: 0; transition: opacity .6s ease; }
+#thesesView.shown, #proofView.shown { opacity: 1; }
 #chapterHeader { position: absolute; inset: 20px 24px auto; display: flex; align-items: center; gap: 16px; }
 #chapterCount { margin-right: auto; font-size: 19px; color: var(--accent); white-space: pre; }
 #chapterHeader .btn { flex: none; width: 110px; height: 34px; }

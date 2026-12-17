@@ -595,7 +595,8 @@ export class View {
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
     intro.style.display = done ? 'none' : 'block';
-    ui.style.display = done && !this.theses && !this.proof ? '' : 'none';
+    // The panels fade out under the theses and the proof and fade back in afterwards.
+    ui.classList.toggle('covered', !(done && !this.theses && !this.proof));
     document.getElementById('topbar').style.display = '';
     if (!done) {
       const t = this.introTime, I = this.IGNITE_AT;

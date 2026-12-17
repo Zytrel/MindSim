@@ -87,7 +87,10 @@ namespace MindSim
         List<Rectangle> uiAreas = new(), uiAreasNew = new();
         Vector2 pressStart;          // where the left mouse button was pressed (logical pixels)
         bool pressOnUi, draggingCamera, proofOnPress, pointerHand;
-        Vector2 Mouse => Raylib.GetMousePosition() / ui;
+        // While something lies under a window (or a window fades out), it neither sees the mouse nor takes clicks.
+        bool inputOff;
+        Vector2 Mouse => inputOff ? new Vector2(-1e5f, -1e5f) : Raylib.GetMousePosition() / ui;
+        bool UiPress => pressOnUi && !inputOff;
         Camera3D camera;
         float yaw = 0.6f, pitch = 0.35f, distance = 26f, zoomTarget = 26f, mindPulse;
         Bubble? selected;
@@ -239,7 +242,8 @@ namespace MindSim
                     viewTime += thesisTime;
                 }
                 if (theses) pageTime = thesisTime % ThesisDuration;
-                for (int f = 0; f < 3; f++) Draw();
+                SettleFades();
+                for (int f = 0; f < 3; f++) { Draw(); SettleFades(); }
                 Raylib.TakeScreenshot(screenshot);
                 CloseAtmosphere();
                 Raylib.CloseWindow();
@@ -702,7 +706,9 @@ namespace MindSim
             Raylib.BeginDrawing();
             Raylib.ClearBackground(new Color(4, 5, 14, 255));
             DrawSky();
-            if (!theses || !IntroDone) DrawWorld();
+            StepFades(MathF.Min(Raylib.GetFrameTime(), .1f));
+            // Once the theses cover everything, the world below needs no drawing.
+            if (!IntroDone || thesesFade < 1) DrawWorld();
             DrawOverlay();
         }
 
@@ -831,25 +837,36 @@ namespace MindSim
         void DrawOverlay()
         {
             // The glow at the edge lies behind the panels, but over the theses (they have no panels at the edge).
-            if (!theses) DrawEdgeGlow();
+            bool covered = IntroDone && thesesFade >= 1;
+            if (!covered) DrawEdgeGlow();
 
             // The interface is drawn in "logical" pixels and scaled up with ui.
             uiAreasNew.Clear();
             pointerHand = false;
-            Rlgl.PushMatrix();
-            Rlgl.Scalef(ui, ui, 1);
-            if (!IntroDone) DrawIntroCaption();
-            else
+            if (!covered)
             {
-                if (!theses && !proof && !cleanView) DrawLabels();
-                if (theses) DrawTheses();
-                else if (proof) DrawProof();
-                else if (!cleanView) DrawInterface();
-                else if (Mouse.Y < 74 && Mouse.X > LogicalWidth - 200 &&
-                    Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen  ·  Tab", "Show UI  ·  Tab"))) cleanView = false;
+                Rlgl.PushMatrix();
+                Rlgl.Scalef(ui, ui, 1);
+                if (!IntroDone) DrawIntroCaption();
+                else
+                {
+                    // Below an open window the interface stays visible while the window fades, but takes no input.
+                    inputOff = theses || proof;
+                    if (!cleanView && proofFade < 1) DrawLabels();
+                    if (!cleanView) DrawInterface();
+                    else if (Mouse.Y < 74 && Mouse.X > LogicalWidth - 200 &&
+                        Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen  ·  Tab", "Show UI  ·  Tab"))) cleanView = false;
+                    inputOff = false;
+                    if (proofFade > 0)
+                    {
+                        drawFade = Smooth(proofFade); inputOff = !proof || theses;
+                        DrawProof();
+                        drawFade = 1; inputOff = false;
+                    }
+                }
+                Rlgl.PopMatrix();
             }
-            Rlgl.PopMatrix();
-            if (theses && IntroDone) DrawEdgeGlow();
+            if (IntroDone && thesesFade > 0) DrawThesesLayer();
             (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
             Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();
@@ -1034,6 +1051,7 @@ namespace MindSim
         {
             // At exactly the required pixel size, rasterized with hinting and set 1:1 onto whole screen pixels:
             // that keeps the text sharp.
+            if (drawFade < 1) color = new Color(color.R, color.G, color.B, (byte)(color.A * drawFade));
             int pixel = Pixel(size);
             int sx = (int)MathF.Round(x * ui) - textShiftX, sy = (int)MathF.Round(y * ui) - textShiftY;
             var glyphSet = GlyphSetFor(pixel);
@@ -1136,13 +1154,13 @@ namespace MindSim
             var f = new Rectangle(x, y, w, h);
             uiAreasNew.Add(f);
             float round = Math.Min(1, 26 / MathF.Max(1, MathF.Min(w, h)));
-            Raylib.DrawRectangleRounded(new Rectangle(x, y + 4, w, h), round, 8, new Color(1, 5, 16, 95));
-            Raylib.DrawRectangleRounded(f, round, 8, new Color(10, 19, 37, 239));
-            Raylib.DrawRectangleRoundedLinesEx(f, round, 8, 1, new Color(113, 166, 218, 66));
+            Raylib.DrawRectangleRounded(new Rectangle(x, y + 4, w, h), round, 8, new Color(1, 5, 16, (int)(95 * drawFade)));
+            Raylib.DrawRectangleRounded(f, round, 8, new Color(10, 19, 37, (int)(239 * drawFade)));
+            Raylib.DrawRectangleRoundedLinesEx(f, round, 8, 1, new Color(113, 166, 218, (int)(66 * drawFade)));
         }
 
         bool Clicked(Rectangle f) =>
-            Raylib.IsMouseButtonReleased(MouseButton.Left) && pressOnUi &&
+            Raylib.IsMouseButtonReleased(MouseButton.Left) && UiPress &&
             Raylib.CheckCollisionPointRec(pressStart, f) && Raylib.CheckCollisionPointRec(Mouse, f);
 
         /// <summary>A button to click. Returns true if it was just clicked.</summary>
@@ -1151,7 +1169,7 @@ namespace MindSim
             var f = new Rectangle(x, y, w, h);
             uiAreasNew.Add(f);
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
-            bool pressed = hovered && pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f);
+            bool pressed = hovered && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f);
             if (hovered) pointerHand = true;
             var ground = pressed ? new Color(78, 123, 151, 255) : active ? Aqua :
                 hovered ? new Color(39, 67, 93, 255) : new Color(22, 38, 61, 255);
@@ -1174,7 +1192,7 @@ namespace MindSim
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
             if (hovered) pointerHand = true;
             double span = Math.Log(SpeedMax / SpeedMin);
-            if (pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
+            if (UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
             {
                 double fraction = Math.Clamp((Mouse.X - x) / w, 0, 1);
                 speed = SpeedMin * Math.Exp(fraction * span);
@@ -1199,7 +1217,7 @@ namespace MindSim
             uiAreasNew.Add(f);
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
             if (hovered) pointerHand = true;
-            if (pressOnUi && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
+            if (UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
             {
                 value = Math.Clamp((Mouse.X - x) / w * 2 - 1, -1, 1);
                 pointerHand = true;
@@ -1228,12 +1246,8 @@ namespace MindSim
         {
             int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
             hoverCard = null;
-
-            if (help)
-            {
-                DrawHelp(viewWidth);
-                return;
-            }
+            bool under = inputOff;
+            inputOff = under || help;
             float belowMind = DrawMindPanel(Margin, Margin, LeftWidth);
             DrawStatus(Margin, belowMind + Gap, LeftWidth, viewHeight - Margin - (belowMind + Gap));
 
@@ -1259,6 +1273,14 @@ namespace MindSim
                 }
             }
             if (hoverCard is var (ri, at)) DrawRealityCard(ri, at.X, at.Y);
+            inputOff = under;
+            // The help lies over the panels and fades in and out.
+            if (helpFade > 0)
+            {
+                drawFade = Smooth(helpFade); inputOff = under || !help;
+                DrawHelp(viewWidth);
+                drawFade = 1; inputOff = under;
+            }
         }
 
         (Reality Reality, Vector2 At)? hoverCard;
@@ -1513,7 +1535,7 @@ namespace MindSim
             var lines = glyphSets.SelectMany(z => Wrap(z, 15, w - 28)).ToList();
             float h = 34 + lines.Count * 20 + 30;
             float hy = (LogicalHeight - h) / 2;
-            Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .64f));
+            Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .64f * drawFade));
             Panel(hx, hy, w, h);
             Text(L("So geht's", "How it works"), hx + 14, hy + 8, 18, Ivory);
             float ty = hy + 34;
@@ -1521,7 +1543,7 @@ namespace MindSim
             Text(L("Klick auf diesen Hinweis blendet ihn aus.", "Click this note to hide it."), hx + 14, ty + 6, 14, Blue);
             var f = new Rectangle(hx, hy, w, h);
             if (Raylib.CheckCollisionPointRec(Mouse, f)) pointerHand = true;
-            if (Raylib.IsMouseButtonReleased(MouseButton.Left)) help = false;
+            if (!inputOff && Raylib.IsMouseButtonReleased(MouseButton.Left)) help = false;
         }
 
 
@@ -1735,7 +1757,7 @@ namespace MindSim
         void DrawProof()
         {
             int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
-            Raylib.DrawRectangle(0, 0, viewWidth, viewHeight, new Color(2, 2, 8, 235));
+            Raylib.DrawRectangle(0, 0, viewWidth, viewHeight, new Color(2, 2, 8, (int)(235 * drawFade)));
             var noise = new Random(7);
             float t = viewTime * 0.3f;
             for (int z = 0; z < 5; z++)
@@ -1750,8 +1772,8 @@ namespace MindSim
                         float l = 12 + (float)noise.NextDouble() * 20;
                         var p0 = new Vector2(cx, cy) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * l;
                         var p1 = new Vector2(cx, cy) + new Vector2(MathF.Cos(a + 2.2f), MathF.Sin(a + 2.2f)) * l * 0.7f;
-                        Raylib.DrawLineEx(p0, p1, 2, Alpha(color, 0.85f));
-                        if (noise.Next(3) == 0) Raylib.DrawCircleLines((int)p0.X, (int)p0.Y, 5, color);
+                        Raylib.DrawLineEx(p0, p1, 2, Alpha(color, 0.85f * drawFade));
+                        if (noise.Next(3) == 0) Raylib.DrawCircleLines((int)p0.X, (int)p0.Y, 5, Alpha(color, drawFade));
                     }
                 }
             Centered(L("Der Beweis", "The proof"), viewWidth / 2, viewHeight / 2 - 290, 30, new Color(255, 230, 200, 255));
@@ -1760,7 +1782,7 @@ namespace MindSim
             pointerHand = true;
             Centered(L("Klicken, um zurückzukehren", "Click to return"), viewWidth / 2, viewHeight / 2 + 286, 15, new Color(140, 210, 255, 255));
             // A click anywhere closes the proof (but not the same click that opened it).
-            if (Raylib.IsMouseButtonReleased(MouseButton.Left) && proofOnPress) proof = false;
+            if (!inputOff && Raylib.IsMouseButtonReleased(MouseButton.Left) && proofOnPress) proof = false;
         }
     }
 }

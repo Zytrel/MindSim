@@ -145,7 +145,7 @@ export class UI {
 
   update(dt) {
     const v = this.view;
-    $('help').hidden = !v.help;
+    $('help').classList.toggle('off', !v.help);
     $('toggleList').textContent = document.body.classList.contains('list-open') ? L('Schließen', 'Close') : L('Realitäten', 'Realities');
     $('bPause').title = v.paused ? L('Weiter', 'Play') : 'Pause';
     $('bPause').setAttribute('aria-label', $('bPause').title);

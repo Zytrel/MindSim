@@ -51,6 +51,8 @@ namespace MindSim
 
         void ShowThesis(int k)
         {
+            // Turning the page while the theses are shown: the old page fades out over the new one.
+            if (thesesFade > 0 && thesesLayer.Id != 0) snapshotPage = true;
             thesis = (k + Theses.Length) % Theses.Length;
             pageTime = thesisTime = beat = 0;
             nextNote = 0;

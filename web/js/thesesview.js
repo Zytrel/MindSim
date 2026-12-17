@@ -14,6 +14,22 @@ const FONT = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "De
 const hsl = (h, s, l, a) => `hsla(${h},${s}%,${l}%,${a})`;
 const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${a})`;
 
+// Windows and pages blend softly (as in the desktop version): the same duration everywhere.
+const FADE = .6;
+/** Shows an element and lets it fade in (CSS class "shown", see style.css). */
+function fadeIn(el) {
+  clearTimeout(el.fadeTimer);
+  el.style.display = 'block';
+  void el.offsetWidth;   // start the transition from the hidden state
+  el.classList.add('shown');
+}
+/** Lets an element fade out and hides it afterwards. */
+function fadeOut(el, done) {
+  el.classList.remove('shown');
+  clearTimeout(el.fadeTimer);
+  el.fadeTimer = setTimeout(() => { el.style.display = 'none'; done?.(); }, FADE * 1000);
+}
+
 export class ThesesView {
   constructor(view, chapters) {
     this.chapters = chapters;
@@ -55,8 +71,8 @@ export class ThesesView {
   toggle() { this.open ? this.close() : this.openView(); }
   openView() {
     this.open = true; this.auto = true; this.view.audio.setReading(true); this.view.closeProof(); this.view.setHelp(false);
-    this.root.style.display = 'block'; document.body.classList.add('theses');
-    this.show(0); this.resize();
+    fadeIn(this.root); document.body.classList.add('theses');
+    this.prevFade = 0; this.show(0); this.resize();
   }
   toggleAuto() {
     this.auto = !this.auto;
@@ -66,9 +82,16 @@ export class ThesesView {
   close() {
     if (!this.open) return;
     this.open = false; this.view.audio.setReading(false);
-    this.root.style.display = 'none'; document.body.classList.remove('theses');
+    fadeOut(this.root, () => document.body.classList.remove('theses'));
   }
   show(k) {
+    // Turning the page: the old page stays on top for a moment and fades out softly while the new one builds up.
+    if (this.open && this.w) {
+      if (!this.prev) this.prev = document.createElement('canvas');
+      if (this.prev.width !== this.canvas.width || this.prev.height !== this.canvas.height) { this.prev.width = this.canvas.width; this.prev.height = this.canvas.height; }
+      const pc = this.prev.getContext('2d'); pc.clearRect(0, 0, this.prev.width, this.prev.height); pc.drawImage(this.canvas, 0, 0);
+      this.prevFade = 1;
+    }
     this.index = (k + THESES.length) % THESES.length;
     this.time = this.pageTime = this.beat = this.nextNote = 0;
     this.view.audio.beginChapter();
@@ -131,6 +154,11 @@ export class ThesesView {
     }
     this.progress.style.width = (this.pageTime / DURATION * 100) + '%';
     this.draw();
+    if (this.prevFade > 0) {
+      const ctx = this.ctx; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = smooth(this.prevFade); ctx.drawImage(this.prev, 0, 0); ctx.restore();
+      this.prevFade = Math.max(0, this.prevFade - dt / FADE);
+    }
   }
 
   draw() {
@@ -283,9 +311,9 @@ export class ProofView {
   }
   openView() {
     this.view.thesesView.close(); this.open = true; this.openedAt = performance.now();
-    this.root.style.display = 'block'; this.resize(); this.relabel();
+    fadeIn(this.root); this.resize(); this.relabel();
   }
-  close() { this.open = false; this.root.style.display = 'none'; }
+  close() { if (!this.open) return; this.open = false; fadeOut(this.root); }
   relabel() {
     document.getElementById('proofTitle').textContent = L('Der Beweis', 'The proof');
     document.getElementById('proofText').textContent = L('In dieser Realität gibt es keine vernünftigen Wörter dafür. Nur Analogien.', 'In this reality there are no proper words for it. Only analogies.');
