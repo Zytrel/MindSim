@@ -22,7 +22,7 @@ partial class View
     }
 
     bool autoTheses = true, exitRequested;
-    float pageTime, beat;
+    float pageTime, beat, swell;
     int nextNote;
 
     void ToggleAuto()
@@ -38,6 +38,8 @@ partial class View
         if (pageTime >= ThesisDuration) ShowThesis(thesis + 1);
         thesisTime += dt;
         beat *= MathF.Exp(-dt * 2.8f);
+        // The glow follows the notes with a slow swell instead of jumping up (that read as flashes on phones).
+        swell += (beat - swell) * (1 - MathF.Exp(-dt * 2.5f));
         var chapter = Chapters[thesis];
         if (thesisTime < 1 && audio.PreparingScore) return;
         while (nextNote < chapter.Notes.Length && chapter.Notes[nextNote].At <= thesisTime)

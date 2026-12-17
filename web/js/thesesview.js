@@ -1,5 +1,5 @@
 // The theses of the theory, shown one at a time over the whole screen. In the background a field of
-// interfering waves, entangled pairs of particles and an orbital cloud around the number. Every letter
+// interfering waves, entangled pairs of particles and a soft halo around the number. Every letter
 // first hovers in several places at once (superposition) and then collapses onto its place.
 // Also here: "the proof", which shows no words, only shapes.
 import { THESES } from './theses.js';
@@ -93,7 +93,7 @@ export class ThesesView {
       this.prevFade = 1;
     }
     this.index = (k + THESES.length) % THESES.length;
-    this.time = this.pageTime = this.beat = this.nextNote = 0;
+    this.time = this.pageTime = this.beat = this.swell = this.nextNote = 0;
     this.view.audio.beginChapter();
     this.root.style.setProperty('--accent', this.chapters[this.index].color);
     this.relabel();
@@ -142,6 +142,8 @@ export class ThesesView {
     if (this.pageTime >= DURATION) this.show(this.index + 1);
     this.time += dt;
     this.beat *= Math.exp(-dt * 2.8);
+    // The glow follows the notes with a slow swell instead of jumping up (that read as flashes on phones).
+    this.swell += (this.beat - this.swell) * (1 - Math.exp(-dt * 2.5));
     const { notes, root } = this.chapters[this.index];
     // On the first user gesture the worker may still be preparing the instruments.
     const pending = this.view.audio.ready && !this.view.audio.buffers[Sfx.Glass];
@@ -178,8 +180,8 @@ export class ThesesView {
     if (!short) {
       ctx.save(); ctx.translate(cx, cy); if (compact) ctx.scale(.77, .77);
       const p = { x: 0, y: 0 }, s = this.scenes;
-      s.glow(p, 125, accent, .13 + this.beat * .11);
-      this.orbital(0, 0, t); s.ring(p, 38, 1, accent, .33);
+      s.glow(p, 125, accent, .13 + this.swell * .11);
+      this.halo(0, 0); s.ring(p, 38, 1, accent, .33);
       for (const off of [0, 180]) s.arc(p, 43, 1.6, t * 19 + off, t * 19 + off + 88, accent, 1);
       s.dot(p, 28, [7,18,35], .84);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ebebf5'; ctx.font = '29px ' + FONT;
@@ -228,7 +230,7 @@ export class ThesesView {
     const stageWidth = Math.min(940, w - (compact ? 12 : 70));
     const stageHeight = Math.min(stageWidth / 3.08, bottom - stageTop);
     const sceneAlpha = smooth(clamp((th - .38) / .95, 0, 1)) * (1 - leave);
-    this.scenes.glow({ x: cx, y: (bottom + stageTop) / 2 }, stageHeight, accent, sceneAlpha * (.075 + .035 * this.beat));
+    this.scenes.glow({ x: cx, y: (bottom + stageTop) / 2 }, stageHeight, accent, sceneAlpha * (.075 + .035 * this.swell));
     this.scenes.draw(this.index, { x: cx - stageWidth / 2, y: (bottom + stageTop - stageHeight) / 2,
       w: stageWidth, h: stageHeight }, th, sceneAlpha);
   }
@@ -284,18 +286,10 @@ export class ThesesView {
     ctx.restore();
   }
 
-  /** A probability cloud around the number of the thesis, like the orbital of an atom. Its shape changes with every thesis. */
-  orbital(cx, cy, t) {
-    const ctx = this.ctx, lobes = 2 + (this.index % 3);
+  /** A soft halo behind the number. (The twinkling cloud of grains that was here read as flashes on phones.) */
+  halo(cx, cy) {
+    const ctx = this.ctx;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 260; k++) {
-      const theta = hash(k, 20 + this.index) * Math.PI * 2 + t * 0.25;
-      const shape = Math.abs(Math.cos(lobes * 0.5 * (theta - t * 0.25) * 2));
-      const rad = 26 + 36 * shape * Math.sqrt(hash(k, 40 + this.index));
-      const shimmer = 0.5 + 0.5 * Math.sin(t * 3 + k);
-      ctx.fillStyle = hsl(Math.round(200 + 60 * hash(k, 5)), 50, 75, (0.15 + 0.35 * shimmer).toFixed(2));
-      ctx.beginPath(); ctx.arc(cx + Math.cos(theta) * rad, cy + Math.sin(theta) * 0.8 * rad, 1.3, 0, 6.2832); ctx.fill();
-    }
     for (let g = 1; g <= 3; g++) { ctx.fillStyle = 'rgba(120,160,255,0.04)'; ctx.beginPath(); ctx.arc(cx, cy, 10 + g * 9, 0, 6.2832); ctx.fill(); }
     ctx.restore();
   }
