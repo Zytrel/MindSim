@@ -250,13 +250,37 @@ export class ThesisScenes {
     }
   }
 
-  /** 6: A reality lives, counts its cycles, falls asleep: everything stops, the count stands still. Then it wakes up. */
+  /** 6: A reality lives and counts its cycles, then falls asleep and dreams: the count stands still, and along a
+   *  soft stream of light it reaches the Mind, the higher consciousness, which glows up. Then it wakes up. */
   sleep(c, u, t, a) {
-    const period = 9, p = t % period, round = Math.floor(t / period);
-    const sleep = p < 4 ? 0 : p < 4.8 ? smooth((p - 4) / 0.8) : p < 7.6 ? 1 : p < 8.4 ? 1 - smooth((p - 7.6) / 0.8) : 0;
+    const period = 10, p = t % period, round = Math.floor(t / period);
+    const sleep = p < 3.5 ? 0 : p < 4.3 ? smooth((p - 3.5) / 0.8) : p < 8.4 ? 1 : p < 9.2 ? 1 - smooth((p - 8.4) / 0.8) : 0;
+    // The dream comes a little after falling asleep and fades a little before waking up.
+    const dream = smooth(clamp((p - 4.3) / 1.2, 0, 1)) * (1 - smooth(clamp((p - 7.6) / 1, 0, 1)));
     // The time awake keeps growing over all rounds, so nothing jumps when the picture starts over.
-    const awakeTime = round * 4.6 + Math.min(p, 4) + Math.max(0, p - 8.4), cycle = 12 + Math.floor(awakeTime * 2.5);
-    const centre = add(c, -u * 0.4, 0), r = u * 0.75 * (1 + 0.04 * sleep * Math.sin(t * 1.4)), light = 1 - 0.65 * sleep;
+    const awakeTime = round * 4.3 + Math.min(p, 3.5) + Math.max(0, p - 9.2), cycle = 12 + Math.floor(awakeTime * 2.5);
+    const centre = add(c, -u * 1.25, u * 0.08), r = u * 0.68 * (1 + 0.04 * sleep * Math.sin(t * 1.4)), light = 1 - 0.65 * sleep;
+    const mindPos = add(c, u * 1.55, -u * 0.1);
+    this.mind(mindPos, u * 0.34, a * (0.55 + 0.45 * dream), dream * 0.5);
+    // The dream: a soft stream of light from the sleeping reality up to the Mind, and golden light coming back.
+    if (dream > 0) {
+      const from = add(centre, r * 0.5, -r * 0.75), to = add(mindPos, -u * 0.2, -u * 0.1);
+      const curve = (v, lift) => {
+        const k = add(lerp2(from, to, 0.5), 0, -u * lift), w = 1 - v;
+        return { x: w * w * from.x + 2 * w * v * k.x + v * v * to.x, y: w * w * from.y + 2 * w * v * k.y + v * v * to.y };
+      };
+      for (let j = 0; j < 40; j++) this.line(curve(j / 40, 0.9), curve((j + 1) / 40, 0.9), 1, [170, 160, 255], 0.18 * dream * a);
+      for (let k = 0; k < 9; k++) {
+        const v = (t * 0.22 + k / 9) % 1, q = curve(v, 0.9), seen = Math.sin(v * Math.PI) * dream * a;
+        this.glow(q, u * 0.12, [185, 170, 255], 0.35 * seen);
+        this.dot(q, Math.max(1.5, u * 0.035), [215, 205, 255], 0.85 * seen);
+      }
+      for (let k = 0; k < 4; k++) {
+        const v = 1 - (t * 0.16 + k / 4 + 0.13) % 1, q = curve(v, 0.6), seen = Math.sin(v * Math.PI) * dream * a;
+        this.glow(q, u * 0.1, GOLD, 0.3 * seen);
+        this.dot(q, Math.max(1.3, u * 0.03), [255, 235, 200], 0.8 * seen);
+      }
+    }
     this.dot(centre, r, hsvc(205, 0.5, 0.6 * light), 0.16 * a);
     this.lens(centre, r, 204 + sleep * 40, (1 - sleep * .42) * a);
     if (sleep > 0) {
@@ -274,10 +298,10 @@ export class ThesisScenes {
     }
     for (let z = 0; z < 3 && sleep > 0.5; z++) {
       const rise = (t * 0.45 + z / 3) % 1;
-      this.text('z', centre.x + r * 0.75 + rise * 18, centre.y - r * 0.5 - rise * 30, 13 + rise * 10, [170, 190, 255], Math.sin(rise * Math.PI) * sleep * a);
+      this.text('z', centre.x - r * 0.95 - rise * 18, centre.y - r * 0.5 - rise * 30, 13 + rise * 10, [170, 190, 255], Math.sin(rise * Math.PI) * sleep * a);
     }
     // The count of cycles: it stops while the reality sleeps.
-    const info = add(c, u * 0.75, -22), asleep = sleep > 0.5, pale = [150, 165, 255];
+    const info = add(c, -u * 0.3, u * 0.12), asleep = sleep > 0.5, pale = [150, 165, 255];
     this.c.save(); this.c.translate(info.x, info.y);
     const scale = Math.min(1, u / 78);
     this.c.scale(scale, scale);

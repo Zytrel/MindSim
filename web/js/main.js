@@ -594,7 +594,7 @@ export class View {
   syncChrome() {
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
-    intro.style.display = done ? 'none' : 'block';
+    intro.classList.toggle('on', !done);   // fades out, also when the intro is skipped
     // The panels fade out under the theses and the proof and fade back in afterwards.
     ui.classList.toggle('covered', !(done && !this.theses && !this.proof));
     document.getElementById('topbar').style.display = '';

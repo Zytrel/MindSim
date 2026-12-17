@@ -31,9 +31,11 @@ h2 { font-size: 18px; margin: 0; color: var(--gold); font-weight: 600; }
 h3 { font-size: 18px; margin: 0 0 6px; color: var(--ivory); font-weight: 600; }
 p { margin: 0; }
 
-#topbar { position: absolute; right: 14px; top: 14px; z-index: 4; }
-#topbar .btn { display: none; padding: 0 15px; }
-body.ui-hidden #toggleUi { display: block; opacity: .55; }
+/* Both buttons up here lie on top of each other (only one is ever shown) and fade like everything else. */
+#topbar { position: absolute; right: 14px; top: 14px; z-index: 4; display: grid; justify-items: end; }
+#topbar .btn { grid-area: 1 / 1; padding: 0 15px; opacity: 0; visibility: hidden;
+  transition: opacity .6s ease, visibility .6s, background .15s, border-color .15s, color .15s; }
+body.ui-hidden #toggleUi { opacity: .55; visibility: visible; }
 body.ui-hidden #toggleUi:hover { opacity: 1; }
 .column { position: absolute; top: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
 .column > .panel { position: static; }
@@ -96,6 +98,9 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 #log { left: calc(50% - 51px); bottom: 14px; transform: translateX(-50%); width: 780px; max-width: calc(100% - 330px - 432px - 60px);
   display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; max-height: 152px; padding: 9px 12px; font-size: 15px; line-height: 19px; }
 #log[hidden] { display: none; }
+/* New lines (log, the minds' interactions, the list of realities) fade in; see fresh() in ui.js. */
+@keyframes appear { from { opacity: 0; } }
+.fresh, #log { animation: appear .6s ease both; }
 #log div { flex: none; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 #log div, #side .hist div { color: var(--gray); }
@@ -107,6 +112,9 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 #side { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding: 10px 14px; }
 #side[hidden] { display: none; }
 #side.empty { background: none; padding: 0; border: 0; box-shadow: none; pointer-events: none; }
+/* The panel of the selected reality fades out before its content changes and fades in with the new one. */
+#side { transition: opacity .4s ease; }
+#side.empty, #side.fading { opacity: 0; }
 #side h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #side .ln { font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #side .ln.s15 { font-size: 15px; } #side .ln.s14 { font-size: 14px; }
@@ -145,7 +153,10 @@ input[type=range]::-moz-range-track { height: 4px; background: var(--track); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--aqua); border: 3px solid #fff; margin-top: -6px; }
 input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--aqua); border: 3px solid #fff; }
 
-.card { position: absolute; width: 340px; padding: 10px 12px; border-radius: 10px; background: rgba(14, 17, 38, 0.96); border: 1px solid #888; display: none; pointer-events: none; z-index: 5; }
+.card { position: absolute; width: 340px; padding: 10px 12px; border-radius: 10px; background: rgba(14, 17, 38, 0.96); border: 1px solid #888; pointer-events: none; z-index: 5; }
+/* The hover card fades in and out (a little quicker than the windows, it follows the pointer). */
+#ui > #card.card { opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility .3s; }
+#ui > #card.card.on { opacity: 1; visibility: visible; }
 .card .t { display: flex; justify-content: space-between; align-items: baseline; }
 .card .t b { font-size: 18px; font-weight: 600; } .card .t span { font-size: 14px; color: var(--gray); }
 .card div { font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -155,7 +166,8 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 
 .card .mb .bar { width: 210px; margin-left: 12px; }
 
 /* ---------------------------------------------------------------- intro */
-#intro { position: fixed; inset: 0; z-index: 20; pointer-events: none; display: none; }
+#intro { position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility .6s; }
+#intro.on { opacity: 1; visibility: visible; }
 #wordmark, #caption { position: absolute; left: 0; right: 0; top: 78%; text-align: center; font-size: 29px; color: #ffebd2; }
 #wordmark { margin-top: -28px; color: var(--aqua); font-size: 15px; letter-spacing: .32em; text-transform: uppercase; }
 #skipHint { position: absolute; left: 0; right: 0; bottom: 36px; text-align: center; font-size: 14px; color: #8ca0d2; }
@@ -227,10 +239,11 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #buttons .btn { font-size: 13px; padding: 0 4px; }
 }
 @container (width < 940px) or (height < 500px) {
-  #left { display: none; width: min(330px, 94%); top: 56px; z-index: 3; }
-  body.list-open #left { display: flex; }
-  body.list-open #right { display: none; }
-  body:not(.ui-hidden) #toggleList { display: block; }
+  /* The list of realities and the right column swap places with a crossfade. */
+  #left { opacity: 0; visibility: hidden; width: min(330px, 94%); top: 56px; z-index: 3; }
+  body.list-open #left { opacity: 1; visibility: visible; }
+  body.list-open #right { opacity: 0; visibility: hidden; }
+  body:not(.ui-hidden) #toggleList { opacity: 1; visibility: visible; }
   #right { width: min(432px, 96%); top: auto; bottom: 10px; right: 2%; }
   #side { flex: none; max-height: min(40cqh, 100cqh - 285px); }
   #side.empty { display: none; }

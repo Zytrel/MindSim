@@ -847,8 +847,15 @@ namespace MindSim
             {
                 Rlgl.PushMatrix();
                 Rlgl.Scalef(ui, ui, 1);
-                if (!IntroDone) DrawIntroCaption();
-                else
+                // The caption of the intro fades out (also when the intro is skipped with a click).
+                if (!IntroDone) captionTime = introTime;
+                if (captionFade > 0)
+                {
+                    drawFade = Smooth(captionFade);
+                    DrawIntroCaption(captionTime);
+                    drawFade = 1;
+                }
+                if (IntroDone)
                 {
                     // Below an open window the interface stays visible while the window fades, but takes no input.
                     inputOff = theses || proof;
@@ -1255,12 +1262,20 @@ namespace MindSim
             DrawStatus(Margin, belowMind + Gap, LeftWidth, viewHeight - Margin - (belowMind + Gap));
 
             float rightX = viewWidth - Margin - RightWidth, buttonTop = viewHeight - Margin - ButtonHeight;
-            if (selected != null) DrawRealityPanel(selected.Reality, rightX, Margin, buttonTop - Gap - Margin);
-            else if (selectedBall is int gb) DrawBallPanel(community.Balls[gb], rightX, Margin);
+            // The panel of the selection fades out before it shows something else, and fades in again.
+            var shownB = shownBubble; int? shownG = shownBall;
+            bool panelInput = inputOff;
+            if (sideFade < 1) inputOff = true;
+            Faded(Smooth(sideFade), () =>
+            {
+                if (shownB != null) DrawRealityPanel(shownB.Reality, rightX, Margin, buttonTop - Gap - Margin);
+                else if (shownG is int gb) DrawBallPanel(community.Balls[gb], rightX, Margin);
+            });
+            inputOff = panelInput;
             DrawButtonBar(viewWidth - Margin - ButtonWidth, buttonTop);
 
             float middleLeft = Margin + LeftWidth + Gap;
-            float middleRight = selected != null || selectedBall != null ? rightX - Gap : viewWidth - Margin;
+            float middleRight = shownB != null || shownG != null ? rightX - Gap : viewWidth - Margin;
             DrawSkill(viewWidth, middleLeft, middleRight);
             DrawLog(middleLeft, viewWidth - Margin - ButtonWidth - Gap, viewHeight);
 
@@ -1275,7 +1290,10 @@ namespace MindSim
                     hoverCard = (b.Reality, Mouse + new Vector2(18, 14));
                 }
             }
-            if (hoverCard is var (ri, at)) DrawRealityCard(ri, at.X, at.Y);
+            // The card fades in and out (a little quicker than the windows); fading out it keeps its last content.
+            if (hoverCard != null) shownCard = hoverCard;
+            cardFade = Approach(cardFade, hoverCard != null, MathF.Min(Raylib.GetFrameTime(), .1f) / .3f);
+            if (shownCard is var (ri, at)) Faded(Smooth(cardFade), () => DrawRealityCard(ri, at.X, at.Y));
             inputOff = under;
             // The help lies over the panels and fades in and out.
             if (helpFade > 0)
@@ -1357,20 +1375,23 @@ namespace MindSim
             foreach (var i in list)
             {
                 if (zy + line < top || zy > bottom || !bubbles.TryGetValue(i, out var b)) { zy += line; continue; }
+                // A new reality fades into the list.
+                float outer = drawFade;
+                drawFade = outer * Fresh(i);
                 float rw = w - barWidth;
                 var field = new Rectangle(x + 6, zy - 2, rw - 12, line - 4);
                 bool inside = Raylib.CheckCollisionPointRec(Mouse, listArea);
                 bool hovered = inside && !draggingScrollBar && Raylib.CheckCollisionPointRec(Mouse, field);
                 if (hovered) { pointerHand = true; hoverCard = (i, new Vector2(x + w + 8, MathF.Max(top, zy - 2))); }
                 if (b == selected || hovered)
-                    Raylib.DrawRectangleRounded(field, 0.25f, 4, b == selected ? new Color(28, 68, 87, 220) : new Color(30, 50, 73, 220));
+                    Raylib.DrawRectangleRounded(field, 0.25f, 4, Faded(b == selected ? new Color(28, 68, 87, 220) : new Color(30, 50, 73, 220)));
                 if (inside && Clicked(field)) SelectReality(b);
 
                 // Dot in the color of the mindset, then name and state.
                 zy += 3;
                 var dot = new Vector2(x + 20, zy + 10);
-                Raylib.DrawCircleV(dot, 8, Alpha(MindsetColor(i.Mindset), .2f));
-                Raylib.DrawCircleV(dot, 4, MindsetColor(i.Mindset));
+                Raylib.DrawCircleV(dot, 8, Faded(Alpha(MindsetColor(i.Mindset), .2f)));
+                Raylib.DrawCircleV(dot, 4, Faded(MindsetColor(i.Mindset)));
                 string state = StateWord(i);
                 var zColor = i.State == State.Sleeping ? new Color(150, 165, 255, 255) : i.State == State.Reporting ? new Color(130, 220, 240, 255)
                     : i.NightMode > 0 ? new Color(120, 120, 150, 255) : Gray;
@@ -1390,8 +1411,9 @@ namespace MindSim
                 // Thin bar: how far the reality is in its lifespan.
                 zy -= 3;
                 float by = zy + line - 11;
-                Raylib.DrawRectangleRec(new Rectangle(left, by, full, 2), new Color(40, 42, 64, 255));
-                Raylib.DrawRectangleRec(new Rectangle(left, by, full * Math.Clamp((float)i.SubjectiveTime / i.Physics.Lifespan, 0, 1), 2), b == selected ? Aqua : MindsetColor(i.Mindset));
+                Raylib.DrawRectangleRec(new Rectangle(left, by, full, 2), Faded(new Color(40, 42, 64, 255)));
+                Raylib.DrawRectangleRec(new Rectangle(left, by, full * Math.Clamp((float)i.SubjectiveTime / i.Physics.Lifespan, 0, 1), 2), Faded(b == selected ? Aqua : MindsetColor(i.Mindset)));
+                drawFade = outer;
                 zy += line;
             }
             Raylib.EndScissorMode();
@@ -1472,7 +1494,10 @@ namespace MindSim
             float sy = 46;
             foreach (var s in interactions)
             {
+                float old = drawFade;
+                drawFade = old * Fresh(s);   // a new interaction fades in
                 Text(Shorten(s.Text, 14, w - 28), mx + 14, sy, 14, s.Hit ? new Color(255, 245, 220, 255) : new Color(150, 150, 175, 255));
+                drawFade = old;
                 sy += 18;
             }
         }
@@ -1484,13 +1509,14 @@ namespace MindSim
             if (w < 220) return;
             const int maxLines = 6;
             const float zh = 21;
-            var lines = new List<(string Text, Color Color, bool Next)>();
+            var lines = new List<(string Text, Color Color, bool Next, float Fade)>();
             for (int k = Math.Min(readCount, mind.Log.Count) - 1; k >= 0 && lines.Count < maxLines; k--)
             {
                 var e = mind.Log[k];
                 var parts = Wrap($"{e.Source.Name}, {L("Zyklus", "cycle")} {e.Section}: {e.Text}", 15, w - 24 - 14, 3);
                 if (lines.Count + parts.Count > maxLines) break;
-                lines.InsertRange(0, parts.Select((t, j) => (t, EntryColor(e.Kind), j > 0)));
+                float fresh = Fresh(e);
+                lines.InsertRange(0, parts.Select((t, j) => (t, EntryColor(e.Kind), j > 0, fresh)));
             }
             if (lines.Count == 0) return;
             float h = lines.Count * zh + 18, py = viewHeight - Margin - h;
@@ -1498,8 +1524,12 @@ namespace MindSim
             float ty = py + 9;
             foreach (var z in lines)
             {
-                if (!z.Next) Raylib.DrawCircleV(new Vector2(left + 15, ty + 10), 2.8f, z.Color);
+                // A new entry fades in.
+                float old = drawFade;
+                drawFade = old * z.Fade;
+                if (!z.Next) Raylib.DrawCircleV(new Vector2(left + 15, ty + 10), 2.8f, Faded(z.Color));
                 Text(z.Text, left + 27, ty, 15, z == lines[^1] ? Ivory : Gray);
+                drawFade = old;
                 ty += zh;
             }
         }

@@ -40,9 +40,19 @@ function makeBar(centered) {
   return { el: b, set, knob };
 }
 
+// When something first appeared (a line in the log, a reality in the list). Lines are rebuilt now and then;
+// a negative animation delay lets a rebuilt line go on fading in where it was instead of starting again.
+const born = new WeakMap();
+function fresh(node, key) {
+  const now = performance.now();
+  if (!born.has(key)) born.set(key, now);
+  node.classList.add('fresh');
+  node.style.animationDelay = -(now - born.get(key)) / 1000 + 's';
+}
+
 export class UI {
   constructor(view) {
-    this.view = view; this.items = new Map(); this.tick = 0; this.sideKey = '';
+    this.view = view; this.items = new Map(); this.tick = 0; this.sideKey = null;
     this.stats = []; this.side = $('side');
     for (let k = 0; k < 5; k++) { const d = el('div'); d.append(el('strong'), el('span')); $('stats').appendChild(d); this.stats.push(d); }
     this.wire();
@@ -93,10 +103,10 @@ export class UI {
       'Each reality has its own sense of time. The Mind distributes computation steps in a changing rhythm.');
     [L('Aktiv', 'Running'), L('Beendet', 'Completed'), L('Erkenntnis', 'Insight'), L('Rückmeldungen vor dem Schlaf', 'Feedback before sleep'),
       L('Suizide (Bluescreen)', 'Suicides (blue screen)')].forEach((t, i) => { this.stats[i].lastChild.textContent = t; });
-    $('hideUi').textContent = L('Ausblenden · I', 'Hide UI · I');
+    $('hideUi').textContent = L('Ausblenden', 'Hide UI');
     $('speedValue').title = L('Zurück auf 1×', 'Back to 1×');
     $('speedSlider').setAttribute('aria-label', L('Geschwindigkeit', 'Speed'));
-    $('toggleUi').textContent = L('Anzeigen  ·  I', 'Show UI  ·  I');
+    $('toggleUi').textContent = L('Anzeigen', 'Show UI');
     $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
     $('bNew').textContent = L('Neue Realität', 'New reality');
@@ -136,7 +146,7 @@ export class UI {
     for (const l of lines) hl.appendChild(el('div', '', l));
     document.documentElement.lang = lang.english ? 'en' : 'de';
     document.title = L('MindSim 3D: Der Geist und seine Realitäten', 'MindSim 3D: The Mind and its realities');
-    this.sideKey = '';
+    this.sideKey = null;
     for (const it of this.items.values()) it.root.remove();
     this.items.clear();
   }
@@ -174,7 +184,7 @@ export class UI {
     this.mindPanel(); this.list(); this.skill(); this.log(); this.sidePanel(); this.card();
     const right = $('right').getBoundingClientRect();
     this.bottomInset = right.height ? innerHeight - right.top : 0;
-    this.bounds = [...document.querySelectorAll('.panel:not(.empty), #topbar')].map(node => {
+    this.bounds = [...document.querySelectorAll('.panel:not(.empty), #topbar .btn')].filter(node => getComputedStyle(node).visibility !== 'hidden').map(node => {
       const r = node.getBoundingClientRect();
       return { x: r.x / v.ui, y: r.y / v.ui, w: r.width / v.ui, h: r.height / v.ui };
     }).filter(r => r.w && r.h);
@@ -207,6 +217,7 @@ export class UI {
         this.items.set(i, it);
       }
       if (listEl.children[idx] !== it.root) listEl.insertBefore(it.root, listEl.children[idx] ?? null);
+      fresh(it.root, i);
       const b = v.bubbles.get(i);
       it.root.classList.toggle('sel', b === v.selected);
       it.dot.style.color = it.lf.style.background = css(mindsetColor(i.mindset));
@@ -232,7 +243,7 @@ export class UI {
     const flying = new Set(this.view.flights.map((f) => f.interaction));
     const rows = c.history.filter((s) => !flying.has(s)).slice(-3).reverse();
     box.textContent = '';
-    for (const s of rows) { const d = el('div', '', str(s.text)); d.style.color = s.hit ? '#fff5dc' : '#9696af'; box.appendChild(d); }
+    for (const s of rows) { const d = el('div', '', str(s.text)); d.style.color = s.hit ? '#fff5dc' : '#9696af'; fresh(d, s); box.appendChild(d); }
   }
 
   log() {
@@ -244,7 +255,7 @@ export class UI {
     for (let k = Math.max(0, n - 6); k < n; k++) {
       const e = v.mind.log[k];
       const d = el('div', '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
-      d.style.setProperty('--event', css(entryColor(e.kind))); box.appendChild(d);
+      d.style.setProperty('--event', css(entryColor(e.kind))); fresh(d, e); box.appendChild(d);
     }
   }
 
@@ -254,10 +265,18 @@ export class UI {
     const v = this.view, side = this.side;
     const b = v.selected, g = v.selectedBall;
     const key = b ? 'r' : g != null ? 'b' + g : '';
-    side.hidden = false; side.classList.toggle('empty', !key);
-    if (this.sideKey !== key + (b ? b.reality.alien : '') + lang.english || (b && this.sideReality !== b.reality)) {
-      this.sideKey = key + (b ? b.reality.alien : '') + lang.english; this.sideReality = b?.reality; side.textContent = ''; side.scrollTop = 0;
+    const want = key ? key + (b ? b.reality.alien : '') + lang.english : '';
+    side.hidden = false;
+    if (this.sideKey !== want || (b && this.sideReality !== b.reality)) {
+      // Something else is selected: the old content fades out first (0.4 s), then the new one fades in.
+      const showing = this.sideKey && !side.classList.contains('empty');
+      if (showing && !this.sideFadeAt) { side.classList.add('fading'); this.sideFadeAt = performance.now(); }
+      if (showing && performance.now() - this.sideFadeAt < 400) return;
+      this.sideFadeAt = 0;
+      this.sideKey = want; this.sideReality = b?.reality; side.textContent = ''; side.scrollTop = 0;
       this.ref = b ? this.buildReality(b.reality) : g != null ? this.buildBall(v.community.balls[g]) : null;
+      if (want) { side.classList.add('fading'); side.classList.remove('empty'); void side.offsetWidth; side.classList.remove('fading'); }
+      else { side.classList.add('empty'); side.classList.remove('fading'); }
     }
     if (b) this.fillReality(b.reality); else if (g != null) this.fillBall(v.community.balls[g]);
   }
@@ -389,7 +408,8 @@ export class UI {
   card() {
     const v = this.view, card = $('card');
     const i = v.hoverFromList ?? v.hoverScene;
-    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open) { card.style.display = 'none'; return; }
+    // Without a reality under the pointer the card keeps its last content while it fades out.
+    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open) { card.classList.remove('on'); return; }
     const at = v.hoverFromList ? v.hoverAt : v.hoverScenePos;
     const events = i.history.filter((e) => e.kind !== Kind.Signal).slice(-3).reverse();
     card.textContent = '';
@@ -404,7 +424,7 @@ export class UI {
     const c = el('div', 'gray', L(`${i.goodCount}-mal Gutes · ${i.badCount}-mal Schlechtes · Festhängen ${pct(i.fixation)}`, `${i.goodCount}× good · ${i.badCount}× bad · stuck ${pct(i.fixation)}`)); c.style.color = '#aaafc8'; card.appendChild(c);
     const lt = el('div', '', L('Zuletzt', 'Latest')); lt.style.color = '#ffe1be'; card.appendChild(lt);
     for (const e of events) { const d = el('div', 'ev', str(e.text)); d.style.color = css(entryColor(e.kind)); card.appendChild(d); }
-    card.style.display = 'block';
+    card.classList.add('on');
     const w = 340, h = card.offsetHeight, vw = window.innerWidth / v.ui, vh = window.innerHeight / v.ui;
     card.style.left = Math.min(at.x, vw - w - 6) + 'px';
     card.style.top = clamp(at.y, 6, Math.max(6, vh - h - 6)) + 'px';

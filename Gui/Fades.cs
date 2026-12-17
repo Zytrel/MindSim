@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Raylib_cs;
 
 namespace MindSim;
@@ -8,7 +9,7 @@ namespace MindSim;
 partial class View
 {
     const float FadeTime = .6f;
-    float thesesFade, proofFade, helpFade, pageFade = 0, uiFade = 1;
+    float thesesFade, proofFade, helpFade, pageFade = 0, uiFade = 0, captionFade = 1, captionTime;
     float drawFade = 1;              // multiplies the alpha of panels and text while a window fades
     bool snapshotPage;               // the next frame keeps the old page for the crossfade
     RenderTexture2D thesesLayer, pageLayer, uiLayer;
@@ -21,14 +22,18 @@ partial class View
         thesesFade = Approach(thesesFade, theses && IntroDone, step);
         proofFade = Approach(proofFade, proof, step);
         helpFade = Approach(helpFade, help && !cleanView, step);
-        uiFade = Approach(uiFade, !cleanView, step);
+        uiFade = Approach(uiFade, !cleanView && IntroDone, step);
+        captionFade = Approach(captionFade, !IntroDone, step);
         pageFade = Math.Max(0, pageFade - step);
+        StepPanelFades(dt);
     }
 
     /// <summary>For preview images: every window is already fully shown or hidden.</summary>
     void SettleFades()
     {
-        thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; uiFade = cleanView ? 0 : 1; pageFade = 0;
+        thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; uiFade = cleanView || !IntroDone ? 0 : 1; captionFade = IntroDone ? 0 : 1; pageFade = 0;
+        shownBubble = selected; shownBall = selectedBall; sideFade = selected != null || selectedBall != null ? 1 : 0;
+        cardFade = shownCard != null ? 1 : 0; settled = true;
     }
 
     static void FitLayer(ref RenderTexture2D layer, int w, int h)
@@ -80,51 +85,98 @@ partial class View
             Raylib.DrawTexturePro(pageLayer.Texture, full, new Rectangle(0, 0, w, h), Vector2.Zero, 0, Alpha(Color.White, Smooth(pageFade) * Smooth(thesesFade)));
     }
 
-    /// <summary>
-    /// The labels and panels of the interface. While Hide UI fades them, they are drawn into their own
-    /// transparent layer (colours premultiplied by their alpha) and laid over the world as strongly as they are shown.
-    /// </summary>
+    /// <summary>The labels and panels of the interface fade with Hide UI.</summary>
     void DrawFadingInterface()
     {
         bool under = inputOff;
         int areas = uiAreasNew.Count;
         if (cleanView) inputOff = true;
-        if (uiFade >= 1)
+        Faded(Smooth(uiFade), () =>
         {
             if (proofFade < 1) DrawLabels();
             DrawInterface();
-        }
-        else
-        {
-            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
-            FitLayer(ref uiLayer, w, h);
-            // Leave the scaled interface matrix (as DrawThesesLayer does) and set it up again inside the layer.
-            Rlgl.PopMatrix();
-            Raylib.BeginTextureMode(uiLayer);
-            Raylib.ClearBackground(Color.Blank);
-            Rlgl.PushMatrix();
-            Rlgl.LoadIdentity();
-            Rlgl.Scalef(ui, ui, 1);
-            // rgb is blended as usual (so it ends up multiplied by alpha), alpha adds up like coverage.
-            Rlgl.SetBlendFactorsSeparate(GlSrcAlpha, GlOneMinusSrcAlpha, GlOne, GlOneMinusSrcAlpha, GlFuncAdd, GlFuncAdd);
-            Raylib.BeginBlendMode(BlendMode.CustomSeparate);
-            if (proofFade < 1) DrawLabels();
-            DrawInterface();
-            Raylib.EndBlendMode();
-            Rlgl.PopMatrix();
-            Raylib.EndTextureMode();
-
-            float a = Smooth(uiFade);
-            Raylib.BeginBlendMode(BlendMode.AlphaPremultiply);
-            Raylib.DrawTexturePro(uiLayer.Texture, new Rectangle(0, 0, w, -h), new Rectangle(0, 0, w, h), Vector2.Zero, 0, new Color(a, a, a, a));
-            Raylib.EndBlendMode();
-            Rlgl.PushMatrix();
-            Rlgl.Scalef(ui, ui, 1);
-        }
+        });
         // A fading interface takes no clicks: the world below it can be grabbed right away.
         if (cleanView) uiAreasNew.RemoveRange(areas, uiAreasNew.Count - areas);
         inputOff = under;
     }
+
+    bool layerBusy;
+
+    /// <summary>
+    /// Draws a part of the interface as strongly as it is shown. While it fades it is drawn into its own transparent
+    /// layer (colours premultiplied by their alpha) and laid over the rest; inside such a layer the alpha of panels
+    /// and text is lowered instead. Expects the scaled interface matrix of DrawOverlay.
+    /// </summary>
+    void Faded(float alpha, Action draw)
+    {
+        if (alpha <= 0) return;
+        if (alpha >= 1) { draw(); return; }
+        if (layerBusy)
+        {
+            float old = drawFade;
+            drawFade = old * alpha;
+            draw();
+            drawFade = old;
+            return;
+        }
+        layerBusy = true;
+        int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+        FitLayer(ref uiLayer, w, h);
+        // Leave the scaled interface matrix (as DrawThesesLayer does) and set it up again inside the layer.
+        Rlgl.PopMatrix();
+        Raylib.BeginTextureMode(uiLayer);
+        Raylib.ClearBackground(Color.Blank);
+        Rlgl.PushMatrix();
+        Rlgl.LoadIdentity();
+        Rlgl.Scalef(ui, ui, 1);
+        // rgb is blended as usual (so it ends up multiplied by alpha), alpha adds up like coverage.
+        Rlgl.SetBlendFactorsSeparate(GlSrcAlpha, GlOneMinusSrcAlpha, GlOne, GlOneMinusSrcAlpha, GlFuncAdd, GlFuncAdd);
+        Raylib.BeginBlendMode(BlendMode.CustomSeparate);
+        draw();
+        Raylib.EndBlendMode();
+        Rlgl.PopMatrix();
+        Raylib.EndTextureMode();
+
+        Raylib.BeginBlendMode(BlendMode.AlphaPremultiply);
+        Raylib.DrawTexturePro(uiLayer.Texture, new Rectangle(0, 0, w, -h), new Rectangle(0, 0, w, h), Vector2.Zero, 0, new Color(alpha, alpha, alpha, alpha));
+        Raylib.EndBlendMode();
+        Rlgl.PushMatrix();
+        Rlgl.Scalef(ui, ui, 1);
+        layerBusy = false;
+    }
+
+    // ---- the panel of the selected reality, the hover card and new lines
+
+    Bubble? shownBubble;             // what the right panel shows; it fades out before it shows something else
+    int? shownBall;
+    float sideFade, cardFade;
+    bool settled;                    // preview images: everything new is already fully shown
+    (Reality Reality, Vector2 At)? shownCard;
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, StrongBox<double>> born = new();
+
+    void StepPanelFades(float dt)
+    {
+        bool same = shownBubble == selected && shownBall == selectedBall;
+        if (!same)
+        {
+            sideFade = Math.Max(0, sideFade - dt / .4f);
+            if (sideFade == 0) { shownBubble = selected; shownBall = selectedBall; }
+        }
+        else sideFade = Approach(sideFade, shownBubble != null || shownBall != null, dt / .4f);
+    }
+
+    /// <summary>How far something new (a line in the log, a reality in the list) has faded in: 0 when first drawn, 1 after FadeTime.</summary>
+    float Fresh(object o)
+    {
+        if (settled) return 1;
+        double now = Raylib.GetTime();
+        var t = born.GetValue(o, _ => new StrongBox<double>(now)).Value;
+        return Smooth(Math.Clamp((float)(now - t) / FadeTime, 0, 1));
+    }
+
+    /// <summary>A colour with the alpha of the current fade.</summary>
+    Color Faded(Color c) => drawFade < 1 ? new Color(c.R, c.G, c.B, (byte)(c.A * drawFade)) : c;
 
     const int GlOne = 1, GlSrcAlpha = 0x0302, GlOneMinusSrcAlpha = 0x0303, GlFuncAdd = 0x8006;
 }

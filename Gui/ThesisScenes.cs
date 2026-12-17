@@ -355,19 +355,53 @@ namespace MindSim
             }
         }
 
-        /// <summary>6: A reality lives, counts its cycles, falls asleep: everything stops, the count stands still. Then it wakes up.</summary>
+        /// <summary>
+        /// 6: A reality lives and counts its cycles, then falls asleep and dreams: the count stands still, and along a
+        /// soft stream of light it reaches the Mind, the higher consciousness, which glows up. Then it wakes up.
+        /// </summary>
         void SceneSleep(Vector2 c, float u, float t, float a)
         {
-            const float period = 9;
+            const float period = 10;
             float p = t % period;
             int round = (int)(t / period);
-            float sleep = p < 4 ? 0 : p < 4.8f ? Smooth((p - 4) / 0.8f) : p < 7.6f ? 1 : p < 8.4f ? 1 - Smooth((p - 7.6f) / 0.8f) : 0;
+            float sleep = p < 3.5f ? 0 : p < 4.3f ? Smooth((p - 3.5f) / 0.8f) : p < 8.4f ? 1 : p < 9.2f ? 1 - Smooth((p - 8.4f) / 0.8f) : 0;
+            // The dream comes a little after falling asleep and fades a little before waking up.
+            float dream = Smooth(Math.Clamp((p - 4.3f) / 1.2f, 0, 1)) * (1 - Smooth(Math.Clamp((p - 7.6f) / 1, 0, 1)));
             // The time awake keeps growing over all rounds, so nothing jumps when the picture starts over.
-            float awakeTime = round * 4.6f + MathF.Min(p, 4) + MathF.Max(0, p - 8.4f);
+            float awakeTime = round * 4.3f + MathF.Min(p, 3.5f) + MathF.Max(0, p - 9.2f);
             int cycle = 12 + (int)(awakeTime * 2.5f);
-            var centre = c - new Vector2(u * 0.4f, 0);
-            float r = u * 0.75f * (1 + 0.04f * sleep * MathF.Sin(t * 1.4f));
+            var centre = c + new Vector2(-u * 1.25f, u * 0.08f);
+            float r = u * 0.68f * (1 + 0.04f * sleep * MathF.Sin(t * 1.4f));
             float light = 1 - 0.65f * sleep;
+            var mindPos = c + new Vector2(u * 1.55f, -u * 0.1f);
+            SceneMind(mindPos, u * 0.34f, a * (0.55f + 0.45f * dream), dream * 0.5f);
+            // The dream: a soft stream of light from the sleeping reality up to the Mind, and golden light coming back.
+            if (dream > 0)
+            {
+                var from = centre + new Vector2(r * 0.5f, -r * 0.75f);
+                var to = mindPos + new Vector2(-u * 0.2f, -u * 0.1f);
+                Vector2 Curve(float v, float lift)
+                {
+                    var k = Vector2.Lerp(from, to, 0.5f) - new Vector2(0, u * lift);
+                    float w = 1 - v;
+                    return w * w * from + 2 * w * v * k + v * v * to;
+                }
+                for (int j = 0; j < 40; j++) Line(Curve(j / 40f, 0.9f), Curve((j + 1) / 40f, 0.9f), 1, Alpha(new Color(170, 160, 255, 255), 0.18f * dream * a));
+                for (int k = 0; k < 9; k++)
+                {
+                    float v = (t * 0.22f + k / 9f) % 1, seen = MathF.Sin(v * MathF.PI) * dream * a;
+                    var q = Curve(v, 0.9f);
+                    Glow(q, u * 0.12f, new Color(185, 170, 255, 255), 0.35f * seen);
+                    Dot(q, MathF.Max(1.5f, u * 0.035f), Alpha(new Color(215, 205, 255, 255), 0.85f * seen));
+                }
+                for (int k = 0; k < 4; k++)
+                {
+                    float v = 1 - (t * 0.16f + k / 4f + 0.13f) % 1, seen = MathF.Sin(v * MathF.PI) * dream * a;
+                    var q = Curve(v, 0.6f);
+                    Glow(q, u * 0.1f, Gold, 0.3f * seen);
+                    Dot(q, MathF.Max(1.3f, u * 0.03f), Alpha(new Color(255, 235, 200, 255), 0.8f * seen));
+                }
+            }
             Dot(centre, r, Hsv(205, 0.5f, 0.6f * light, 0.16f * a));
             Lens(centre, r, 204 + sleep * 40, (1 - sleep * .42f) * a);
             if (sleep > 0)
@@ -388,10 +422,10 @@ namespace MindSim
             for (int z = 0; z < 3 && sleep > 0.5f; z++)
             {
                 float rise = (t * 0.45f + z / 3f) % 1;
-                Text("z", centre.X + r * 0.75f + rise * 18, centre.Y - r * 0.5f - rise * 30, 13 + rise * 10, Alpha(new Color(170, 190, 255, 255), MathF.Sin(rise * MathF.PI) * sleep * a));
+                Text("z", centre.X - r * 0.95f - rise * 18, centre.Y - r * 0.5f - rise * 30, 13 + rise * 10, Alpha(new Color(170, 190, 255, 255), MathF.Sin(rise * MathF.PI) * sleep * a));
             }
             // The count of cycles: it stops while the reality sleeps.
-            var info = new Vector2(c.X + u * 0.75f, c.Y - 22);
+            var info = c + new Vector2(-u * 0.3f, u * 0.12f);
             Text($"{L("Zyklus", "Cycle")} {cycle}", info.X, info.Y, 22, Alpha(sleep > 0.5f ? Gray : Ivory, a));
             Text(sleep > 0.5f ? L("pausiert", "paused") : L("läuft", "running"), info.X, info.Y + 30, 15, Alpha(sleep > 0.5f ? new Color(150, 165, 255, 255) : Gold, a));
             if (sleep > 0.5f)

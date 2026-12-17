@@ -146,17 +146,17 @@ namespace MindSim
             Rlgl.EnableDepthMask();
         }
 
-        void DrawIntroCaption()
+        void DrawIntroCaption(float t)
         {
             int w = LogicalWidth, h = LogicalHeight;
-            string caption = introTime < IgniteAt ? L("Aus dem Nichts …", "Out of nothing …") : L("Der Geist entsteht", "The Mind is born");
+            string caption = t < IgniteAt ? L("Aus dem Nichts …", "Out of nothing …") : L("Der Geist entsteht", "The Mind is born");
             // Let the shell cross the title area while the two captions are between fades.
-            float since = introTime < IgniteAt ? introTime : introTime - IgniteAt;
-            float until = (introTime < IgniteAt ? IgniteAt : IntroEnd) - introTime;
+            float since = t < IgniteAt ? t : t - IgniteAt;
+            float until = (t < IgniteAt ? IgniteAt : IntroEnd) - t;
             float a = Smooth(Math.Clamp((since - .6f) / .8f, 0, 1)) * Smooth(Math.Clamp(until / .55f, 0, 1));
             Centered("M I N D S I M     3 D", w / 2, h * .78f - 28, 15, Alpha(Aqua, a));
             Centered(caption, w / 2, h * 0.78f, 29, Alpha(new Color(255, 235, 210, 255), a));
-            Centered(L("Klicken zum Überspringen", "Click to skip"), w / 2, h - 40, 14, Alpha(new Color(140, 160, 210, 255), 0.7f * Math.Clamp(introTime / 1.5f, 0, 1) * Smooth(Math.Clamp((IntroEnd - introTime) / .55f, 0, 1))));
+            Centered(L("Klicken zum Überspringen", "Click to skip"), w / 2, h - 40, 14, Alpha(new Color(140, 160, 210, 255), 0.7f * Math.Clamp(t / 1.5f, 0, 1) * Smooth(Math.Clamp((IntroEnd - t) / .55f, 0, 1))));
         }
 
         /// <summary>The minds in the distance join one by one: each flies in from far away and slows down.</summary>
