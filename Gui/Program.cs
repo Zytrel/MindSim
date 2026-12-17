@@ -1526,13 +1526,11 @@ namespace MindSim
         void DrawButtonBar(float x, float y)
         {
             Panel(x, y, ButtonWidth, ButtonHeight);
-            // Row 1: speed with pause/play before and reset to 1× behind the slider, then the volume.
-            Text(L("Geschwindigkeit", "Speed"), x + 14, y + 8, 14, Gray);
-            Text(SpeedText, x + 121, y + 8, 14, paused ? Gold : Aqua);
-            if (IconButton(x + 164, y + 4, paused ? Icon.Play : Icon.Pause, paused, paused ? L("Weiter", "Play") : "Pause")) paused = !paused;
-            SpeedSlider(x + 202, y + 12, 76);
-            if (IconButton(x + 288, y + 4, Icon.Reset, false, L("Normal (1×)", "Normal (1×)"))) { speed = SpeedDefault; paused = false; }
-            VolumeSlider(x + 353, y + 16, 65);
+            // Row 1: pause/play, the speed slider (2/3), the multiplier behind it (a click sets 1×), then the volume (1/3).
+            if (IconButton(x + 14, y + 4, paused ? Icon.Play : Icon.Pause, paused, paused ? L("Weiter", "Play") : "Pause")) paused = !paused;
+            SpeedSlider(x + 52, y + 12, 172);
+            if (ValueButton(x + 232, y + 4, 52, SpeedText, paused ? Gold : Aqua, L("Zurück auf 1×", "Back to 1×"))) { speed = SpeedDefault; paused = false; }
+            VolumeSlider(x + 330, y + 16, 88);
 
             if (Button(x + 14, y + 38, 130, 28, L("Neue Realität", "New reality"))) NewReality();
             bool youActive = selected?.Reality.IsThis == true;
@@ -1556,7 +1554,32 @@ namespace MindSim
             if (Button(x + 288, y + 110, 130, 28, L("Ausblenden · Tab", "Hide UI · Tab"))) cleanView = true;
         }
 
-        enum Icon { Pause, Play, Reset }
+        enum Icon { Pause, Play }
+
+        /// <summary>A text without a frame that can be clicked, like the multiplier behind the speed slider.</summary>
+        bool ValueButton(float x, float y, float w, string text, Color color, string hint)
+        {
+            var f = new Rectangle(x, y, w, 24);
+            uiAreasNew.Add(f);
+            bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
+            if (hovered)
+            {
+                pointerHand = true;
+                Raylib.DrawRectangleRounded(f, .48f, 6, new Color(39, 67, 93, 255));
+            }
+            Text(text, x + (w - TextWidth(text, 14)) / 2, y + 4, 14, hovered ? Color.White : color);
+            if (hovered) Hint(x + w / 2, y, hint);
+            bool clicked = Clicked(f);
+            if (clicked) audio.Play(Sfx.Click);
+            return clicked;
+        }
+
+        void Hint(float cx, float y, string hint)
+        {
+            float w = TextWidth(hint, 14) + 22, hx = cx - w / 2, hy = y - 34;
+            Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, new Color(14, 17, 38, 245));
+            Text(hint, hx + 11, hy + 5, 14, Ivory);
+        }
 
         /// <summary>A small clickable symbol without a frame (like the sound bars); the hint shows on hover.</summary>
         bool IconButton(float x, float y, Icon icon, bool active, string hint)
@@ -1580,18 +1603,8 @@ namespace MindSim
                 case Icon.Play:
                     Raylib.DrawTriangle(new Vector2(cx - 4, cy - 7), new Vector2(cx - 4, cy + 7), new Vector2(cx + 7, cy), c);
                     break;
-                case Icon.Reset:
-                    // An open circle with an arrowhead: back to the start.
-                    Raylib.DrawRing(new Vector2(cx, cy), 4.5f, 6.5f, 60, 360, 36, c);
-                    Raylib.DrawTriangle(new Vector2(cx + 1, cy - 9.5f), new Vector2(cx + 1, cy - 1.5f), new Vector2(cx + 6.5f, cy - 5.5f), c);
-                    break;
             }
-            if (hovered)
-            {
-                float w = TextWidth(hint, 14) + 22, hx = x + 13 - w / 2, hy = y - 34;
-                Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, new Color(14, 17, 38, 245));
-                Text(hint, hx + 11, hy + 5, 14, Ivory);
-            }
+            if (hovered) Hint(x + 13, y, hint);
             bool clicked = Clicked(f);
             if (clicked) audio.Play(Sfx.Click);
             return clicked;

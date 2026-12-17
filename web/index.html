@@ -57,10 +57,10 @@
   <div id="right" class="column">
     <section id="side" class="panel"></section>
     <section id="buttons" class="panel">
-      <div class="row speed"><label for="speedSlider" id="speedLabel" class="gray small2">Speed</label><span id="speedValue">1×</span>
+      <div class="row speed">
         <button id="bPause" class="icon-btn pause" aria-label="Pause"></button>
-        <input id="speedSlider" type="range" min="0" max="1000" step="1">
-        <button id="bNormal" class="icon-btn reset" aria-label="Normal (1×)"></button>
+        <input id="speedSlider" type="range" min="0" max="1000" step="1" aria-label="Speed">
+        <button id="speedValue" class="icon-btn value">1×</button>
         <button id="bSound" class="sound-icon" aria-label="Mute" aria-keyshortcuts="M"></button>
         <input type="range" class="volume" min="0" max="100" value="50">
       </div>

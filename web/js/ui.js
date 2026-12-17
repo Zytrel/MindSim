@@ -52,7 +52,7 @@ export class UI {
   wire() {
     const v = this.view, on = (id, f) => { $(id).onclick = f; };
     on('bPause', () => { v.paused = !v.paused; });
-    on('bNormal', () => { v.speed = v.SPEED_DEFAULT; v.paused = false; });
+    on('speedValue', () => { v.speed = v.SPEED_DEFAULT; v.paused = false; });
     const slider = $('speedSlider'), span = Math.log(v.SPEED_MAX / v.SPEED_MIN);
     slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
     on('bNew', () => v.newReality());
@@ -94,11 +94,11 @@ export class UI {
     [L('Aktiv', 'Running'), L('Beendet', 'Completed'), L('Erkenntnis', 'Insight'), L('Rückmeldungen vor dem Schlaf', 'Feedback before sleep'),
       L('Suizide (Bluescreen)', 'Suicides (blue screen)')].forEach((t, i) => { this.stats[i].lastChild.textContent = t; });
     $('hideUi').textContent = L('Ausblenden · I', 'Hide UI · I');
-    $('bNormal').title = L('Normal (1×)', 'Normal (1×)');
+    $('speedValue').title = L('Zurück auf 1×', 'Back to 1×');
+    $('speedSlider').setAttribute('aria-label', L('Geschwindigkeit', 'Speed'));
     $('toggleUi').textContent = L('Anzeigen  ·  I', 'Show UI  ·  I');
     $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
-    $('speedLabel').textContent = L('Geschwindigkeit', 'Speed');
     $('bNew').textContent = L('Neue Realität', 'New reality');
     $('bMine').textContent = L('Meine Realität', 'My reality');
     $('bOverview').textContent = L('Übersicht', 'Overview');
