@@ -7,7 +7,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #04050e; color: var(--ivory);
   font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "DejaVu Sans", sans-serif;
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
-canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; }
+canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; width: var(--vw, 100vw); height: var(--vh, 100dvh); display: block; }
 #gl { touch-action: none; z-index: 1; }
 #fx, #glow { pointer-events: none; }
 #fx { z-index: 2; }
@@ -16,7 +16,7 @@ body.theses #glow { z-index: 60; }
 
 /* ---------------------------------------------------------------- interface */
 #ui { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none;
-  width: calc(100vw / var(--ui)); height: calc(100vh / var(--ui)); transform: scale(var(--ui)); transform-origin: 0 0; container-type: size; font-variant-numeric: tabular-nums; }
+  width: calc(var(--vw, 100vw) / var(--ui)); height: calc(var(--vh, 100dvh) / var(--ui)); transform: scale(var(--ui)); transform-origin: 0 0; container-type: size; font-variant-numeric: tabular-nums; }
 body.ui-hidden #ui > :not(#topbar) { display: none !important; }
 .panel, .card, #topbar .btn { pointer-events: auto; }
 .panel { background: var(--panel); border-radius: 14px; padding: 10px 14px; position: absolute;

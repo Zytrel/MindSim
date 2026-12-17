@@ -501,7 +501,7 @@ export class View {
       const p = pts.get(e.pointerId);
       if (!p) return remember(e);
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-      if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yaw += dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
+      if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yaw -= dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
       else if (pts.size === 2) {
         const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
         this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 140); pinch = d;
@@ -565,6 +565,9 @@ export class View {
   }
 
   resize() {
+    // Mobile browsers count the address bar into 100vh; innerWidth/innerHeight is what is really visible.
+    const root = document.documentElement.style;
+    root.setProperty('--vw', innerWidth + 'px'); root.setProperty('--vh', innerHeight + 'px');
     this.autoScale();
     this.scene.resize(); this.overlay.resize(); this.thesesView.resize(); this.proofView.resize();
   }

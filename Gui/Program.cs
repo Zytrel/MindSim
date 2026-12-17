@@ -351,7 +351,7 @@ namespace MindSim
             if (draggingCamera)
             {
                 var d = Raylib.GetMouseDelta();
-                yaw += d.X * 0.005f;
+                yaw -= d.X * 0.005f; // The scene follows the mouse (and the finger in the web version).
                 pitch = Math.Clamp(pitch + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
