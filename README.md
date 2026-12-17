@@ -16,12 +16,18 @@ MindSim makes the theses of the theory of life visible and tangible:
 - Every reality lives a **life path** from baby to the evening of life: bright, dark, turning or completely alien. Alien realities are entirely cryptic: their names, activities and events appear only in glyphs no language can read. The **mindset** colors what happens.
 - Realities **sleep** and rest while doing so, they **report their result** back when they end, and sometimes one aborts: a **blue screen**.
 - From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light. **The minds play** (*Die Geister spielen*) interacting with each other and become more accurate over time.
-- **The theses** (*Die Thesen*) can be shown one at a time in full screen, with quantum effects; **the proof** (*Der Beweis*) shows only shapes, no words.
-- Around everything, a bluish glow undulates at the edge of the screen.
+- Inside every reality you can see what is going on: a ring for its life so far, a seed of light for its insight, its surroundings, events rippling outwards.
+- **The theses** (*Die Thesen*) can be shown one at a time in full screen, with quantum effects and a small moving picture for every thesis; **the proof** (*Der Beweis*) shows only shapes, no words.
+- A quiet, slowly breathing sound follows the mood of the realities, and every thesis has its own motif. Everything is computed, there are no sound files. **M** or the speaker button mutes it.
+- Around everything, a bluish glow undulates at the edge of the screen and a soft atmosphere surrounds the mind and the realities.
 
 ![The theses in full screen](docs/images/theses.png)
 
 The complete mapping from thesis to scene and all usage notes are in [`Gui/README.md`](Gui/README.md) ([Deutsch](Gui/README.de.md)).
+
+## Download
+
+The Windows installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.0.0-Alpha4**.
 
 ## Usage
 

@@ -14,12 +14,18 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 - Jede Realität lebt einen **Lebenspfad** vom Baby bis zum Lebensabend, hell, dunkel, wendend oder völlig fremdartig. Fremdartige Realitäten sind ganz kryptisch: Namen, Tätigkeiten und Ereignisse erscheinen nur in Zeichen, die keine Sprache lesen kann. Das **Mindset** färbt, was geschieht.
 - Realitäten **schlafen** und ruhen dabei, sie **melden ihr Ergebnis** zurück, wenn sie enden, und manchmal bricht eine ab: ein **Bluescreen**.
 - Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle. **Die Geister spielen**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
-- **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten; **Der Beweis** zeigt nur Formen, ohne Worte.
-- Um alles herum wabert am Bildschirmrand ein bläulicher Schimmer.
+- Im Inneren jeder Realität sieht man, was dort vor sich geht: ein Ring für das bisherige Leben, ein Lichtkeim für die Erkenntnis, die Umgebung, Ereignisse, die sich als Wellen ausbreiten.
+- **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten und einem kleinen bewegten Bild zu jeder These; **Der Beweis** zeigt nur Formen, ohne Worte.
+- Ein leiser, langsam atmender Klang folgt der Stimmung der Realitäten, und jede These hat ihr eigenes Motiv. Alles wird berechnet, es gibt keine Klangdateien. **M** oder der Lautsprecher-Knopf schaltet ihn stumm.
+- Um alles herum wabert am Bildschirmrand ein bläulicher Schimmer, und eine sanfte Atmosphäre umgibt den Geist und die Realitäten.
 
 ![Die Thesen im Vollbild](docs/images/theses.de.png)
 
 Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in [`Gui/README.de.md`](Gui/README.de.md).
+
+## Download
+
+Der Windows-Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha4**.
 
 ## Bedienung
 
