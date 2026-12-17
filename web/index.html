@@ -57,17 +57,12 @@
   <div id="right" class="column">
     <section id="side" class="panel"></section>
     <section id="buttons" class="panel">
-      <div class="row between"><label for="speedSlider" id="speedLabel" class="gray small2">Speed</label><span id="speedValue">1×</span>
+      <div class="row speed"><label for="speedSlider" id="speedLabel" class="gray small2">Speed</label><span id="speedValue">1×</span>
+        <button id="bPause" class="icon-btn pause" aria-label="Pause"></button>
+        <input id="speedSlider" type="range" min="0" max="1000" step="1">
+        <button id="bNormal" class="icon-btn reset" aria-label="Normal (1×)"></button>
         <button id="bSound" class="sound-icon" aria-label="Mute" aria-keyshortcuts="M"></button>
         <input type="range" class="volume" min="0" max="100" value="50">
-        <button class="btn" id="hideUi"></button>
-      </div>
-      <div class="row">
-        <button id="bPause" class="btn">Pause</button>
-        <button id="bNormal" class="btn">Normal</button>
-        <button id="bSlower" class="btn sq">−</button>
-        <input id="speedSlider" type="range" min="0" max="1000" step="1">
-        <button id="bFaster" class="btn sq">+</button>
       </div>
       <div class="row">
         <button id="bNew" class="btn">New reality</button>
@@ -83,6 +78,7 @@
       <div class="row">
         <button id="bTheses" class="btn">The theses</button>
         <button id="bProof" class="btn">The proof</button>
+        <button class="btn" id="hideUi"></button>
       </div>
     </section>
   </div>

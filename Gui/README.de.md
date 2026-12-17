@@ -42,7 +42,7 @@ Alles geht mit der Maus:
 - Klick ins Leere: zurück zur Übersicht
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Geistes: Knopf **Mit diesem Geist interagieren**
-- Knöpfe unten rechts: Geschwindigkeit (Pause, Normal für 1× und ein stufenloser Regler mit − / + an beiden Seiten), Neue Realität, Meine Realität, Übersicht, Der Beweis, Schrift −/+, Hilfe, Die Thesen und English/Deutsch für die Sprache
+- Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter das Symbol für 1×), Lautstärke, Neue Realität, Meine Realität, Übersicht, Schrift −/+, Hilfe, English/Deutsch für die Sprache, Die Thesen, Der Beweis und Ausblenden
 - **Tab** oder **I** blendet die Bedienfelder und Beschriftungen aus und wieder ein. Mit der Maus geht das über **Ausblenden** und danach **Anzeigen** oben rechts.
 - Mit **T** öffnest du die zwölf Thesen. Die Pfeiltasten **←** und **→** blättern, die Punkte springen direkt zur gewünschten Seite. Die **Leertaste** hält den automatischen Wechsel an oder setzt ihn fort. Die Animation läuft beim Lesen weiter. **Esc** führt zur Simulation zurück.
 - Jede These hat ein eigenes Klangmotiv. Die Lautstärke regelst du in der Simulation und in der Thesenansicht mit demselben Regler. **M** schaltet den Ton aus und wieder ein.

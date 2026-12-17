@@ -122,7 +122,9 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 
 #buttons { position: static; padding: 8px 14px 12px; flex: none; }
 #buttons .row { display: flex; gap: 7px; margin-top: 8px; align-items: center; }
-#buttons .row.between { justify-content: space-between; margin-top: 0; }
+#buttons .row.speed { margin-top: 0; gap: 6px; }
+#speedLabel { margin-right: 2px; }
+#speedValue { min-width: 38px; }
 #speedValue { font-size: 14px; color: var(--aqua); }
 .btn { font: inherit; font-size: 15px; height: 30px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--frame);
   background: #16263d; color: var(--ivory); cursor: pointer; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -131,7 +133,6 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 .btn:active { background: #4e7b97; }
 .btn.active { background: var(--aqua); border-color: var(--aqua); color: var(--ink); }
 .btn:focus-visible, .item:focus-visible, .bar:focus-within { outline: 2px solid var(--aqua); outline-offset: -2px; }
-#hideUi { flex: none; margin-left: auto; height: 23px; font-size: 13px; padding-inline: 12px; }
 .volume, #speedSlider { --track: linear-gradient(to right, var(--aqua) var(--fill), var(--frame) var(--fill)); }
 .btn.sq { flex: none; width: 32px; }
 input[type=range] { -webkit-appearance: none; appearance: none; flex: 2; height: 24px; background: transparent; margin: 0; cursor: pointer; min-width: 0; }
@@ -181,7 +182,20 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 }
 .sound-icon:hover, .sound-icon:focus-visible { color: white; background: #27435d; }
 .sound-icon:focus-visible { outline: 2px solid var(--aqua); }
-#bSound { margin-left: auto; }
+#bSound { margin-left: 4px; }
+#buttons input.volume[type=range] { flex: 0 1 65px; }
+#speedSlider { flex: 1 1 70px; }
+/* Pause/play and reset as symbols without a frame, like the sound bars. */
+.icon-btn { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--aqua); cursor: pointer; }
+.icon-btn:hover, .icon-btn:focus-visible { color: white; background: #27435d; }
+.icon-btn:focus-visible { outline: 2px solid var(--aqua); }
+.icon-btn.pause::before { content: ""; width: 10px; height: 12px; background: linear-gradient(to right, currentColor 0 3.5px, transparent 3.5px 6.5px, currentColor 6.5px); }
+.icon-btn.pause.play { color: var(--gold); }
+.icon-btn.pause.play:hover { color: white; }
+.icon-btn.pause.play::before { width: 0; height: 0; background: none; border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent currentColor; margin-left: 3px; }
+.icon-btn.reset::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; transform: rotate(45deg); }
+.icon-btn.reset::after { content: ""; position: absolute; left: 15px; top: 6px; border-style: solid; border-width: 0 0 6px 6px; border-color: transparent transparent currentColor transparent; transform: rotate(-20deg); }
 #tSound { margin-right: -10px; }
 #thesesNav { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; }
 #thesesNav .btn { width: 112px; height: 36px; flex: none; }
@@ -218,7 +232,7 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #buttons { padding: 6px 8px 10px; }
   #buttons .row { gap: 4px; margin-top: 5px; }
   #buttons .btn { padding-inline: 3px; }
-  #buttons .btn.sq { width: 26px; }
+  #buttons .row.speed { gap: 3px; }
 }
 @container (height < 560px) {
   #mindPanel { display: none; }
@@ -240,4 +254,8 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 @media (max-height: 570px) {
   #thesesNav .btn { height: 29px; }
   #dots button { height: 23px; }
+}
+/* Phones: the value and the symbols speak for themselves, the slider gets the room. */
+@container (width < 480px) {
+  #speedLabel { display: none; }
 }

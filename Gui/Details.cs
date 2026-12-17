@@ -332,7 +332,7 @@ namespace MindSim
             {
                 Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
                 foreach (var w in mindWaves)
-                    Raylib.DrawSphereEx(wobble[0], 2.0f * (1.1f + 3f * Smooth(w)), 24, 24, new Color(255, 220, 170, (int)(30 * MathF.Pow(1 - w, 2))));
+                    Raylib.DrawSphereEx(wobble[0], 2.0f * (1.1f + 3f * Smooth(w)), 24, 24, new Color(255, 238, 210, (int)(30 * MathF.Pow(1 - w, 2))));
                 Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
             }
         }

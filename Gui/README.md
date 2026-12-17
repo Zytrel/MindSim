@@ -42,7 +42,7 @@ Everything works with the mouse:
 - Click into the void: back to the overview
 - In "Diese Realität" you move the **mindset** with the slider and watch how the events change
 - In the panel of a mind: button **Mit diesem Geist interagieren**
-- Buttons at the bottom right: speed (pause, Normal for 1× and a continuous slider with − / + on both sides), new reality, my reality, overview, the proof, font −/+, help, the theses and English/Deutsch for the language
+- Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and a reset-to-1× symbol after it), volume, new reality, my reality, overview, font −/+, help, English/Deutsch for the language, the theses, the proof and Hide UI
 - **Tab** or **I** toggles the panels and labels. You can also click **Hide UI**, then move to the top right and click **Show UI**.
 - Press **T** to open the twelve theses. Use **←** and **→** to turn the page or click a dot to jump to a specific thesis. **Space** pauses or resumes automatic page turns while the animation continues. **Esc** returns to the simulation.
 - Each thesis has its own musical motif. The volume sliders in the simulation and the thesis view share one setting. Press **M** to mute or unmute.

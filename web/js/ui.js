@@ -53,8 +53,6 @@ export class UI {
     const v = this.view, on = (id, f) => { $(id).onclick = f; };
     on('bPause', () => { v.paused = !v.paused; });
     on('bNormal', () => { v.speed = v.SPEED_DEFAULT; v.paused = false; });
-    on('bSlower', () => { v.speed = Math.max(v.SPEED_MIN, v.speed / v.SPEED_STEP); v.paused = false; });
-    on('bFaster', () => { v.speed = Math.min(v.SPEED_MAX, v.speed * v.SPEED_STEP); v.paused = false; });
     const slider = $('speedSlider'), span = Math.log(v.SPEED_MAX / v.SPEED_MIN);
     slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
     on('bNew', () => v.newReality());
@@ -74,7 +72,7 @@ export class UI {
       v.audio.setMuted(slider.valueAsNumber === 0);
     };
     // Every button ticks softly.
-    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn')) v.audio.play(Sfx.Click); }, true);
+    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
     $('toggleUi').onclick = $('hideUi').onclick = () => {
       document.body.classList.remove('list-open');
@@ -95,7 +93,8 @@ export class UI {
       'Each reality has its own sense of time. The Mind distributes computation steps in a changing rhythm.');
     [L('Aktiv', 'Running'), L('Beendet', 'Completed'), L('Erkenntnis', 'Insight'), L('Rückmeldungen vor dem Schlaf', 'Feedback before sleep'),
       L('Suizide (Bluescreen)', 'Suicides (blue screen)')].forEach((t, i) => { this.stats[i].lastChild.textContent = t; });
-    $('hideUi').textContent = L('Ausblenden  ·  I', 'Hide UI  ·  I');
+    $('hideUi').textContent = L('Ausblenden · I', 'Hide UI · I');
+    $('bNormal').title = L('Normal (1×)', 'Normal (1×)');
     $('toggleUi').textContent = L('Anzeigen  ·  I', 'Show UI  ·  I');
     $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
@@ -148,9 +147,10 @@ export class UI {
     const v = this.view;
     $('help').hidden = !v.help;
     $('toggleList').textContent = document.body.classList.contains('list-open') ? L('Schließen', 'Close') : L('Realitäten', 'Realities');
-    $('bPause').textContent = v.paused ? L('Weiter', 'Play') : 'Pause';
+    $('bPause').title = v.paused ? L('Weiter', 'Play') : 'Pause';
+    $('bPause').setAttribute('aria-label', $('bPause').title);
+    $('bPause').classList.toggle('play', v.paused);
     $('bHelp').classList.toggle('active', v.help);
-    $('bPause').classList.toggle('active', v.paused);
     $('bMine').classList.toggle('active', v.selected?.reality.isThis === true);
     for (const icon of this.soundIcons) {
       icon.setAttribute('aria-pressed', String(v.audio.muted));

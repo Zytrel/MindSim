@@ -317,7 +317,7 @@ export class Scene {
     }
     // Waves from the Mind when a result has arrived.
     const o = v.wobble[0];
-    for (const w of v.details.mindWaves) this.glowSpheres.add(o.x, o.y, o.z, 2 * (1.1 + 3 * smooth(w)), c255(255, 220, 170), (30 * (1 - w) ** 2) / 255);
+    for (const w of v.details.mindWaves) this.glowSpheres.add(o.x, o.y, o.z, 2 * (1.1 + 3 * smooth(w)), c255(255, 238, 210), (30 * (1 - w) ** 2) / 255);
   }
 
   flowPlace(f, t) {
@@ -336,11 +336,11 @@ export class Scene {
     const v = this.view, s = v.mindScale;
     if (s <= 0.001) return;
     const t = v.viewTime, p = (Math.sin(t * 1.3) * 0.08 + v.mindPulse * 0.35) * s, o = v.wobble[0];
-    this.solid.add(o.x, o.y, o.z, 2 * s + p, c255(255, 235, 193), 1);
+    this.solid.add(o.x, o.y, o.z, 2 * s + p, c255(255, 243, 220), 1);
     this.atmosphere.glow(this.atmosphere.corona, o, (2 * s + p) * 8, WHITE, 1);
     const rings = clamp((v.introTime - v.AWAKEN_AT + 1.5) / 1.5, 0, 1);
     for (let k = 0; k < 3 && rings > 0; k++)
-      this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 220, 170), (110 / 255) * rings, new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
+      this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 238, 210), (110 / 255) * rings, new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
     if (s > 0.9) this.drawMindAura(o, s);
     if (v.ballFlash[0] > 0 || v.selectedBall === 0) this.ring(this.lines, o, 4.8 + v.ballFlash[0], WHITE, (80 + 175 * v.ballFlash[0]) / 255);
   }
@@ -349,9 +349,9 @@ export class Scene {
   drawMindAura(o, s) {
     const t = this.view.viewTime, g = this.glowSpheres, ad = this.additiveDots;
     const breath = 0.5 + 0.5 * Math.sin(t * 0.55);
-    this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 225, 190), .16);
+    this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 242, 222), .16);
     const wave = (t % 7) / 2.8;
-    if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 225, 185), (22 * (1 - wave) ** 2) / 255);
+    if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 242, 220), (22 * (1 - wave) ** 2) / 255);
     for (let k = 0; k < 18; k++) {
       const radius = 2.6 + 1.1 * hash(k, 60), speed = (0.18 + 0.25 * hash(k, 61)) * (k % 2 === 0 ? 1 : -1);
       const a = t * speed + hash(k, 62) * Math.PI * 2;
@@ -359,8 +359,8 @@ export class Scene {
       const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
       const pos = new THREE.Vector3(Math.cos(a) * radius * s, 0, Math.sin(a) * radius * s).applyQuaternion(tilt).add(o);
       const tw = 0.35 + 0.65 * Math.max(0, Math.sin(t * (0.7 + hash(k, 65)) + k * 1.9));
-      this.dots.add(pos.x, pos.y, pos.z, 0.09, 1, 240 / 255, 215 / 255, (200 / 255) * tw);
-      ad.add(pos.x, pos.y, pos.z, 0.5, 1, 210 / 255, 160 / 255, (60 / 255) * tw);
+      this.dots.add(pos.x, pos.y, pos.z, 0.09, 1, 246 / 255, 232 / 255, (200 / 255) * tw);
+      ad.add(pos.x, pos.y, pos.z, 0.5, 1, 232 / 255, 200 / 255, (60 / 255) * tw);
     }
   }
 

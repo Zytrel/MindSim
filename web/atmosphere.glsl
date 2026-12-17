@@ -57,9 +57,9 @@ vec3 corona(vec2 p) {
     float flare = max(0., r - .98);
     float light = exp(-flare * (6.0 - 4.0 * stream));
     float ray = exp(-flare * 2.2) * pow(filaments, 3.0);
-    vec3 col = vec3(1.,.43,.14) * (light * (.48 + .39 * stream) + .31 * ray);
-    col += vec3(1.,.82,.52) * exp(-flare * 18.0);
-    col += vec3(.20,.078,.043) * exp(-flare * 1.25);
+    vec3 col = vec3(1.,.74,.46) * (light * (.48 + .39 * stream) + .31 * ray);
+    col += vec3(1.,.95,.86) * exp(-flare * 18.0);
+    col += vec3(.16,.12,.08) * exp(-flare * 1.25);
     return col * smoothstep(.94,1.0,r) * (1.0 - smoothstep(3.,4.,r));
 }
 

@@ -919,7 +919,7 @@ namespace MindSim
             if (s <= 0.001f) return;
             float p = (MathF.Sin(viewTime * 1.3f) * 0.08f + mindPulse * 0.35f) * s;
             var o = wobble[0];
-            Raylib.DrawSphereEx(o, 2.0f * s + p, 40, 48, new Color(255, 235, 193, 255));
+            Raylib.DrawSphereEx(o, 2.0f * s + p, 40, 48, new Color(255, 243, 220, 255));
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
             Radiance(corona, o, (2 * s + p) * 8, Color.White);
@@ -930,7 +930,7 @@ namespace MindSim
             {
                 Rlgl.PushMatrix();
                 Rlgl.Rotatef(viewTime * (8 + k * 5), k == 1 ? 1 : 0, 1, k == 2 ? 1 : 0);
-                Raylib.DrawCircle3D(o, (3.2f + k * 0.5f) * s, Vector3.UnitX, 90, new Color(255, 220, 170, (int)(110 * rings)));
+                Raylib.DrawCircle3D(o, (3.2f + k * 0.5f) * s, Vector3.UnitX, 90, new Color(255, 238, 210, (int)(110 * rings)));
                 Rlgl.PopMatrix();
             }
             if (s > 0.9f) DrawMindAura(o, s);
@@ -948,11 +948,11 @@ namespace MindSim
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
             float breath = 0.5f + 0.5f * MathF.Sin(t * 0.55f);
-            Radiance(corona, o, s * (17 + breath), Alpha(Gold, .16f));
+            Radiance(corona, o, s * (17 + breath), Alpha(new Color(255, 242, 222, 255), .16f));
             // A soft wave about every seven seconds.
             float wave = t % 7f / 2.8f;
             if (wave < 1)
-                Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 225, 185, (int)(22 * MathF.Pow(1 - wave, 2))));
+                Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * MathF.Pow(1 - wave, 2))));
             for (int k = 0; k < 18; k++)
             {
                 float radius = 2.6f + 1.1f * Hash(k, 60), speed = (0.18f + 0.25f * Hash(k, 61)) * (k % 2 == 0 ? 1 : -1);
@@ -962,8 +962,8 @@ namespace MindSim
                 var tilt = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, axis) + new Vector3(0.001f, 0, 0)), MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.UnitY, axis), -1, 1)));
                 var p = o + Vector3.Transform(flat, tilt);
                 float twinkle = 0.35f + 0.65f * MathF.Max(0, MathF.Sin(t * (0.7f + Hash(k, 65)) + k * 1.9f));
-                Raylib.DrawSphereEx(p, 0.045f, 5, 5, new Color(255, 240, 215, (int)(200 * twinkle)));
-                Raylib.DrawSphereEx(p, 0.16f, 6, 6, new Color(255, 210, 160, (int)(30 * twinkle)));
+                Raylib.DrawSphereEx(p, 0.045f, 5, 5, new Color(255, 246, 232, (int)(200 * twinkle)));
+                Raylib.DrawSphereEx(p, 0.16f, 6, 6, new Color(255, 232, 200, (int)(30 * twinkle)));
             }
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
@@ -1023,7 +1023,7 @@ namespace MindSim
 
         static readonly Color Gold = new(255, 225, 190, 255), Ivory = new(235, 235, 245, 255), Gray = new(170, 175, 200, 255),
                               Dim = new(130, 135, 165, 255), Blue = new(140, 210, 255, 255);
-        const float Margin = 14, Gap = 12, LeftWidth = 330, RightWidth = 432, ButtonWidth = 432, ButtonHeight = 178;
+        const float Margin = 14, Gap = 12, LeftWidth = 330, RightWidth = 432, ButtonWidth = 432, ButtonHeight = 150;
 
         int Pixel(float size) => Math.Max(6, (int)MathF.Round(size * ui));
 
@@ -1526,37 +1526,75 @@ namespace MindSim
         void DrawButtonBar(float x, float y)
         {
             Panel(x, y, ButtonWidth, ButtonHeight);
-            Text(L("Geschwindigkeit", "Speed"), x + 14, y + 6, 14, Gray);
-            if (Button(x + ButtonWidth - 152, y + 3, 138, 22, L("Ausblenden  ·  Tab", "Hide UI  ·  Tab"))) cleanView = true;
-            string value = SpeedText;
-            Text(value, x + 121, y + 6, 14, paused ? Gold : Aqua);
-            VolumeSlider(x + 201, y + 14, 65);
-            if (Button(x + 14, y + 28, 70, 28, paused ? L("Weiter", "Play") : "Pause", paused)) paused = !paused;
-            // "Normal" sets the speed back to 1×.
-            if (Button(x + 90, y + 28, 70, 28, "Normal")) { speed = SpeedDefault; paused = false; }
-            if (Button(x + 166, y + 28, 30, 28, "−")) { speed = Math.Max(SpeedMin, speed / SpeedStep); paused = false; }
-            SpeedSlider(x + 210, y + 38, ButtonWidth - 210 - 58);
-            if (Button(x + ButtonWidth - 44, y + 28, 30, 28, "+")) { speed = Math.Min(SpeedMax, speed * SpeedStep); paused = false; }
+            // Row 1: speed with pause/play before and reset to 1× behind the slider, then the volume.
+            Text(L("Geschwindigkeit", "Speed"), x + 14, y + 8, 14, Gray);
+            Text(SpeedText, x + 121, y + 8, 14, paused ? Gold : Aqua);
+            if (IconButton(x + 164, y + 4, paused ? Icon.Play : Icon.Pause, paused, paused ? L("Weiter", "Play") : "Pause")) paused = !paused;
+            SpeedSlider(x + 202, y + 12, 76);
+            if (IconButton(x + 288, y + 4, Icon.Reset, false, L("Normal (1×)", "Normal (1×)"))) { speed = SpeedDefault; paused = false; }
+            VolumeSlider(x + 353, y + 16, 65);
 
-            if (Button(x + 14, y + 66, 130, 28, L("Neue Realität", "New reality"))) NewReality();
+            if (Button(x + 14, y + 38, 130, 28, L("Neue Realität", "New reality"))) NewReality();
             bool youActive = selected?.Reality.IsThis == true;
-            if (Button(x + 151, y + 66, 130, 28, L("Meine Realität", "My reality"), youActive))
+            if (Button(x + 151, y + 38, 130, 28, L("Meine Realität", "My reality"), youActive))
             {
                 SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
             }
-            if (Button(x + 288, y + 66, 130, 28, L("Übersicht", "Overview")))
+            if (Button(x + 288, y + 38, 130, 28, L("Übersicht", "Overview")))
             {
                 selected = null; selectedBall = null; zoomTarget = 95;
             }
 
             // The language button names the language you switch to.
-            if (Button(x + 14, y + 102, 110, 28, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (Button(x + 131, y + 102, 84, 28, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (Button(x + 222, y + 102, 84, 28, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (Button(x + 313, y + 102, 105, 28, L("Hilfe", "Help"), help)) help = !help;
+            if (Button(x + 14, y + 74, 110, 28, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
+            if (Button(x + 131, y + 74, 84, 28, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (Button(x + 222, y + 74, 84, 28, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (Button(x + 313, y + 74, 105, 28, L("Hilfe", "Help"), help)) help = !help;
 
-            if (Button(x + 14, y + 138, 199, 28, L("Die Thesen", "The theses"))) ToggleTheses();
-            if (Button(x + 219, y + 138, 199, 28, L("Der Beweis", "The proof"))) proof = true;
+            if (Button(x + 14, y + 110, 130, 28, L("Die Thesen", "The theses"))) ToggleTheses();
+            if (Button(x + 151, y + 110, 130, 28, L("Der Beweis", "The proof"))) proof = true;
+            if (Button(x + 288, y + 110, 130, 28, L("Ausblenden · Tab", "Hide UI · Tab"))) cleanView = true;
+        }
+
+        enum Icon { Pause, Play, Reset }
+
+        /// <summary>A small clickable symbol without a frame (like the sound bars); the hint shows on hover.</summary>
+        bool IconButton(float x, float y, Icon icon, bool active, string hint)
+        {
+            var f = new Rectangle(x, y, 26, 24);
+            uiAreasNew.Add(f);
+            bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
+            if (hovered)
+            {
+                pointerHand = true;
+                Raylib.DrawRectangleRounded(f, .48f, 6, new Color(39, 67, 93, 255));
+            }
+            var c = hovered ? Color.White : active ? Gold : Aqua;
+            float cx = x + 13, cy = y + 12;
+            switch (icon)
+            {
+                case Icon.Pause:
+                    Raylib.DrawRectangleRec(new Rectangle(cx - 5, cy - 6, 3.5f, 12), c);
+                    Raylib.DrawRectangleRec(new Rectangle(cx + 1.5f, cy - 6, 3.5f, 12), c);
+                    break;
+                case Icon.Play:
+                    Raylib.DrawTriangle(new Vector2(cx - 4, cy - 7), new Vector2(cx - 4, cy + 7), new Vector2(cx + 7, cy), c);
+                    break;
+                case Icon.Reset:
+                    // An open circle with an arrowhead: back to the start.
+                    Raylib.DrawRing(new Vector2(cx, cy), 4.5f, 6.5f, 60, 360, 36, c);
+                    Raylib.DrawTriangle(new Vector2(cx + 1, cy - 9.5f), new Vector2(cx + 1, cy - 1.5f), new Vector2(cx + 6.5f, cy - 5.5f), c);
+                    break;
+            }
+            if (hovered)
+            {
+                float w = TextWidth(hint, 14) + 22, hx = x + 13 - w / 2, hy = y - 34;
+                Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, new Color(14, 17, 38, 245));
+                Text(hint, hx + 11, hy + 5, 14, Ivory);
+            }
+            bool clicked = Clicked(f);
+            if (clicked) audio.Play(Sfx.Click);
+            return clicked;
         }
 
         /// <summary>Right: the selected reality. The history fills the space down to the buttons.</summary>
