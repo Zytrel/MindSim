@@ -36,6 +36,9 @@ record Physics(
 
 enum Kind { Good, Bad, Signal }
 
+record Moment(int Time, Txt Text, double Strength, bool Good);
+record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak);
+
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
 record Result(Txt Reality, Txt LifePath, int SubjectiveTime, double Insight,
@@ -94,6 +97,9 @@ class Reality
     public double Fixation { get; private set; }  // 0..1
     public int NightMode { get; private set; }      // remaining sections in night mode
     public Premonition? Premonition { get; set; }
+    // Unlike the short log, the life track contains only experiences, with no back-reference.
+    public List<Moment> Moments { get; } = new();
+    public int Peak { get; private set; }
     public List<Entry> History { get; } = new();
 
     Txt coreExperience = new("noch keine", "none yet");
@@ -228,7 +234,8 @@ class Reality
         if (!IsThis) Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
         Insight += strength;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
-        if (strength > strongest) { strongest = strength; coreExperience = text; }
+        if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
+        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good));
         Report(good ? Kind.Good : Kind.Bad, text);
     }
 
@@ -269,6 +276,7 @@ class Mind
     public double NewRealityIn { get; private set; }
 
     public List<Reality> Active { get; } = new();
+    public List<MemoryStar> Archive { get; } = new();
     public List<Result> Results { get; } = new();
     public List<Entry> Log { get; } = new();
     public int FeedbackCount { get; private set; }
@@ -351,6 +359,11 @@ class Mind
                 Active.Remove(i);
                 clock.Remove(i); account.Remove(i);   // nothing may stay behind for a finished reality
                 Results.Add(i.Result());
+                if (i.Moments.Count > 0)
+                {
+                    Archive.Insert(0, new(Results[^1], i.Physics.Hue, i.Moments, i.Peak));
+                    if (Archive.Count > 24) Archive.RemoveAt(24);
+                }
                 Completed?.Invoke(i);
                 // When your own reality has found its result, a new one begins. You take your mindset with you.
                 if (i.IsThis) StartThis(i.Mindset);

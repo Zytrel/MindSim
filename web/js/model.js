@@ -47,6 +47,7 @@ export class Reality {
     this.goodCount = 0; this.badCount = 0; this.fixation = 0; this.nightMode = 0;
     this.premonition = null; this.history = [];
     this.coreExperience = txt('noch keine', 'none yet'); this.strongest = 0;
+    this.moments = []; this.peak = 0;
     this.sleepRest = 0; this.awakeSinceSleep = 0; this.feedbackRest = 0;
     this.goodSinceSleep = 0; this.badSinceSleep = 0; this.insightSinceSleep = 0;
     this.lastFeedback = null;
@@ -154,7 +155,8 @@ export class Reality {
     if (!this.isThis) this.mindset = clamp(this.mindset + (good ? 0.03 : -0.03) * strength + (rnd() - 0.5) * 0.06, -1, 1);
     this.insight += strength;
     this.fixation = clamp(this.fixation + (good ? -0.25 : 0.2) + (this.mindset < -0.3 ? 0.1 : 0), 0, 1);
-    if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; }
+    if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; this.peak = this.moments.length; }
+    this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good });
     this.say(good ? Kind.Good : Kind.Bad, text);
   }
 
@@ -185,7 +187,7 @@ export class Mind {
   constructor() {
     this.clock = new Map(); this.account = new Map();   // every reality gets computation time at its own rhythm
     this.number = 1; this.newRealityIn = 0;
-    this.active = []; this.results = []; this.log = [];
+    this.active = []; this.results = []; this.archive = []; this.log = [];
     this.feedbackCount = 0; this.aborts = 0;
     this.maxActive = 14;
     this.equilibrium = 10;   // around this many realities the mind settles
@@ -242,7 +244,13 @@ export class Mind {
       if (i.state === State.Completed) {
         this.active.splice(this.active.indexOf(i), 1);
         this.clock.delete(i); this.account.delete(i);   // nothing may stay behind for a finished reality
-        this.results.push(i.result());
+        const life = i.result();
+        this.results.push(life);
+        // Keep only the most recent complete tracks, without retaining any live realities.
+        if (i.moments.length) {
+          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak });
+          if (this.archive.length > 24) this.archive.pop();
+        }
         this.onCompleted?.(i);
         // When your own reality has found its result, a new one begins. You take your mindset with you.
         if (i.isThis) this.startThis(i.mindset);

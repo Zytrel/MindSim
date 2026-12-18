@@ -1,0 +1,102 @@
+import motifs from '../dreams.json' with { type: 'json' };
+import { THREE, clamp, smooth } from './gfx.js';
+import { State } from './model.js';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+function picture(reality, event) {
+  if (reality.alien) return motifs.alien;
+  const text = event.text.en.toLowerCase();
+  return Object.values(motifs).find(m => m.words.some(word => text.includes(word))) ?? (event.good ? motifs.bloom : motifs.moon);
+}
+
+// One short gesture for a strong new event, even when several arrive in a single frame.
+export function updateFigure(b, dt) {
+  const life = b.reality, events = life.moments;
+  b.figureAge += dt;
+  if (life.state !== State.Awake) b.figureFade = Math.max(0, b.figureFade - dt * 2);
+  if (b.seenMoments === events.length) return;
+  let strongest = events[b.seenMoments];
+  for (let j = b.seenMoments + 1; j < events.length; j++)
+    if (events[j].strength > strongest.strength) strongest = events[j];
+  b.seenMoments = events.length;
+  if (life.state !== State.Awake || b.figureAge < 12 || strongest.strength < .73 || reduced.matches) return;
+  b.figure = picture(life, strongest).points;
+  b.figureAge = 0;
+  b.figureFade = 1;
+}
+
+// Camera basis columns orient the shallow curve of the motif. The particle physics keeps running.
+const point = new THREE.Vector3(), target = new THREE.Vector3();
+export function drawParticles(scene, b) {
+  const i = b.reality, P = b.position, age = b.figureAge;
+  const dot = i.hasPhases && i.phase === 0 ? .09 : .12;
+  const active = age < 4.4 && b.figureFade > 0;
+  // A shared sway keeps the silhouette intact. A smaller wave travels across it.
+  const beat = active ? age * 2.85 + b.phase : 0;
+  const angle = .12 * Math.sin(beat);
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const drift = .085 * Math.sin(beat * .75);
+  const lift = .24 + .06 * Math.cos(beat * 1.5);
+  const spacing = .088 + .003 * Math.sin(beat);
+  for (let k = 0; k < 36; k++) {
+    const scale = b.returning ? 1 : clamp(b.grown - k, 0, 1);
+    if (scale <= .02) continue;
+    const tint = scene.particleColor(b, k);
+    point.fromArray(b.particles, k * 3);
+    if (active && k * 2 < b.figure.length) {
+      const t = age - .045 * (k % 5);
+      const blend = smooth(clamp(t / 1.08, 0, 1)) * smooth(clamp((4.2 - t) / 1.28, 0, 1)) * b.figureFade;
+      const x = spacing * b.figure[k*2], y = spacing * b.figure[k*2+1];
+      const wave = beat * 1.55 - 3.1*x + .75*y;
+      const z = .34 - .22*(x*x+y*y) + .09*Math.cos(wave);
+      target.set(drift + c*x - s*y, lift + s*x + c*y + .058*Math.sin(wave), z).applyQuaternion(scene.camera.quaternion);
+      point.lerp(target, blend);
+      for (let channel = 0; channel < 3; channel++) tint[channel] += (.95 - tint[channel]) * .28 * blend * b.light;
+    }
+    point.multiplyScalar(b.size).add(P);
+    scene.beads.add(point.x, point.y, point.z, dot * b.size * scale, tint[0], tint[1], tint[2], 1);
+  }
+}
+
+// Begin with the strongest impression. Then revisit the recent past in reverse.
+function dreamAt(b, step) {
+  const { moments, peak } = b.reality, n = moments.length;
+  return moments[step === 0 ? peak : n - 1 - (step - 1) % n];
+}
+
+export function updateDream(b, dt) {
+  b.dreamTime = b.sleep > 0 ? (b.dreamTime ?? 0) + dt : 0;
+  // Match the desktop's five-second dream followed by six quiet seconds.
+  const elapsed = b.dreamTime - (.7 + .65 * b.phase);
+  const at = elapsed % 11;
+  b.dreamLight = smooth(clamp(Math.min(at, 5 - at) / 1.25, 0, 1));
+  b.dream = b.dreamLight > 0 && b.reality.moments.length ? dreamAt(b, Math.floor(elapsed / 11)) : null;
+}
+
+export function drawDream(scene, b, radius) {
+  if (!b.dream || scene.view.distance > 90 || b.returning) return;
+  const alpha = .46 * b.dreamLight * b.sleep * smooth(clamp((90 - scene.view.distance) / 55, 0, 1));
+  if (alpha < .01) return;
+  const t = b.dreamTime;
+  const axis = i => new THREE.Vector3().setFromMatrixColumn(scene.camera.matrixWorld, i);
+  const right = axis(0), up = axis(1);
+  const center = b.position.clone().addScaledVector(up, radius * (.21 + .035 * Math.sin(t * 1.3))).addScaledVector(axis(2), radius * .24);
+  const event = b.dream, shape = picture(b.reality, event);
+  const tint = event.good ? [1,.86,.61] : [.61,.8,1];
+  const scale = .76 * radius * (.061 + .009 * event.strength) * (1 + .045 * Math.sin(t + b.phase));
+  const p = new THREE.Vector3(), prev = new THREE.Vector3();
+  for (const path of shape.paths) {
+    for (let j = 0; j < path.length; j += 2) {
+      const x = path[j], y = path[j + 1];
+      p.copy(center).addScaledVector(right, scale * (x + .24 * Math.sin(.94*t + y*.38))).addScaledVector(up, scale * (y + .22 * Math.cos(t + x*.41)));
+      if (j) scene.additiveLines.add(prev.x,prev.y,prev.z,p.x,p.y,p.z,...tint,.88*alpha);
+      if (!j || x !== path[0] || y !== path[1]) {
+        const size = scale * (1.9 + .48 * Math.sin(2*t+x+y));
+        scene.additiveDots.add(p.x,p.y,p.z,size,...tint,alpha);
+        scene.additiveDots.add(p.x,p.y,p.z,size*.49,1,1,1,alpha);
+      }
+      prev.copy(p);
+    }
+  }
+}

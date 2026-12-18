@@ -7,11 +7,15 @@ partial class View
 {
     RenderTexture2D sky, corona, glass, pearl, mist;
 
+    Shader beadShader;
+    Texture2D beadQuad;
+
     void BakeAtmosphere()
     {
         using var source = new StreamReader(typeof(View).Assembly.GetManifestResourceStream("atmosphere.glsl")!);
+        string code = source.ReadToEnd();
         var shader = Raylib.LoadShaderFromMemory(null!, "#version 330\nin vec2 fragTexCoord; out vec4 finalColor;\n"
-            + source.ReadToEnd() + "\nvoid main(){finalColor=bake(vec2(fragTexCoord.x,1.0-fragTexCoord.y));}");
+            + code + "\nvoid main(){finalColor=bake(vec2(fragTexCoord.x,1.0-fragTexCoord.y));}");
         int layer = Raylib.GetShaderLocation(shader, "layer");
         if (layer < 0) return; // Keep the plain star field on older graphics drivers.
         var white = Raylib.GenImageColor(2, 2, Color.White);
@@ -37,13 +41,23 @@ partial class View
         glass = Bake(512, 512, 2);
         pearl = Bake(512, 512, 3);
         mist = Bake(256, 256, 4);
-        Raylib.UnloadTexture(quad);
         Raylib.UnloadShader(shader);
+
+        beadShader = Raylib.LoadShaderFromMemory(null!, "#version 330\n#define BEAD\nin vec2 fragTexCoord; in vec4 fragColor; out vec4 finalColor;\n"
+            + code + "\nvoid main(){finalColor=bead(fragTexCoord,fragColor.rgb);}");
+        if (beadShader.Id == Rlgl.GetShaderIdDefault()) beadShader = default;
+        if (beadShader.Id != 0) beadQuad = quad;
+        else Raylib.UnloadTexture(quad);
     }
 
     void CloseAtmosphere()
     {
         if (sky.Id == 0) return;
+        if (beadShader.Id != 0)
+        {
+            Raylib.UnloadShader(beadShader);
+            Raylib.UnloadTexture(beadQuad);
+        }
         Raylib.UnloadRenderTexture(sky);
         Raylib.UnloadRenderTexture(corona);
         Raylib.UnloadRenderTexture(glass);

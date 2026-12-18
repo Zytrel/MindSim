@@ -38,7 +38,7 @@ export class Overlay {
   draw(dt) {
     const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
     // The labels in the scene fade with the interface (Hide UI) and under the theses and the proof.
-    const labelsOn = v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden');
+    const labelsOn = v.distance < 135 && v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden');
     this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
     if (this.labelFade > 0) {
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
@@ -91,8 +91,8 @@ export class Overlay {
     this.nameplates(c, right);
   }
 
-  // Reserve the projected circles and visible panels. Prefer the selected reality,
-  // then the current life and nearby worlds. A short name beats overlapping text.
+  // As in Gui/Interface.cs, keep a caption on its current side while it fits.
+  // Fade out at the old anchor before choosing a new one across the sphere.
   nameplates(c, right) {
     const v = this.view, w = this.w / v.ui, h = this.h / v.ui;
     const occupied = [...(v.panels.bounds || [])];
@@ -107,45 +107,89 @@ export class Overlay {
       const circle = this.circle(b, right);
       if (!circle) continue;
       const i = b.reality, focus = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
-      visible.push({ ...circle, i, focus, priority: focus ? 2 : i.isThis ? 1 : 0 });
+      const plate = b.plate ??= { level: 0 };
+      const priority = (focus ? 4 : 0) + (i.isThis ? 2 : 0) + (plate.level > 0 ? 1 : 0);
+      visible.push({ ...circle, b, focus, priority, plate });
       reserve(circle.m, circle.r);
     }
     visible.sort((a, b) => b.priority - a.priority || b.r - a.r);
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
-    const caption = (p, radius, title, tint, detail, stage) => {
-      if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) return;
-      const lines = [title, detail, stage].filter(Boolean);
-      const widths = lines.map((s, j) => this.width(c, (j ? '13px ' : '15px ') + FONT, s));
-      while (lines.length) {
-        const width = Math.max(...widths) + 18, height = 26 + (lines.length - 1) * 16;
-        const x = clamp(p.x - width / 2, 5, w - width - 5);
-        for (const y of [p.y - radius - height - 12, p.y + radius + 12]) {
-          if (y < 6 || y + height > h - 6 || width > w - 10) continue;
-          if (occupied.some(f => x < f.x + f.w && x + width > f.x && y < f.y + f.h && y + height > f.y)) continue;
-          occupied.push({ x: x - 3, y: y - 3, w: width + 6, h: height + 6 });
-          c.fillStyle = 'rgba(7,18,35,.81)'; c.beginPath(); c.roundRect(x, y, width, height, 7); c.fill();
-          lines.forEach((s, j) => {
-            c.font = (j ? '13px ' : '15px ') + FONT;
-            c.fillStyle = [tint, '#aaafc8', '#ffe1be'][j]; c.fillText(s, x + width / 2, y + 13 + j * 16);
-          });
-          return;
+    const opacity = c.globalAlpha;
+    const titleFont = '15px ' + FONT, smallFont = '13px ' + FONT;
+    const caption = (plate, p, radius, title, tint, detail, stage) => {
+      const elapsed = v.viewTime - (plate.last ?? 0);
+      const dt = clamp(elapsed, 0, .1);
+      if (elapsed > .25) plate.level = 0;
+      plate.last = v.viewTime;
+      const pinned = plate.level > 0;
+      const titleWidth = this.width(c, titleFont, title) + 18;
+      const detailWidth = detail ? this.width(c, smallFont, detail) + 18 : 0;
+      const stageWidth = stage ? this.width(c, smallFont, stage) + 18 : 0;
+      let width = plate.width, height = plate.height, fits = false;
+      if (p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) {
+        for (let lines = stage ? 3 : detail ? 2 : 1; lines > 0 && !fits; lines--) {
+          const bw = Math.max(titleWidth, lines >= 2 ? detailWidth : 0, lines === 3 ? stageWidth : 0);
+          const bh = 26 + (lines - 1) * 16;
+          if (bw > w - 10) continue;
+          const x = clamp(p.x - bw / 2, 5, w - bw - 5);
+          const gap = pinned && lines <= plate.lines ? -1 : 4;
+          for (let attempt = 0; attempt < (pinned ? 1 : 2); attempt++) {
+            const below = pinned ? plate.below : attempt === 1;
+            const y = below ? p.y + radius + 12 : p.y - radius - bh - 12;
+            if (y < 6 + gap || y + bh > h - 6 - gap) continue;
+            if (occupied.some(f => x-gap < f.x+f.w && x+bw+gap > f.x && y-gap < f.y+f.h && y+bh+gap > f.y)) continue;
+            occupied.push({ x: x-3, y: y-3, w: bw+6, h: bh+6 });
+            plate.below = below;
+            plate.lines = lines;
+            width = bw;
+            height = bh;
+            fits = true;
+            break;
+          }
         }
-        lines.pop(); widths.pop();
       }
+      plate.level = clamp(plate.level + dt * (fits ? 5 : -7), -.35, 1);
+      if (plate.level <= 0 || titleWidth > w - 10) return;
+      const ease = 1 - Math.exp(-17 * dt);
+      plate.width = clamp(pinned ? plate.width + (width - plate.width) * ease : width, titleWidth, w - 10);
+      plate.height = pinned ? plate.height + (height - plate.height) * ease : height;
+      if (fits && plate.lines >= 2) plate.detail = detail;
+      if (fits && plate.lines === 3) plate.stage = stage;
+
+      // A subpixel filter with bounded lag keeps captions attached during a fast turn.
+      const follow = (old, value) => pinned ? value + clamp((old-value) * Math.exp(-32*dt), -4, 4) : value;
+      plate.x = follow(plate.x, p.x);
+      plate.y = follow(plate.y, p.y + (plate.below ? 1 : -1) * (radius + 12));
+      const x = clamp(plate.x - plate.width / 2, 5, w - plate.width - 5);
+      const y = plate.y - (plate.below ? 0 : plate.height);
+      const mid = x + plate.width / 2;
+      const alpha = opacity * smooth(plate.level);
+      c.globalAlpha = alpha;
+      c.fillStyle = 'rgba(7,18,35,.81)'; c.beginPath(); c.roundRect(x, y, plate.width, plate.height, 7); c.fill();
+      c.font = titleFont; c.fillStyle = tint; c.fillText(title, mid, y + 13);
+      const extra = (text, row, color) => {
+        const room = Math.min(plate.height - 26 - (row-1)*16, plate.width - this.width(c, smallFont, text));
+        if (room <= 0) return;
+        c.globalAlpha = alpha * smooth(Math.min(1, room / 16));
+        c.font = smallFont; c.fillStyle = color; c.fillText(text, mid, y + 13 + row * 16);
+      };
+      if (plate.height > 26.5) extra(plate.detail, 1, '#aaafc8');
+      if (plate.height > 42.5) extra(plate.stage, 2, '#ffe1be');
     };
-    if (core) caption(origin, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be');
-    for (const { m, r, i, focus } of visible) {
+    if (core) caption(this.mindPlate ??= { level: 0 }, origin, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be');
+    for (const { m, r, b, focus, plate } of visible) {
+      const i = b.reality;
       const extra = i.state !== State.Awake || i.nightMode > 0 ? ' · ' + stateWord(i) : '';
       const phase = i.hasPhases ? ' · ' + str(i.phaseName) : '';
       const cycle = L('Zyklus', 'Cycle') + ' ' + i.subjectiveTime + '/' + i.physics.lifespan + phase;
-      const stage = focus && i.hasPhases ? str(i.stage) : '';
-      caption(m, r * 1.12, str(i.name) + extra, focus ? '#70e1de' : i.isThis ? '#8cd2ff' : '#ebebf5',
-        focus || r > 25 ? cycle : '', stage);
+      const dream = focus && i.resting && b.dreamLight > .25 && b.dream;
+      const stage = dream ? L('Traum · ', 'Dream · ') + str(dream.text) : focus && i.hasPhases ? str(i.stage) : '';
+      caption(plate, m, r * 1.12, str(i.name) + extra, focus ? '#70e1de' : i.isThis ? '#8cd2ff' : '#ebebf5',
+        focus || r > (plate.lines >= 2 ? 23 : 27) ? cycle : '', stage);
     }
     c.restore();
   }
 
-  /** Width of a text; remembered, because the same names are measured in every frame. */
   width(c, font, text) {
     const key = font + '|' + text, cache = this.widths ??= new Map();
     let w = cache.get(key);

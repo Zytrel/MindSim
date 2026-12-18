@@ -1,5 +1,6 @@
 :root {
   --ui: 1;
+  --dock-height: 162px;
   --gold: #ffe1be; --ivory: #ebebf5; --gray: #aaafc8; --dim: #8287a5; --blue: #8cd2ff;
   --panel: rgba(10, 19, 37, .935); --aqua: #70e1de; --frame: #304764; --ink: #071223;
 }
@@ -95,8 +96,9 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 #helpLines div { font-size: 15px; line-height: 20px; margin-bottom: 2px; }
 #helpHide { margin-top: 8px; font-size: 14px; }
 
-#log { left: calc(50% - 51px); bottom: 14px; transform: translateX(-50%); width: 780px; max-width: calc(100% - 330px - 432px - 60px);
-  display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; max-height: 152px; padding: 9px 12px; font-size: 15px; line-height: 19px; }
+#log { left: 356px; right: 458px; bottom: 14px; height: var(--dock-height);
+  display: grid; align-items: center; padding: 0 12px; font-size: 15px; line-height: 22px; }
+#logLines { display: flex; flex-direction: column; justify-content: flex-end; height: 6lh; overflow: hidden; }
 #log[hidden] { display: none; }
 /* New lines (log, the minds' interactions, the list of realities) fade in; see fresh() in ui.js. */
 @keyframes appear { from { opacity: 0; } }
@@ -133,7 +135,7 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 #side .hist div { font-size: 14px; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #side .pnum { color: var(--dim); display: inline-block; min-width: 26px; text-align: right; margin-right: 6px; }
 
-#buttons { position: static; padding: 8px 14px 12px; flex: none; }
+#buttons { position: static; height: var(--dock-height); padding: 8px 14px 12px; flex: none; }
 #buttons .row { display: flex; gap: 7px; margin-top: 8px; align-items: center; }
 #buttons .row.speed { margin-top: 0; gap: 6px; }
 /* The multiplier behind the slider is also the button back to 1×. */
@@ -247,7 +249,8 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #right { width: min(432px, 96%); top: auto; bottom: 10px; right: 2%; }
   #side { flex: none; max-height: min(40cqh, 100cqh - 285px); }
   #side.empty { display: none; }
-  #buttons { padding: 6px 8px 10px; }
+  #buttons { height: auto; padding: 6px 8px 10px; }
+  #log { display: none; }
   #buttons .row { gap: 4px; margin-top: 5px; }
   #buttons .btn { padding-inline: 3px; }
   #buttons .row.speed { gap: 3px; }

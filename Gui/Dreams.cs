@@ -1,0 +1,134 @@
+using System.Numerics;
+using System.Text.Json;
+using Raylib_cs;
+using static System.MathF;
+
+namespace MindSim;
+
+partial class View
+{
+    // One point map for both renderers. Only the image clock runs during sleep.
+    sealed record Motif(string[] Words, int[][] Paths, int[] Points);
+    static readonly Dictionary<string, Motif> motifs = ReadMotifs();
+    static Dictionary<string, Motif> ReadMotifs()
+    {
+        using var stream = typeof(View).Assembly.GetManifestResourceStream("dreams.json")!;
+        using var data = JsonDocument.Parse(stream);
+        return data.RootElement.EnumerateObject().ToDictionary(item => item.Name, item =>
+            new Motif(item.Value.GetProperty("words").EnumerateArray().Select(w => w.GetString()!).ToArray(),
+                item.Value.GetProperty("paths").EnumerateArray().Select(p => p.EnumerateArray().Select(n => n.GetInt32()).ToArray()).ToArray(),
+                item.Value.GetProperty("points").EnumerateArray().Select(n => n.GetInt32()).ToArray()));
+    }
+
+    static Motif Picture(Reality reality, Moment e)
+    {
+        if (reality.Alien) return motifs["alien"];
+        string text = e.Text.En.ToLowerInvariant();
+        return motifs.Values.FirstOrDefault(m => m.Words.Any(text.Contains)) ?? motifs[e.Good ? "bloom" : "moon"];
+    }
+
+    // One short gesture for a strong new event, even when several arrive in a single frame.
+    static void UpdateFigure(Bubble b, float dt)
+    {
+        var life = b.Reality;
+        b.FigureAge += dt;
+        if (life.State != State.Awake) b.FigureFade = Max(0, b.FigureFade - dt * 2);
+        if (b.SeenMoments == life.Moments.Count) return;
+        var strongest = life.Moments[b.SeenMoments];
+        for (int j = b.SeenMoments + 1; j < life.Moments.Count; j++)
+            if (life.Moments[j].Strength > strongest.Strength) strongest = life.Moments[j];
+        b.SeenMoments = life.Moments.Count;
+        if (life.State != State.Awake || b.FigureAge < 12f || strongest.Strength < .73) return;
+        b.Figure = Picture(life, strongest).Points;
+        b.FigureAge = 0;
+        b.FigureFade = 1;
+    }
+
+    // Blend only the displayed positions. Gravity, collisions and velocities continue underneath.
+    void DrawParticles(Bubble b, Vector3 front, Vector3 right, Vector3 up)
+    {
+        float dot = b.Reality.HasPhases && b.Reality.Phase == 0 ? .045f : .06f;
+        float age = b.FigureAge;
+        bool active = age < 4.4f && b.FigureFade > 0;
+        // A shared sway keeps the silhouette intact. A smaller wave travels across it.
+        float beat = active ? age * 2.85f + b.Phase : 0;
+        float angle = .12f * Sin(beat);
+        float c = Cos(angle), s = Sin(angle);
+        float drift = .085f * Sin(beat * .75f);
+        float lift = .24f + .06f * Cos(beat * 1.5f);
+        float spacing = .088f + .003f * Sin(beat);
+        for (int k = 0; k < b.Particles.Length; k++)
+        {
+            float scale = b.Returning ? 1 : ParticleScale(b, k);
+            if (scale <= .02f) continue;
+            var p = b.Particles[k];
+            var tint = ParticleColor(b, k);
+            if (active && k * 2 < b.Figure.Length)
+            {
+                float t = age - .045f * (k % 5);
+                float blend = Smooth(Math.Clamp(t / 1.08f, 0, 1)) * Smooth(Math.Clamp((4.2f - t) / 1.28f, 0, 1)) * b.FigureFade;
+                float x = spacing * b.Figure[k*2], y = spacing * b.Figure[k*2+1];
+                float wave = beat * 1.55f - 3.1f*x + .75f*y;
+                float z = .34f - .22f*(x*x+y*y) + .09f*Cos(wave);
+                var target = right*(drift + c*x - s*y) + up*(lift + s*x + c*y + .058f*Sin(wave)) + front*z;
+                p = Vector3.Lerp(p, target, blend);
+                tint = Mix(tint, Ivory, .28f * blend * b.Light);
+            }
+            var center = b.Position + p * b.Size;
+            float radius = dot * b.Size * scale;
+            if (beadShader.Id != 0)
+                Raylib.DrawBillboardPro(camera, beadQuad, new Rectangle(0, 0, 2, 2), center, up,
+                    new Vector2(2 * radius), new Vector2(radius), 0, tint);
+            else
+                Raylib.DrawSphereEx(center, radius, 4, 5, tint);
+        }
+    }
+
+    static Moment DreamAt(Bubble b, int step)
+    {
+        var i=b.Reality;
+        int n=i.Moments.Count;
+        return i.Moments[step==0 ? i.Peak : (n-1-(step-1)%n)];
+    }
+
+    static void UpdateDream(Bubble b, float dt)
+    {
+        // Offset the quiet intervals by the bubble's phase so sleepers do not pulse together.
+        b.DreamTime = b.Sleep > 0 ? b.DreamTime + dt : 0;
+        float elapsed = b.DreamTime - (.7f + .65f * b.Phase);
+        float at = elapsed % 11;
+        b.DreamLight = Smooth(Math.Clamp(MathF.Min(at, 5 - at) / 1.25f, 0, 1));
+        b.Dream = b.DreamLight > 0 && b.Reality.Moments.Count > 0 ? DreamAt(b, (int)(elapsed / 11)) : null;
+    }
+
+    void DrawDream(Bubble b, float radius)
+    {
+        if (b.Dream is not { } e || distance > 90 || b.Returning) return;
+        float alpha = .46f * b.DreamLight * b.Sleep * Smooth(Math.Clamp((90 - distance) / 55, 0, 1));
+        if (alpha < .01f) return;
+        float t = b.DreamTime;
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
+        var up = Vector3.Cross(right, forward);
+        var center = b.Position + radius * (up * (.21f + .035f * Sin(t * 1.3f)) - forward * .24f);
+        var shape = Picture(b.Reality, e);
+        var tint=e.Good ? new Color(255,220,155,255) : new Color(155,205,255,255);
+        float scale=.76f*radius*(.061f+.009f*(float)e.Strength)*(1+.045f*Sin(t+b.Phase));
+        foreach(var path in shape.Paths)
+        {
+            var prev=center;
+            for(int j=0;j<path.Length;j+=2)
+            {
+                float x=path[j],y=path[j+1];
+                var p=center+scale*(right*(x+.24f*Sin(.94f*t+y*.38f))+up*(y+.22f*Cos(t+x*.41f)));
+                if(j>0) Raylib.DrawLine3D(prev,p,Alpha(tint,.88f*alpha));
+                if(j==0 || x!=path[0] || y!=path[1])
+                {
+                    float size=scale*(1.9f+.48f*Sin(2*t+x+y));
+                    Radiance(pearl,p,size,Alpha(tint,alpha));
+                }
+                prev=p;
+            }
+        }
+    }
+}

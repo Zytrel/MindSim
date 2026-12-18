@@ -24,9 +24,11 @@ partial class View
         Raylib.DrawCircleV(Point(.15f), 2.4f, Aqua);
     }
 
-    // Reserve the projected spheres first, then place the most important captions.
-    // If both sides are crowded, drop the secondary text before hiding a caption.
+    // Hold the chosen side while it fits. When blocked, fade out at the old
+    // anchor before looking for a new one, so a title never crosses its sphere.
+    readonly Nameplate mindPlate = new();
     readonly List<Rectangle> occupied = new();
+
     void DrawNameplates()
     {
         occupied.Clear();
@@ -35,7 +37,9 @@ partial class View
         float bottom = LogicalHeight - Margin;
         occupied.Add(new Rectangle(LogicalWidth - Margin - ButtonWidth, bottom - ButtonHeight, ButtonWidth, ButtonHeight));
         occupied.Add(new Rectangle(left, Margin, right - left, 104));
-        if (mind.Log.Count > 0) occupied.Add(new Rectangle(left, bottom - 152, right - left, 152));
+        float logWidth = LogicalWidth - Margin - ButtonWidth - Gap - left;
+        if (mind.Log.Count > 0 && logWidth >= 220)
+            occupied.Add(new Rectangle(left, bottom - ButtonHeight, logWidth, ButtonHeight));
         var origin = OnScreen(wobble[0]);
         float core = Vector2.Distance(origin, OnScreen(wobble[0] + Vector3.Normalize(Vector3.Cross(camera.Position - camera.Target, camera.Up)) * 2));
         void Reserve(Vector2 p, float radius) => occupied.Add(new Rectangle(p.X - radius, p.Y - radius, 2 * radius, 2 * radius));
@@ -44,46 +48,99 @@ partial class View
             Vector3.Dot(b.Position - camera.Position, camera.Target - camera.Position) > 0)
             .Select(b => (Bubble: b, Circle: ScreenCircle(b)))
             .OrderByDescending(a => a.Bubble == selected || a.Bubble.Reality == hoverCard?.Reality)
-            .ThenByDescending(a => a.Bubble.Reality.IsThis).ThenByDescending(a => a.Circle.Radius).ToList();
+            .ThenByDescending(a => a.Bubble.Reality.IsThis)
+            .ThenByDescending(a => a.Bubble.Plate.Level > 0)
+            .ThenByDescending(a => a.Circle.Radius).ToList();
         foreach (var (_, circle) in visible) Reserve(circle.Middle, circle.Radius);
 
-        void Caption(Vector2 center, float radius, string title, Color ink, string detail = "", string stage = "")
+        void Caption(Nameplate plate, Vector2 center, float radius, string title, Color ink, string detail = "", string stage = "")
         {
-            if (center.X < left || center.X > right || center.Y < 0 || center.Y > bottom) return;
-            int lines = stage.Length > 0 ? 3 : detail.Length > 0 ? 2 : 1;
-            for (; lines >= 1; lines--)
+            float dt = Math.Clamp(viewTime - plate.Last, 0, .1f);
+            if (viewTime - plate.Last > .25f) plate.Level = 0;
+            plate.Last = viewTime;
+            bool pinned = plate.Level > 0;
+            float titleWidth = TextWidth(title, 15) + 18;
+            float detailWidth = detail.Length > 0 ? TextWidth(detail, 13) + 18 : 0;
+            float stageWidth = stage.Length > 0 ? TextWidth(stage, 13) + 18 : 0;
+            float width = plate.Width, height = plate.Height;
+            int lines = stageWidth > 0 ? 3 : detailWidth > 0 ? 2 : 1;
+            bool fits = false;
+            if (center.X >= left && center.X <= right && center.Y >= 0 && center.Y <= bottom)
             {
-                float width = MathF.Max(TextWidth(title, 15), MathF.Max(lines >= 2 ? TextWidth(detail, 13) : 0,
-                    lines == 3 ? TextWidth(stage, 13) : 0)) + 18;
-                float height = 26 + (lines - 1) * 16;
-                if (width > right - left) continue;
-                float x = Math.Clamp(center.X - width / 2, left, right - width);
-                if (MathF.Abs(x + width / 2 - center.X) > radius + 16) continue;
-                for (int side = 0; side < 2; side++)
+                for (; lines > 0 && !fits; lines--)
                 {
-                    float y = side == 0 ? center.Y - radius - height - 12 : center.Y + radius + 12;
-                    var box = new Rectangle(x, y, width, height);
-                    if (y < Margin || y + height > bottom || occupied.Any(f => Raylib.CheckCollisionRecs(f, box))) continue;
-                    occupied.Add(new Rectangle(x - 3, y - 3, width + 6, height + 6));
-                    Raylib.DrawRectangleRounded(box, .42f, 6, Alpha(Ink, .81f));
-                    Centered(title, x + width / 2, y + 3, 15, ink);
-                    if (lines >= 2) Centered(detail, x + width / 2, y + 21, 13, Gray);
-                    if (lines == 3) Centered(stage, x + width / 2, y + 37, 13, Gold);
-                    return;
+                    float w = MathF.Max(titleWidth, MathF.Max(lines >= 2 ? detailWidth : 0, lines == 3 ? stageWidth : 0));
+                    float h = 26 + (lines - 1) * 16;
+                    if (w > right - left) continue;
+                    float x = Math.Clamp(center.X - w / 2, left, right - w);
+                    if (MathF.Abs(x + w / 2 - center.X) > radius + 16) continue;
+                    // Newly added lines need more clearance than ones already on screen.
+                    float gap = pinned && lines <= plate.Lines ? -1 : 4;
+                    for (int attempt = 0; attempt < (pinned ? 1 : 2); attempt++)
+                    {
+                        bool below = pinned ? plate.Below : attempt == 1;
+                        float y = below ? center.Y + radius + 12 : center.Y - radius - h - 12;
+                        var test = new Rectangle(x - gap, y - gap, w + 2 * gap, h + 2 * gap);
+                        if (y < Margin + gap || y + h > bottom - gap || occupied.Any(f => Raylib.CheckCollisionRecs(f, test))) continue;
+                        occupied.Add(new Rectangle(x - 3, y - 3, w + 6, h + 6));
+                        plate.Below = below;
+                        plate.Lines = lines;
+                        width = w;
+                        height = h;
+                        fits = true;
+                        break;
+                    }
                 }
             }
+
+            plate.Level = settled ? (fits ? 1 : 0) : Math.Clamp(plate.Level + dt * (fits ? 5 : -7), -.35f, 1);
+            if (plate.Level <= 0 || titleWidth > right - left) return;
+            float ease = pinned ? 1 - MathF.Exp(-17 * dt) : 1;
+            plate.Width = Math.Clamp(float.Lerp(plate.Width, width, ease), titleWidth, right - left);
+            plate.Height = float.Lerp(plate.Height, height, ease);
+            if (fits && plate.Lines >= 2) plate.Detail = detail;
+            if (fits && plate.Lines == 3) plate.Stage = stage;
+
+            // Dampen tiny movements without leaving the title behind on fast turns.
+            var anchor = center + new Vector2(0, (plate.Below ? 1 : -1) * (radius + 12));
+            var lag = pinned ? (plate.Anchor - anchor) * MathF.Exp(-32 * dt) : Vector2.Zero;
+            plate.Anchor = anchor + Vector2.Clamp(lag, new Vector2(-4), new Vector2(4));
+            float px = Math.Clamp(plate.Anchor.X - plate.Width / 2, left, right - plate.Width);
+            float py = plate.Anchor.Y - (plate.Below ? 0 : plate.Height);
+            float mid = px + plate.Width / 2;
+            float a = Smooth(plate.Level);
+            Raylib.DrawRectangleRounded(new Rectangle(px, py, plate.Width, plate.Height), .42f, 6, Alpha(Ink, .81f * a));
+            Centered(title, mid, py + 3, 15, Alpha(ink, a));
+            void Extra(string text, int row, Color color)
+            {
+                float room = MathF.Min(plate.Height - 26 - (row - 1) * 16, plate.Width - TextWidth(text, 13));
+                if (room > 0) Centered(text, mid, py + 5 + row * 16, 13, Alpha(color, a * Smooth(MathF.Min(1, room / 16))));
+            }
+            if (plate.Height > 26.5f) Extra(plate.Detail, 1, Gray);
+            if (plate.Height > 42.5f) Extra(plate.Stage, 2, Gold);
         }
 
-        Caption(origin, core * 1.24f, L("Der Geist", "The Mind"), Gold);
+        Caption(mindPlate, origin, core * 1.24f, L("Der Geist", "The Mind"), Gold);
         foreach (var (b, (center, radius)) in visible)
         {
             var i = b.Reality;
             string state = i.State != State.Awake || i.NightMode > 0 ? " · " + StateWord(i) : "";
             string phase = i.HasPhases ? $" · {i.PhaseName}" : "";
             bool focus = b == selected || hoverCard?.Reality == i;
-            Caption(center, radius * 1.12f, i.Name + state, focus ? Aqua : i.IsThis ? Blue : Ivory,
-                focus || radius > 25 ? $"{L("Zyklus", "Cycle")} {i.SubjectiveTime}/{i.Physics.Lifespan}{phase}" : "",
+            bool showCycle = focus || radius > (b.Plate.Lines >= 2 ? 23 : 27);
+            Caption(b.Plate, center, radius * 1.12f, i.Name + state, focus ? Aqua : i.IsThis ? Blue : Ivory,
+                showCycle ? $"{L("Zyklus", "Cycle")} {i.SubjectiveTime}/{i.Physics.Lifespan}{phase}" : "",
+                focus && i.Resting && b.DreamLight > .25f && b.Dream != null ? Shorten(L("Traum · ", "Dream · ") + b.Dream.Text, 13, 300) :
                 focus && i.HasPhases ? Shorten(i.Stage, 13, 220) : "");
         }
     }
+}
+
+sealed class Nameplate
+{
+    public float Level, Last, Width, Height;
+    public bool Below;
+    public int Lines;
+    public Vector2 Anchor;
+    public string Detail = "", Stage = "";
 }

@@ -4,6 +4,8 @@ import { THREE, Dots, Segs, wireSphereGeometry, hsv, smooth, clamp } from './gfx
 import { lang } from './lang.js';
 import { thash } from './details.js';
 import { pathColor } from './ui.js';
+import { drawInfinity } from './infinity.js';
+import { drawDream, drawParticles } from './dreams.js';
 import { Atmosphere } from './atmosphere.js';
 import { traceMindRays, RAY_COUNT, RAY_STEPS } from './thesisscenes.js';
 
@@ -81,7 +83,7 @@ export class Scene {
     this.renderer.setClearColor(new THREE.Color(4 / 255, 5 / 255, 14 / 255), 1);
     this.scene = new THREE.Scene();
     this.atmosphere = new Atmosphere(this.scene, this.renderer, atmosphere);
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 600);
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 800);
 
     // One dynamic mesh for the corona, depth-tested like the core.
     const rays = new THREE.BufferGeometry(), vertices = RAY_COUNT * RAY_STEPS * 6;
@@ -101,16 +103,17 @@ export class Scene {
     }
     this.solid = new SpherePool(this.scene, { depthWrite: true });            // opaque spheres
     this.dots = new Dots(6000);                                                   // small round things with depth
-    this.additiveDots = new Dots(3000, { additive: true, soft: true });
+    this.beads = new Dots(1024, { beadSource: atmosphere }); // includes returning realities
+    this.additiveDots = new Dots(12000, { additive: true, soft: true });
     this.lines = new Segs(6000);
-    this.additiveLines = new Segs(1500, { additive: true });
+    this.additiveLines = new Segs(2600, { additive: true });
     this.glowSpheres = new SpherePool(this.scene, { additive: true });
     this.shells = new SpherePool(this.scene);                                     // transparent shells
     this.shellWires = new SpherePool(this.scene, { wire: true });
     this.shellGlow = new SpherePool(this.scene, { additive: true });
-    for (const o of [this.stars.points, this.dots.points, this.additiveDots.points, this.lines.lines, this.additiveLines.lines]) this.scene.add(o);
+    for (const o of [this.stars.points, this.beads.points, this.dots.points, this.additiveDots.points, this.lines.lines, this.additiveLines.lines]) this.scene.add(o);
     this.stars.points.renderOrder = -10;
-    this.dots.points.renderOrder = 5; this.lines.lines.renderOrder = 4;
+    this.beads.points.renderOrder = 5; this.dots.points.renderOrder = 5; this.lines.lines.renderOrder = 4;
     this.additiveDots.points.renderOrder = 8; this.additiveLines.lines.renderOrder = 8;
     this.shells.parent = this.scene;
     // Everything the supernova needs exists from the start and its shaders are compiled before the first frame.
@@ -126,7 +129,7 @@ export class Scene {
     this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix();
     // For the round dots: pixels per world unit at distance 1.
     this.dotScale = (window.innerHeight * dpr) / (2 * Math.tan((45 * Math.PI) / 360));
-    for (const d of [this.stars, this.dots, this.additiveDots]) d.uniforms.scale.value = this.dotScale;
+    for (const d of [this.stars, this.beads, this.dots, this.additiveDots]) d.uniforms.scale.value = this.dotScale;
   }
 
   /** A circle: center, radius, rotation of the whole circle about an axis (degrees), tilted 90 degrees about X like in raylib's DrawCircle3D. */
@@ -148,7 +151,7 @@ export class Scene {
     const v = this.view, t = v.viewTime, cam = this.camera;
     const dots = this.dots, ad = this.additiveDots, ln = this.lines, al = this.additiveLines;
     this.solid.begin(); this.glowSpheres.begin(); this.shells.begin(); this.shellWires.begin(); this.shellGlow.begin();
-    dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
+    this.beads.begin(); dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
 
     const lowRes = this.phone && (v.introTime < v.INTRO_END || (v.nebula.length > 0 && v.introTime - v.IGNITE_AT < 14));
     if (lowRes !== this.lowRes) { this.lowRes = lowRes; this.resize(); }
@@ -159,6 +162,7 @@ export class Scene {
     }
     const starLight = clamp(v.introTime / 1.2, 0, 1);
     for (const s of this.starData) this.stars.add(s.d.x, s.d.y, s.d.z, s.size * .65, .92, .92, .96, starLight * (.55 + .3 * Math.sin(t + s.d.x)));
+    drawInfinity(this);
     this.drawLightBalls(); this.drawMind(); this.drawSupernova();
 
     const cv = cam.position;
@@ -168,13 +172,7 @@ export class Scene {
       // Life thread: the mind computes this reality. Torn with a blue screen.
       if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(0, 0, 0, P.x, P.y, P.z, c[0], c[1], c[2], 0.18 + b.light * 0.15); }
       // Particles: as many as the phase of life allows, colored by their surroundings (see details.js).
-      const dot = i.hasPhases && i.phase === 0 ? 0.09 : 0.12;
-      for (let k = 0; k < 36; k++) {
-        const scale = b.returning ? 1 : clamp(b.grown - k, 0, 1);
-        if (scale <= 0.02) continue;
-        const tf = this.particleColor(b, k);
-        dots.add(P.x + b.particles[k * 3] * b.size, P.y + b.particles[k * 3 + 1] * b.size, P.z + b.particles[k * 3 + 2] * b.size, dot * b.size * scale, tf[0], tf[1], tf[2], 1);
-      }
+      drawParticles(this, b);
     }
     this.drawDetails();
     for (const p of v.pulses) {
@@ -238,13 +236,14 @@ export class Scene {
       this.shellWires.add(P.x, P.y, P.z, rad, aura, .05 + .12 * b.light);
       const tint = brighten(mix(aura, hsv(i.physics.hue, .48, 1), .35), 1.28);
       this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, .45 + .55 * b.light);
+      drawDream(this, b, rad);
       if (b.sleep > 0.01) this.shellGlow.add(P.x, P.y, P.z, rad * 1.2, c255(110, 130, 255), (0.09 + 0.08 * (v.breath(b) + 1) / 2) * b.sleep);
       if (b === v.selected) this.ring(ln, P, rad * 1.45, WHITE, 1);
       if (i.isThis) this.ring(ln, P, rad * 1.3, c255(120, 200, 255), 200 / 255, null, 0, 90 + t * 20);
     }
 
     this.solid.end(); this.glowSpheres.end(); this.shells.end(); this.shellWires.end(); this.shellGlow.end();
-    dots.end(); ad.end(); ln.end(); al.end(); this.stars.end();
+    this.beads.end(); dots.end(); ad.end(); ln.end(); al.end(); this.stars.end();
     // Far shells first (three sorts transparent objects by distance on its own).
     this.renderer.render(this.scene, cam);
   }

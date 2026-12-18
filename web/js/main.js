@@ -1,7 +1,7 @@
 // MindSim 3D: a presentation of the theory (web version).
 // Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a mind,
 // everything else via the buttons at the bottom right and in the panels.
-// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, L, H, M (sound), +/-, arrow up/down.
+// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, A, U, L, H, M (sound), +/-, arrow up/down.
 // Parts: model.js (the rules), scene.js (the 3D view), overlay.js (labels, blue screen, glow at the edge),
 // ui.js (panels), thesesview.js (the theses and the proof).
 import { THREE, clamp, smooth, rand } from './gfx.js';
@@ -9,6 +9,8 @@ import { lang } from './lang.js';
 import { Mind, Community, State, Kind, config } from './model.js';
 import { UI } from './ui.js';
 import { ThesesView, ProofView } from './thesesview.js';
+import { updateDream, updateFigure } from './dreams.js';
+import { createAfterglow } from './afterglow.js';
 import { Scene } from './scene.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
@@ -24,6 +26,7 @@ class Bubble {
     this.tilt = rand(-0.45, 0.45); this.node = rand(0, Math.PI * 2); this.phase = rand(0, Math.PI * 2);
     this.angle = this.phase;
     this.light = 1; this.size = 0; this.pulse = 0;
+    this.seenMoments = 0; this.figureAge = 12; this.figureFade = 0; this.figure = [];
     this.sleep = 0;           // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
     this.streamTimer = 0; this.streamRest = 0;
     this.dissolved = false; this.markTimer = 0;
@@ -82,6 +85,7 @@ export class View {
     this.moveLightBalls(0);
 
     this.scene = new Scene(this, atmosphere);
+    this.skyShader = atmosphere;
     this.overlay = new Overlay(this);
     this.thesesView = new ThesesView(this, chapters);
     this.proofView = new ProofView(this);
@@ -149,10 +153,19 @@ export class View {
   newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
   selectReality(b) {
     this.selected = b; this.selectedBall = null;
-    if (b && this.zoomTarget === 95) this.zoomTarget = 26;
+    if (b && this.zoomTarget >= 95) this.zoomTarget = 26;
   }
   selectMine() { this.selectReality([...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null); }
-  overview() { this.selected = null; this.selectedBall = null; this.zoomTarget = 95; }
+  overview(far = this.zoomTarget === 95) {
+    this.selected = null; this.selectedBall = null; this.zoomTarget = far ? 390 : 95;
+  }
+
+  openMemory() {
+    if (!this.introDone || this.proof || this.theses || this.afterglow?.open) return;
+    this.keys.clear();
+    this.afterglow ??= createAfterglow(this, this.skyShader);
+    this.afterglow.show();
+  }
   toggleLanguage() { lang.english = !lang.english; this.relabel(); }
   relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); }
   autoScale() {
@@ -377,6 +390,7 @@ export class View {
 
   updateBubble(b, dt) {
     const i = b.reality;
+    updateFigure(b, dt);
     if (b.bluescreen) {
       // Blue screen: everything freezes, the bubble turns blue, in the end it collapses like an old screen being switched off.
       const before = b.returnT;
@@ -415,6 +429,7 @@ export class View {
     const resting = i.resting;
     b.sleep = resting ? Math.min(1, b.sleep + dt * 0.6) : Math.max(0, b.sleep - dt * 1.5);
 
+    updateDream(b, dt);
     // The orbit only moves with the subjective time of the reality. While it sleeps, it stands still.
     const targetAngle = b.phase + i.subjectiveTime * 0.09;
     b.angle += (targetAngle - b.angle) * Math.min(1, dt * 1.5);
@@ -524,7 +539,7 @@ export class View {
       if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yaw -= dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
       else if (pts.size === 2) {
         const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-        this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 140); pinch = d;
+        this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 430); pinch = d;
       }
     });
     const up = (e) => {
@@ -543,11 +558,11 @@ export class View {
     gl.addEventListener('wheel', (e) => {
       e.preventDefault();
       const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
-      this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 140);
+      this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 430);
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.afterglow?.open || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key;
       if (k === ' ' && e.target.matches?.('.sound-icon')) return;
       if (k === 'Escape') {
@@ -564,6 +579,8 @@ export class View {
         if (k.toLowerCase() === 't') this.thesesView.close();
         return;
       }
+      if (k.toLowerCase() === 'a') { if (!e.repeat) this.openMemory(); return; }
+      if (k.toLowerCase() === 'u' && !this.proof && this.introDone) { if (!e.repeat) this.overview(this.zoomTarget < 200); return; }
       if (k === 'i' || k === 'I') { if (!e.repeat) document.getElementById('hideUi').click(); return; }
       if (k.startsWith('Arrow') && e.target.matches('input[type=range]')) return;
       if (k === '0' || k === ' ') { this.paused = !this.paused; e.preventDefault(); }
@@ -597,6 +614,7 @@ export class View {
     requestAnimationFrame((t) => this.frame(t));
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
     try {
+      if (this.afterglow?.open) { this.afterglow.frame(now); return; }
       // Arrow keys move the mindset of your own reality (during sleep it rests).
       const you = this.mind.active.find((i) => i.isThis);
       if (you && !you.resting) {

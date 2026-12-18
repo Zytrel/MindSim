@@ -35,6 +35,12 @@ Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet all
 
 Mit **I** oder **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Drücke erneut **I** oder bewege die Maus nach oben rechts und klicke auf **Anzeigen**. In der Desktop-App geht auch **Tab**. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
 
+**Nachklang** oder **A** öffnet die letzten 24 abgeschlossenen Leben dieser Sitzung. Zu Beginn siehst du den Geist und seine Ringe. Jedes abgeschlossene Leben fügt einen Stern hinzu. Wähle einen Stern mit der Maus oder den Pfeiltasten und ziehe über die Zeitspur. Die Höhe jedes Strichs zeigt die Stärke des Erlebnisses, Gold markiert den prägendsten Moment. Die Simulation ruht, bis du mit **Esc** zurückkehrst.
+
+Im Wachzustand bilden die Kugeln bei besonders intensiven Erlebnissen kurz ein passendes Motiv. **Träume** erscheinen als Sternbilder in schlafenden Realitäten. Wähle eine schlafende Realität aus und zoome näher heran, um die Erinnerung zu sehen.
+
+Für die **Unendlichkeit** zoome über die Übersicht hinaus oder klicke erst auf **Übersicht**, dann auf **Unendlichkeit**. **U** wechselt zwischen beiden Ansichten. Die äußeren Lichter bilden den Hintergrund. Für die Interaktion wählst du weiterhin die nahen Geister.
+
 ## Lizenz
 
 Copyright (C) 2026 Tobias (Zytrel). MindSim ist freie Software: Du kannst sie unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder verändern, entweder gemäß Version 3 der Lizenz oder (nach Deiner Wahl) jeder späteren Version. Sie wird ohne jede Gewährleistung verbreitet. Der vollständige (englische) Lizenztext steht in [`LICENSE`](LICENSE).

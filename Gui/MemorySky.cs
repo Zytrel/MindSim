@@ -1,0 +1,273 @@
+using System.Numerics;
+using Raylib_cs;
+using static System.MathF;
+
+namespace MindSim;
+
+partial class View
+{
+    bool inMemory, stillSky, scrubbing, spinning;
+    float skyTime, echoAge, spin, inclination = .43f;
+    int starIndex, momentIndex;
+    List<MemoryStar> Tracks => mind.Archive;
+    readonly Vector2[] starPoints = new Vector2[24];
+    readonly Color[] starTints = new Color[24];
+    static readonly Color[] Bands = { new(255,195,131,255), new(141,185,255,255), new(116,227,223,255) };
+    static readonly float[] Radii = { 4.4f, 7.25f, 10.25f };
+    static int Band(int i) => i < 6 ? 0 : i < 14 ? 1 : 2;
+    static float StarAngle(int i) => i < 6 ? .2f + Tau*i/6 : i < 14 ? .39f + Tau*(i-6)/8 : .14f + Tau*(i-14)/10;
+    float TrackWidth => Min(LogicalWidth * .66f, 760);
+
+    void Overview(bool far)
+    {
+        selected = null; selectedBall = null; zoomTarget = far ? 390 : 95;
+    }
+
+    void OpenMemory()
+    {
+        inMemory = true;
+        pressOnUi = draggingCamera = spinning = scrubbing = false;
+        if (Tracks.Count > 0) SelectStar(0);
+    }
+
+    void SelectStar(int index)
+    {
+        starIndex = (index + Tracks.Count) % Tracks.Count;
+        momentIndex = Tracks[starIndex].Peak;
+        Recall();
+    }
+
+    void Recall()
+    {
+        echoAge = 0;
+        float pan = starPoints[starIndex] == Vector2.Zero ? 0 : starPoints[starIndex].X / LogicalWidth - .5f;
+        ReadOnlySpan<float> notes = [1, 1.125f, 1.25f, 1.5f, 1.6667f];
+        audio.Play(Sfx.Echo, .83f, pan, notes[(starIndex + momentIndex) % notes.Length]);
+    }
+
+    void MoveMoment(int step)
+    {
+        int next = Math.Clamp(momentIndex + step, 0, Tracks[starIndex].Events.Count-1);
+        if (momentIndex == next) return;
+        momentIndex = next;
+        Recall();
+    }
+
+    void MemoryInput()
+    {
+        if (Raylib.IsKeyPressed(KeyboardKey.Escape) || Raylib.IsKeyPressed(KeyboardKey.A))
+        {
+            inMemory = false; pressOnUi = false; return;
+        }
+        if (Raylib.IsKeyPressed(KeyboardKey.M)) ToggleSound();
+        if (Raylib.IsKeyPressed(KeyboardKey.L)) Lang.English = !Lang.English;
+        if (Raylib.IsMouseButtonPressed(MouseButton.Left))
+        {
+            pressStart = Mouse;
+            pressOnUi = true;
+        }
+        if (Raylib.IsKeyPressed(KeyboardKey.Space)) stillSky = !stillSky;
+        if (Tracks.Count > 0)
+        {
+            if (Raylib.IsKeyPressed(KeyboardKey.Up)) MoveMoment(1);
+            if (Raylib.IsKeyPressed(KeyboardKey.Down)) MoveMoment(-1);
+            if (Raylib.IsKeyPressed(KeyboardKey.Left)) SelectStar(starIndex-1);
+            if (Raylib.IsKeyPressed(KeyboardKey.Right)) SelectStar(starIndex+1);
+        }
+        float x = (LogicalWidth - TrackWidth)/2, y = LogicalHeight - 78;
+        if (Raylib.IsMouseButtonPressed(MouseButton.Left))
+        {
+            scrubbing = Tracks.Count > 0 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x-6, y-18, TrackWidth+12, 38));
+            spinning = !scrubbing && Mouse.Y > 78 && (Tracks.Count == 0 || Mouse.Y < y-96);
+        }
+        if (scrubbing)
+        {
+            int end = Tracks[starIndex].Events.Count-1;
+            momentIndex = (int)Round(Math.Clamp((Mouse.X-x)/TrackWidth, 0, 1)*end);
+        }
+        if (spinning && Raylib.IsMouseButtonDown(MouseButton.Left))
+        {
+            var d = Raylib.GetMouseDelta();
+            spin += d.X*.005f;
+            inclination = Math.Clamp(inclination + d.Y*.0005f, .32f, .51f);
+        }
+        if (Raylib.IsMouseButtonReleased(MouseButton.Left))
+        {
+            if (scrubbing) Recall();
+            else if (spinning && Vector2.Distance(Mouse, pressStart) < 6)
+            {
+                int hit = NearStar();
+                if (hit >= 0) SelectStar(hit);
+            }
+            spinning = scrubbing = false;
+        }
+    }
+
+    int NearStar()
+    {
+        float nearest = 20;
+        int hit = -1;
+        for (int i = 0; i < Tracks.Count; i++)
+        {
+            float d = Vector2.Distance(starPoints[i], Mouse);
+            if (d < nearest) { hit = i; nearest = d; }
+        }
+        return hit;
+    }
+
+    // Precalculate a warped disk for each lane. Only the projection changes as it turns.
+    readonly record struct Grain(Vector3 Local, Color Tint, float Size);
+    static readonly Lazy<Grain[][]> grains = new(() =>
+    {
+        var rng = new Random(733);
+        float Noise() => rng.NextSingle()+rng.NextSingle()+rng.NextSingle()+rng.NextSingle()-2;
+        var streams = new Grain[3][];
+        for (int k = 0; k < 3; k++)
+        {
+            var lane = streams[k] = new Grain[9000];
+            for (int j = 0; j < lane.Length; j++)
+            {
+                float a = rng.NextSingle()*Tau, strand = j%7, fuzz = j%4 == 0 ? 1.4f : .22f;
+                float width = .44f + k*.22f;
+                float r = Radii[k]+width*(.62f*Sin(2*a+strand*1.7f+k)+.32f*Sin(4*a+strand*.75f)+fuzz*Noise());
+                float z = width*(.28f*Cos(3*a+strand)+Noise()*fuzz*.5f);
+                var tint = Mix(Bands[k], new Color(201,136,255,255), .5f+.45f*Sin(2*a+strand*.41f+k));
+                float glow = Pow(rng.NextSingle(), 4);
+                lane[j] = new(OrbitPoint(k,a,r,z), Alpha(tint, (.08f+glow*.52f)*(.72f+.27f*Cos(3*a+strand*.23f))), .78f+glow*1.12f);
+            }
+        }
+        return streams;
+    });
+
+    static Vector3 OrbitPoint(int k, float a, float r, float z=0) =>
+        new(r*Cos(a),r*Sin(a),z+.22f*Sin(2*a+k)+.12f*Sin(3*a+2*k));
+
+    void DrawMemory()
+    {
+        uiAreasNew.Clear(); pointerHand = false;
+        Rlgl.PushMatrix(); Rlgl.Scalef(ui,ui,1);
+        DrawMemoryOrbits(LogicalWidth, LogicalHeight);
+        DrawTrack(LogicalWidth, LogicalHeight);
+        Rlgl.PopMatrix();
+        Raylib.SetMouseCursor(pointerHand?MouseCursor.PointingHand:spinning?MouseCursor.ResizeAll:MouseCursor.Default);
+    }
+
+    void DrawMemoryOrbits(float w, float h)
+    {
+        float unit=Min(w/24.2f,(h-152)/14.6f), t=skyTime;
+        var center = new Vector2(w/2, (h-145)*.51f);
+        var tilt = Matrix3x2.CreateRotation(-.136f-.025f*Cos(t*.09f));
+        Raylib.BeginBlendMode(BlendMode.Additive);
+        for (int k=0; k<3; k++)
+        {
+            float a = spin + t*(.036f-.0085f*k), c=Cos(a), s=Sin(a), v=inclination+.02f*Sin(.135f*t);
+            Vector2 Project(Vector3 p) => center + unit*Vector2.Transform(new Vector2(c*p.X-s*p.Y, -(s*p.X+c*p.Y)*v-p.Z), tilt);
+            foreach (var g in grains.Value[k])
+            {
+                var point = Project(g.Local);
+                Raylib.DrawRectangleV(point,new Vector2(g.Size),g.Tint);
+            }
+            var prev = Project(OrbitPoint(k,0,Radii[k]));
+            for (int j=1; j<=240; j++)
+            {
+                var p = Project(OrbitPoint(k,j*Tau/240,Radii[k]));
+                Line(prev,p,1,Alpha(Bands[k],.17f+.08f*Sin(j*Tau/120))); prev=p;
+            }
+            for (int i=0; i<Tracks.Count; i++)
+            {
+                if (Band(i)!=k) continue;
+                starPoints[i]=Project(OrbitPoint(k,StarAngle(i),Radii[k]));
+                starTints[i]=Mix(Bands[k],Hsv(Tracks[i].Hue,.59f,1,1),.53f);
+            }
+        }
+        Raylib.EndBlendMode();
+        if (Tracks.Count > 0) DrawMemoryThread(center);
+        float pulse = Tracks.Count > 0 ? .45f*Exp(-Pow((echoAge-1.68f)*2.65f,2)) : 0;
+        SceneMind(center,unit*.91f,1,.17f+pulse,t);
+
+        int hover=NearStar();
+        for(int i=0;i<Tracks.Count;i++)
+        {
+            var p=starPoints[i]; var tint=starTints[i];
+            float r=(4.5f+2*Min(1,(float)Tracks[i].Life.Insight/42))*(.96f+.09f*Sin(t*1.7f+i*2.7f));
+            Glow(p,r*6,tint,.67f); Glow(p,r*2.6f,tint,.9f);
+            for (int j=0;j<4;j++)
+            {
+                float angle=j*Tau/4-.14f;
+                Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(tint,.65f));
+            }
+            Dot(p,r*.86f,tint); Dot(p,r*.62f,Ivory);
+            if(i==starIndex || i==hover) Ring(p,17,1.2f,i==starIndex?Ivory:tint);
+            if(i==starIndex) for(int j=0;j<36;j++)
+                Dot(p+22*new Vector2(Cos(j*Tau/36),Sin(j*Tau/36)),.85f,Alpha(tint,.85f));
+        }
+        if(hover>=0)
+        {
+            pointerHand=true;
+            Centered(Tracks[hover].Life.LifePath,Math.Clamp(starPoints[hover].X,135,w-135),starPoints[hover].Y-48,15,Ivory);
+        }
+    }
+
+    void DrawMemoryThread(Vector2 center)
+    {
+        var life=Tracks[starIndex];
+        var color=starTints[starIndex];
+        var gold=Bands[0];
+        Vector2 PathAt(float u) => center + Vector2.Transform(starPoints[starIndex]-center,Matrix3x2.CreateRotation((u-1)*.74f))*Pow(u,.82f);
+        float head = 1-Smooth(Min(1,echoAge/2));
+        var last=center;
+        for(int j=1;j<=96;j++)
+        {
+            float u=j/96f;
+            var p=PathAt(u);
+            Line(last,p,1.3f,Alpha(Mix(gold,color,u),.37f+.54f*Exp(-Pow((u-head)*14,2))));
+            last=p;
+        }
+        for(int j=0;j<life.Events.Count;j++)
+        {
+            var e=life.Events[j];
+            Dot(PathAt(1-(j+.5f)/life.Events.Count),j==momentIndex?3:.6f+(float)e.Strength,Alpha(Mix(color,gold,(float)e.Strength),.85f));
+        }
+        if(head>0) { Glow(PathAt(head),17,color,.88f); Dot(PathAt(head),3,Ivory); }
+    }
+
+    void DrawTrack(float w,float h)
+    {
+        float mid=w/2, y=h-78, left=mid-TrackWidth/2;
+        Text("M I N D S I M",36,24,13,Bands[0]);
+        Text(L("Nachklang","Afterglow"),34,40,38,Ivory);
+        if (Tracks.Count == 0)
+            Centered(L("Noch keine abgeschlossene Realität.","No completed realities yet."),mid,h*.81f-10,20,Ivory);
+        else
+            Text(L("Wähle einen Stern und folge seiner Spur.","Choose a star and follow its trail."),36,94,15,Gray);
+        VolumeSlider(w-362,44,88);
+        if(Button(w-249,28,95,32,stillSky?L("Weiter","Resume"):"Pause")) stillSky=!stillSky;
+        if(Button(w-144,28,110,32,L("Zurück","Back"))) inMemory=false;
+        if (Tracks.Count == 0) return;
+        if(Button(left-78,y-77,42,38,"←")) SelectStar(starIndex-1);
+        if(Button(left+TrackWidth+36,y-77,42,38,"→")) SelectStar(starIndex+1);
+        var life=Tracks[starIndex]; var color=starTints[starIndex];
+        Centered($"{life.Life.Reality}   ·   {life.Life.LifePath}",mid,y-116,16,Mix(color,Ivory,.48f));
+        var e=life.Events[momentIndex];
+        string quote=L($"„{e.Text}“",$"“{e.Text}”");
+        int size=TextWidth(quote,26)>TrackWidth ? 19 : 26;
+        var lines=Wrap(quote,size,TrackWidth,3);
+        for(int j=0;j<lines.Count;j++) Centered(lines[j],mid,y-60+(j-lines.Count*.5f)*(size+4),size,Ivory);
+        float X(int i) => left + TrackWidth*i/Max(1,life.Events.Count-1);
+        if (Abs(Mouse.Y-y)<19 && Abs(Mouse.X-mid)<TrackWidth/2+6) pointerHand=true;
+        for(int j=0;j<life.Events.Count;j++)
+        {
+            float peak=life.Peak==j?14:2+9*(float)life.Events[j].Strength;
+            var shade=life.Peak==j?Bands[0]:Alpha(color,j==momentIndex?1:.6f);
+            Line(new(X(j),y-peak),new(X(j),y+peak),2,shade);
+        }
+        Dot(new(X(momentIndex),y),4,Ivory);
+        Ring(new(X(momentIndex),y),8,1,Ivory);
+        string cycle=L($"Zyklus {e.Time} von {life.Life.SubjectiveTime}",$"Cycle {e.Time} of {life.Life.SubjectiveTime}");
+        Centered(cycle,mid-100,y+29,15,Gray);
+        if(Button(mid+2,y+24,197,30,L("Prägendster Moment","Strongest memory"),momentIndex==life.Peak))
+        {
+            momentIndex=life.Peak; Recall();
+        }
+    }
+}

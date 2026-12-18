@@ -35,6 +35,12 @@ Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click 
 
 Press **I** or click **Hide UI** to see the scene without panels or labels. Press **I** again or move the pointer to the top right and click **Show UI**. The desktop app also accepts **Tab**. In a narrow browser window, use **Realities** to open the list.
 
+**Afterglow** or **A** opens the last 24 completed lives of this session. At first only the Mind and its rings are visible. Each completed life adds a star. Choose a star with the mouse or arrow keys and drag along its timeline. Taller marks show stronger impressions. Gold marks the strongest memory. The simulation rests until you return with **Esc**.
+
+In waking realities, particles briefly form a picture in response to a strong impression. **Dreams** appear as constellations inside sleeping realities. Select a sleeping reality and zoom in to see the memory.
+
+To see **Infinity**, zoom out past the overview or click **Overview** followed by **Infinity**. Press **U** to switch between the two views. The outer lights are scenery. You can still interact with the nearby minds.
+
 ## License
 
 Copyright (C) 2026 Tobias (Zytrel). MindSim is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed without any warranty. See [`LICENSE`](LICENSE) for the full text.

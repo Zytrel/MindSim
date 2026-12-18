@@ -67,6 +67,7 @@ export class UI {
     slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
     on('bNew', () => v.newReality());
     on('bMine', () => v.selectMine());
+    on('bMemory', () => v.openMemory());
     on('bOverview', () => v.overview());
     on('bLang', () => v.toggleLanguage());
     on('bFontMinus', () => v.setUiScale(v.ui - 0.1));
@@ -111,7 +112,10 @@ export class UI {
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
     $('bNew').textContent = L('Neue Realität', 'New reality');
     $('bMine').textContent = L('Meine Realität', 'My reality');
-    $('bOverview').textContent = L('Übersicht', 'Overview');
+    $('bMemory').textContent = L('Nachklang', 'Afterglow');
+    $('bMemory').title = L('Abgeschlossene Leben · A', 'Completed lives · A');
+    $('bOverview').title = L('Erneut klicken für Unendlichkeit · U', 'Click again for infinity · U');
+    $('bOverview').textContent = v.zoomTarget === 95 ? L('Unendlichkeit','Infinity') : L('Übersicht','Overview');
     $('bLang').textContent = lang.english ? 'Deutsch' : 'English';
     $('bFontMinus').textContent = L('Schrift −', 'Font −');
     $('bFontPlus').textContent = L('Schrift +', 'Font +');
@@ -123,7 +127,9 @@ export class UI {
     $('helpHide').textContent = L('Klick auf diesen Hinweis blendet ihn aus.', 'Click this note to hide it.');
     const lines = lang.english ? [
       'Press I to hide or show the controls. Click a distant light to interact with another mind.',
-      'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
+      'A opens Afterglow. Choose a star and drag along the timeline. Esc returns.',
+                'Sleeping realities dream in constellations. Zoom out or press U to see Infinity.',
+                'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
       'Click a reality or a mind: details · hover over a reality: short card · click into the void: back',
       'Golden sparks: good · red ones: bad · turquoise waves: quantum echoes',
       'Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests',
@@ -133,7 +139,9 @@ export class UI {
       'Click the bars beside the volume slider or press M to mute or unmute.',
     ] : [
       'Mit I blendest du die Anzeigen ein oder aus. Klicke auf eine ferne Lichtkugel, um mit einem Geist zu interagieren.',
-      'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
+      'A öffnet den Nachklang. Wähle einen Stern und ziehe über die Zeitspur. Esc führt zurück.',
+                'Schlafende Realitäten träumen in Sternbildern. Herauszoomen oder U zeigt die Unendlichkeit.',
+                'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
       'Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück',
       'Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos',
       'Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht',
@@ -168,6 +176,7 @@ export class UI {
     const pauseTitle = v.paused ? L('Weiter', 'Play') : 'Pause';
     put('pause', pauseTitle, (t) => { $('bPause').title = t; $('bPause').setAttribute('aria-label', t); });
     put('paused', v.paused, (p) => $('bPause').classList.toggle('play', p));
+    put('overview', v.zoomTarget === 95 ? L('Unendlichkeit','Infinity') : L('Übersicht','Overview'), text => { $('bOverview').textContent = text; });
     put('help2', v.help, (h) => $('bHelp').classList.toggle('active', h));
     put('mine', v.selected?.reality.isThis === true, (m) => $('bMine').classList.toggle('active', m));
     const muted = v.audio.muted, level = Math.round(v.audio.level * 100);
@@ -263,11 +272,11 @@ export class UI {
   }
 
   log() {
-    const v = this.view, box = $('log'), n = Math.min(v.readCount, v.mind.log.length);
+    const v = this.view, box = $('logLines'), n = Math.min(v.readCount, v.mind.log.length);
     const last = n > 0 ? v.mind.log[n - 1] : null;
     if (this.lastLog === last && this.lastLogLang === lang.english && this.lastLogN === n) return;
     this.lastLog = last; this.lastLogLang = lang.english; this.lastLogN = n;
-    box.hidden = n === 0; box.textContent = '';
+    $('log').hidden = n === 0; box.textContent = '';
     for (let k = Math.max(0, n - 6); k < n; k++) {
       const e = v.mind.log[k];
       const d = el('div', '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
