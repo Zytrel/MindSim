@@ -346,7 +346,7 @@ class Mind
                 if (i.Step(r))
                 {
                     Computed?.Invoke(i);
-                    if (i.State == State.Awake && r.NextDouble() < 0.025) SendEcho(i);
+                    if (i.State == State.Awake && r.NextDouble() < 0.04) SendEcho(i);
                 }
                 if (before == State.Awake && i.State == State.Reporting && i.LastFeedback is { } rm)
                 {

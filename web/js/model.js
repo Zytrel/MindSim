@@ -234,7 +234,7 @@ export class Mind {
         // Only an awake reality is computed further and can send out quantum echoes.
         if (i.step()) {
           this.onComputed?.(i);
-          if (i.state === State.Awake && rnd() < 0.025) this.sendEcho(i);
+          if (i.state === State.Awake && rnd() < 0.04) this.sendEcho(i);
         }
         if (before === State.Awake && i.state === State.Reporting && i.lastFeedback) {
           this.feedbackCount++;
