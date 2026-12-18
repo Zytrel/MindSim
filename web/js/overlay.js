@@ -64,7 +64,17 @@ export class Overlay {
   labels(c) {
     const v = this.view, cam = v.scene.camera, ui = v.ui;
     const toward = new THREE.Vector3(), look = new THREE.Vector3(); cam.getWorldDirection(look);
-    const infront = (p) => toward.subVectors(p, cam.position).dot(look) > 0;
+    // Visible only when the Mind does not stand in front of it: the signs of a reality behind the Mind must not shine through.
+    const mindR = 2 * v.mindScale + (Math.sin(v.viewTime * 1.3) * 0.08 + v.mindPulse * 0.35) * v.mindScale, mind = v.wobble[0], ray = new THREE.Vector3(), off = new THREE.Vector3();
+    const infront = (p) => {
+      if (toward.subVectors(p, cam.position).dot(look) <= 0) return false;
+      if (mindR <= 0.01) return true;
+      ray.subVectors(p, cam.position); off.subVectors(cam.position, mind);
+      const a = ray.dot(ray), b = 2 * off.dot(ray), disc = b * b - 4 * a * (off.dot(off) - mindR * mindR);
+      if (disc <= 0) return true;
+      const t = (-b - Math.sqrt(disc)) / (2 * a);
+      return !(t > 0 && t < 1);
+    };
     const right = new THREE.Vector3().crossVectors(look, new THREE.Vector3(0, 1, 0)).add(new THREE.Vector3(0.001, 0, 0)).normalize();
     this.details(c, right, infront);
     for (const b of v.bubbles.values()) if (b.bluescreen) this.bluescreen(c, b, right, infront);

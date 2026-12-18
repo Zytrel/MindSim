@@ -347,7 +347,19 @@ namespace MindSim
             return (m, Vector2.Distance(m, OnScreen(b.Position + right * Bubble.Radius * b.Size)));
         }
 
-        bool InFront(Vector3 p) => Vector3.Dot(p - camera.Position, camera.Target - camera.Position) > 0;
+        /// <summary>In front of the camera and not hidden by the Mind: signs of a reality behind the Mind must not shine through it.</summary>
+        bool InFront(Vector3 p)
+        {
+            var ray = p - camera.Position;
+            if (Vector3.Dot(ray, camera.Target - camera.Position) <= 0) return false;
+            float s = MindScale, r = 2 * s + (MathF.Sin(viewTime * 1.3f) * 0.08f + mindPulse * 0.35f) * s;
+            if (r <= 0.01f) return true;
+            var off = camera.Position - wobble[0];
+            float a = Vector3.Dot(ray, ray), b = 2 * Vector3.Dot(off, ray), disc = b * b - 4 * a * (Vector3.Dot(off, off) - r * r);
+            if (disc <= 0) return true;
+            float t = (-b - MathF.Sqrt(disc)) / (2 * a);
+            return !(t > 0 && t < 1);
+        }
 
         void DrawDetails2D()
         {

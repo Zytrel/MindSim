@@ -914,7 +914,7 @@ namespace MindSim
         /// </summary>
         void DrawBluescreen(Bubble b)
         {
-            if (Vector3.Dot(b.Position - camera.Position, camera.Target - camera.Position) < 0) return;
+            if (!InFront(b.Position)) return;
             var middle = OnScreen(b.Position);
             var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
             float r = Vector2.Distance(middle, OnScreen(b.Position + right * Bubble.Radius));
@@ -1198,8 +1198,10 @@ namespace MindSim
                 if (b.Bluescreen) DrawBluescreen(b);
             foreach (var a in sleepMarks)
             {
-                if (a.Sender.Returning || Vector3.Dot(a.Sender.Position - camera.Position, camera.Target - camera.Position) < 0) continue;
-                var p = OnScreen(SleepMarkPlace(a));
+                if (a.Sender.Returning) continue;
+                var place = SleepMarkPlace(a);
+                if (!InFront(place)) continue;
+                var p = OnScreen(place);
                 float visible = MathF.Sin(a.T * MathF.PI) * a.Sender.Sleep;
                 Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * visible)));
             }
