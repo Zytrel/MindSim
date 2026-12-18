@@ -14,7 +14,7 @@ using Raylib_cs;
 namespace MindSim
 {
     record struct Ripple(Bubble Bubble, float T, Color Color);
-    record struct Floater(Bubble Bubble, Txt? Text, string Mark, Color Color, float T, float Duration, float Dx, bool Below);
+    record struct Floater(Bubble Bubble, Txt? Text, string Mark, Color Color, float T, float Duration, float Dx, bool Below, float Lift = 0);
 
     partial class View
     {
@@ -83,7 +83,7 @@ namespace MindSim
             b.Marks.Add((e.Section, good));
             if (b.Marks.Count > 200) b.Marks.RemoveAt(0);
             bool close = b == selected || hoverCard?.Reality == b.Reality;
-            if (close) floaters.Add(new(b, e.Text, "", color, 0, 3.2f, Rnd(-6, 6), false));
+            if (close) floaters.Add(new(b, e.Text, "", color, 0, 3.2f, Rnd(-3, 3), false));
             else if (floaters.Count(f => f.Bubble == b) < 2) floaters.Add(new(b, null, good ? "+" : "−", color, 0, 1.4f, Rnd(-10, 10), false));
             // Events of the selected reality are always heard, the others only now and then and more quietly.
             double now = Raylib.GetTime();
@@ -134,6 +134,16 @@ namespace MindSim
             for (int k = floaters.Count - 1; k >= 0; k--)
             {
                 var f = floaters[k]; f.T += dt / f.Duration;
+                if (f.Text != null && !f.Below)
+                {
+                    // Event words of one reality never lie on top of each other: each newer word lifts the older ones
+                    // by a line, and from the third word on the oldest ones fade out early.
+                    int newer = 0;
+                    for (int n = k + 1; n < floaters.Count; n++)
+                        if (floaters[n].Bubble == f.Bubble && floaters[n].Text != null && !floaters[n].Below) newer++;
+                    f.Lift += (newer * 16 - f.Lift) * MathF.Min(1, dt * 14);
+                    if (newer >= 2) f.T = MathF.Max(f.T, 2 / 3f) + dt * 0.6f;
+                }
                 if (f.T >= 1 || !bubbles.ContainsKey(f.Bubble.Reality) || f.Bubble.Returning) floaters.RemoveAt(k); else floaters[k] = f;
             }
             for (int k = mindWaves.Count - 1; k >= 0; k--)
@@ -415,7 +425,7 @@ namespace MindSim
                 }
                 else
                 {
-                    var p = OnScreen(b.Position + right * Bubble.Radius * b.Size * 0.85f) + new Vector2(f.Dx, -Smooth(f.T) * 34);
+                    var p = OnScreen(b.Position + right * Bubble.Radius * b.Size * 0.85f) + new Vector2(f.Dx, -Smooth(f.T) * 34 - f.Lift);
                     if (f.Text != null) Text(Shorten(f.Text, 13, 230), p.X + 6, p.Y - 8, 13, Alpha(f.Color, visible * 0.8f));
                     else Text(f.Mark, p.X, p.Y - 8, 15, Alpha(f.Color, visible * 0.5f));
                 }

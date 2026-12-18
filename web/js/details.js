@@ -79,7 +79,7 @@ export class Details {
     this.ripples.push({ b, t: 0, color });
     b.marks.push([e.section, good]); if (b.marks.length > 200) b.marks.shift();
     const close = b === v.selected || v.hoverScene === b.reality || v.hoverFromList === b.reality;
-    if (close) this.floaters.push({ b, text: e.text, mark: '', color, t: 0, duration: 3.2, dx: rand(-6, 6), below: false });
+    if (close) this.floaters.push({ b, text: e.text, mark: '', color, t: 0, duration: 3.2, dx: rand(-3, 3), below: false, lift: 0 });
     else if (this.floaters.filter((f) => f.b === b).length < 2) this.floaters.push({ b, text: null, mark: good ? '+' : '−', color, t: 0, duration: 1.4, dx: rand(-10, 10), below: false });
     // Events of the selected reality are always heard, the others only now and then and more quietly.
     const now = this.now();
@@ -115,7 +115,18 @@ export class Details {
   update(dt) {
     const v = this.view;
     this.ripples = this.ripples.filter((p) => (p.t += dt / 1.6) < 1 && v.bubbles.has(p.b.reality));
-    this.floaters = this.floaters.filter((f) => (f.t += dt / f.duration) < 1 && v.bubbles.has(f.b.reality) && !f.b.returning);
+    this.floaters = this.floaters.filter((f, k, all) => {
+      f.t += dt / f.duration;
+      if (f.text && !f.below) {
+        // Event words of one reality never lie on top of each other: each newer word lifts the older ones
+        // by a line, and from the third word on the oldest ones fade out early.
+        let newer = 0;
+        for (let n = k + 1; n < all.length; n++) if (all[n].b === f.b && all[n].text && !all[n].below) newer++;
+        f.lift = (f.lift ?? 0) + (newer * 16 - (f.lift ?? 0)) * Math.min(1, dt * 14);
+        if (newer >= 2) f.t = Math.max(f.t, 2 / 3) + dt * 0.6;
+      }
+      return f.t < 1 && v.bubbles.has(f.b.reality) && !f.b.returning;
+    });
     this.mindWaves = this.mindWaves.filter((w, k, a) => (a[k] = w + dt / 2.4) < 1);
     this.background();
   }

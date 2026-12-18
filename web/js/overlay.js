@@ -251,7 +251,7 @@ export class Overlay {
         c.fillText(str(f.text), p.x, p.y + 6 - smooth(f.t) * 12); c.textAlign = 'left';
       } else {
         const p = this.screen(b.position.clone().addScaledVector(right, R * b.size * 0.85)); if (!p) continue;
-        const x = p.x + f.dx, y = p.y - smooth(f.t) * 34;
+        const x = p.x + f.dx, y = p.y - smooth(f.t) * 34 - (f.lift ?? 0);
         if (f.text) {
           c.font = `13px ${FONT}`; let s = str(f.text);
           while (s.length > 3 && c.measureText(s).width > 230) s = s.slice(0, -2).trimEnd() + '…';
