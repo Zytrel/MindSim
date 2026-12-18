@@ -98,10 +98,14 @@ export class View {
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** Optional address parameters: ?de (German), ?skip (no supernova), ?warmup=SECONDS (compute ahead). */
+  /** Optional address parameters: ?de or ?en (language), ?skip (no supernova), ?warmup=SECONDS (compute ahead). */
   applyUrl() {
     const q = new URLSearchParams(location.search);
-    if (q.has('de')) { lang.english = false; this.relabel(); }
+    // Language: ?de / ?en first, then a choice saved with the language button, then the browser's language.
+    let saved = null; try { saved = localStorage.getItem('mindsim-lang'); } catch (e) { /* storage may be blocked */ }
+    const browserDe = /^de\b/i.test(navigator.language || '');
+    const german = q.has('de') ? true : q.has('en') ? false : saved ? saved === 'de' : browserDe;
+    if (german) { lang.english = false; this.relabel(); }
     if (q.has('skip')) this.skipIntro();
     const warm = parseFloat(q.get('warmup') || '0');
     for (let f = 0; f < warm * 60; f++) this.update(1 / 60);
@@ -164,7 +168,10 @@ export class View {
     this.afterglow ??= createAfterglow(this, this.skyShader);
     this.afterglow.show();
   }
-  toggleLanguage() { lang.english = !lang.english; this.relabel(); }
+  toggleLanguage() {
+    lang.english = !lang.english; this.relabel();
+    try { localStorage.setItem('mindsim-lang', lang.english ? 'en' : 'de'); } catch (e) { /* ignore */ }
+  }
   relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); }
   autoScale() {
     this.setUiScale(this.preferredScale ?? (innerWidth < 850 ? 1 : clamp(Math.min(innerWidth / 1330, innerHeight / 800), .8, 1.25)), false);
