@@ -44,6 +44,18 @@ partial class View
         b.FigureFade = 1;
     }
 
+    readonly List<(Vector3 Center, float Diameter, Color Tint)> halos = new();
+
+    void DrawParticleHalos()
+    {
+        Rlgl.DisableDepthMask();
+        Raylib.BeginBlendMode(BlendMode.Additive);
+        foreach (var (center, diameter, tint) in halos) SoftDot(center, diameter, tint);
+        Raylib.EndBlendMode();
+        Rlgl.EnableDepthMask();
+        halos.Clear();
+    }
+
     // Blend only the displayed positions. Gravity, collisions and velocities continue underneath.
     void DrawParticles(Bubble b, Vector3 front, Vector3 right, Vector3 up)
     {
@@ -76,6 +88,9 @@ partial class View
             }
             var center = b.Position + p * b.Size;
             float radius = dot * b.Size * scale;
+            // A soft halo in the particle's own color makes it glow like a small pearl of light (drawn after all beads).
+            float shimmer = .8f + .2f * Sin(viewTime * 1.7f + k * 2.3f + b.Phase);
+            halos.Add((center, radius * 3.8f, Alpha(tint, (.14f + .22f * b.Light) * shimmer)));
             if (beadShader.Id != 0)
                 Raylib.DrawBillboardPro(camera, beadQuad, new Rectangle(0, 0, 2, 2), center, up,
                     new Vector2(2 * radius), new Vector2(radius), 0, tint);

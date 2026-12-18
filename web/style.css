@@ -183,7 +183,15 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 
 #thesesView.shown, #proofView.shown { opacity: 1; }
 #chapterHeader { position: absolute; inset: 20px 24px auto; display: flex; align-items: center; gap: 16px; }
 #chapterCount { margin-right: auto; font-size: 19px; color: var(--accent); white-space: pre; }
-#chapterHeader .btn { flex: none; width: 110px; height: 34px; }
+/* Round controls, the same as in Afterglow (see the memoryLayout template in index.html). */
+.round-nav { display: flex; gap: 10px; }
+.round { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; flex: none; cursor: pointer; color: #ebebf5;
+  border: 1px solid #bfd4ff42; border-radius: 50%; background: #070e2177; transition: background .3s, border-color .3s, color .3s; touch-action: manipulation; }
+.round:hover, .round:focus-visible { background: #90dee71c; border-color: #96d6e794; color: white; }
+.round:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.round svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+.round .mute { display: none; }
+.round.muted .mute { display: inline; }
 input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 .sound-icon {
   position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 26px;
@@ -215,7 +223,6 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 .icon-btn.pause.play { color: var(--gold); }
 .icon-btn.pause.play:hover { color: white; }
 .icon-btn.pause.play::before { width: 0; height: 0; background: none; border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent currentColor; margin-left: 3px; }
-#tSound { margin-right: -10px; }
 #thesesNav { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; }
 #thesesNav .btn { width: 112px; height: 36px; flex: none; }
 #dots { display: flex; }
@@ -224,7 +231,7 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 #dots button:hover::after { background: white; }
 #dots button[aria-current=step]::after { background: var(--accent); outline: 1px solid var(--accent); outline-offset: 4px; box-shadow: 0 0 18px var(--accent); }
 #dots button[aria-current=step] ~ button::after { background: var(--dim); }
-#thesisProgress { position: absolute; left: 50%; bottom: 21px; width: min(324px, 85%); transform: translateX(-31%); height: 2px; background: var(--frame); }
+#thesisProgress { position: absolute; left: 50%; bottom: 21px; width: min(324px, 85%); transform: translateX(-50%); height: 2px; background: var(--frame); }
 #thesisProgress i { display: block; height: 100%; width: 0; background: var(--accent); }
 #proofView { cursor: pointer; }
 #proofTitle { position: absolute; left: 0; right: 0; top: calc(50% - 305px); text-align: center; font-size: 30px; color: #ffe6c8; }
@@ -263,9 +270,8 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 @media (max-width: 760px), (max-height: 570px) {
   #chapterHeader { inset: 9px 10px auto; gap: 7px; }
   #chapterCount { font-size: 13px; white-space: normal; }
-  #chapterHeader .btn { font-size: 12px; width: 72px; height: 30px; }
-  #chapterHeader input.volume { max-width: 66px; }
-  #tSound { margin-right: -3px; }
+  .round-nav { gap: 6px; }
+  .round { width: 36px; height: 36px; }
   #thesesNav { width: 96%; gap: 6px; justify-content: center; bottom: 15px; flex-wrap: wrap; }
   #thesesNav .btn { font-size: 13px; width: 90px; padding: 0; }
   #dots { flex: 1 0 100%; order: -1; justify-content: center; }

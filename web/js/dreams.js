@@ -55,7 +55,11 @@ export function drawParticles(scene, b) {
       for (let channel = 0; channel < 3; channel++) tint[channel] += (.95 - tint[channel]) * .28 * blend * b.light;
     }
     point.multiplyScalar(b.size).add(P);
-    scene.beads.add(point.x, point.y, point.z, dot * b.size * scale, tint[0], tint[1], tint[2], 1);
+    const d = dot * b.size * scale;
+    scene.beads.add(point.x, point.y, point.z, d, tint[0], tint[1], tint[2], 1);
+    // A soft halo in the particle's own color makes it glow like a small pearl of light (hidden behind the bead itself).
+    const shimmer = 0.8 + 0.2 * Math.sin(scene.view.viewTime * 1.7 + k * 2.3 + b.phase);
+    scene.additiveDots.add(point.x, point.y, point.z, d * 3.8, tint[0], tint[1], tint[2], (0.14 + 0.22 * b.light) * shimmer);
   }
 }
 

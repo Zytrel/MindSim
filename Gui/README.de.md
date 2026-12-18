@@ -45,7 +45,7 @@ Alles geht mit der Maus:
 - Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter der Faktor, ein Klick darauf stellt 1× ein), Lautstärke, Neue Realität, Meine Realität, Übersicht, Schrift −/+, Hilfe, English/Deutsch für die Sprache, Die Thesen, Der Beweis und Ausblenden
 - **Tab** oder **I** blendet die Bedienfelder und Beschriftungen aus und wieder ein. Mit der Maus geht das über **Ausblenden** und danach **Anzeigen** oben rechts.
 - Mit **T** öffnest du die zwölf Thesen. Die Pfeiltasten **←** und **→** blättern, die Punkte springen direkt zur gewünschten Seite. Die **Leertaste** hält den automatischen Wechsel an oder setzt ihn fort. Die Animation läuft beim Lesen weiter. **Esc** führt zur Simulation zurück.
-- Jede These hat ein eigenes Klangmotiv. Die Lautstärke regelst du in der Simulation und in der Thesenansicht mit demselben Regler. **M** schaltet den Ton aus und wieder ein.
+- Jede These hat ein eigenes Klangmotiv. Die Thesenansicht hat dieselben runden Knöpfe wie der Nachklang: Klang an/aus, Anhalten/automatisch weiterblättern, Schließen. **M** schaltet den Ton aus und wieder ein.
 - Die Oberfläche passt sich der Windows-Skalierung und der Fenstergröße an. Die maximale Schriftgröße hängt vom verfügbaren Platz ab.
 - Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
 

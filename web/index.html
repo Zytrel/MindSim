@@ -97,13 +97,15 @@
   <canvas id="thesesCanvas"></canvas>
   <header id="chapterHeader">
     <span id="chapterCount"></span>
-    <button id="tSound" class="sound-icon" aria-label="Mute" aria-keyshortcuts="M"></button>
-    <input type="range" class="volume" min="0" max="100" value="50">
-    <button id="tClose" class="btn">Close</button>
+    <!-- The same round controls as in Afterglow: sound, pause/play (automatic page turning), close. -->
+    <nav class="round-nav">
+      <button id="tSound" class="round" aria-keyshortcuts="M"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/><path class="mute" d="M2 2L22 22" stroke-width="2.5"/></svg></button>
+      <button id="tAuto" class="round" aria-keyshortcuts="Space"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5V19M16 5V19" stroke-width="3"/></svg></button>
+      <button id="tClose" class="round" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+    </nav>
   </header>
   <div id="thesesNav">
     <button id="tBack" class="btn">‹ Back</button>
-    <button id="tAuto" class="btn"></button>
     <div id="dots"></div>
     <button id="tNext" class="btn">Next ›</button>
   </div>
@@ -168,7 +170,10 @@ footer{position:fixed;left:50%;bottom:clamp(22px,4.5vh,64px);transform:translate
 input{position:absolute;left:-8px;width:calc(100% + 16px);height:40px;top:-3px;margin:0;opacity:0;cursor:ew-resize}
 #track:focus-within{outline:1px solid #fff6;outline-offset:3px}
 dialog{background:#0b1528f7;color:#e4edff;border:1px solid #a0ddff44;box-shadow:0 18px 90px #000b;border-radius:18px;padding:30px;width:min(440px,90vw);font:16px/1.6 "Segoe UI",sans-serif}
-dialog::backdrop{background:#03091999;backdrop-filter:blur(8px)}
+dialog::backdrop{background:#03091999;backdrop-filter:blur(8px);opacity:0;transition:opacity .45s ease}
+/* The info window fades in and out softly (see openGuide/closeGuide in afterglow.js). */
+dialog{opacity:0;transform:translateY(8px) scale(.98);transition:opacity .45s ease,transform .45s ease}
+dialog.shown{opacity:1;transform:none} dialog.shown::backdrop{opacity:1}
 dialog h2{font:30px Georgia,serif;margin:0 0 14px;color:var(--gold)}
 dialog p{font-size:16px;color:#d4deed;margin:10px 0}
 dialog button{background:#b6e8ed;color:#081324;border-radius:20px;padding:10px 20px;font:600 15px "Segoe UI";margin:23px auto 0}

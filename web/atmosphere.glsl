@@ -11,11 +11,15 @@ vec4 bead(vec2 uv, vec3 tint) {
     vec2 h = p + vec2(.31,.38);
     float glint = exp(-12.0 * dot(h,h));
     float brightness = max(tint.r, max(tint.g,tint.b));
-    vec3 pearl = tint * (.57 + .61*light + .28*rim)
-               + brightness * (vec3(.69,.75,.8)*glint + vec3(.08,.14,.21)*rim);
+    // A luminous pearl rather than a lit plastic ball: soft shading, a glowing edge in its own color,
+    // a pale inner light and a small glint.
+    vec3 pale = mix(tint, vec3(brightness), .55);
+    vec3 pearl = tint * (.62 + .26*light) + tint * rim * .9
+               + pale * .6 * z * z * z
+               + brightness * vec3(.86,.9,.95) * glint * .7;
     // Fade back to solid color near one pixel so moving highlights don't sparkle.
     float detail = 1.0 - smoothstep(.5,1.35,pixel);
-    float alpha = 1.0 - smoothstep(1.0-clamp(pixel*.72,.03,.35),1.0,sqrt(d2));
+    float alpha = (1.0 - smoothstep(1.0-clamp(pixel*.72,.03,.35),1.0,sqrt(d2))) * mix(1.0, .82 + .18*z, detail);
     return vec4(mix(tint,pearl,detail),alpha);
 }
 #else

@@ -83,7 +83,7 @@ export class UI {
       v.audio.setMuted(slider.valueAsNumber === 0);
     };
     // Every button ticks softly.
-    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn')) v.audio.play(Sfx.Click); }, true);
+    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
     $('toggleUi').onclick = $('hideUi').onclick = () => {
       document.body.classList.remove('list-open');
@@ -128,8 +128,8 @@ export class UI {
     const lines = lang.english ? [
       'Press I to hide or show the controls. Click a distant light to interact with another mind.',
       'A opens Afterglow. Choose a star and drag along the timeline. Esc returns.',
-                'Sleeping realities dream in constellations. Zoom out or press U to see Infinity.',
-                'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
+      'Sleeping realities dream in constellations. Zoom out or press U to see Infinity.',
+      'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
       'Click a reality or a mind: details · hover over a reality: short card · click into the void: back',
       'Golden sparks: good · red ones: bad · turquoise waves: quantum echoes',
       'Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests',
@@ -140,8 +140,8 @@ export class UI {
     ] : [
       'Mit I blendest du die Anzeigen ein oder aus. Klicke auf eine ferne Lichtkugel, um mit einem Geist zu interagieren.',
       'A öffnet den Nachklang. Wähle einen Stern und ziehe über die Zeitspur. Esc führt zurück.',
-                'Schlafende Realitäten träumen in Sternbildern. Herauszoomen oder U zeigt die Unendlichkeit.',
-                'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
+      'Schlafende Realitäten träumen in Sternbildern. Herauszoomen oder U zeigt die Unendlichkeit.',
+      'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
       'Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück',
       'Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos',
       'Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht',

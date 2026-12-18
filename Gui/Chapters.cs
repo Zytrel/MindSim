@@ -103,17 +103,19 @@ partial class View
         OrbitMark(new Vector2(44, 40));
         Text(L("Die Thesen", "The theses"), 77, 25, 22, Ivory);
         Text($"{thesis + 1:00}  /  {Theses.Length:00}", 206, 30, 15, accent);
-        VolumeSlider(w - 260, 40, 92);
-        if (Button(w - 142, 24, 116, 32, L("Schließen", "Close"))) theses = false;
+        // The same round controls as in Afterglow: sound, pause/play (automatic page turning), close.
+        if (RoundButton(w - 156, 42, audio.Muted ? Glyph.Muted : Glyph.Sound,
+                audio.Muted ? L("Klang einschalten · M", "Unmute · M") : L("Klang ausschalten · M", "Mute · M"))) ToggleSound();
+        if (RoundButton(w - 102, 42, autoTheses ? Glyph.Pause : Glyph.Play,
+                autoTheses ? L("Anhalten · Leertaste", "Hold · Space") : L("Automatisch weiterblättern · Leertaste", "Turn pages automatically · Space"))) ToggleAuto();
+        if (RoundButton(w - 48, 42, Glyph.Close, L("Schließen · Esc", "Close · Esc"))) theses = false;
 
-        float x = w / 2f, y = h - 70;
-        if (Button(x - 366, y, 122, 36, L("‹  Zurück", "‹  Back"))) ShowThesis(thesis - 1);
-        if (Button(x + 244, y, 122, 36, L("Weiter  ›", "Next  ›"))) ShowThesis(thesis + 1);
-        if (Button(x - 229, y, 101, 36, autoTheses ? L("Anhalten", "Hold") : L("Automatik", "Auto"), !autoTheses))
-            ToggleAuto();
+        float x = w / 2f, y = h - 70, first = x - (Chapters.Length - 1) * 29 / 2f;
+        if (Button(first - 30 - 122, y, 122, 36, L("‹  Zurück", "‹  Back"))) ShowThesis(thesis - 1);
+        if (Button(first + (Chapters.Length - 1) * 29 + 30, y, 122, 36, L("Weiter  ›", "Next  ›"))) ShowThesis(thesis + 1);
         for (int k = 0; k < Chapters.Length; k++)
         {
-            var p = new Vector2(x - 96 + k * 29, y + 18);
+            var p = new Vector2(first + k * 29, y + 18);
             var f = new Rectangle(p.X - 14, p.Y - 17, 28, 34);
             bool hover = Raylib.CheckCollisionPointRec(Mouse, f);
             if (hover)
@@ -129,7 +131,7 @@ partial class View
             Dot(p, hover || k == thesis ? 4.5f : 3.2f, hover ? Ivory : k == thesis ? accent : k < thesis ? Gray : Dim);
             if (Clicked(f)) ShowThesis(k);
         }
-        Rule(x - 108, y + 42, 342, 2);
-        Raylib.DrawRectangleRec(new Rectangle(x - 108, y + 42, 342 * pageTime / ThesisDuration, 2), accent);
+        Rule(x - 171, y + 42, 342, 2);
+        Raylib.DrawRectangleRec(new Rectangle(x - 171, y + 42, 342 * pageTime / ThesisDuration, 2), accent);
     }
 }

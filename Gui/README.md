@@ -45,7 +45,7 @@ Everything works with the mouse:
 - Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and the multiplier after it; click the multiplier to return to 1×), volume, new reality, my reality, overview, font −/+, help, English/Deutsch for the language, the theses, the proof and Hide UI
 - **Tab** or **I** toggles the panels and labels. You can also click **Hide UI**, then move to the top right and click **Show UI**.
 - Press **T** to open the twelve theses. Use **←** and **→** to turn the page or click a dot to jump to a specific thesis. **Space** pauses or resumes automatic page turns while the animation continues. **Esc** returns to the simulation.
-- Each thesis has its own musical motif. The volume sliders in the simulation and the thesis view share one setting. Press **M** to mute or unmute.
+- Each thesis has its own musical motif. The thesis view has the same round controls as Afterglow: sound on/off, hold/turn pages automatically, close. Press **M** to mute or unmute.
 - The interface adapts to Windows display scaling and the window size. The maximum font size depends on the available space.
 - The font is created pixel-exactly for every size with FreeType and hinting, so that it stays sharp
 

@@ -49,15 +49,14 @@ export class ThesesView {
     document.getElementById('tBack').onclick = () => this.show(this.index - 1);
     document.getElementById('tNext').onclick = () => this.show(this.index + 1);
     document.getElementById('tClose').onclick = () => this.close();
+    document.getElementById('tSound').onclick = () => { view.details.toggleSound(); this.syncControls(); };
     this.relabel();
   }
   relabel() {
     this.fittedSize = null;
     document.getElementById('tBack').textContent = L('‹ Zurück', '‹ Back');
     document.getElementById('tNext').textContent = L('Weiter ›', 'Next ›');
-    document.getElementById('tClose').textContent = L('Schließen', 'Close');
-    document.getElementById('tAuto').textContent = this.auto ? L('Anhalten', 'Hold') : L('Automatik', 'Auto');
-    document.getElementById('tAuto').classList.toggle('active', !this.auto);
+    this.controlsKey = null; this.syncControls();
     [...this.dots.children].forEach((d, i) => {
       const c = this.chapters[i];
       d.title = (i + 1) + ' · ' + L(c.de, c.en);
@@ -68,6 +67,18 @@ export class ThesesView {
     this.canvas.setAttribute('aria-label', L(text.de, text.en));
     document.getElementById('chapterCount').textContent = L('Die Thesen', 'The theses') + '    ' +
       String(this.index + 1).padStart(2, '0') + '  /  ' + THESES.length;
+  }
+  /** The round controls show the current state: sound on or off, pages turning by themselves or held. */
+  syncControls() {
+    const muted = this.view.audio.muted, key = muted + '|' + this.auto + '|' + L('de', 'en');
+    if (key === this.controlsKey) return;
+    this.controlsKey = key;
+    const set = (id, label) => { const b = document.getElementById(id); b.title = label; b.setAttribute('aria-label', label); return b; };
+    const sound = set('tSound', muted ? L('Klang einschalten · M', 'Unmute · M') : L('Klang ausschalten · M', 'Mute · M'));
+    sound.classList.toggle('muted', muted); sound.setAttribute('aria-pressed', String(!muted));
+    const auto = set('tAuto', this.auto ? L('Anhalten · Leertaste', 'Hold · Space') : L('Automatisch weiterblättern · Leertaste', 'Turn pages automatically · Space'));
+    auto.querySelector('path').setAttribute('d', this.auto ? 'M8 5V19M16 5V19' : 'M7 5L18 12 7 19Z');
+    set('tClose', L('Schließen · Esc', 'Close · Esc'));
   }
   toggle() { this.open ? this.close() : this.openView(); }
   openView() {
@@ -165,6 +176,7 @@ export class ThesesView {
   }
 
   draw() {
+    this.syncControls();   // M can switch the sound while the theses are open
     const ctx = this.ctx, w = this.w, h = this.h, t = this.view.viewTime, th = this.time;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);

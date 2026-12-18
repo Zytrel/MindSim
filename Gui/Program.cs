@@ -13,7 +13,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "infinity", "theses", "theses-de", "intro", "card" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card" or "german" for preview images
     }
 
 new View().Run(screenshot, warmup, focus);
@@ -216,7 +216,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus == "afterglow") speed = 4;
+                if (focus is "afterglow" or "afterglow-info") speed = 4;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
@@ -239,7 +239,8 @@ namespace MindSim
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position * 0.6f; Update(0); }
                 showCard = focus == "card";
                 cleanView = focus is "scene" or "infinity";
-                if (focus == "afterglow") OpenMemory();
+                if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; }
+                if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 help = focus == "help";
                 if (help || focus is "theses" or "theses-de") selected = null;
@@ -344,6 +345,7 @@ namespace MindSim
         void Input()
         {
             if (inMemory) { MemoryInput(); return; }
+            if (memoryFade > 0) return;   // Afterglow is still fading out
             if (IntroDone && !proof && !theses)
             {
                 if (Raylib.IsKeyPressed(KeyboardKey.A)) { OpenMemory(); return; }
@@ -527,7 +529,7 @@ namespace MindSim
 
         void Update(float dt)
         {
-            if (inMemory)
+            if (inMemory || memoryFade > 0)
             {
                 if (!stillSky) { skyTime += dt; echoAge += dt; }
                 audio.Update();
@@ -752,7 +754,14 @@ namespace MindSim
             Raylib.BeginDrawing();
             Raylib.ClearBackground(new Color(4, 5, 14, 255));
             DrawSky();
-            if (inMemory) { DrawMemory(); Raylib.EndDrawing(); return; }
+            StepMemoryFades(MathF.Min(Raylib.GetFrameTime(), .1f));
+            if (inMemory && memoryFade >= 1)
+            {
+                DrawMemory();
+                (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+                Raylib.EndDrawing();
+                return;
+            }
             StepFades(MathF.Min(Raylib.GetFrameTime(), .1f));
             // Once the theses cover everything, the world below needs no drawing.
             if (!IntroDone || thesesFade < 1) DrawWorld();
@@ -787,6 +796,7 @@ namespace MindSim
             foreach (var b in bubbles.Values)
                 if (b.Size > .01f) DrawParticles(b, front, right, up);
             if (beadShader.Id != 0) Raylib.EndShaderMode();
+            DrawParticleHalos();
             DrawDetails3D();
 
             foreach (var p in pulses)
@@ -909,7 +919,7 @@ namespace MindSim
                 if (IntroDone)
                 {
                     // Below an open window the interface stays visible while the window fades, but takes no input.
-                    inputOff = theses || proof;
+                    inputOff = theses || proof || memoryFade > 0;
                     if (uiFade > 0) DrawFadingInterface();
                     if (cleanView && Mouse.Y < 74 && Mouse.X > LogicalWidth - 200)
                     {
@@ -928,6 +938,7 @@ namespace MindSim
                 Rlgl.PopMatrix();
             }
             if (IntroDone && thesesFade > 0) DrawThesesLayer();
+            if (memoryFade > 0) DrawMemory();   // Afterglow fading in or out over the frozen world
             (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
             Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();

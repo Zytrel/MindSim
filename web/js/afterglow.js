@@ -14,7 +14,7 @@ const css=c=>'rgb('+c.map(x=>Math.round(x*255)).join(',')+')';
 // Created lazily. Reuse the same graphics context, stardust and controls on each visit.
 export function createAfterglow(view,shader){
 const dialog=document.createElement('dialog'),host=document.createElement('div');
-dialog.style.cssText='padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:#050914';
+dialog.style.cssText='padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:#050914;opacity:0;transition:opacity .6s ease';
 dialog.append(host);document.body.append(dialog);
 const root=host.attachShadow({mode:'open'}),$=id=>root.getElementById(id);
 root.append(document.getElementById('memoryLayout').content.cloneNode(true));
@@ -102,7 +102,7 @@ function note(){
  audio.play(Sfx.Echo,.83,clamp(nodes[selected].p.x/17,-.55,.55),pitch);
 }
 function moment(j,animate=true){
- const life=archive[selected];eventIndex=j;
+ const life=archive[selected];if(!life)return;eventIndex=j;
  const event=life.events[j],text=str(event.text);
  const words=$('words');
  words.replaceChildren(L('„','“')+text+L('“','”'));
@@ -116,6 +116,7 @@ function moment(j,animate=true){
  if(animate) {age=0;note();}
 }
 function choose(index){
+ if(!nodes.length)return;
  selected=(index+nodes.length)%nodes.length;
  const life=archive[selected];
  nodes.forEach(({btn},k)=>{btn.classList.toggle('chosen',k===selected);btn.setAttribute('aria-pressed',String(k===selected));});
@@ -132,16 +133,37 @@ function choose(index){
 }
 $('seek').oninput=e=>moment(+e.target.value,false);
 $('seek').onchange=()=>{age=0;note()};
-$('strongest').onclick=()=>moment(archive[selected].peak);
+$('strongest').onclick=()=>{if(archive[selected])moment(archive[selected].peak)};
 $('prev').onclick=()=>choose(selected-1);$('next').onclick=()=>choose(selected+1);
-$('info').onclick=()=>$('guide').showModal();
+// Soft fades: the info window and Afterglow itself appear and leave gently, like everything else.
+const FADE=600,GUIDE_FADE=450;
+let fadeTimer=0,guideTimer=0;
+function openGuide(){
+ const g=$('guide');clearTimeout(guideTimer);
+ if(!g.open)g.showModal();
+ void g.offsetWidth;g.classList.add('shown');
+}
+function closeGuide(){
+ const g=$('guide');if(!g.open||!g.classList.contains('shown'))return;
+ g.classList.remove('shown');clearTimeout(guideTimer);
+ guideTimer=setTimeout(()=>{g.close();$('info').focus()},reduced?0:GUIDE_FADE);
+}
+$('info').onclick=openGuide;
+$('guide').querySelector('form button').onclick=e=>{e.preventDefault();closeGuide()};
+$('guide').addEventListener('cancel',e=>{e.preventDefault();closeGuide()});
+function hide(){
+ if(!dialog.open||dialog.style.opacity==='0')return;
+ dialog.style.opacity='0';clearTimeout(fadeTimer);
+ fadeTimer=setTimeout(()=>{dialog.close();const g=$('guide');if(g.open){g.classList.remove('shown');g.close();}},reduced?0:FADE);
+}
+dialog.addEventListener('cancel',e=>{e.preventDefault();hide()});
 function syncSound(){
  $('sound').setAttribute('aria-pressed',String(!audio.muted));
  $('sound').title=audio.muted?L('Klang einschalten','Unmute'):L('Klang ausschalten','Mute');
  $('mute').style.display=audio.muted?'':'none';
 }
 $('sound').onclick=()=>{view.details.toggleSound();syncSound()};
-$('back').onclick=()=>dialog.close();
+$('back').onclick=()=>hide();
 function labels(){
  const empty=archive.length===0;
  $('heading').textContent=L('Nachklang','Afterglow');
@@ -169,7 +191,7 @@ function updatePause(){
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
 dialog.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey||$('guide').open)return;
- if(e.key.toLowerCase()==='a'&&!e.repeat){e.stopPropagation();dialog.close();return;}
+ if(e.key.toLowerCase()==='a'&&!e.repeat){e.stopPropagation();hide();return;}
  if(root.activeElement===$('seek')&&e.key.startsWith('Arrow'))return;
  if(nodes.length&&['ArrowLeft','ArrowRight'].includes(e.key)){choose(selected+(e.key==='ArrowRight'?1:-1));e.preventDefault();}
  if(e.key.toLowerCase()==='l'&&!e.repeat){
@@ -276,7 +298,10 @@ return {
    nodes=archive.map(makeNode);
    starfield.points.visible=nodes.length>0;
    labels();syncSound();updatePause();
-   dialog.showModal();resize();last=performance.now();
+   clearTimeout(fadeTimer);
+   if(!dialog.open)dialog.showModal();
+   resize();last=performance.now();
+   void dialog.offsetWidth;dialog.style.opacity='1';
    if(nodes.length)choose(0);
    frame(last);
  },

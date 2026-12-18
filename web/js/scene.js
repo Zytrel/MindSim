@@ -266,9 +266,9 @@ export class Scene {
       if (b.returning || b.size <= 0.01) continue;
       const i = b.reality, P = b.position, s = b.size, R2 = R * s, L = b.light;
       // The seed of light: everything this reality has understood so far. At the end it becomes its result.
+      // Only a faint warm haze in the middle, no bright dot (it drew the eye away from the particles).
       const seed = s * Math.min(0.3, 0.05 + 0.018 * Math.sqrt(i.insight)) * (1 + 0.06 * Math.sin(t * 2 + b.phase));
-      this.solid.add(P.x, P.y, P.z, seed, brighten(c255(255, 238, 205), 0.35 + 0.65 * L), 1);
-      this.glowSpheres.add(P.x, P.y, P.z, seed * 2.6, c255(255, 225, 180), (30 / 255) * L);
+      this.additiveDots.add(P.x, P.y, P.z, seed * 7, 1, 225 / 255, 180 / 255, 0.1 * L * (1 - 0.6 * b.sleep));
       switch (i.setting) {
         case 'Prison': {
           // Bars all around, and two rings holding them.
@@ -346,7 +346,7 @@ export class Scene {
         }
       }
       // A knot where the particles get stuck.
-      if (i.fixation > 0.35) this.glowSpheres.add(P.x + b.knot.x * s, P.y + b.knot.y * s, P.z + b.knot.z * s, 0.3 * s, c255(120, 110, 255), ((60 / 255) * (i.fixation - 0.35)) / 0.65);
+      if (i.fixation > 0.35) this.additiveDots.add(P.x + b.knot.x * s, P.y + b.knot.y * s, P.z + b.knot.z * s, 0.9 * s, 120 / 255, 110 / 255, 1, (0.45 * (i.fixation - 0.35)) / 0.65);
       if (b.thoughtFlash > 0) this.glowSpheres.add(P.x, P.y, P.z, R2 * (1.05 + 0.5 * (1 - b.thoughtFlash)), c255(130, 220, 240), (60 / 255) * b.thoughtFlash);
       if (b.phaseFlash > 0) this.glowSpheres.add(P.x, P.y, P.z, R2 * (1.05 + 0.7 * smooth(1 - b.phaseFlash)), pathColor(i.course.kind).map((x) => x / 255), 0.22 * b.phaseFlash * b.phaseFlash);
     }

@@ -227,8 +227,8 @@ namespace MindSim
                 float s = b.Size, R = Bubble.Radius * s;
 
                 // The seed of light: everything this reality has understood so far. At the end it becomes its result.
+                // Only a faint warm haze in the middle (drawn below), no bright dot: it drew the eye away from the particles.
                 float seed = s * MathF.Min(0.3f, 0.05f + 0.018f * MathF.Sqrt((float)i.Insight)) * (1 + 0.06f * MathF.Sin(t * 2 + b.Phase));
-                Raylib.DrawSphereEx(P, seed, 10, 10, Brighten(new Color(255, 238, 205, 255), 0.35f + 0.65f * b.Light));
 
                 switch (i.Setting)
                 {
@@ -316,10 +316,10 @@ namespace MindSim
                 }
 
                 Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(P, seed * 2.6f, 10, 10, new Color(255, 225, 180, (int)(30 * b.Light)));
+                SoftDot(P, seed * 7, Alpha(new Color(255, 225, 180, 255), 0.1f * b.Light * (1 - 0.6f * b.Sleep)));
                 // A knot where the particles get stuck.
                 if (i.Fixation > 0.35)
-                    Raylib.DrawSphereEx(P + b.Knot * s, 0.3f * s, 10, 10, new Color(120, 110, 255, (int)(60 * (i.Fixation - 0.35) / 0.65)));
+                    SoftDot(P + b.Knot * s, 0.9f * s, Alpha(new Color(120, 110, 255, 255), 0.45f * (float)(i.Fixation - 0.35) / 0.65f));
                 if (b.ThoughtFlash > 0)
                     Raylib.DrawSphereEx(P, R * (1.05f + 0.5f * (1 - b.ThoughtFlash)), 16, 16, new Color(130, 220, 240, (int)(60 * b.ThoughtFlash)));
                 if (b.PhaseFlash > 0)

@@ -6,8 +6,9 @@ namespace MindSim;
 
 partial class View
 {
-    bool inMemory, stillSky, scrubbing, spinning;
+    bool inMemory, stillSky, scrubbing, spinning, guideOpen;
     float skyTime, echoAge, spin, inclination = .43f;
+    float memoryFade, guideFade;   // Afterglow and its info window fade in and out softly (0.6 s and 0.45 s)
     int starIndex, momentIndex;
     List<MemoryStar> Tracks => mind.Archive;
     readonly Vector2[] starPoints = new Vector2[24];
@@ -25,7 +26,7 @@ partial class View
 
     void OpenMemory()
     {
-        inMemory = true;
+        inMemory = true; guideOpen = false; guideFade = 0;
         pressOnUi = draggingCamera = spinning = scrubbing = false;
         if (Tracks.Count > 0) SelectStar(0);
     }
@@ -53,11 +54,20 @@ partial class View
         Recall();
     }
 
+    void CloseMemory() { inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
+
     void MemoryInput()
     {
+        if (guideOpen)
+        {
+            // The info window takes the input: Esc, its button or a click beside it closes it.
+            if (Raylib.IsKeyPressed(KeyboardKey.Escape) || Raylib.IsKeyPressed(KeyboardKey.Enter)) guideOpen = false;
+            if (Raylib.IsMouseButtonPressed(MouseButton.Left)) { pressStart = Mouse; pressOnUi = true; }
+            return;
+        }
         if (Raylib.IsKeyPressed(KeyboardKey.Escape) || Raylib.IsKeyPressed(KeyboardKey.A))
         {
-            inMemory = false; pressOnUi = false; return;
+            CloseMemory(); return;
         }
         if (Raylib.IsKeyPressed(KeyboardKey.M)) ToggleSound();
         if (Raylib.IsKeyPressed(KeyboardKey.L)) Lang.English = !Lang.English;
@@ -78,7 +88,8 @@ partial class View
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             scrubbing = Tracks.Count > 0 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x-6, y-18, TrackWidth+12, 38));
-            spinning = !scrubbing && Mouse.Y > 78 && (Tracks.Count == 0 || Mouse.Y < y-96);
+            spinning = !scrubbing && Mouse.Y > 78 && (Tracks.Count == 0 || Mouse.Y < y-96)
+                && !uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
         }
         if (scrubbing)
         {
@@ -142,14 +153,81 @@ partial class View
     static Vector3 OrbitPoint(int k, float a, float r, float z=0) =>
         new(r*Cos(a),r*Sin(a),z+.22f*Sin(2*a+k)+.12f*Sin(3*a+2*k));
 
+    /// <summary>Steps the soft fades of Afterglow and its info window (called once per frame).</summary>
+    void StepMemoryFades(float dt)
+    {
+        memoryFade = Approach(memoryFade, inMemory, dt / .6f);
+        guideFade = settled && guideOpen ? 1 : Approach(guideFade, inMemory && guideOpen, dt / .45f);
+    }
+
+    /// <summary>Afterglow over whatever lies below. While it fades, the frozen world shows through.</summary>
     void DrawMemory()
     {
-        uiAreasNew.Clear(); pointerHand = false;
+        float alpha = Smooth(memoryFade);
+        if (alpha < 1)
+        {
+            // Cover the world with Afterglow's own night sky as strongly as Afterglow is shown.
+            int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+            Raylib.DrawRectangle(0, 0, sw, sh, Alpha(new Color(4, 5, 14, 255), alpha));
+            DrawSky(alpha);
+            uiAreasNew.Clear();
+        }
+        else { uiAreasNew.Clear(); pointerHand = false; }
+        bool under = inputOff;
+        inputOff = !inMemory || guideOpen || guideFade > 0;
         Rlgl.PushMatrix(); Rlgl.Scalef(ui,ui,1);
-        DrawMemoryOrbits(LogicalWidth, LogicalHeight);
-        DrawTrack(LogicalWidth, LogicalHeight);
+        Faded(alpha, () =>
+        {
+            DrawMemoryOrbits(LogicalWidth, LogicalHeight);
+            DrawTrack(LogicalWidth, LogicalHeight);
+        });
+        inputOff = !inMemory;
+        if (guideFade > 0) Faded(Smooth(guideFade) * alpha, () => DrawGuide(LogicalWidth, LogicalHeight));
         Rlgl.PopMatrix();
-        Raylib.SetMouseCursor(pointerHand?MouseCursor.PointingHand:spinning?MouseCursor.ResizeAll:MouseCursor.Default);
+        inputOff = under;
+        if (inMemory) Raylib.SetMouseCursor(pointerHand?MouseCursor.PointingHand:spinning?MouseCursor.ResizeAll:MouseCursor.Default);
+    }
+
+    /// <summary>The info window "What remains?", like the web's: three short paragraphs and a button back to the stars.</summary>
+    void DrawGuide(float w, float h)
+    {
+        Raylib.DrawRectangle(0, 0, (int)w + 1, (int)h + 1, FadedUi(new Color(3, 9, 25, 153)));
+        float pw = MathF.Min(440, w * .9f), inner = pw - 60;
+        string[] paragraphs =
+        {
+            L("Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.", "Here you see up to 24 recently completed realities from this session."),
+            L("Wähle einen Stern oder wechsle mit den Pfeiltasten die Realität. Ziehe am Himmel, um ihn zu drehen.", "Choose a star or use the arrow keys to change realities. Drag the sky to turn it."),
+            L("Ziehe über die Spur, um Erlebnisse zu lesen. Hohe Striche stehen für tiefe Eindrücke. Gold markiert den stärksten.", "Slide along the track to read each memory. Taller marks show stronger impressions. Gold marks the strongest."),
+        };
+        var lines = paragraphs.Select(p => Wrap(p, 16, inner)).ToList();
+        float ph = 30 + 54 + lines.Sum(l => l.Count * 25.6f + 10) + 13 + 40 + 30;
+        float px = (w - pw) / 2, py = (h - ph) / 2;
+        var box = new Rectangle(px, py, pw, ph);
+        uiAreasNew.Add(box);
+        Raylib.DrawRectangleRounded(box, 36 / MathF.Min(pw, ph), 10, FadedUi(new Color(11, 21, 40, 247)));
+        Raylib.DrawRectangleRoundedLinesEx(box, 36 / MathF.Min(pw, ph), 10, 1, FadedUi(new Color(160, 221, 255, 68)));
+        float ty = py + 30;
+        Text(L("Was bleibt?", "What remains?"), px + 30, ty, 30, Bands[0]);
+        ty += 54;
+        foreach (var paragraph in lines)
+        {
+            foreach (var line in paragraph) { Text(line, px + 30, ty, 16, new Color(212, 222, 237, 255)); ty += 25.6f; }
+            ty += 10;
+        }
+        string label = L("Zurück zu den Sternen", "Back to the stars");
+        float bw = TextWidth(label, 15) + 40, bx = w / 2 - bw / 2, by = ty + 13;
+        var button = new Rectangle(bx, by, bw, 40);
+        uiAreasNew.Add(button);
+        bool hovered = Raylib.CheckCollisionPointRec(Mouse, button);
+        if (hovered) pointerHand = true;
+        Raylib.DrawRectangleRounded(button, 1, 12, FadedUi(hovered ? new Color(214, 247, 250, 255) : new Color(182, 232, 237, 255)));
+        Centered(label, w / 2, by + 10, 15, new Color(8, 19, 36, 255));
+        if (guideOpen && Raylib.IsMouseButtonReleased(MouseButton.Left) && pressOnUi
+            && (Clicked(button) || !Raylib.CheckCollisionPointRec(pressStart, box) && !Raylib.CheckCollisionPointRec(Mouse, box)))
+        {
+            if (Clicked(button)) audio.Play(Sfx.Click);
+            guideOpen = false;
+        }
     }
 
     void DrawMemoryOrbits(float w, float h)
@@ -240,12 +318,21 @@ partial class View
             Centered(L("Noch keine abgeschlossene Realität.","No completed realities yet."),mid,h*.81f-10,20,Ivory);
         else
             Text(L("Wähle einen Stern und folge seiner Spur.","Choose a star and follow its trail."),36,94,15,Gray);
-        VolumeSlider(w-362,44,88);
-        if(Button(w-249,28,95,32,stillSky?L("Weiter","Resume"):"Pause")) stillSky=!stillSky;
-        if(Button(w-144,28,110,32,L("Zurück","Back"))) inMemory=false;
+        // Round controls like the web's: sound, pause/play, how it works (once there are stars), back.
+        float rx = w - 48;
+        if (RoundButton(rx, 46, Glyph.Close, L("Zurück zur Simulation · Esc", "Return to simulation · Esc"))) CloseMemory();
+        rx -= 54;
+        if (Tracks.Count > 0)
+        {
+            if (RoundButton(rx, 46, Glyph.Info, L("So funktioniert es", "How it works"))) guideOpen = true;
+            rx -= 54;
+        }
+        if (RoundButton(rx, 46, stillSky ? Glyph.Play : Glyph.Pause, stillSky ? L("Bewegung fortsetzen · Leertaste", "Resume motion · Space") : L("Bewegung anhalten · Leertaste", "Pause motion · Space"))) stillSky = !stillSky;
+        rx -= 54;
+        if (RoundButton(rx, 46, audio.Muted ? Glyph.Muted : Glyph.Sound, audio.Muted ? L("Klang einschalten · M", "Unmute · M") : L("Klang ausschalten · M", "Mute · M"))) ToggleSound();
         if (Tracks.Count == 0) return;
-        if(Button(left-78,y-77,42,38,"←")) SelectStar(starIndex-1);
-        if(Button(left+TrackWidth+36,y-77,42,38,"→")) SelectStar(starIndex+1);
+        if (RoundButton(left - 57, y - 58, Glyph.Previous, L("Vorige Realität · ←", "Previous reality · ←"), false)) SelectStar(starIndex-1);
+        if (RoundButton(left + TrackWidth + 57, y - 58, Glyph.Next, L("Nächste Realität · →", "Next reality · →"), false)) SelectStar(starIndex+1);
         var life=Tracks[starIndex]; var color=starTints[starIndex];
         Centered($"{life.Life.Reality}   ·   {life.Life.LifePath}",mid,y-116,16,Mix(color,Ivory,.48f));
         var e=life.Events[momentIndex];

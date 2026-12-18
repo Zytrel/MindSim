@@ -1,0 +1,78 @@
+// Round controls with a line icon, the same as the web version's round buttons (Afterglow and the theses):
+// sound, pause/play, info, close, previous, next. Drawn in the scaled interface coordinates.
+using System.Numerics;
+using Raylib_cs;
+
+namespace MindSim;
+
+partial class View
+{
+    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next }
+
+    /// <summary>A round button (44 px like the web's), centered at (cx, cy). The hint shows below or above it on hover.</summary>
+    bool RoundButton(float cx, float cy, Glyph glyph, string hint, bool hintBelow = true, float size = 44)
+    {
+        float r = size / 2;
+        var f = new Rectangle(cx - r, cy - r, size, size);
+        uiAreasNew.Add(f);
+        var center = new Vector2(cx, cy);
+        bool hovered = Raylib.CheckCollisionPointCircle(Mouse, center, r);
+        bool pressed = hovered && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f);
+        if (hovered) pointerHand = true;
+        // Web: background #070e2177, border #bfd4ff42; hover background #90dee71c, border #96d6e794.
+        Raylib.DrawCircleV(center, r, FadedUi(pressed ? new Color(144, 222, 231, 52) : hovered ? new Color(144, 222, 231, 28) : new Color(7, 14, 33, 119)));
+        Raylib.DrawRing(center, r - 1, r, 0, 360, 48, FadedUi(hovered ? new Color(150, 214, 231, 148) : new Color(191, 212, 255, 66)));
+        DrawGlyph(center, size * 21f / 44 / 24, glyph, FadedUi(hovered ? Color.White : Ivory));
+        if (hovered)
+        {
+            float w = TextWidth(hint, 14) + 22;
+            float hx = Math.Clamp(cx - w / 2, 4, LogicalWidth - w - 4), hy = hintBelow ? cy + r + 8 : cy - r - 34;
+            Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, FadedUi(new Color(14, 17, 38, 245)));
+            Text(hint, hx + 11, hy + 5, 14, Ivory);
+        }
+        bool clicked = Clicked(f) && hovered;
+        if (clicked) audio.Play(Sfx.Click);
+        return clicked;
+    }
+
+    Color FadedUi(Color c) => drawFade < 1 ? new Color(c.R, c.G, c.B, (byte)(c.A * drawFade)) : c;
+
+    /// <summary>The icons of the web's SVGs (viewBox 24×24, stroke 1.55, round ends), scaled by s around the center.</summary>
+    static void DrawGlyph(Vector2 c, float s, Glyph glyph, Color ink)
+    {
+        Vector2 P(float x, float y) => c + new Vector2(x - 12, y - 12) * s;
+        void L(float x0, float y0, float x1, float y1, float width = 1.55f)
+        {
+            float wpx = width * s;
+            Raylib.DrawLineEx(P(x0, y0), P(x1, y1), wpx, ink);
+            Raylib.DrawCircleV(P(x0, y0), wpx / 2, ink);
+            Raylib.DrawCircleV(P(x1, y1), wpx / 2, ink);
+        }
+        switch (glyph)
+        {
+            case Glyph.Sound or Glyph.Muted:
+                L(4, 10, 4, 14); L(8, 6, 8, 18); L(12, 3, 12, 21); L(16, 6, 16, 18); L(20, 10, 20, 14);
+                if (glyph == Glyph.Muted) L(2, 2, 22, 22, 2.5f);
+                break;
+            case Glyph.Pause:
+                L(8, 5, 8, 19, 3); L(16, 5, 16, 19, 3);
+                break;
+            case Glyph.Play:
+                L(7, 5, 18, 12); L(18, 12, 7, 19); L(7, 19, 7, 5);
+                break;
+            case Glyph.Info:
+                L(12, 11, 12, 18); L(10, 11, 12, 11); L(10, 18, 14, 18);
+                Raylib.DrawCircleV(P(12, 6), 1.3f * s, ink);
+                break;
+            case Glyph.Close:
+                L(5, 5, 19, 19); L(19, 5, 5, 19);
+                break;
+            case Glyph.Previous:
+                L(14, 5, 7, 12); L(7, 12, 14, 19);
+                break;
+            case Glyph.Next:
+                L(10, 5, 17, 12); L(17, 12, 10, 19);
+                break;
+        }
+    }
+}
