@@ -18,7 +18,7 @@ export class Audio {
     // touch (touchend, pointerup, click) as a gesture that may start sound, so those listen too; a context
     // that is still suspended is resumed on every further one.
     const wake = () => this.start();
-    for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, wake, { capture: true });
+    for (const e of ['pointerdown', 'pointerup', 'touchend', 'click']) window.addEventListener(e, wake, { capture: true });
   }
 
   start() {

@@ -1,7 +1,6 @@
 // MindSim 3D: a presentation of the theory.
 // Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a mind,
-// everything else via the buttons at the bottom right and in the panels.
-// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, A, U, L, H, M (sound), +/-, arrow up/down.
+// everything else via the buttons at the bottom right and in the panels. There are no keyboard shortcuts.
 // Further parts of the view: Intro.cs (supernova and arrivals), Theses.cs (the theses), EdgeGlow.cs (the glow at the edge).
 using System.Numerics;
 using Raylib_cs;
@@ -104,7 +103,6 @@ namespace MindSim
         Vector2 clickStart;
         // Speed: continuous and exponential. 1× is the default (two steps slower than the former "Normal").
         const double SpeedDefault = 0.24, SpeedMin = 0.02, SpeedMax = 4, SpeedStep = 1.25;
-        static readonly double[] speedKeys = { 0.1, 0.24, 0.6, 1.6 };
         double speed = SpeedDefault;
         bool paused;
         double Rate => paused ? 0 : speed;
@@ -253,7 +251,7 @@ namespace MindSim
                 };
                 bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
-                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position * 0.6f; Update(0); }
+                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
                 showCard = focus == "card";
                 cleanView = focus is "scene" or "infinity";
                 if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; }
@@ -285,7 +283,7 @@ namespace MindSim
             Draw();
             Draw();
             Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
-            while (!Raylib.WindowShouldClose() && !exitRequested)
+            while (!Raylib.WindowShouldClose())
             {
                 FitPanels();
                 Input();
@@ -363,20 +361,6 @@ namespace MindSim
         {
             if (inMemory) { MemoryInput(); return; }
             if (memoryFade > 0) return;   // Afterglow is still fading out
-            if (IntroDone && !proof && !theses)
-            {
-                if (Raylib.IsKeyPressed(KeyboardKey.A)) { OpenMemory(); return; }
-                if (Raylib.IsKeyPressed(KeyboardKey.U)) Overview(zoomTarget < 200);
-            }
-            if (Raylib.IsKeyPressed(KeyboardKey.Escape))
-            {
-                if (theses) theses = false;
-                else if (proof) proof = false;
-                else if (help) help = false;
-                else if (cleanView) cleanView = false;
-                else exitRequested = true;
-                return;
-            }
             if (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
             {
                 clickStart = Raylib.GetMousePosition();
@@ -400,39 +384,6 @@ namespace MindSim
             else if (!proof && !theses) zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430);
             // A click during the supernova skips it.
             if (!IntroDone && Raylib.IsMouseButtonReleased(MouseButton.Left)) SkipIntro();
-
-            if (theses)
-            {
-                if (Raylib.IsKeyPressed(KeyboardKey.Left)) ShowThesis(thesis - 1);
-                if (Raylib.IsKeyPressed(KeyboardKey.Right)) ShowThesis(thesis + 1);
-                if (Raylib.IsKeyPressed(KeyboardKey.Space)) ToggleAuto();
-                if (Raylib.IsKeyPressed(KeyboardKey.L)) Lang.English = !Lang.English;
-                if (Raylib.IsKeyPressed(KeyboardKey.M)) ToggleSound();
-                if (Raylib.IsKeyPressed(KeyboardKey.T)) ToggleTheses();
-                return;
-            }
-            if (Raylib.IsKeyPressed(KeyboardKey.Zero) || Raylib.IsKeyPressed(KeyboardKey.Space)) paused = !paused;
-            for (int k = 1; k <= 4; k++) if (Raylib.IsKeyPressed(KeyboardKey.Zero + k)) { speed = speedKeys[k - 1]; paused = false; }
-            if (Raylib.IsKeyPressed(KeyboardKey.B)) proof = !proof;
-            if (Raylib.IsKeyPressed(KeyboardKey.T)) ToggleTheses();
-            if (Raylib.IsKeyPressed(KeyboardKey.L)) Lang.English = !Lang.English;
-            if (Raylib.IsKeyPressed(KeyboardKey.Tab) || Raylib.IsKeyPressed(KeyboardKey.I)) cleanView = !cleanView;
-            if (Raylib.IsKeyPressed(KeyboardKey.H)) { help = !help; cleanView = false; }
-            if (Raylib.IsKeyPressed(KeyboardKey.M)) ToggleSound();
-            if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd) || Raylib.IsKeyPressed(KeyboardKey.RightBracket)) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract) || Raylib.IsKeyPressed(KeyboardKey.Slash)) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (Raylib.IsKeyPressed(KeyboardKey.D)) SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
-            if (Raylib.IsKeyPressed(KeyboardKey.S)) Interact();
-            if (Raylib.IsKeyPressed(KeyboardKey.N)) NewReality();
-
-            // During sleep the mindset rests too.
-            var you = mind.Active.FirstOrDefault(i => i.IsThis);
-            if (you != null && !you.Resting)
-            {
-                float dt = Raylib.GetFrameTime();
-                if (Raylib.IsKeyDown(KeyboardKey.Up)) you.Mindset = Math.Clamp(you.Mindset + dt * 0.6, -1, 1);
-                if (Raylib.IsKeyDown(KeyboardKey.Down)) you.Mindset = Math.Clamp(you.Mindset - dt * 0.6, -1, 1);
-            }
         }
 
         /// <summary>You practise along: your mind interacts with the selected mind, otherwise a random one that is already there.</summary>
@@ -562,8 +513,9 @@ namespace MindSim
             mindPulse = MathF.Max(0, mindPulse - dt);
 
             UpdateLightBalls(dt);
-            var target = selected?.Position ?? (selectedBall is int gb ? BallPos(gb) : Vector3.Zero);
-            camera.Target = Vector3.Lerp(camera.Target, target * .72f, MathF.Min(1, dt * 2));
+            // A selected reality is the exact centre of rotation; a selected mind is only approached a little.
+            var target = selected?.Position ?? (selectedBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
+            camera.Target = Vector3.Lerp(camera.Target, target, MathF.Min(1, dt * 2));
             camera.Position = camera.Target + new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
 
             // Sparks from the realities: good events golden, bad ones dark red.
@@ -941,7 +893,7 @@ namespace MindSim
                     if (cleanView && Mouse.Y < 74 && Mouse.X > LogicalWidth - 200)
                     {
                         drawFade = Smooth(1 - uiFade);
-                        if (Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen  ·  Tab", "Show UI  ·  Tab"))) cleanView = false;
+                        if (Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen", "Show UI"))) cleanView = false;
                         drawFade = 1;
                     }
                     inputOff = false;
@@ -1658,12 +1610,13 @@ namespace MindSim
                 (new("Ziehen", "Drag"), new("Ansicht drehen · Mausrad: zoomen", "Turn the view · mouse wheel: zoom")),
                 (new("Klick", "Click"), new("Realität oder Geist auswählen · Klick ins Leere: zurück", "Choose a reality or a mind · click into the void: back")),
                 (new("Maus darüber", "Hover"), new("Kurze Karte einer Realität", "Short card of a reality")),
-                (new("Leertaste", "Space"), new("Pause · 1–4: Geschwindigkeit", "Pause · 1–4: speed")),
-                (new("M", "M"), new("Klang aus und ein (auch Klick auf die Balken)", "Sound off and on (or click the bars)")),
-                (new("Tab · I", "Tab · I"), new("Anzeigen aus- und einblenden", "Hide or show the panels")),
-                (new("A", "A"), new("Nachklang: die abgeschlossenen Leben · Esc: zurück", "Afterglow: the completed lives · Esc: back")),
-                (new("U", "U"), new("Übersicht oder Unendlichkeit", "Overview or infinity")),
-                (new("T · B", "T · B"), new("Die Thesen · Der Beweis", "The theses · The proof")),
+                (new("Pause · Regler", "Pause · slider"), new("Anhalten und Tempo · Klick auf „1.0×“: normal", "Hold and speed · click “1.0×”: normal")),
+                (new("Klang-Balken", "Sound bars"), new("Klang aus und ein · Regler daneben: Lautstärke", "Sound off and on · slider beside them: volume")),
+                (new("Meine Realität", "My reality"), new("Deine Realität · ihr Mindset stellst du am Regler ein", "Your reality · set its mindset with the slider")),
+                (new("Übersicht", "Overview"), new("Erneut klicken: Unendlichkeit", "Click again: infinity")),
+                (new("Nachklang", "Afterglow"), new("Die abgeschlossenen Leben", "The completed lives")),
+                (new("Ausblenden", "Hide UI"), new("Anzeigen aus- und einblenden", "Hide or show the panels")),
+                (new("Thesen · Beweis", "Theses · proof"), new("Die Theorie Seite für Seite · ihr Beweis", "The theory page by page · its proof")),
             }),
             (new("Was du siehst", "What you see"), new (Txt, Txt)[]
             {

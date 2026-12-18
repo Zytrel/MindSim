@@ -18,7 +18,7 @@ MindSim makes the theses of the theory of life visible and tangible:
 - From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light. **The minds play** (*Die Geister spielen*) interacting with each other and become more accurate over time.
 - Inside every reality you can see what is going on: a ring for its life so far, a seed of light for its insight, its surroundings, events rippling outwards.
 - **The theses** (*Die Thesen*) can be shown one at a time in full screen, with quantum effects and a small moving picture for every thesis; **the proof** (*Der Beweis*) shows only shapes, no words.
-- A quiet, slowly breathing sound follows the mood of the realities, and every thesis has its own motif. Everything is computed, there are no sound files. **M** or the speaker button mutes it.
+- A quiet, slowly breathing sound follows the mood of the realities, and every thesis has its own motif. Everything is computed, there are no sound files. The sound bars next to the volume slider mute it.
 - Around everything, a bluish glow undulates at the edge of the screen and a soft atmosphere surrounds the mind and the realities.
 
 ![The theses in full screen](docs/images/theses.png)
@@ -31,15 +31,15 @@ The Windows installer is attached to every [release](https://github.com/Zytrel/M
 
 ## Usage
 
-Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. Keyboard shortcuts exist as well, but you do not need them.
+Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. There are no keyboard controls.
 
-Press **I** or click **Hide UI** to see the scene without panels or labels. Press **I** again or move the pointer to the top right and click **Show UI**. The desktop app also accepts **Tab**. In a narrow browser window, use **Realities** to open the list.
+Click **Hide UI** to see the scene without panels or labels. Move the pointer to the top right and click **Show UI** to bring them back. In a narrow browser window, use **Realities** to open the list.
 
-**Afterglow** or **A** opens the last 24 completed lives of this session. At first only the Mind and its rings are visible. Each completed life adds a star. Choose a star with the mouse or arrow keys and drag along its timeline. Taller marks show stronger impressions. Gold marks the strongest memory. The simulation rests until you return with **Esc**.
+**Afterglow** opens the last 24 completed lives of this session. At first only the Mind and its rings are visible. Each completed life adds a star. Choose a star or use the arrow buttons, then drag along its timeline. Taller marks show stronger impressions. Gold marks the strongest memory. The simulation rests until you return with the close button.
 
 In waking realities, particles briefly form a picture in response to a strong impression. **Dreams** appear as constellations inside sleeping realities. Select a sleeping reality and zoom in to see the memory.
 
-To see **Infinity**, zoom out past the overview or click **Overview** followed by **Infinity**. Press **U** to switch between the two views. The outer lights are scenery. You can still interact with the nearby minds.
+To see **Infinity**, zoom out past the overview or click **Overview** followed by **Infinity**. Click it again to switch between the two views. The outer lights are scenery. You can still interact with the nearby minds.
 
 ## License
 

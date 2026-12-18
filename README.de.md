@@ -16,7 +16,7 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 - Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle. **Die Geister spielen**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
 - Im Inneren jeder Realität sieht man, was dort vor sich geht: ein Ring für das bisherige Leben, ein Lichtkeim für die Erkenntnis, die Umgebung, Ereignisse, die sich als Wellen ausbreiten.
 - **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten und einem kleinen bewegten Bild zu jeder These; **Der Beweis** zeigt nur Formen, ohne Worte.
-- Ein leiser, langsam atmender Klang folgt der Stimmung der Realitäten, und jede These hat ihr eigenes Motiv. Alles wird berechnet, es gibt keine Klangdateien. **M** oder der Lautsprecher-Knopf schaltet ihn stumm.
+- Ein leiser, langsam atmender Klang folgt der Stimmung der Realitäten, und jede These hat ihr eigenes Motiv. Alles wird berechnet, es gibt keine Klangdateien. Ein Klick auf die Klang-Balken neben dem Lautstärkeregler schaltet ihn stumm.
 - Um alles herum wabert am Bildschirmrand ein bläulicher Schimmer, und eine sanfte Atmosphäre umgibt den Geist und die Realitäten.
 
 ![Die Thesen im Vollbild](docs/images/theses.de.png)
@@ -29,17 +29,17 @@ Der Windows-Installer hängt an jedem [Release](https://github.com/Zytrel/MindSi
 
 ## Bedienung
 
-Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Tastenkürzel gibt es zusätzlich, brauchst du aber nicht.
+Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht.
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 
-Mit **I** oder **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Drücke erneut **I** oder bewege die Maus nach oben rechts und klicke auf **Anzeigen**. In der Desktop-App geht auch **Tab**. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
+Mit **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Bewege die Maus nach oben rechts und klicke auf **Anzeigen**, um sie zurückzuholen. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
 
-**Nachklang** oder **A** öffnet die letzten 24 abgeschlossenen Leben dieser Sitzung. Zu Beginn siehst du den Geist und seine Ringe. Jedes abgeschlossene Leben fügt einen Stern hinzu. Wähle einen Stern mit der Maus oder den Pfeiltasten und ziehe über die Zeitspur. Die Höhe jedes Strichs zeigt die Stärke des Erlebnisses, Gold markiert den prägendsten Moment. Die Simulation ruht, bis du mit **Esc** zurückkehrst.
+**Nachklang** öffnet die letzten 24 abgeschlossenen Leben dieser Sitzung. Zu Beginn siehst du den Geist und seine Ringe. Jedes abgeschlossene Leben fügt einen Stern hinzu. Wähle einen Stern oder nimm die Pfeilknöpfe und ziehe über die Zeitspur. Die Höhe jedes Strichs zeigt die Stärke des Erlebnisses, Gold markiert den prägendsten Moment. Die Simulation ruht, bis du mit dem Schließen-Knopf zurückkehrst.
 
 Im Wachzustand bilden die Kugeln bei besonders intensiven Erlebnissen kurz ein passendes Motiv. **Träume** erscheinen als Sternbilder in schlafenden Realitäten. Wähle eine schlafende Realität aus und zoome näher heran, um die Erinnerung zu sehen.
 
-Für die **Unendlichkeit** zoome über die Übersicht hinaus oder klicke erst auf **Übersicht**, dann auf **Unendlichkeit**. **U** wechselt zwischen beiden Ansichten. Die äußeren Lichter bilden den Hintergrund. Für die Interaktion wählst du weiterhin die nahen Geister.
+Für die **Unendlichkeit** zoome über die Übersicht hinaus oder klicke erst auf **Übersicht**, dann auf **Unendlichkeit**. Ein weiterer Klick wechselt zwischen beiden Ansichten. Die äußeren Lichter bilden den Hintergrund. Für die Interaktion wählst du weiterhin die nahen Geister.
 
 ## Lizenz
 

@@ -56,12 +56,13 @@ const HELP = [
     [['Ziehen', 'Drag'], ['Ansicht drehen · Mausrad oder zwei Finger: zoomen', 'Turn the view · mouse wheel or two fingers: zoom']],
     [['Klick', 'Click'], ['Realität oder Geist auswählen · Klick ins Leere: zurück', 'Choose a reality or a mind · click into the void: back']],
     [['Maus darüber', 'Hover'], ['Kurze Karte einer Realität', 'Short card of a reality']],
-    [['Leertaste', 'Space'], ['Pause · 1–4: Geschwindigkeit', 'Pause · 1–4: speed']],
-    [['M', 'M'], ['Klang aus und ein (auch Klick auf die Balken)', 'Sound off and on (or click the bars)']],
-    [['I', 'I'], ['Anzeigen aus- und einblenden', 'Hide or show the panels']],
-    [['A', 'A'], ['Nachklang: die abgeschlossenen Leben · Esc: zurück', 'Afterglow: the completed lives · Esc: back']],
-    [['U', 'U'], ['Übersicht oder Unendlichkeit', 'Overview or infinity']],
-    [['T · B', 'T · B'], ['Die Thesen · Der Beweis', 'The theses · The proof']],
+    [['Pause · Regler', 'Pause · slider'], ['Anhalten und Tempo · Klick auf „1.0×“: normal', 'Hold and speed · click “1.0×”: normal']],
+    [['Klang-Balken', 'Sound bars'], ['Klang aus und ein · Regler daneben: Lautstärke', 'Sound off and on · slider beside them: volume']],
+    [['Meine Realität', 'My reality'], ['Deine Realität · ihr Mindset stellst du am Regler ein', 'Your reality · set its mindset with the slider']],
+    [['Übersicht', 'Overview'], ['Erneut klicken: Unendlichkeit', 'Click again: infinity']],
+    [['Nachklang', 'Afterglow'], ['Die abgeschlossenen Leben', 'The completed lives']],
+    [['Ausblenden', 'Hide UI'], ['Anzeigen aus- und einblenden', 'Hide or show the panels']],
+    [['Thesen · Beweis', 'Theses · proof'], ['Die Theorie Seite für Seite · ihr Beweis', 'The theory page by page · its proof']],
   ]],
   [['Was du siehst', 'What you see'], [
     [['Helle Lichtbälle', 'Bright balls of light'], ['Geister in der Ferne · anklicken, um mit ihnen zu interagieren', 'Minds in the distance · click one to interact']],
@@ -139,8 +140,8 @@ export class UI {
     $('bNew').textContent = L('Neue Realität', 'New reality');
     $('bMine').textContent = L('Meine Realität', 'My reality');
     $('bMemory').textContent = L('Nachklang', 'Afterglow');
-    $('bMemory').title = L('Abgeschlossene Leben · A', 'Completed lives · A');
-    $('bOverview').title = L('Erneut klicken für Unendlichkeit · U', 'Click again for infinity · U');
+    $('bMemory').title = L('Abgeschlossene Leben', 'Completed lives');
+    $('bOverview').title = L('Erneut klicken für Unendlichkeit', 'Click again for infinity');
     $('bOverview').textContent = v.zoomTarget === 95 ? L('Unendlichkeit','Infinity') : L('Übersicht','Overview');
     $('bLang').textContent = lang.english ? 'Deutsch' : 'English';
     $('bFontMinus').textContent = L('Schrift −', 'Font −');
@@ -191,7 +192,7 @@ export class UI {
       for (const icon of this.soundIcons) {
         icon.setAttribute('aria-pressed', String(muted));
         icon.setAttribute('aria-label', L('Stummschalten', 'Mute'));
-        icon.title = muted ? L('Ton einschalten · M', 'Unmute · M') : L('Stummschalten · M', 'Mute · M');
+        icon.title = muted ? L('Ton einschalten', 'Unmute') : L('Stummschalten', 'Mute');
       }
     });
     put('volume', level + '|' + muted + L('', ' '), () => {
@@ -237,8 +238,7 @@ export class UI {
         const root = el('div', 'item'), dot = el('span', 'dot'), l1 = el('div', 'l1'), nm = el('span', 'nm'), st = el('span', 'st');
         const l2 = el('div', 'l2'), pa = el('span', 'pa'), cy = el('span', 'cy'), l3 = el('div', 'l3'), life = el('div', 'life'), lf = el('i');
         l1.append(nm, st); l2.append(pa, cy); life.append(lf); root.append(dot, l1, l2, l3, life);
-        root.tabIndex = 0; root.setAttribute('role', 'button');
-        root.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); root.click(); } };
+        root.setAttribute('role', 'button');
         root.onclick = () => { document.body.classList.remove('list-open'); const b = v.bubbles.get(i); if (b && !b.returning) v.selectReality(b); };
         root.onpointerenter = (e) => { if (e.pointerType === 'mouse') { v.hoverFromList = i; const r = root.getBoundingClientRect(); v.hoverAt = { x: r.right / v.ui + 8, y: r.top / v.ui }; } };
         root.onpointerleave = () => { if (v.hoverFromList === i) v.hoverFromList = null; };
