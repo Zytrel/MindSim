@@ -14,9 +14,11 @@ export class Audio {
     this.nextAccent = 0;
     this.pendingAwaken = false;
     this.envelopes = new WeakMap();
-    // The first click or key press anywhere wakes the sound up.
+    // The first tap, click or key press anywhere wakes the sound up. Browsers only count the end of a
+    // touch (touchend, pointerup, click) as a gesture that may start sound, so those listen too; a context
+    // that is still suspended is resumed on every further one.
     const wake = () => this.start();
-    for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, wake, { capture: true });
+    for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, wake, { capture: true });
   }
 
   start() {
