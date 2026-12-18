@@ -9,7 +9,7 @@ namespace MindSim;
 partial class View
 {
     const float FadeTime = .6f;
-    float thesesFade, proofFade, helpFade, pageFade = 0, uiFade = 0, captionFade = 1, captionTime;
+    float thesesFade, proofFade, helpFade, pageFade = 0, uiFade = 0, showUiFade, captionFade = 1, captionTime;
     float drawFade = 1;              // multiplies the alpha of panels and text while a window fades
     bool snapshotPage;               // the next frame keeps the old page for the crossfade
     RenderTexture2D thesesLayer, pageLayer, uiLayer;
@@ -23,6 +23,7 @@ partial class View
         proofFade = Approach(proofFade, proof, step);
         helpFade = Approach(helpFade, help && !cleanView, step);
         uiFade = Approach(uiFade, !cleanView && IntroDone, step);
+        showUiFade = Approach(showUiFade, cleanView && IntroDone && Mouse.Y < 74 && Mouse.X > LogicalWidth - 200, dt / .35f);
         captionFade = Approach(captionFade, !IntroDone, step);
         pageFade = Math.Max(0, pageFade - step);
         StepPanelFades(dt);

@@ -283,7 +283,7 @@ namespace MindSim
             Draw();
             Draw();
             Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
-            while (!Raylib.WindowShouldClose())
+            while (!Raylib.WindowShouldClose() && !exitRequested)
             {
                 FitPanels();
                 Input();
@@ -361,6 +361,17 @@ namespace MindSim
         {
             if (inMemory) { MemoryInput(); return; }
             if (memoryFade > 0) return;   // Afterglow is still fading out
+            // Two quiet keys for the desktop: Esc closes what is open (or the app), Tab hides or shows the panels.
+            if (Raylib.IsKeyPressed(KeyboardKey.Escape))
+            {
+                if (theses) theses = false;
+                else if (proof) proof = false;
+                else if (help) help = false;
+                else if (cleanView) cleanView = false;
+                else exitRequested = true;
+                return;
+            }
+            if (Raylib.IsKeyPressed(KeyboardKey.Tab) && !theses && !proof) cleanView = !cleanView;
             if (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
             {
                 clickStart = Raylib.GetMousePosition();
@@ -890,12 +901,9 @@ namespace MindSim
                     // Below an open window the interface stays visible while the window fades, but takes no input.
                     inputOff = theses || proof || memoryFade > 0;
                     if (uiFade > 0) DrawFadingInterface();
-                    if (cleanView && Mouse.Y < 74 && Mouse.X > LogicalWidth - 200)
-                    {
-                        drawFade = Smooth(1 - uiFade);
-                        if (Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen", "Show UI"))) cleanView = false;
-                        drawFade = 1;
-                    }
+                    // "Show UI" appears softly when the mouse comes to the top right corner.
+                    if (cleanView && showUiFade > 0)
+                        Faded(Smooth(showUiFade) * Smooth(1 - uiFade), () => { if (Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen", "Show UI"))) cleanView = false; });
                     inputOff = false;
                     if (proofFade > 0)
                     {
@@ -1250,14 +1258,15 @@ namespace MindSim
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
             bool pressed = hovered && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f);
             if (hovered) pointerHand = true;
+            float glow = Hover(("button", x, y), hovered);
             var ground = pressed ? new Color(78, 123, 151, 255) : active ? Aqua :
-                hovered ? new Color(39, 67, 93, 255) : new Color(22, 38, 61, 255);
-            Raylib.DrawRectangleRounded(f, 0.45f, 6, ground);
-            Raylib.DrawRectangleRoundedLinesEx(f, 0.45f, 6, 1, active || hovered ? Aqua : Frame);
+                Mix(new Color(22, 38, 61, 255), new Color(39, 67, 93, 255), glow);
+            Raylib.DrawRectangleRounded(f, 0.45f, 6, Faded(ground));
+            Raylib.DrawRectangleRoundedLinesEx(f, 0.45f, 6, 1, Faded(active ? Aqua : Mix(Frame, Aqua, glow)));
             float g = h < 26 ? 13 : 15;
             string t = Shorten(text, g, w - 8);
             Text(t, x + (w - TextWidth(t, g)) / 2, y + (h - g * 1.25f) / 2, g,
-                active && !pressed ? Ink : hovered ? Color.White : Ivory);
+                active && !pressed ? Ink : Mix(Ivory, Color.White, glow));
             bool clicked = Clicked(f);
             if (clicked) audio.Play(Sfx.Click);
             return clicked;
@@ -1452,8 +1461,9 @@ namespace MindSim
                 bool inside = Raylib.CheckCollisionPointRec(Mouse, listArea);
                 bool hovered = inside && !draggingScrollBar && Raylib.CheckCollisionPointRec(Mouse, field);
                 if (hovered) { pointerHand = true; hoverCard = (i, new Vector2(x + w + 8, MathF.Max(top, zy - 2))); }
-                if (b == selected || hovered)
-                    Raylib.DrawRectangleRounded(field, 0.25f, 4, Faded(b == selected ? new Color(28, 68, 87, 220) : new Color(30, 50, 73, 220)));
+                float glow = Hover(i, hovered);
+                if (b == selected) Raylib.DrawRectangleRounded(field, 0.25f, 4, Faded(new Color(28, 68, 87, 220)));
+                else if (glow > 0) Raylib.DrawRectangleRounded(field, 0.25f, 4, Faded(Alpha(new Color(30, 50, 73, 255), 220 / 255f * glow)));
                 if (inside && Clicked(field)) SelectReality(b);
 
                 // Dot in the color of the mindset, then name and state.
@@ -1608,27 +1618,19 @@ namespace MindSim
             (new("Bedienen", "Controls"), new (Txt, Txt)[]
             {
                 (new("Ziehen", "Drag"), new("Ansicht drehen · Mausrad: zoomen", "Turn the view · mouse wheel: zoom")),
-                (new("Klick", "Click"), new("Realität oder Geist auswählen · Klick ins Leere: zurück", "Choose a reality or a mind · click into the void: back")),
-                (new("Maus darüber", "Hover"), new("Kurze Karte einer Realität", "Short card of a reality")),
-                (new("Pause · Regler", "Pause · slider"), new("Anhalten und Tempo · Klick auf „1.0×“: normal", "Hold and speed · click “1.0×”: normal")),
-                (new("Klang-Balken", "Sound bars"), new("Klang aus und ein · Regler daneben: Lautstärke", "Sound off and on · slider beside them: volume")),
-                (new("Meine Realität", "My reality"), new("Deine Realität · ihr Mindset stellst du am Regler ein", "Your reality · set its mindset with the slider")),
-                (new("Übersicht", "Overview"), new("Erneut klicken: Unendlichkeit", "Click again: infinity")),
-                (new("Nachklang", "Afterglow"), new("Die abgeschlossenen Leben", "The completed lives")),
-                (new("Ausblenden", "Hide UI"), new("Anzeigen aus- und einblenden", "Hide or show the panels")),
-                (new("Thesen · Beweis", "Theses · proof"), new("Die Theorie Seite für Seite · ihr Beweis", "The theory page by page · its proof")),
+                (new("Klick", "Click"), new("Realität oder Geist auswählen · ins Leere: zurück", "Choose a reality or a mind · into the void: back")),
+                (new("„1.0×“", "“1.0×”"), new("Zurück zum normalen Tempo", "Back to normal speed")),
+                (new("Übersicht", "Overview"), new("Zweiter Klick: Unendlichkeit", "Second click: infinity")),
             }),
             (new("Was du siehst", "What you see"), new (Txt, Txt)[]
             {
-                (new("Helle Lichtbälle", "Bright balls of light"), new("Geister in der Ferne · anklicken, um mit ihnen zu interagieren", "Minds in the distance · click one to interact")),
-                (new("Leuchtende Kügelchen", "Glowing particles"), new("Das Leben in einer Realität · bei starken Erlebnissen formen sie ein Bild", "The life in a reality · strong experiences make them form a picture")),
+                (new("Helle Lichtbälle", "Bright balls of light"), new("Geister in der Ferne", "Minds in the distance")),
+                (new("Leuchtende Kügelchen", "Glowing particles"), new("Das Leben in einer Realität", "The life in a reality")),
                 (new("Goldene · rote Funken", "Golden · red sparks"), new("Gutes · Schlechtes", "Good · bad")),
-                (new("Türkise Wellen", "Turquoise waves"), new("Quantenechos zwischen zwei Realitäten", "Quantum echoes between two realities")),
+                (new("Türkise Wellen", "Turquoise waves"), new("Quantenechos zwischen Realitäten", "Quantum echoes between realities")),
                 (new("Lichtpunkte zum Geist", "Light towards the Mind"), new("Rückmeldung vor dem Schlaf", "Feedback before sleep")),
-                (new("Aufsteigende „z“", "Rising “z”"), new("Die Realität schläft und träumt in Sternbildern", "The reality sleeps and dreams in constellations")),
-                (new("Ring um eine Realität", "Ring around a reality"), new("Wie weit ihr Leben ist, eine Marke für jede Phase", "How far its life has come, a mark for every phase")),
-                (new("Kleine Zeichen", "Small signs"), new("Ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier", "Its surroundings: bars, rain, a crown, a swirl, a veil")),
-                (new("Violette Zeichen", "Violet glyphs"), new("Eine fremdartige Realität ohne Wörter in unserer Sprache", "An alien reality with no words in our language")),
+                (new("Aufsteigende „z“", "Rising “z”"), new("Die Realität schläft", "The reality sleeps")),
+                (new("Violette Zeichen", "Violet glyphs"), new("Eine fremdartige Realität", "An alien reality")),
             }),
         };
 
@@ -1707,23 +1709,24 @@ namespace MindSim
             var f = new Rectangle(x, y, w, 24);
             uiAreasNew.Add(f);
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
-            if (hovered)
-            {
-                pointerHand = true;
-                Raylib.DrawRectangleRounded(f, .48f, 6, new Color(39, 67, 93, 255));
-            }
-            Text(text, x + (w - TextWidth(text, 14)) / 2, y + 4, 14, hovered ? Color.White : color);
-            if (hovered) Hint(x + w / 2, y, hint);
+            if (hovered) pointerHand = true;
+            float glow = Hover(("value", x, y), hovered);
+            if (glow > 0) Raylib.DrawRectangleRounded(f, .48f, 6, Faded(Alpha(new Color(39, 67, 93, 255), glow)));
+            Text(text, x + (w - TextWidth(text, 14)) / 2, y + 4, 14, Mix(color, Color.White, glow));
+            if (glow > 0) Hint(x + w / 2, y, hint, glow);
             bool clicked = Clicked(f);
             if (clicked) audio.Play(Sfx.Click);
             return clicked;
         }
 
-        void Hint(float cx, float y, string hint)
+        void Hint(float cx, float y, string hint, float strength = 1)
         {
             float w = TextWidth(hint, 14) + 22, hx = cx - w / 2, hy = y - 34;
-            Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, new Color(14, 17, 38, 245));
+            float old = drawFade;
+            drawFade = old * strength;
+            Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, Faded(new Color(14, 17, 38, 245)));
             Text(hint, hx + 11, hy + 5, 14, Ivory);
+            drawFade = old;
         }
 
         /// <summary>A small clickable symbol without a frame (like the sound bars); the hint shows on hover.</summary>
@@ -1732,12 +1735,10 @@ namespace MindSim
             var f = new Rectangle(x, y, 26, 24);
             uiAreasNew.Add(f);
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
-            if (hovered)
-            {
-                pointerHand = true;
-                Raylib.DrawRectangleRounded(f, .48f, 6, new Color(39, 67, 93, 255));
-            }
-            var c = hovered ? Color.White : active ? Gold : Aqua;
+            if (hovered) pointerHand = true;
+            float glow = Hover(("icon", x, y), hovered);
+            if (glow > 0) Raylib.DrawRectangleRounded(f, .48f, 6, Faded(Alpha(new Color(39, 67, 93, 255), glow)));
+            var c = Faded(Mix(active ? Gold : Aqua, Color.White, glow));
             float cx = x + 13, cy = y + 12;
             switch (icon)
             {
@@ -1749,7 +1750,7 @@ namespace MindSim
                     Raylib.DrawTriangle(new Vector2(cx - 4, cy - 7), new Vector2(cx - 4, cy + 7), new Vector2(cx + 7, cy), c);
                     break;
             }
-            if (hovered) Hint(x + 13, y, hint);
+            if (glow > 0) Hint(x + 13, y, hint, glow);
             bool clicked = Clicked(f);
             if (clicked) audio.Play(Sfx.Click);
             return clicked;

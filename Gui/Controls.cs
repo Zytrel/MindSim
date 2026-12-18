@@ -19,20 +19,37 @@ partial class View
         bool hovered = Raylib.CheckCollisionPointCircle(Mouse, center, r);
         bool pressed = hovered && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f);
         if (hovered) pointerHand = true;
+        float glow = Hover(("round", cx, cy), hovered);
         // Web: background #070e2177, border #bfd4ff42; hover background #90dee71c, border #96d6e794.
-        Raylib.DrawCircleV(center, r, FadedUi(pressed ? new Color(144, 222, 231, 52) : hovered ? new Color(144, 222, 231, 28) : new Color(7, 14, 33, 119)));
-        Raylib.DrawRing(center, r - 1, r, 0, 360, 48, FadedUi(hovered ? new Color(150, 214, 231, 148) : new Color(191, 212, 255, 66)));
-        DrawGlyph(center, size * 21f / 44 / 24, glyph, FadedUi(hovered ? Color.White : Ivory));
-        if (hovered)
+        Raylib.DrawCircleV(center, r, FadedUi(pressed ? new Color(144, 222, 231, 52) : Mix(new Color(7, 14, 33, 119), new Color(144, 222, 231, 28), glow)));
+        Raylib.DrawRing(center, r - 1, r, 0, 360, 48, FadedUi(Mix(new Color(191, 212, 255, 66), new Color(150, 214, 231, 148), glow)));
+        DrawGlyph(center, size * 21f / 44 / 24, glyph, FadedUi(Mix(Ivory, Color.White, glow)));
+        if (glow > 0)
         {
             float w = TextWidth(hint, 14) + 22;
             float hx = Math.Clamp(cx - w / 2, 4, LogicalWidth - w - 4), hy = hintBelow ? cy + r + 8 : cy - r - 34;
+            float old = drawFade;
+            drawFade = old * glow;
             Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, FadedUi(new Color(14, 17, 38, 245)));
             Text(hint, hx + 11, hy + 5, 14, Ivory);
+            drawFade = old;
         }
         bool clicked = Clicked(f) && hovered;
         if (clicked) audio.Play(Sfx.Click);
         return clicked;
+    }
+
+    // Hover effects ease in and out like the web's CSS transitions.
+    const float HoverTime = .25f;
+    readonly Dictionary<object, float> hoverGlow = new();
+
+    /// <summary>How strongly the element with this key is hovered right now, 0 to 1, easing softly.</summary>
+    float Hover(object key, bool hovered)
+    {
+        hoverGlow.TryGetValue(key, out float v);
+        v = Approach(v, hovered, Raylib.GetFrameTime() / HoverTime);
+        if (v > 0) hoverGlow[key] = v; else hoverGlow.Remove(key);
+        return Smooth(v);
     }
 
     Color FadedUi(Color c) => drawFade < 1 ? new Color(c.R, c.G, c.B, (byte)(c.A * drawFade)) : c;

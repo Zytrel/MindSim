@@ -21,7 +21,7 @@ partial class View
                 new Note(n[0].GetSingle(), n[1].GetSingle(), n[2].GetSingle())).ToArray())).ToArray();
     }
 
-    bool autoTheses = true;
+    bool autoTheses = true, exitRequested;
     float pageTime, beat, swell;
     int nextNote;
 
@@ -118,17 +118,15 @@ partial class View
             var p = new Vector2(first + k * 29, y + 18);
             var f = new Rectangle(p.X - 14, p.Y - 17, 28, 34);
             bool hover = Raylib.CheckCollisionPointRec(Mouse, f);
-            if (hover)
-            {
-                pointerHand = true;
-                Centered(Chapters[k].Title, p.X, y - 24, 15, Ivory);
-            }
+            if (hover) pointerHand = true;
+            float glow = Hover(("chapter", k), hover);
+            if (glow > 0) Centered(Chapters[k].Title, p.X, y - 24, 15, Alpha(Ivory, glow));
             if (k == thesis)
             {
                 Glow(p, 18, accent, .42f);
                 Ring(p, 9, 1, accent);
             }
-            Dot(p, hover || k == thesis ? 4.5f : 3.2f, hover ? Ivory : k == thesis ? accent : k < thesis ? Gray : Dim);
+            Dot(p, k == thesis ? 4.5f : 3.2f + 1.3f * glow, Mix(k == thesis ? accent : k < thesis ? Gray : Dim, Ivory, glow));
             if (Clicked(f)) ShowThesis(k);
         }
         Rule(x - 171, y + 42, 342, 2);

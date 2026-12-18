@@ -52,10 +52,12 @@ partial class View
     {
         if (guideOpen)
         {
-            // The info window takes the input: its button or a click beside it closes it.
+            // The info window takes the input: its button, a click beside it or Esc closes it.
+            if (Raylib.IsKeyPressed(KeyboardKey.Escape)) guideOpen = false;
             if (Raylib.IsMouseButtonPressed(MouseButton.Left)) { pressStart = Mouse; pressOnUi = true; }
             return;
         }
+        if (Raylib.IsKeyPressed(KeyboardKey.Escape)) { CloseMemory(); return; }
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             pressStart = Mouse;
@@ -197,7 +199,7 @@ partial class View
         uiAreasNew.Add(button);
         bool hovered = Raylib.CheckCollisionPointRec(Mouse, button);
         if (hovered) pointerHand = true;
-        Raylib.DrawRectangleRounded(button, 1, 12, FadedUi(hovered ? new Color(214, 247, 250, 255) : new Color(182, 232, 237, 255)));
+        Raylib.DrawRectangleRounded(button, 1, 12, FadedUi(Mix(new Color(182, 232, 237, 255), new Color(214, 247, 250, 255), Hover("guideButton", hovered))));
         Centered(label, w / 2, by + 10, 15, new Color(8, 19, 36, 255));
         if (guideOpen && Raylib.IsMouseButtonReleased(MouseButton.Left) && pressOnUi
             && (Clicked(button) || !Raylib.CheckCollisionPointRec(pressStart, box) && !Raylib.CheckCollisionPointRec(Mouse, box)))
