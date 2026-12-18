@@ -11,6 +11,7 @@ import { Sfx } from './audio.js';
 const DURATION = 16;
 const hash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h & 0xffff) / 65535; };
 const FONT = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "DejaVu Sans", sans-serif';
+const BLUE = [140, 210, 255];
 const hsl = (h, s, l, a) => `hsla(${h},${s}%,${l}%,${a})`;
 const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${a})`;
 
@@ -235,21 +236,32 @@ export class ThesesView {
       w: stageWidth, h: stageHeight }, th, sceneAlpha);
   }
 
-  /** Two wave sources drift slowly; where their waves meet, bright and dark bands appear (like behind a double slit). */
+  /** Two wave sources drift slowly; where their waves meet, bright and dark bands appear (like behind a double slit).
+   *  Like on the desktop, every line glows brighter and fainter along its length: one stroke with a gradient along it. */
   interference(w, h, t, middle, accent) {
-    const ctx = this.ctx;
+    const ctx = this.ctx, dim = w < 700 ? .42 : 1, STEPS = 56;
     for (const side of [-1, 1]) for (let k = 0; k < 18; k++) {
-      const q = k / 17;
-      ctx.beginPath();
-      for (let j = 0; j <= 56; j++) {   // 56 pieces draw the same smooth curve as 100 did, with half the work
-        const v = j / 56;
-        const wave = Math.sin(v * 8 + q * 2 + t * .24 * side) + .55 * Math.sin(v * 14 - t * .32 + q);
+      const q = k / 17, tint = BLUE.map((x, i) => x + (accent[i] - x) * q);
+      // The curve at piece j of n (v from 0 to 1) and how strongly it shines there.
+      const at = (j, n) => {
+        const v = j / n, wave = Math.sin(v * 8 + q * 2 + t * .24 * side) + .55 * Math.sin(v * 14 - t * .32 + q);
         const offset = .044 + .041 * wave + .095 * q;
-        ctx.lineTo(middle.x + side * w * (.5 - offset), h * v);
+        return { x: middle.x + side * w * (.5 - offset), y: h * v, v, shine: Math.sin(Math.PI * v) * (.5 + .5 * Math.sin(q * 7 - v * 9 + t * .42)) };
+      };
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      ctx.beginPath();
+      for (let j = 0; j <= STEPS; j++) {
+        const p = at(j, STEPS);
+        if (j) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+        grad.addColorStop(p.v, rgba(...tint, (.025 + .14 * p.shine) * dim));
       }
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = rgba(...accent, (.06 + .04 * Math.sin(q * 7 + t * .42)) * (w < 700 ? .42 : 1));
-      ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = grad; ctx.stroke();
+      // A few bright grains sit on the lines.
+      for (let j = 0; j <= 100; j++) {
+        if ((j + k * 7) % 37) continue;
+        const p = at(j, 100);
+        ctx.fillStyle = rgba(...tint, p.shine * .7 * dim); ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.shine, 0, 6.2832); ctx.fill();
+      }
     }
   }
 
