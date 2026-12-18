@@ -235,7 +235,7 @@ partial class View
         float unit=Min(w/24.2f,(h-152)/14.6f), t=skyTime;
         var center = new Vector2(w/2, (h-145)*.51f);
         var tilt = Matrix3x2.CreateRotation(-.136f-.025f*Cos(t*.09f));
-        Raylib.BeginBlendMode(BlendMode.Additive);
+        BeginAdditive();
         for (int k=0; k<3; k++)
         {
             float a = spin + t*(.036f-.0085f*k), c=Cos(a), s=Sin(a), v=inclination+.02f*Sin(.135f*t);
@@ -258,7 +258,7 @@ partial class View
                 starTints[i]=Mix(Bands[k],Hsv(Tracks[i].Hue,.59f,1,1),.53f);
             }
         }
-        Raylib.EndBlendMode();
+        EndAdditive();
         if (Tracks.Count > 0) DrawMemoryThread(center);
         float pulse = Tracks.Count > 0 ? .45f*Exp(-Pow((echoAge-1.68f)*2.65f,2)) : 0;
         SceneMind(center,unit*.91f,1,.17f+pulse,t);
@@ -318,15 +318,12 @@ partial class View
             Centered(L("Noch keine abgeschlossene Realität.","No completed realities yet."),mid,h*.81f-10,20,Ivory);
         else
             Text(L("Wähle einen Stern und folge seiner Spur.","Choose a star and follow its trail."),36,94,15,Gray);
-        // Round controls like the web's: sound, pause/play, how it works (once there are stars), back.
+        // Round controls like the web's: sound, pause/play, how it works, back.
         float rx = w - 48;
         if (RoundButton(rx, 46, Glyph.Close, L("Zurück zur Simulation · Esc", "Return to simulation · Esc"))) CloseMemory();
         rx -= 54;
-        if (Tracks.Count > 0)
-        {
-            if (RoundButton(rx, 46, Glyph.Info, L("So funktioniert es", "How it works"))) guideOpen = true;
-            rx -= 54;
-        }
+        if (RoundButton(rx, 46, Glyph.Info, L("So funktioniert es", "How it works"))) guideOpen = true;
+        rx -= 54;
         if (RoundButton(rx, 46, stillSky ? Glyph.Play : Glyph.Pause, stillSky ? L("Bewegung fortsetzen · Leertaste", "Resume motion · Space") : L("Bewegung anhalten · Leertaste", "Pause motion · Space"))) stillSky = !stillSky;
         rx -= 54;
         if (RoundButton(rx, 46, audio.Muted ? Glyph.Muted : Glyph.Sound, audio.Muted ? L("Klang einschalten · M", "Unmute · M") : L("Klang ausschalten · M", "Mute · M"))) ToggleSound();

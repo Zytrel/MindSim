@@ -102,6 +102,25 @@ partial class View
     }
 
     bool layerBusy;
+    static bool inUiLayer;   // drawing into the transparent layer of Faded()
+
+    /// <summary>
+    /// Additive light. Inside the transparent layer of Faded() it adds only colour and leaves the layer's alpha alone:
+    /// otherwise a glow texture (opaque black around its light) would cover the world below as a dark square.
+    /// </summary>
+    static void BeginAdditive()
+    {
+        if (!inUiLayer) { Raylib.BeginBlendMode(BlendMode.Additive); return; }
+        Rlgl.SetBlendFactorsSeparate(GlSrcAlpha, GlOne, GlZero, GlOne, GlFuncAdd, GlFuncAdd);
+        Raylib.BeginBlendMode(BlendMode.CustomSeparate);
+    }
+
+    static void EndAdditive()
+    {
+        if (!inUiLayer) { Raylib.EndBlendMode(); return; }
+        Rlgl.SetBlendFactorsSeparate(GlSrcAlpha, GlOneMinusSrcAlpha, GlOne, GlOneMinusSrcAlpha, GlFuncAdd, GlFuncAdd);
+        Raylib.BeginBlendMode(BlendMode.CustomSeparate);
+    }
 
     /// <summary>
     /// Draws a part of the interface as strongly as it is shown. While it fades it is drawn into its own transparent
@@ -133,7 +152,8 @@ partial class View
         // rgb is blended as usual (so it ends up multiplied by alpha), alpha adds up like coverage.
         Rlgl.SetBlendFactorsSeparate(GlSrcAlpha, GlOneMinusSrcAlpha, GlOne, GlOneMinusSrcAlpha, GlFuncAdd, GlFuncAdd);
         Raylib.BeginBlendMode(BlendMode.CustomSeparate);
-        draw();
+        inUiLayer = true;
+        try { draw(); } finally { inUiLayer = false; }
         Raylib.EndBlendMode();
         Rlgl.PopMatrix();
         Raylib.EndTextureMode();
@@ -178,5 +198,5 @@ partial class View
     /// <summary>A colour with the alpha of the current fade.</summary>
     Color Faded(Color c) => drawFade < 1 ? new Color(c.R, c.G, c.B, (byte)(c.A * drawFade)) : c;
 
-    const int GlOne = 1, GlSrcAlpha = 0x0302, GlOneMinusSrcAlpha = 0x0303, GlFuncAdd = 0x8006;
+    const int GlZero = 0, GlOne = 1, GlSrcAlpha = 0x0302, GlOneMinusSrcAlpha = 0x0303, GlFuncAdd = 0x8006;
 }

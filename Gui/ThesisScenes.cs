@@ -16,10 +16,10 @@ namespace MindSim
         static void Glow(Vector2 p, float r, Color c, float a)
         {
             if (a <= 0.003f || r <= 0) return;
-            Raylib.BeginBlendMode(BlendMode.Additive);
+            BeginAdditive();
             Raylib.DrawCircleGradient(p, r, Alpha(c, a * 0.5f), Alpha(c, 0));
             Raylib.DrawCircleGradient(p, r * 0.45f, Alpha(c, a * 0.5f), Alpha(c, 0));
-            Raylib.EndBlendMode();
+            EndAdditive();
         }
 
         static void Ring(Vector2 p, float r, float width, Color c) { if (r > 0.5f && c.A > 0) Raylib.DrawRing(p, MathF.Max(0, r - width / 2), r + width / 2, 0, 360, 64, c); }
@@ -36,10 +36,10 @@ namespace MindSim
             {
                 var tex = glass.Texture;
                 float d = r * 3.1f;
-                Raylib.BeginBlendMode(BlendMode.Additive);
+                BeginAdditive();
                 Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height),
                     new Rectangle(p.X, p.Y, d, d), new Vector2(d / 2), 0, Alpha(tint, .85f * a));
-                Raylib.EndBlendMode();
+                EndAdditive();
             }
             if (r < 22) return;
             Arc(p, r * .88f, 1.4f, 214, 257, Alpha(Ivory, .35f * a));
@@ -81,12 +81,12 @@ namespace MindSim
             {
                 var tex = corona.Texture;
                 var source = new Rectangle(0, 0, tex.Width, -tex.Height);
-                Raylib.BeginBlendMode(BlendMode.Additive);
+                BeginAdditive();
                 // Two copies of the corona turn slowly against each other, so the rays move and swell gently.
                 float s1 = size * 8 * (1 + .03f * MathF.Sin(t * .6f)), s2 = size * 8 * (1 + .04f * MathF.Sin(t * .45f + 2));
                 Raylib.DrawTexturePro(tex, source, new Rectangle(p.X, p.Y, s1, s1), new Vector2(s1 / 2), t * 2f, Alpha(Color.White, a * (.72f + .08f * MathF.Sin(t * .8f))));
                 Raylib.DrawTexturePro(tex, source, new Rectangle(p.X, p.Y, s2, s2), new Vector2(s2 / 2), 37 - t * 1.4f, Alpha(Color.White, a * (.28f + .08f * MathF.Sin(t * .8f + 3))));
-                Raylib.EndBlendMode();
+                EndAdditive();
             }
             MindRays(p, size, a, pulse, t);
             Dot(p, size, Alpha(new Color(255, 245, 225, 255), a));
@@ -95,10 +95,10 @@ namespace MindSim
         // Each strand carries a soft crest of light from the core to its tip.
         static void MindRays(Vector2 p, float size, float a, float pulse, float t)
         {
-            Raylib.BeginBlendMode(BlendMode.Additive);
+            BeginAdditive();
             TraceMindRays(size, pulse, t, (start, end, width, light) =>
                 Line(p + start, p + end, MathF.Max(1, width), Alpha(Gold, a * light)));
-            Raylib.EndBlendMode();
+            EndAdditive();
         }
 
         static void TraceMindRays(float size, float pulse, float t, Action<Vector2, Vector2, float, float> stroke)
@@ -149,10 +149,10 @@ namespace MindSim
             // Fade over the margin and a little into the stage: about a fifth of the width, a third of the height on each side.
             Raylib.SetShaderValue(stageFade, stageFadeBands, new Vector2(.12f, .3f), ShaderUniformDataType.Vec2);
             Raylib.BeginShaderMode(stageFade);
-            Raylib.BeginBlendMode(BlendMode.Additive);
+            BeginAdditive();
             var tex = stageTarget.Texture;
             Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height), stageRegion, Vector2.Zero, 0, Color.White);
-            Raylib.EndBlendMode();
+            EndAdditive();
             Raylib.EndShaderMode();
         }
 
