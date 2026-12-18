@@ -2,9 +2,23 @@ import { THREE, clamp, smooth } from './gfx.js';
 
 // The same textures as the desktop renderer. Only the baking pass needs noise.
 export class Atmosphere {
+  /**
+   * source is the shader text; or, for a second canvas, { from, renderer } with an Atmosphere that already
+   * baked its pictures: then only the sky and the corona are copied over, which is far quicker than baking again.
+   */
   constructor(scene, renderer, source) {
     this.scene = scene;
     this.lights = [];
+    if (typeof source === 'string') this.bakeAll(renderer, source);
+    else {
+      this.sky = source.from.copy(source.renderer, 'sky');
+      this.corona = source.from.copy(source.renderer, 'corona');
+    }
+    this.addBackdrop(scene);
+  }
+
+  bakeAll(renderer, source) {
+    this.targets = {};
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { layer: { value: 0 } },
@@ -16,6 +30,7 @@ export class Atmosphere {
       quad.material.uniforms.layer.value = layer;
       renderer.setRenderTarget(target);
       renderer.render(quad, camera);
+      this.targets[['sky', 'corona', 'glass', 'pearl', 'mist'][layer]] = target;
       return target.texture;
     };
     this.sky = bake(1920, 1080, 0);
@@ -25,7 +40,20 @@ export class Atmosphere {
     this.mist = bake(256, 256, 4);
     renderer.setRenderTarget(null);
     quad.material.dispose(); quad.geometry.dispose();
+  }
 
+  /** One baked picture as a texture for another canvas (WebGL textures cannot be shared between canvases). */
+  copy(renderer, name) {
+    const target = this.targets[name], { width, height } = target;
+    const data = new Uint8Array(width * height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, data);
+    const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  addBackdrop(scene) {
     const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false,
       uniforms: { sky: { value: this.sky }, crop: { value: new THREE.Vector4() }, fade: { value: 0 } },

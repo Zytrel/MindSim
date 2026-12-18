@@ -22,16 +22,26 @@ let archive=[],nodes=[];
 
 const gl=$('gl'),renderer=new T.WebGLRenderer({canvas:gl,antialias:true,alpha:false});
 renderer.outputColorSpace=T.LinearSRGBColorSpace;
-const world=new T.Scene(), sky=new Atmosphere(world,renderer,shader);
+// The sky pictures are copied from the main view instead of being baked again: opening is much quicker.
+const world=new T.Scene(), sky=new Atmosphere(world,renderer,view.scene?.atmosphere?.targets?{from:view.scene.atmosphere,renderer:view.scene.renderer}:shader);
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,120);
 camera.position.z=40;
 const disk=new T.Group();world.add(disk);
+const phone=matchMedia('(pointer: coarse)').matches;
 const zero=new T.Vector3(),core=new T.Mesh(new T.SphereGeometry(1,80,56),new T.MeshBasicMaterial({color:0xfff4db}));
 world.add(core);
 const halo=glowSprite();world.add(halo);
 const dots=new Dots(1100,{additive:true,soft:true}),rays=new Segs(900,{additive:true});
 world.add(dots.points,rays.lines);
-const fields=[dots],lanes=[];
+const fields=[dots],lanes=[],fogs=[];
+// The soft haze along the orbits is large and blurry: it is drawn into a small picture (a quarter of the resolution)
+// that is then laid over the sky. Drawn at full size it cost about ten times as much as everything else together.
+const HAZE=4,haze=new T.WebGLRenderTarget(1,1,{depthBuffer:false});
+const hazeQuad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+ depthTest:false,depthWrite:false,transparent:true,blending:T.AdditiveBlending,uniforms:{map:{value:haze.texture}},
+ vertexShader:'varying vec2 coord; void main(){coord=uv; gl_Position=vec4(position.xy,0.,1.);}',
+ fragmentShader:'varying vec2 coord; uniform sampler2D map; void main(){gl_FragColor=vec4(texture2D(map,coord).rgb,1.);}'}));
+hazeQuad.frustumCulled=false;hazeQuad.renderOrder=-10;world.add(hazeQuad);
 const starfield=new Dots(3200,{additive:true});
 for(let i=0;i<3200;i++){
  const c=blend(ice,white,rand());
@@ -43,22 +53,25 @@ starfield.end();fields.push(starfield);world.add(starfield.points);
 const radii=[4.4,7.25,10.25];
 for(let k=0;k<3;k++){
  const width=[.46,.63,.94][k], R=radii[k];
- const fog=new Dots(2400,{additive:true,soft:true}),dust=new Dots(9800,{additive:true});
+ // The haze is drawn at a quarter of the resolution (see hazePass); phones get fewer dust grains, each a little brighter.
+ const FOG=2400,DUST=phone?6000:9800,fogLight=1,dustLight=9800/DUST;
+ const fog=new Dots(FOG,{additive:true,soft:true}),dust=new Dots(DUST,{additive:true});
  const group=new T.Group();disk.add(group);group.add(fog.points,dust.points);
- fields.push(fog,dust);
+ fog.points.layers.set(1);
+ fields.push(dust);fogs.push(fog);
  const path=(a,r=R,z=0)=>new T.Vector3(r*Math.cos(a),r*Math.sin(a),z+.22*Math.sin(2*a+k)+.12*Math.sin(a*3+2*k));
  const tint=[gold,[.47,.73,1],[.4,.91,.89]][k];
  lanes.push({group,path,R,tint});
- for(let j=0;j<12200;j++){
-   const gas=j<2400, strand=j%7, a=rand()*TAU;
+ for(let j=0;j<FOG+DUST;j++){
+   const gas=j<FOG, strand=j%7, a=rand()*TAU;
    const band=.62*Math.sin(2*a+strand*1.7+k)+.32*Math.sin(4*a+strand*.75);
    const fuzz=gas?.75:(rand()<.25?1.4:.22);
    const pos=path(a,R+width*(band+fuzz*bell()),width*(.28*Math.cos(3*a+strand)+bell()*fuzz*.5));
    const tint2=blend(tint,[.8,.51,1],.5+.47*Math.sin(a*2.0+strand*.41+k));
    const col=blend(tint2,white,rand()*.41);
    const density=.72+.27*Math.cos(3*a+strand*.23);
-   if(gas)fog.add(pos.x,pos.y,pos.z,.36+rand()*1.55,...tint2,.012*density);
-   else dust.add(pos.x,pos.y,pos.z,.008+rand()**5*.052,...col,(.055+rand()**3*.50)*density);
+   if(gas)fog.add(pos.x,pos.y,pos.z,.36+rand()*1.55,...tint2,.012*density*fogLight);
+   else dust.add(pos.x,pos.y,pos.z,.008+rand()**5*.052,...col,Math.min(1,(.055+rand()**3*.50)*density*dustLight));
  }
  fog.end();dust.end();
  const orbit=new Segs(320,{additive:true});
@@ -92,6 +105,8 @@ function resize(){
  camera.left=-w/(2*unit);camera.right=-camera.left;camera.top=mid/unit;camera.bottom=-(h-mid)/unit;
  camera.updateProjectionMatrix();camera.updateMatrixWorld();
  for(const f of fields)f.uniforms.scale.value=unit*dpr*40;
+ for(const f of fogs)f.uniforms.scale.value=unit*dpr*40/HAZE;
+ haze.setSize(Math.ceil(w*dpr/HAZE),Math.ceil(h*dpr/HAZE));
  if($('words').textContent)$('words').classList.toggle('long',$('words').textContent.length>(w<680?44:68));
 }
 addEventListener('resize',()=>{if(dialog.open)resize()});
@@ -287,7 +302,8 @@ function frame(now){
  }
  if(nodes.length)drawThread();
  dots.end();rays.end();
- renderer.render(world,camera);
+ camera.layers.set(1);renderer.setRenderTarget(haze);renderer.render(world,camera);
+ camera.layers.set(0);renderer.setRenderTarget(null);renderer.render(world,camera);
 }
 return {
  get open(){return dialog.open},
