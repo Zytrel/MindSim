@@ -82,7 +82,7 @@ export class Audio {
       const el = document.getElementById('synth-worker');
       const worker = el ? new Worker(URL.createObjectURL(new Blob([el.textContent], { type: 'text/javascript' })))
         : new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = (e) => { k++; take(e.data.job, [e.data.l, e.data.r]); };
+      worker.onmessage = (e) => { take(e.data.job, [e.data.l, e.data.r]); if (++k >= jobs.length) worker.terminate(); };   // done: free the thread
       worker.onerror = (e) => { e.preventDefault(); worker.terminate(); here(); };
     } catch (e) { here(); }
   }

@@ -532,14 +532,14 @@ export class View {
       const wasSingle = pts.size === 1; pts.delete(e.pointerId); gl.style.cursor = 'default';
       if (e.type === 'pointerup') remember(e); else leave();
       // A click (without dragging) into the scene selects, a click into the void returns to the overview.
-      if (wasSingle && e.type === 'pointerup' && moved < 5 && start) {
+      if (wasSingle && e.type === 'pointerup' && moved < (e.pointerType === 'touch' ? 12 : 5) && start) {
         if (!this.introDone) this.skipIntro(); else if (!this.proof && !this.theses) this.pick(e.clientX, e.clientY);
       }
     };
     gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
     gl.addEventListener('lostpointercapture', up);
     gl.addEventListener('pointerleave', leave);
-    window.addEventListener('blur', () => { pts.clear(); leave(); });
+    window.addEventListener('blur', () => { pts.clear(); leave(); this.keys.clear(); });
     gl.addEventListener('wheel', (e) => {
       e.preventDefault();
       const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
@@ -593,21 +593,26 @@ export class View {
   }
 
   frame(now) {
-    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
-    // Arrow keys move the mindset of your own reality (during sleep it rests).
-    const you = this.mind.active.find((i) => i.isThis);
-    if (you && !you.resting) {
-      if (this.keys.has('ArrowUp')) you.mindset = clamp(you.mindset + dt * 0.6, -1, 1);
-      if (this.keys.has('ArrowDown')) you.mindset = clamp(you.mindset - dt * 0.6, -1, 1);
-    }
-    this.update(dt);
-    this.scene.draw();
-    this.updateSceneHover();
-    this.overlay.draw(dt);
-    this.proofView.update();
-    this.syncChrome();
-    this.panels.update(dt);
+    // The next frame is requested first: one unexpected error must never freeze the whole picture for good.
     requestAnimationFrame((t) => this.frame(t));
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
+    try {
+      // Arrow keys move the mindset of your own reality (during sleep it rests).
+      const you = this.mind.active.find((i) => i.isThis);
+      if (you && !you.resting) {
+        if (this.keys.has('ArrowUp')) you.mindset = clamp(you.mindset + dt * 0.6, -1, 1);
+        if (this.keys.has('ArrowDown')) you.mindset = clamp(you.mindset - dt * 0.6, -1, 1);
+      }
+      this.update(dt);
+      this.scene.draw();
+      this.updateSceneHover();
+      this.overlay.draw(dt);
+      this.proofView.update();
+      this.syncChrome();
+      this.panels.update(dt);
+    } catch (e) {
+      if (now - (this.lastError ?? -1e9) > 2000) { this.lastError = now; console.error(e); }
+    }
   }
 
   /** Intro caption and which parts of the interface are shown. */

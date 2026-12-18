@@ -19,6 +19,14 @@ export function hash(a, b) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** The 18 motes around the Mind: everything about their orbits is fixed, so it is worked out only once. */
+const MOTE_POS = new THREE.Vector3();
+const MOTES = Array.from({ length: 18 }, (_, k) => ({
+  radius: 2.6 + 1.1 * hash(k, 60), speed: (0.18 + 0.25 * hash(k, 61)) * (k % 2 === 0 ? 1 : -1), start: hash(k, 62) * Math.PI * 2,
+  tilt: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(hash(k, 63) - 0.5, 1, hash(k, 64) - 0.5).normalize()),
+  twinkle: 0.7 + hash(k, 65),
+}));
+
 /** A pool of translucent spheres (or wire spheres) that is reused every frame. */
 class SpherePool {
   constructor(parent, { additive = false, depthWrite = false, wire = false, low = false } = {}) {
@@ -44,6 +52,9 @@ class SpherePool {
   /** Creates n spheres ahead of time (hidden), so the supernova does not have to build them while it plays. */
   warm(n) { this.n = 0; while (this.items.length < n) this.add(0, 0, 0, 1, [0, 0, 0], 1); this.n = 0; this.end(); }
 }
+
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const RING = { q: new THREE.Quaternion(), turn: new THREE.Quaternion(), axis: new THREE.Vector3(), p: new THREE.Vector3(), o: new THREE.Vector3() };
 
 const brighten = ([r, g, b], f) => [Math.min(1, r * f), Math.min(1, g * f), Math.min(1, b * f)];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -121,9 +132,10 @@ export class Scene {
   /** A circle: center, radius, rotation of the whole circle about an axis (degrees), tilted 90 degrees about X like in raylib's DrawCircle3D. */
   ring(segs, c, r, [cr, cg, cb], a, axis = null, angle = 0, tiltDeg = 90) {
     if (a <= 0.003 || r <= 0) return;
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (tiltDeg * Math.PI) / 180);
-    if (axis) q.premultiply(new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), (angle * Math.PI) / 180));
-    const N = 64, p = new THREE.Vector3(), o = new THREE.Vector3();
+    // Rings are drawn dozens of times per frame: reuse the helper objects instead of creating new ones (phones feel the garbage collector).
+    const q = RING.q.setFromAxisAngle(X_AXIS, (tiltDeg * Math.PI) / 180);
+    if (axis) q.premultiply(RING.turn.setFromAxisAngle(RING.axis.copy(axis).normalize(), (angle * Math.PI) / 180));
+    const N = 64, p = RING.p, o = RING.o;
     for (let k = 0; k <= N; k++) {
       const th = (k / N) * Math.PI * 2;
       p.set(Math.cos(th) * r, Math.sin(th) * r, 0).applyQuaternion(q).add(c);
@@ -194,15 +206,17 @@ export class Scene {
     }
     // Quantum echoes: entangled wavy line between two realities ("possibly").
     for (const q of v.quantum) {
+      // Plain numbers instead of a new vector for every piece of the wave (this runs 40 times per echo and frame).
       const a = q.sender.position, z = q.target.position;
-      const cross = new THREE.Vector3().subVectors(z, a).cross(new THREE.Vector3(0, 1, 0)).add(new THREE.Vector3(0.001, 0, 0)).normalize();
-      let old = a.clone();
+      let cx = -(z.z - a.z) + 0.001, cz = z.x - a.x;
+      const cl = Math.hypot(cx, cz) || 1; cx /= cl; cz /= cl;
+      let ox = a.x, oy = a.y, oz = a.z;
       for (let s = 1; s <= 40; s++) {
-        const u = s / 40;
-        const fresh = a.clone().lerp(z, u).addScaledVector(cross, Math.sin(u * 30 - t * 10) * 0.35 * Math.sin(u * Math.PI)); fresh.y += Math.sin(u * Math.PI) * 2.5;
+        const u = s / 40, sway = Math.sin(u * 30 - t * 10) * 0.35 * Math.sin(u * Math.PI);
+        const fx = a.x + (z.x - a.x) * u + cx * sway, fy = a.y + (z.y - a.y) * u + Math.sin(u * Math.PI) * 2.5, fz = a.z + (z.z - a.z) * u + cz * sway;
         const bright = Math.max(0, 1 - Math.abs(u - q.t) * 4);
-        al.add(old.x, old.y, old.z, fresh.x, fresh.y, fresh.z, 80 / 255, 240 / 255, 1, (40 + 215 * bright) / 255);
-        old = fresh;
+        al.add(ox, oy, oz, fx, fy, fz, 80 / 255, 240 / 255, 1, (40 + 215 * bright) / 255);
+        ox = fx; oy = fy; oz = fz;
       }
     }
     for (const f of v.sparks) dots.add(f.pos.x, f.pos.y, f.pos.z, 0.14, f.color[0], f.color[1], f.color[2], clamp(f.life, 0, 1));
@@ -395,13 +409,11 @@ export class Scene {
     this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 242, 222), .22 * strength, (37 - t * 1.4) * Math.PI / 180);
     const wave = (t % 7) / 2.8;
     if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 242, 220), (22 * strength * (1 - wave) ** 2) / 255);
+    const pos = MOTE_POS;
     for (let k = 0; k < 18; k++) {
-      const radius = 2.6 + 1.1 * hash(k, 60), speed = (0.18 + 0.25 * hash(k, 61)) * (k % 2 === 0 ? 1 : -1);
-      const a = t * speed + hash(k, 62) * Math.PI * 2;
-      const axis = new THREE.Vector3(hash(k, 63) - 0.5, 1, hash(k, 64) - 0.5).normalize();
-      const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-      const pos = new THREE.Vector3(Math.cos(a) * radius * s, 0, Math.sin(a) * radius * s).applyQuaternion(tilt).add(o);
-      const tw = strength * (0.35 + 0.65 * Math.max(0, Math.sin(t * (0.7 + hash(k, 65)) + k * 1.9)));
+      const m = MOTES[k], a = t * m.speed + m.start;
+      pos.set(Math.cos(a) * m.radius * s, 0, Math.sin(a) * m.radius * s).applyQuaternion(m.tilt).add(o);
+      const tw = strength * (0.35 + 0.65 * Math.max(0, Math.sin(t * m.twinkle + k * 1.9)));
       this.dots.add(pos.x, pos.y, pos.z, 0.09, 1, 246 / 255, 232 / 255, (200 / 255) * tw);
       ad.add(pos.x, pos.y, pos.z, 0.5, 1, 232 / 255, 200 / 255, (60 / 255) * tw);
     }

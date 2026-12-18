@@ -349,6 +349,7 @@ class Mind
             if (i.State == State.Completed)
             {
                 Active.Remove(i);
+                clock.Remove(i); account.Remove(i);   // nothing may stay behind for a finished reality
                 Results.Add(i.Result());
                 Completed?.Invoke(i);
                 // When your own reality has found its result, a new one begins. You take your mindset with you.
@@ -358,6 +359,7 @@ class Mind
             {
                 // Blue screen: the reality disappears, its value is lost.
                 Active.Remove(i);
+                clock.Remove(i); account.Remove(i);
                 Aborts++;
                 Aborted?.Invoke(i);
             }

@@ -124,6 +124,9 @@ export class Details {
   background() {
     const v = this.view, a = this.audio;
     if (!a.ready) return;
+    // The voices glide over 0.4 s anyway: ten updates a second are plenty (every update schedules ~30 sound parameters).
+    if (performance.now() - (this.lastBackground ?? -1e9) < 100) return;
+    this.lastBackground = performance.now();
     const t = v.viewTime, presence = clamp((v.introTime - v.AWAKEN_AT) / 3, 0, 1);
     if (!v.theses && presence >= 1 && t >= this.nextBreath) {
       const human = v.mind.active.filter((i) => !i.alien);

@@ -140,7 +140,8 @@ export class ThesisScenes {
     const layer = this.layer, lc = this.lc;
     if (layer.width !== pw || layer.height !== ph) { layer.width = pw; layer.height = ph; } else { lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, pw, ph); }
     lc.save(); lc.setTransform(dpr, 0, 0, dpr, -region.x * dpr, -region.y * dpr);
-    this.c = lc; picture(); this.c = main;
+    this.c = lc;
+    try { picture(); } finally { this.c = main; }   // whatever happens, the main canvas must get its drawing back
     lc.restore();
     // Fade over the margin and a little into the stage, like the shader of the desktop version (smoothstep in x and y).
     lc.save(); lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalCompositeOperation = 'destination-in';
@@ -489,12 +490,16 @@ export class ThesisScenes {
       : shape === 2 ? Math.cos(Math.PI / 4) / Math.cos((ang % (TAU / 4)) - Math.PI / 4) : 0.65 + 0.35 * Math.cos(ang * 5);
     for (let layer = 0; layer < 14; layer++) {
       const rot = t * .23 + layer * (.105 + .06 * Math.sin(t * .7)), size = u * (.83 - layer * .046);
-      let old = null;
-      for (let s = 0; s <= 120; s++) {
-        const ang = (s / 120) * TAU, rr = size * (radius(from, ang) * (1 - mix) + radius(to, ang) * mix);
-        const p = add(c, Math.cos(ang + rot) * rr, Math.sin(ang + rot) * rr);
-        if (old) this.line(old, p, 1.1, hsvc(185 + layer * 8 + 14 * Math.sin(t), .46, 1), (.72 - layer * .034) * a);
-        old = p;
+      // One line per ring (all its pieces look the same) instead of 120 separate strokes.
+      const alpha = (.72 - layer * .034) * a, ctx = this.c;
+      if (alpha > 0.003) {
+        ctx.strokeStyle = rgba(hsvc(185 + layer * 8 + 14 * Math.sin(t), .46, 1), alpha); ctx.lineWidth = 1.1; ctx.beginPath();
+        for (let s = 0; s <= 120; s++) {
+          const ang = (s / 120) * TAU, rr = size * (radius(from, ang) * (1 - mix) + radius(to, ang) * mix);
+          const x = c.x + Math.cos(ang + rot) * rr, y = c.y + Math.sin(ang + rot) * rr;
+          if (s) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
       }
     }
     this.glow(c, u * 0.4, [255, 220, 180], 0.25 * a);

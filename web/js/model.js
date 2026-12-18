@@ -241,6 +241,7 @@ export class Mind {
       }
       if (i.state === State.Completed) {
         this.active.splice(this.active.indexOf(i), 1);
+        this.clock.delete(i); this.account.delete(i);   // nothing may stay behind for a finished reality
         this.results.push(i.result());
         this.onCompleted?.(i);
         // When your own reality has found its result, a new one begins. You take your mindset with you.
@@ -248,6 +249,7 @@ export class Mind {
       } else if (i.state === State.Aborted) {
         // Blue screen: the reality disappears, its value is lost.
         this.active.splice(this.active.indexOf(i), 1);
+        this.clock.delete(i); this.account.delete(i);
         this.aborts++;
         this.onAborted?.(i);
       }

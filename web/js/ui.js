@@ -146,36 +146,49 @@ export class UI {
     for (const l of lines) hl.appendChild(el('div', '', l));
     document.documentElement.lang = lang.english ? 'en' : 'de';
     document.title = L('MindSim 3D: Der Geist und seine Realitäten', 'MindSim 3D: The Mind and its realities');
-    this.sideKey = null;
+    this.sideKey = null; this.skillRows = null; this.memo?.clear();
     for (const it of this.items.values()) it.root.remove();
     this.items.clear();
   }
 
   // ------------------------------------------------------------------ per frame
 
+  /** Writes to the page only when a value really changed (about thirty small writes every frame add up on a phone). */
+  put(key, value, apply) {
+    const memo = this.memo ??= new Map();
+    if (memo.get(key) === value) return;
+    memo.set(key, value); apply(value);
+  }
+
   update(dt) {
-    const v = this.view;
-    $('help').classList.toggle('off', !v.help);
-    $('toggleList').textContent = document.body.classList.contains('list-open') ? L('Schließen', 'Close') : L('Realitäten', 'Realities');
-    $('bPause').title = v.paused ? L('Weiter', 'Play') : 'Pause';
-    $('bPause').setAttribute('aria-label', $('bPause').title);
-    $('bPause').classList.toggle('play', v.paused);
-    $('bHelp').classList.toggle('active', v.help);
-    $('bMine').classList.toggle('active', v.selected?.reality.isThis === true);
-    for (const icon of this.soundIcons) {
-      icon.setAttribute('aria-pressed', String(v.audio.muted));
-      icon.setAttribute('aria-label', L('Stummschalten', 'Mute'));
-      icon.title = v.audio.muted ? L('Ton einschalten · M', 'Unmute · M') : L('Stummschalten · M', 'Mute · M');
-    }
-    for (const slider of this.volumes) {
-      slider.value = Math.round(v.audio.level * 100);
-      slider.title = L('Lautstärke', 'Volume') + ' ' + slider.value + '%';
-      slider.setAttribute('aria-label', slider.title);
-      slider.style.setProperty('--fill', slider.value + '%');
-      slider.style.opacity = v.audio.muted ? '.45' : '1';
-    }
-    $('speedSlider').value = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
-    $('speedSlider').style.setProperty('--fill', $('speedSlider').value / 10 + '%');
+    const v = this.view, put = (k, x, f) => this.put(k, x, f);
+    put('help', !v.help, (off) => $('help').classList.toggle('off', off));
+    const listOpen = document.body.classList.contains('list-open');
+    put('list', listOpen + L('', ' '), () => { $('toggleList').textContent = listOpen ? L('Schließen', 'Close') : L('Realitäten', 'Realities'); });
+    const pauseTitle = v.paused ? L('Weiter', 'Play') : 'Pause';
+    put('pause', pauseTitle, (t) => { $('bPause').title = t; $('bPause').setAttribute('aria-label', t); });
+    put('paused', v.paused, (p) => $('bPause').classList.toggle('play', p));
+    put('help2', v.help, (h) => $('bHelp').classList.toggle('active', h));
+    put('mine', v.selected?.reality.isThis === true, (m) => $('bMine').classList.toggle('active', m));
+    const muted = v.audio.muted, level = Math.round(v.audio.level * 100);
+    put('mute', muted + L('', ' '), () => {
+      for (const icon of this.soundIcons) {
+        icon.setAttribute('aria-pressed', String(muted));
+        icon.setAttribute('aria-label', L('Stummschalten', 'Mute'));
+        icon.title = muted ? L('Ton einschalten · M', 'Unmute · M') : L('Stummschalten · M', 'Mute · M');
+      }
+    });
+    put('volume', level + '|' + muted + L('', ' '), () => {
+      for (const slider of this.volumes) {
+        slider.value = level;
+        slider.title = L('Lautstärke', 'Volume') + ' ' + slider.value + '%';
+        slider.setAttribute('aria-label', slider.title);
+        slider.style.setProperty('--fill', slider.value + '%');
+        slider.style.opacity = muted ? '.45' : '1';
+      }
+    });
+    const speedPos = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
+    put('speed', speedPos, () => { $('speedSlider').value = speedPos; $('speedSlider').style.setProperty('--fill', speedPos / 10 + '%'); });
     this.tick += dt;
     if (this.tick < 0.12) return;   // the texts are refreshed about eight times a second
     this.tick = 0;
@@ -242,6 +255,9 @@ export class UI {
     // An interaction only appears in the list once it has arrived (or flown past).
     const flying = new Set(this.view.flights.map((f) => f.interaction));
     const rows = c.history.filter((s) => !flying.has(s)).slice(-3).reverse();
+    // The lines are rebuilt only when something changed (a new interaction arrived, the language changed).
+    if (this.skillRows && this.skillRows.length === rows.length && this.skillRows.every((r, k) => r === rows[k]) && this.skillLang === lang.english) return;
+    this.skillRows = rows; this.skillLang = lang.english;
     box.textContent = '';
     for (const s of rows) { const d = el('div', '', str(s.text)); d.style.color = s.hit ? '#fff5dc' : '#9696af'; fresh(d, s); box.appendChild(d); }
   }

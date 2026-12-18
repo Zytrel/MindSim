@@ -24,7 +24,7 @@ export class Overlay {
     this.w = window.innerWidth; this.h = window.innerHeight;
     this.fx.width = Math.round(this.w * dpr); this.fx.height = Math.round(this.h * dpr);
     // The edge glow is soft anyway: one pixel per CSS pixel is enough and saves a lot on phones.
-    this.glow.width = this.w; this.glow.height = this.h; this.glowAge = 1;
+    this.glow.width = this.w; this.glow.height = this.h; this.glowAge = 1; this.dirty = undefined;
   }
 
   /** Screen position (in CSS pixels) of a point in the world, or null when it is behind the camera. */
@@ -37,16 +37,20 @@ export class Overlay {
 
   draw(dt) {
     const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
-    document.body.classList.toggle('theses', !!v.theses);
     // The labels in the scene fade with the interface (Hide UI) and under the theses and the proof.
     const labelsOn = v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden');
     this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
     if (this.labelFade > 0) {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
       const f = this.labelFade;
       c.save(); c.globalAlpha = f * f * (3 - 2 * f);
       c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c);
       c.restore();
+      this.dirty = true; this.fx.style.visibility = '';
+    } else if (this.dirty !== false) {
+      // Nothing to show (supernova, theses, hidden interface): clear once, then leave the big canvas alone.
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
+      this.dirty = false; this.fx.style.visibility = 'hidden';
     }
     // It undulates slowly, so about 20 pictures a second are plenty.
     this.glowAge += dt;
@@ -101,7 +105,7 @@ export class Overlay {
     const caption = (p, radius, title, tint, detail, stage) => {
       if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) return;
       const lines = [title, detail, stage].filter(Boolean);
-      const widths = lines.map((s, j) => { c.font = (j ? '13px ' : '15px ') + FONT; return c.measureText(s).width; });
+      const widths = lines.map((s, j) => this.width(c, (j ? '13px ' : '15px ') + FONT, s));
       while (lines.length) {
         const width = Math.max(...widths) + 18, height = 26 + (lines.length - 1) * 16;
         const x = clamp(p.x - width / 2, 5, w - width - 5);
@@ -129,6 +133,17 @@ export class Overlay {
         focus || r > 25 ? cycle : '', stage);
     }
     c.restore();
+  }
+
+  /** Width of a text; remembered, because the same names are measured in every frame. */
+  width(c, font, text) {
+    const key = font + '|' + text, cache = this.widths ??= new Map();
+    let w = cache.get(key);
+    if (w === undefined) {
+      if (cache.size > 400) cache.clear();
+      c.font = font; w = c.measureText(text).width; cache.set(key, w);
+    }
+    return w;
   }
 
   /** Middle of a bubble on the screen and its radius there (in logical pixels). */

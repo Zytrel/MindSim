@@ -241,8 +241,8 @@ export class ThesesView {
     for (const side of [-1, 1]) for (let k = 0; k < 18; k++) {
       const q = k / 17;
       ctx.beginPath();
-      for (let j = 0; j <= 100; j++) {
-        const v = j / 100;
+      for (let j = 0; j <= 56; j++) {   // 56 pieces draw the same smooth curve as 100 did, with half the work
+        const v = j / 56;
         const wave = Math.sin(v * 8 + q * 2 + t * .24 * side) + .55 * Math.sin(v * 14 - t * .32 + q);
         const offset = .044 + .041 * wave + .095 * q;
         ctx.lineTo(middle.x + side * w * (.5 - offset), h * v);
