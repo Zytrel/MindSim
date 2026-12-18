@@ -191,11 +191,28 @@ namespace MindSim
             bubbles[i] = b;
         }
 
+        // Title bar and taskbar icon: the same pictures as the .exe icon, one per size so small ones stay sharp.
+        static void SetWindowIcons()
+        {
+            int[] sizes = { 16, 24, 32, 48, 64, 256 };
+            var images = new Image[sizes.Length];
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                using var stream = typeof(View).Assembly.GetManifestResourceStream($"icon{sizes[i]}.png")!;
+                using var bytes = new MemoryStream();
+                stream.CopyTo(bytes);
+                images[i] = Raylib.LoadImageFromMemory(".png", bytes.ToArray());
+            }
+            Raylib.SetWindowIcons(images);
+            foreach (var image in images) Raylib.UnloadImage(image);
+        }
+
         public void Run(string? screenshot, double warmup, string? focus)
         {
             Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow |
                                   ConfigFlags.HiddenWindow | ConfigFlags.VSyncHint);
             Raylib.InitWindow(1500, 900, "MindSim 3D");
+            SetWindowIcons();
             Raylib.SetExitKey(KeyboardKey.Null);
             Raylib.SetTargetFPS(60);
             fontPath = FindFont();

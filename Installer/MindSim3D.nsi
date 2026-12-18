@@ -4,6 +4,8 @@ Unicode true
 !define VERSION "1.0.0-Alpha4"
 !define NAME "MindSim 3D"
 !include "MUI2.nsh"
+!define MUI_ICON "..\Gui\MindSim.ico"
+!define MUI_UNICON "..\Gui\MindSim.ico"
 
 Name "${NAME} ${VERSION}"
 OutFile "..\Installer\MindGame3D-Setup-v1.0.0-Alpha4-Release.exe"

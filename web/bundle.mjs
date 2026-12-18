@@ -19,5 +19,8 @@ html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n
     `<script type="application/json" id="chapters">${chapters.replace(/</g, '\\u003c')}</script>\n` +
     `<script type="text/js-worker" id="synth-worker">\n${worker.replace(/<\/script/gi, '<\\/script')}\n</script>\n` +
     `<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`);
+// Icons travel along as data URLs.
+html = html.replace(/href="(icons\/[^"]+\.png)"/g, (_, file) =>
+  `href="data:image/png;base64,${readFileSync(join(dir, file)).toString('base64')}"`);
 writeFileSync(join(dir, 'MindSim.html'), html);
 console.log('MindSim.html', (html.length / 1024).toFixed(0), 'KB');
