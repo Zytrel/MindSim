@@ -226,19 +226,43 @@ export class Overlay {
     const v = this.view, w = this.w, h = this.h, t = v.viewTime, depth = 34 * v.ui, perimeter = 2 * (w + h);
     const presence = clamp((v.introTime - v.IGNITE_AT) / 3, 0, 1);
     if (presence <= 0) return;
-    const step = 6;
+    // Each edge is computed as a small picture (one column every 6 px, the depth in 48 rows) and stretched over the
+    // screen: hundreds of separate strips twenty times a second made the supernova stutter on phones.
+    const step = 6, rows = 48, reach = depth * 3.6, rowPx = reach / rows;
+    this.edgePictures ??= [];
     g.globalCompositeOperation = 'lighter';
     for (let edge = 0; edge < 4; edge++) {
-      const length = edge % 2 === 0 ? w : h;
-      for (let s = 0; s < length; s += step) {
+      const length = edge % 2 === 0 ? w : h, cols = Math.ceil(length / step), across = edge % 2 === 0;
+      let pic = this.edgePictures[edge];
+      const pw = across ? cols : rows, ph = across ? rows : cols;
+      if (!pic || pic.canvas.width !== pw || pic.canvas.height !== ph) {
+        const canvas = document.createElement('canvas'); canvas.width = pw; canvas.height = ph;
+        const c = canvas.getContext('2d');
+        pic = this.edgePictures[edge] = { canvas, c, image: c.createImageData(pw, ph) };
+      }
+      const data = pic.image.data;
+      for (let i = 0; i < cols; i++) {
+        const s = i * step;
         const pos = edge === 0 ? s : edge === 1 ? w + s : edge === 2 ? w + h + (w - s) : 2 * w + h + (h - s);
         const along = (pos / perimeter) * Math.PI * 2;
         const wave = 0.5 + 0.22 * Math.sin(along * 3 + t * 0.35) + 0.16 * Math.sin(along * 7 - t * 0.6) + 0.08 * Math.sin(along * 17 + t * 1.1) + 0.06 * Math.sin(along * 2 - t * 0.17);
         const hue = 226 + 20 * Math.sin(along * 2 + t * 0.12) - 12 * Math.sin(along * 5 - t * 0.21);
-        const col = hsv(hue, 0.78, 1), d = depth * (0.5 + 1.5 * wave);
-        this.band(g, edge, s, step, d * 1.8, col, (0.05 + 0.12 * wave) * presence);
-        this.band(g, edge, s, step, d * 0.55, col, (0.06 + 0.2 * wave * wave) * presence);
+        const [cr, cg, cb] = hsv(hue, 0.78, 1), d = depth * (0.5 + 1.5 * wave);
+        // Two strips from the edge inwards, each fading out linearly: a wide faint one and a narrow bright one.
+        const d1 = d * 1.8, a1 = (0.05 + 0.12 * wave) * presence, d2 = d * 0.55, a2 = (0.06 + 0.2 * wave * wave) * presence;
+        for (let r = 0; r < rows; r++) {
+          const y = (r + 0.5) * rowPx, alpha = a1 * Math.max(0, 1 - y / d1) + a2 * Math.max(0, 1 - y / d2);
+          const x = across ? i : edge === 1 ? rows - 1 - r : r, yy = across ? (edge === 0 ? r : rows - 1 - r) : i;
+          const o = (yy * pw + x) * 4;
+          data[o] = cr * 255; data[o + 1] = cg * 255; data[o + 2] = cb * 255; data[o + 3] = Math.min(255, alpha * 255);
+        }
       }
+      pic.c.putImageData(pic.image, 0, 0);
+      const span = cols * step;
+      if (edge === 0) g.drawImage(pic.canvas, 0, 0, span, reach);
+      else if (edge === 1) g.drawImage(pic.canvas, w - reach, 0, reach, span);
+      else if (edge === 2) g.drawImage(pic.canvas, 0, h - reach, span, reach);
+      else g.drawImage(pic.canvas, 0, 0, reach, span);
     }
     // Fine dust drifting through the glow and twinkling.
     for (let k = 0; k < 70; k++) {
@@ -248,20 +272,23 @@ export class Overlay {
       if (u < w) { x = u; y = inset; } else if (u < w + h) { x = w - inset; y = u - w; }
       else if (u < 2 * w + h) { x = w - (u - w - h); y = h - inset; } else { x = inset; y = h - (u - 2 * w - h); }
       const tw = Math.max(0, Math.sin(t * (0.8 + hash(k, 94)) + k * 2.3));
-      g.fillStyle = `rgba(190,215,255,${0.5 * tw * presence})`; g.beginPath(); g.arc(x, y, (0.8 + 1.2 * tw) * v.ui, 0, Math.PI * 2); g.fill();
+      const r = (0.8 + 1.2 * tw) * v.ui, a = 0.5 * tw * presence;
+      if (a > 0.003) { g.globalAlpha = a; g.drawImage(this.dust(), x - r, y - r, 2 * r, 2 * r); }
     }
+    g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
 
-  /** A strip of the glow running from the edge inwards and fading out. */
-  band(g, edge, s, step, d, col, a) {
-    const c0 = rgba([col[0] * 255, col[1] * 255, col[2] * 255], a), c1 = rgba([col[0] * 255, col[1] * 255, col[2] * 255], 0), w = this.w, h = this.h;
-    let gr;
-    if (edge === 0) { gr = g.createLinearGradient(0, 0, 0, d); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(s, 0, step, d); }
-    else if (edge === 1) { gr = g.createLinearGradient(w, 0, w - d, 0); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(w - d, s, d, step); }
-    else if (edge === 2) { gr = g.createLinearGradient(0, h, 0, h - d); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(s, h - d, step, d); }
-    else { gr = g.createLinearGradient(0, 0, d, 0); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(0, s, d, step); }
+  /** A grain of the dust as a small prepared picture (many filled circle paths made some phones draw streaks). */
+  dust() {
+    if (!this.grain) {
+      const n = 16, canvas = document.createElement('canvas'); canvas.width = canvas.height = n;
+      const c = canvas.getContext('2d'); c.fillStyle = 'rgb(190,215,255)'; c.beginPath(); c.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2); c.fill();
+      this.grain = canvas;
+    }
+    return this.grain;
   }
+
 }
 
 const R = 1.5;

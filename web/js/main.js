@@ -227,11 +227,13 @@ export class View {
   explode() {
     const palette = [[255, 250, 235], [170, 210, 255], [110, 170, 255], [255, 200, 120], [230, 130, 255], [120, 240, 255]];
     const dir = (flat = 1) => new THREE.Vector3(rand(-1, 1), rand(-flat, flat), rand(-1, 1)).normalize();
-    for (let k = 0; k < 520; k++) {
+    // Phones get a little less dust and a lighter shell of light: the blast was too much for them.
+    const phone = matchMedia('(pointer: coarse)').matches;
+    for (let k = 0; k < (phone ? 320 : 520); k++) {
       const d = dir(1), life = rand(1.8, 4.5), c = palette[Math.floor(rnd() * palette.length)];
       this.novaDust.push({ pos: d.clone().multiplyScalar(rand(0, 0.4)), velocity: d.multiplyScalar(rand(4, 15)), color: c.map((x) => x / 255), size: rand(0.03, 0.08) * 2, life, maxLife: life });
     }
-    this.shellPoints = Array.from({ length: 700 }, () => dir(1));
+    this.shellPoints = Array.from({ length: phone ? 420 : 700 }, () => dir(1));
     for (let k = 0; k < 20; k++) {
       const d = dir(0.5);
       this.nebula.push({ pos: d.multiplyScalar(rand(3, 12)), size: rand(3, 7), hue: rand(200, 290) });

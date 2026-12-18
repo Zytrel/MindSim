@@ -40,6 +40,8 @@ class SpherePool {
     it.material.color.setRGB(cr, cg, cb); it.material.opacity = Math.min(1, a);
   }
   end() { for (let k = this.n; k < this.items.length; k++) this.items[k].visible = false; }
+  /** Creates n spheres ahead of time (hidden), so the supernova does not have to build them while it plays. */
+  warm(n) { this.n = 0; while (this.items.length < n) this.add(0, 0, 0, 1, [0, 0, 0], 1); this.n = 0; this.end(); }
 }
 
 const brighten = ([r, g, b], f) => [Math.min(1, r * f), Math.min(1, g * f), Math.min(1, b * f)];
@@ -57,11 +59,11 @@ export class Scene {
     this.view = view;
     this.canvas = document.getElementById('gl');
     // Phones with sharp screens hardly show jagged edges, but multisampling costs them a lot of time.
-    const sharpPhone = matchMedia('(pointer: coarse)').matches && (window.devicePixelRatio || 1) >= 2;
+    const touch = matchMedia('(pointer: coarse)').matches, sharpPhone = touch && (window.devicePixelRatio || 1) >= 1.5;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !sharpPhone, alpha: false, powerPreference: 'high-performance' });
-    // During the supernova a phone draws the world with one pixel per screen point: the blast is soft light
+    // During the supernova a phone or tablet draws the world with one pixel per screen point: the blast is soft light
     // with a lot of overlapping glow, which is far too much for a phone at full resolution. Afterwards it is sharp again.
-    this.sharpPhone = this.lowRes = sharpPhone;
+    this.phone = this.lowRes = touch;
     // All scene colors and baked light maps already contain display-space values.
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(new THREE.Color(4 / 255, 5 / 255, 14 / 255), 1);
@@ -90,6 +92,9 @@ export class Scene {
     this.dots.points.renderOrder = 5; this.lines.lines.renderOrder = 4;
     this.additiveDots.points.renderOrder = 8; this.additiveLines.lines.renderOrder = 8;
     this.shells.parent = this.scene;
+    // Everything the supernova needs exists from the start and its shaders are compiled before the first frame.
+    this.glowSpheres.warm(100);
+    this.renderer.compile(this.scene, this.camera);
     this.resize();
   }
 
@@ -123,7 +128,7 @@ export class Scene {
     this.solid.begin(); this.glowSpheres.begin(); this.shells.begin(); this.shellWires.begin(); this.shellGlow.begin();
     dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
 
-    const lowRes = this.sharpPhone && (v.introTime < v.INTRO_END || (v.nebula.length > 0 && v.introTime - v.IGNITE_AT < 14));
+    const lowRes = this.phone && (v.introTime < v.INTRO_END || (v.nebula.length > 0 && v.introTime - v.IGNITE_AT < 14));
     if (lowRes !== this.lowRes) { this.lowRes = lowRes; this.resize(); }
     this.atmosphere.begin(v);
     if (v.theses) {
@@ -439,7 +444,9 @@ export class Scene {
     const n = clamp(c / 1.5, 0, 1) * clamp((14 - c) / 8, 0, 1);
     for (const cl of v.nebula) {
       const col = hsv(cl.hue, 0.6, 1);
-      for (let k = 0; k < 4; k++) g.add(cl.pos.x, cl.pos.y, cl.pos.z, cl.size * (1 - k * 0.22), col, 0.01 * n);
+      // Four glowing spheres inside each other; a phone draws two with twice the light (it looks almost the same).
+      if (this.phone) for (let k = 0; k < 2; k++) g.add(cl.pos.x, cl.pos.y, cl.pos.z, cl.size * (1 - k * 0.44), col, 0.02 * n);
+      else for (let k = 0; k < 4; k++) g.add(cl.pos.x, cl.pos.y, cl.pos.z, cl.size * (1 - k * 0.22), col, 0.01 * n);
     }
   }
 }
