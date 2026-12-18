@@ -283,6 +283,10 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #buttons .btn { padding-inline: 3px; }
   #buttons .row.speed { gap: 3px; }
 }
+/* On narrow screens the controls sit centred at the bottom, also when a smaller font leaves room beside them. */
+@container (width < 940px) {
+  #right { right: 0; left: 0; margin-inline: auto; }
+}
 @container (height < 560px) {
   #mindPanel { display: none; }
   #side { max-height: 100cqh; }
