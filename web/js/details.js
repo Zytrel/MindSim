@@ -51,11 +51,10 @@ export class Details {
 
   /** Hooks the sounds to what the mind reports (called for every new mind). */
   hook(m) {
-    const v = this.view, prev = { s: m.onStarted, c: m.onCompleted, a: m.onAborted, e: m.onEcho, r: m.onReportedBack, k: m.onComputed };
+    const v = this.view, prev = { s: m.onStarted, c: m.onCompleted, a: m.onAborted, r: m.onReportedBack, k: m.onComputed };
     m.onStarted = (i) => { prev.s(i); this.audio.play(Sfx.Birth, 0.8, 0, i.isThis ? 1 : stepOf(i)); };
     m.onCompleted = (i) => { const b = v.bubbles.get(i); if (b) this.playAt(Sfx.Gather, b.position, b); prev.c(i); };
     m.onAborted = (i) => { const b = v.bubbles.get(i); if (b) this.playAt(Sfx.Glitch, b.position, b); prev.a(i); };
-    m.onEcho = (s, t, p) => { prev.e(s, t, p); const b = v.bubbles.get(t); if (b) this.playAt(Sfx.Echo, b.position, b); };
     m.onReportedBack = (rm) => { prev.r(rm); const b = v.bubbles.get(rm.sender); if (b) this.playAt(Sfx.Sparkle, b.position, b, 1, stepOf(rm.sender)); };
     m.onComputed = (i) => {
       prev.k(i);
@@ -140,13 +139,14 @@ export class Details {
     for (const b of v.bubbles.values()) {
       if (b.returning) continue;
       const i = b.reality;
-      let level = i.resting ? 0.0012 : i.nightMode > 0 ? 0.001 : 0.002 * b.light;
+      let level = i.resting ? .00045 : i.nightMode > 0 ? .0004 : .0008 * b.light;
       if (b === v.selected) level *= 3;
       const { volume, pan } = this.place(b.position);
       level *= v.theses ? .14 : .65 + .55 * volume;
       voices.push({ key: b, hue: i.physics.hue, level: level * b.size * presence, pan });
     }
-    a.setBackground((v.theses ? .008 : .014) * presence, voices);
+    const seaGain = .7079458; // -3 dB
+    a.setBackground((v.theses ? .008 : .014) * seaGain * presence, voices);
   }
 
   /** Extra forces on the particles: the surroundings, being stuck, the calm of the evening of life. */

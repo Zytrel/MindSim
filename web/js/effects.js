@@ -7,7 +7,7 @@ export const Sfx = Object.fromEntries(names.map((name, i) => [name, i]));
 export const MAKERS = names.map(name => () => render(name));
 export const VOLUME = names.map(name => bank[name].gain);
 export const MIN_GAP = names.map(name => bank[name].gap);
-export const ORDER = [18, 13, 25, 16, 17, 26, 19, 'ocean', 2, 0, 1, 14, 12, 11, 3, 4, 9, 10, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24];
+export const ORDER = [18, 13, 25, 16, 17, 26, 'ocean', 10, 19, 2, 0, 1, 14, 12, 11, 3, 4, 9, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24];
 export const make = job => job === 'ocean' ? ocean() : MAKERS[job]();
 /** Interleaved stereo (L R L R ...) into two channels. */
 export function split(data) {

@@ -5,6 +5,7 @@ import { lang } from './lang.js';
 import { thash } from './details.js';
 import { pathColor } from './ui.js';
 import { Atmosphere } from './atmosphere.js';
+import { traceMindRays, RAY_COUNT, RAY_STEPS } from './thesisscenes.js';
 
 const R = 1.5; // Bubble.RADIUS
 const sphereGeo = new THREE.SphereGeometry(1, 28, 18);
@@ -70,6 +71,15 @@ export class Scene {
     this.scene = new THREE.Scene();
     this.atmosphere = new Atmosphere(this.scene, this.renderer, atmosphere);
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 600);
+
+    // One dynamic mesh for the corona, depth-tested like the core.
+    const rays = new THREE.BufferGeometry(), vertices = RAY_COUNT * RAY_STEPS * 6;
+    for (const name of ['position', 'color'])
+      rays.setAttribute(name, new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    this.rays = new THREE.Mesh(rays, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.rays.frustumCulled = false; this.rays.renderOrder = 3; this.scene.add(this.rays);
 
     // Stars: 700 fixed points far away.
     this.stars = new Dots(700);
@@ -344,33 +354,54 @@ export class Scene {
     return start.lerp(target, u).addScaledVector(cross1, Math.cos(phi) * w).addScaledVector(cross2, Math.sin(phi) * w);
   }
 
+  drawMindRays(center, radius, strength) {
+    const mesh = this.rays, { position, color } = mesh.geometry.attributes;
+    mesh.position.copy(center); mesh.quaternion.copy(this.camera.quaternion);
+    let at = 0;
+    traceMindRays({ x: 0, y: 0 }, radius, this.view.mindPulse, this.view.viewTime, (a, b, width, light) => {
+      const dx = b.x - a.x, dy = b.y - a.y, half = .5 * width / Math.hypot(dx, dy);
+      const x = dy * half, y = dx * half, intensity = strength * light;
+      position.setXYZ(at, a.x - x, -a.y - y, 0);
+      position.setXYZ(at + 1, b.x - x, -b.y - y, 0);
+      position.setXYZ(at + 2, b.x + x, -b.y + y, 0);
+      position.setXYZ(at + 3, a.x - x, -a.y - y, 0);
+      position.setXYZ(at + 4, b.x + x, -b.y + y, 0);
+      position.setXYZ(at + 5, a.x + x, -a.y + y, 0);
+      for (let k = 0; k < 6; k++) color.setXYZ(at++, intensity, .88 * intensity, .745 * intensity);
+    });
+    position.needsUpdate = color.needsUpdate = true;
+  }
+
   drawMind() {
     const v = this.view, s = v.mindScale;
+    const strength = smooth(clamp((s - .65) / .35, 0, 1));
+    this.rays.visible = strength > 0;
     if (s <= 0.001) return;
     const t = v.viewTime, p = (Math.sin(t * 1.3) * 0.08 + v.mindPulse * 0.35) * s, o = v.wobble[0];
     this.solid.add(o.x, o.y, o.z, 2 * s + p, c255(255, 243, 220), 1);
-    this.atmosphere.glow(this.atmosphere.corona, o, (2 * s + p) * 8, WHITE, 1);
+    this.atmosphere.glow(this.atmosphere.corona, o, (2 * s + p) * 8, WHITE, 1, t * Math.PI / 90);
+    if (this.rays.visible) this.drawMindRays(o, 2 * s + p, strength);
     const rings = clamp((v.introTime - v.AWAKEN_AT + 1.5) / 1.5, 0, 1);
     for (let k = 0; k < 3 && rings > 0; k++)
       this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 238, 210), (110 / 255) * rings, new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
-    if (s > 0.9) this.drawMindAura(o, s);
+    if (strength > 0) this.drawMindAura(o, s, strength);
     if (v.ballFlash[0] > 0 || v.selectedBall === 0) this.ring(this.lines, o, 4.8 + v.ballFlash[0], WHITE, (80 + 175 * v.ballFlash[0]) / 255);
   }
 
   /** A quiet life around the Mind: a halo that breathes, motes on tilted orbits, now and then a soft wave of light. */
-  drawMindAura(o, s) {
+  drawMindAura(o, s, strength) {
     const t = this.view.viewTime, g = this.glowSpheres, ad = this.additiveDots;
     const breath = 0.5 + 0.5 * Math.sin(t * 0.55);
-    this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 242, 222), .16);
+    this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 242, 222), .22 * strength, (37 - t * 1.4) * Math.PI / 180);
     const wave = (t % 7) / 2.8;
-    if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 242, 220), (22 * (1 - wave) ** 2) / 255);
+    if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 242, 220), (22 * strength * (1 - wave) ** 2) / 255);
     for (let k = 0; k < 18; k++) {
       const radius = 2.6 + 1.1 * hash(k, 60), speed = (0.18 + 0.25 * hash(k, 61)) * (k % 2 === 0 ? 1 : -1);
       const a = t * speed + hash(k, 62) * Math.PI * 2;
       const axis = new THREE.Vector3(hash(k, 63) - 0.5, 1, hash(k, 64) - 0.5).normalize();
       const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
       const pos = new THREE.Vector3(Math.cos(a) * radius * s, 0, Math.sin(a) * radius * s).applyQuaternion(tilt).add(o);
-      const tw = 0.35 + 0.65 * Math.max(0, Math.sin(t * (0.7 + hash(k, 65)) + k * 1.9));
+      const tw = strength * (0.35 + 0.65 * Math.max(0, Math.sin(t * (0.7 + hash(k, 65)) + k * 1.9)));
       this.dots.add(pos.x, pos.y, pos.z, 0.09, 1, 246 / 255, 232 / 255, (200 / 255) * tw);
       ad.add(pos.x, pos.y, pos.z, 0.5, 1, 232 / 255, 200 / 255, (60 / 255) * tw);
     }
@@ -381,14 +412,27 @@ export class Scene {
     for (let i = 1; i < v.ballPlace.length; i++) {
       const arrived = v.ballArrival[i];
       if (v.ballArrivalAt[i] > v.introTime) continue;
-      const pos = v.ballPos(i), hue = v.community.balls[i].hue, color = hsv(hue, 0.25, 1);
+      const pos = v.ballPos(i), hue = v.community.balls[i].hue, color = hsv(hue, .54, 1);
       const flash = v.ballFlash[i], size = 0.35 + 0.65 * smooth(arrived), seen = clamp((v.introTime - v.ballArrivalAt[i]) / 1.5, 0, 1);
       if (arrived < 1) this.drawArrivalTrail(i, color, seen);
-      this.solid.add(pos.x, pos.y, pos.z, (1.5 + flash * 0.4) * size, brighten(color, 1.1), seen);
-      this.atmosphere.glow(this.atmosphere.corona, pos, (1.5 + flash * .4) * size * 8, c255(90, 160, 255), seen);
+      const phase = t * .68 + i * 2.4, spin = phase * Math.PI / 180;
+      const radius = (1.5 + flash * .4) * size * (1 + .035 * Math.sin(phase));
+      const light = mix(color, WHITE, .78), sky = this.atmosphere;
+      this.solid.add(pos.x, pos.y, pos.z, radius * .32, light, seen);
+      sky.glow(sky.pearl, pos, radius * 6.4, color, seen, spin * 14);
+      sky.glow(sky.corona, pos, radius * 2.6, light, .64 * seen, -spin * 9);
+      sky.glow(sky.glass, pos, radius * 3.1, light, .42 * seen, -spin * 17);
+      if (flash > 0) sky.glow(sky.glass, pos, radius * 3.1 * (2.1 - flash), color, flash * .7);
       for (let m = 0; m < v.ballMoons[i] && arrived >= 1; m++) {
-        const a = t * (0.1 + m * 0.03) + m * 1.7, d = 3 + m * 0.6;
-        this.dots.add(pos.x + Math.cos(a) * d, pos.y + Math.sin(a * 0.7 + m), pos.z + Math.sin(a) * d, 0.36, color[0], color[1], color[2], 0.6);
+        const angle = t * (.12 + m * .03) + m * 1.7, d = 3 + m * .6;
+        let x = pos.x + Math.cos(angle) * d, y = pos.y + Math.sin(angle + i) * d * .38, z = pos.z + Math.sin(angle) * d;
+        this.dots.add(x, y, z, .22, ...light, .95);
+        this.additiveDots.add(x, y, z, 1.12, ...color, .7);
+        for (let k = 1; k <= 7; k++) {
+          const a = angle - k * .044, nx = pos.x + Math.cos(a) * d, ny = pos.y + Math.sin(a + i) * d * .38, nz = pos.z + Math.sin(a) * d;
+          this.additiveLines.add(x, y, z, nx, ny, nz, ...color, .38 * (1 - k / 8));
+          x = nx; y = ny; z = nz;
+        }
       }
       if (v.selectedBall === i) this.ring(this.lines, pos, 3.6, WHITE, 1);
     }
@@ -397,17 +441,18 @@ export class Scene {
       const a = v.ballPos(f.sender), z = v.ballPos(f.target).add(f.deflection);
       const orbit = (u) => { const p = a.clone().lerp(z, u); p.y += Math.sin(u * Math.PI) * 4; return p; };
       const head = smooth(clamp(f.t, 0, 1)), ending = f.interaction.hit ? 1 : 1 - Math.max(0, f.t - 0.7) / 0.3;
-      const color = hsv(f.interaction.sender.hue, 0.3, 1);
+      const color = hsv(f.interaction.sender.hue, .55, 1);
       let old = orbit(Math.max(0, head - 0.25));
       for (let s = 1; s <= 12; s++) {
         const u = Math.max(0, head - 0.25) + ((head - Math.max(0, head - 0.25)) * s) / 12, fresh = orbit(u);
-        this.lines.add(old.x, old.y, old.z, fresh.x, fresh.y, fresh.z, color[0], color[1], color[2], (ending * s) / 12);
-        this.dots.add(fresh.x, fresh.y, fresh.z, (0.08 + (0.22 * s) / 12) * 2, color[0], color[1], color[2], (ending * s) / 14);
+        this.additiveLines.add(old.x, old.y, old.z, fresh.x, fresh.y, fresh.z, ...color, ending * s / 12);
+        this.additiveDots.add(fresh.x, fresh.y, fresh.z, .3 + 1.15 * s / 12, ...color, ending * s / 22);
         old = fresh;
       }
       const h = orbit(head);
-      this.solid.add(h.x, h.y, h.z, 0.5, WHITE, ending);
-      this.glowSpheres.add(h.x, h.y, h.z, 1.3, color, 0.25 * ending);
+      this.glowSpheres.add(h.x, h.y, h.z, .23, WHITE, ending);
+      this.atmosphere.glow(this.atmosphere.pearl, h, 3.7, color, ending);
+      this.atmosphere.glow(this.atmosphere.corona, h, 2.1, WHITE, .7 * ending);
     }
   }
 
@@ -441,12 +486,13 @@ export class Scene {
       ad.add(d.pos.x, d.pos.y, d.pos.z, d.size * 2, d.color[0], d.color[1], d.color[2], a);
       ad.add(d.pos.x, d.pos.y, d.pos.z, d.size * 6, d.color[0], d.color[1], d.color[2], 0.12 * a);
     }
-    const n = clamp(c / 1.5, 0, 1) * clamp((14 - c) / 8, 0, 1);
+    // Split the low intensity between tint and alpha for finer 8-bit fades.
+    // Smaller clouds dissipate first so their last visible steps don't coincide.
+    const density = .2 * smooth(clamp(c / 1.5, 0, 1));
     for (const cl of v.nebula) {
-      const col = hsv(cl.hue, 0.6, 1);
-      // Four glowing spheres inside each other; a phone draws two with twice the light (it looks almost the same).
-      if (this.phone) for (let k = 0; k < 2; k++) g.add(cl.pos.x, cl.pos.y, cl.pos.z, cl.size * (1 - k * 0.44), col, 0.02 * n);
-      else for (let k = 0; k < 4; k++) g.add(cl.pos.x, cl.pos.y, cl.pos.z, cl.size * (1 - k * 0.22), col, 0.01 * n);
+      const remaining = 14 - c - .35 * (7 - cl.size);
+      const opacity = density * smooth(clamp(remaining / 8, 0, 1));
+      if (opacity > 0) this.atmosphere.glow(this.atmosphere.mist, cl.pos, 2 * cl.size, hsv(cl.hue, .6, .2), opacity);
     }
   }
 }

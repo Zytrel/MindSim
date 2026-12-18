@@ -74,9 +74,27 @@ vec3 glass(vec2 p) {
     return vec3(rim + bloom + reflection + .42 * gleam * exp(-abs(r - .93) * 40.0));
 }
 
+// A soft luminous mantle and a narrow, uneven rim, tinted per mind.
+vec3 pearl(vec2 p) {
+    p *= 3.2;
+    float r = length(p);
+    vec2 dir = p / max(.001, r);
+    float edge = abs(r - 1.);
+    float streak = clouds(3. * dir + r * 2.);
+    float gleam = pow(max(0., dot(dir, vec2(-.6,.8))), 8.);
+    float core = .92 * exp(-2.7*r*r) + .32 * exp(-.59*r*r);
+    float shell = exp(-edge * 9.) * (.16 + .28*streak + .27*gleam);
+    float rim = exp(-edge * 65.) * (.48 + .42*gleam);
+    return vec3(core + shell + rim) * (1. - smoothstep(2.6,3.2,r));
+}
+
 vec4 bake(vec2 uv) {
     vec2 p = uv * 2.0 - 1.0;
     if (layer < .5) return vec4(sky(p),1.);
     if (layer < 1.5) return vec4(corona(p),1.);
-    return vec4(glass(p),1.);
+    if (layer < 2.5) return vec4(glass(p),1.);
+    if (layer < 3.5) return vec4(pearl(p),1.);
+    // Soft density profile of a single cloud in the supernova's afterglow.
+    float density = (1. - smoothstep(.16, 1., length(p))) * (.78 + .34 * clouds(p * 3.));
+    return vec4(vec3(density),1.);
 }

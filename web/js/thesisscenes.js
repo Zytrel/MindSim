@@ -11,9 +11,32 @@ const BLUE = [140, 210, 255], GOLD = [255, 225, 190], IVORY = [235, 235, 245], G
 const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${clamp(a, 0, 1).toFixed(3)})`;
 const hsvc = (h, s, v) => hsv(((h % 360) + 360) % 360, s, v).map((x) => x * 255);
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const bright = (c, f) => c.map((x) => Math.min(255, x * f));
 const lerp2 = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const add = (a, x, y) => ({ x: a.x + x, y: a.y + y });
+
+// Same geometry for the 2D illustrations and the main 3D corona.
+export const RAY_COUNT = 28, RAY_STEPS = 10;
+export function traceMindRays(p, size, pulse, t, stroke) {
+  const count = RAY_COUNT;
+  for (let i = 0; i < count; i++) {
+    const phase = TAU * hash(i, 41);
+    const angle = TAU * (i + .55 * hash(i, 42)) / count + .085 * t + .045 * Math.sin(.76 * t + phase);
+    const length = .38 + .56 * hash(i, 43) + .13 * Math.sin(t + phase) + .23 * pulse;
+    const crest = (t * (.19 + .12 * hash(i, 44)) + hash(i, 45)) % 1;
+    const shine = .58 * Math.sin(Math.PI * crest);
+    let prev = add(p, size * .98 * Math.cos(angle), size * .98 * Math.sin(angle));
+    for (let j = 1; j <= RAY_STEPS; j++) {
+      const q = j / RAY_STEPS;
+      const theta = angle + .065 * q * Math.sin(phase + .83 * t - 1.6 * q);
+      const radius = size * (.98 + q * length);
+      const end = add(p, radius * Math.cos(theta), radius * Math.sin(theta));
+      const d = q - .05 - crest;
+      const light = .34 * (1.05 - q) + shine * Math.exp(-60 * d * d);
+      stroke(prev, end, size * .026 * (1.4 - .65 * q), light);
+      prev = end;
+    }
+  }
+}
 
 export class ThesisScenes {
   constructor(ctx) { this.c = ctx; }
@@ -76,7 +99,8 @@ export class ThesisScenes {
   }
 
   /** The Mind: a warm, bright ball of light. Its rays turn slowly and each one breathes in its own rhythm. */
-  mind(p, r, a, pulse = 0, t = 0) {
+  mind(p, r, a, pulse, t) {
+    if (a <= .003) return;
     const breath = 1 + .04 * Math.sin(t * .7);
     this.glow(p, r * (2.6 + pulse) * breath, [255, 226, 190], 0.35 * a);
     const size = r * (1 + .15 * pulse);
@@ -84,9 +108,19 @@ export class ThesisScenes {
     for (let i = 0; i < 80; i++) {
       const wave = Math.sin(t * (.5 + .4 * hash(i, 13)) + TAU * hash(i, 14));
       const angle = TAU * hash(i, 7) + t * .035, length = (1 + .68 * hash(i, 12) * (.75 + .25 * wave)) * size;
-      this.line(p, add(p, length * Math.cos(angle), length * Math.sin(angle)), 1, GOLD, (.17 + .06 * wave) * a);
+      this.line(p, add(p, length * Math.cos(angle), length * Math.sin(angle)), 1, GOLD, (.09 + .04 * wave) * a);
     }
+    this.mindRays(p, size, a, pulse, t);
     this.dot(p, size, [255, 245, 225], a);
+  }
+
+  // Each strand carries a soft crest of light from the core to its tip.
+  mindRays(p, size, a, pulse, t) {
+    this.c.save();
+    this.c.globalCompositeOperation = 'lighter';
+    traceMindRays(p, size, pulse, t, (start, end, width, light) =>
+      this.line(start, end, Math.max(1, width), GOLD, a * light));
+    this.c.restore();
   }
 
   // ---------------------------------------------------------------- the pictures
@@ -137,7 +171,7 @@ export class ThesisScenes {
       this.bubble(map(p), u * 0.17 * zoom, 30 + k * 47, a * reveal, t, k + 3);
     }
     this.line(map(c), map(mine), 1.2, BLUE, 0.4 * a);
-    this.mind(map(c), u * 0.32 * zoom, a * reveal, 0.15 * Math.sin(t * 1.3));
+    this.mind(map(c), u * 0.32 * zoom, a * reveal, 0.15 * Math.sin(t * 1.3), t);
     this.bubble(map(mine), u * 0.2 * zoom, 205, a, t, 1);
     this.ring(map(mine), u * 0.27 * zoom, 1.2, BLUE, 0.7 * a);
   }
@@ -163,20 +197,23 @@ export class ThesisScenes {
 
   /** 3: Two realities far apart. A wave travels between them, and when it arrives, a thought circles in the other one. */
   quantum(c, u, t, a) {
-    const left = add(c, -u * 1.9, 0), right = add(c, u * 1.9, 0), cycle = t % 4.8, toRight = Math.floor(t / 4.8) % 2 === 0;
-    const from = toRight ? left : right, to = toRight ? right : left;
-    const travel = clamp((cycle - 0.4) / 2.2, 0, 1), turquoise = [80, 240, 255];
+    const left = add(c, -u * 1.9, 0), right = add(c, u * 1.9, 0);
+    const period = 4.8, cycles = t / period, cycle = (cycles % 1) * period, toRight = Math.floor(cycles) % 2 === 0;
+    // Keep the strands anchored. The phase slows to a stop before reversing.
+    const to = toRight ? right : left, turquoise = [80, 240, 255];
+    const progress = smooth(clamp((cycle - .4) / 2.2, 0, 1)), travel = toRight ? progress : 1 - progress;
+    const phase = 3.1 * period / Math.PI * Math.cos(Math.PI * cycles);
     for (const strand of [-1, 1]) {
-      let old = from;
+      let old = left;
       const tint = strand < 0 ? turquoise : [206,154,255];
       for (let j = 1; j <= 120; j++) {
-        const v = j / 120, wave = v * TAU * 3 - t * 3.1, edge = Math.sin(v * Math.PI);
+        const v = j / 120, wave = v * TAU * 3 + phase, edge = Math.sin(v * Math.PI);
         const envelope = Math.exp(-100 * (v - travel) ** 2);
         const lift = Math.sin(wave) * strand * (.16 + .15 * envelope) - .13;
-        const point = add(lerp2(from, to, v), 0, lift * u * edge);
+        const point = add(lerp2(left, right, v), 0, lift * u * edge);
         this.line(old, point, 1.3 + envelope * 2, tint, a * (.42 + .5 * envelope + .11 * strand * Math.cos(wave)));
         if (j % 6 === 0) this.dot(point, 1.7, IVORY, .7 * a);
-        if (envelope > .25 && j % 3 === 0) this.glow(point, 18, tint, a * .42 * envelope * edge);
+        if (j % 3 === 0) this.glow(point, 18, tint, a * .42 * smooth(envelope) * edge);
         old = point;
       }
     }
@@ -184,17 +221,21 @@ export class ThesisScenes {
     this.bubble(left, u * 0.42, 200, a, t, 11);
     this.bubble(right, u * 0.42, 320, a, t, 12);
     if (arrived > 0 && arrived < 1) {
-      this.glow(to, u * 0.6 * (1 + arrived * 0.4), turquoise, 0.4 * (1 - arrived) * a);
+      const response = a * smooth(Math.min(1, arrived * 9));
+      this.glow(to, u * 0.6 * (1 + arrived * 0.4), turquoise, 0.4 * (1 - arrived) * response);
       for (let k = 0; k < 6; k++) {
         const ang = t * 2.4 - k * 0.16;
-        this.dot(add(to, Math.cos(ang) * u * 0.58, Math.sin(ang) * 0.5 * u * 0.58), k === 0 ? 3 : 2.2 * (1 - k / 7), [130, 220, 240], a * Math.min(1, (1 - arrived) * 3) * (k === 0 ? 1 : 0.6));
+        this.dot(add(to, Math.cos(ang) * u * 0.58, Math.sin(ang) * 0.5 * u * 0.58), k === 0 ? 3 : 2.2 * (1 - k / 7), [130, 220, 240], response * Math.min(1, (1 - arrived) * 3) * (k === 0 ? 1 : 0.6));
       }
     }
     // Entangled spins: always opposite, flipping together.
-    const up = Math.floor(t * 0.8) % 2 === 0;
-    for (const [p, spin] of [[left, up], [right, !up]]) {
-      const tip = add(p, 0, (spin ? -1 : 1) * u * 0.25), d = spin ? 5 : -5;
-      this.line(p, tip, 1.5, turquoise, 0.8 * a); this.line(tip, add(tip, -4, d), 1.5, turquoise, 0.8 * a); this.line(tip, add(tip, 4, d), 1.5, turquoise, 0.8 * a);
+    const turn = t * .8 + .1;
+    const angle = Math.PI * (Math.floor(turn) % 2 + smooth(clamp((turn % 1 - .8) * 5, 0, 1)));
+    for (const sign of [-1, 1]) {
+      const p = sign > 0 ? left : right, dx = sign * Math.sin(angle), dy = -sign * Math.cos(angle);
+      const tip = add(p, dx * u * .25, dy * u * .25);
+      this.line(p, tip, 1.5, turquoise, .8 * a);
+      for (const side of [-4, 4]) this.line(tip, add(tip, -5 * dx - side * dy, -5 * dy + side * dx), 1.5, turquoise, .8 * a);
     }
   }
 
@@ -378,22 +419,33 @@ export class ThesisScenes {
         for (let s = 0; s < 10; s++) {
           const v = Math.max(0, head - 0.3) + ((head - Math.max(0, head - 0.3)) * s) / 9, p = lerp2(aPos, bPos, v);
           p.y -= Math.sin(v * Math.PI) * u * 0.45;
-          this.dot(p, 1 + (2.5 * s) / 9, color, ((a * s) / 9) * (hit ? 1 : 1 - Math.max(0, f - 0.6) / 0.4));
+          const shine = a * s / 9 * (hit ? 1 : 1 - Math.max(0, f - .6) / .4);
+          this.glow(p, u * .105, color, .44 * shine);
+          this.dot(p, 1 + 2.5 * s / 9, color, shine);
         }
       } else if (hit) {
         const d = f - 1;
         wobble[to] += Math.sin(d * 18) * Math.exp(-d * 4) * strength * u * 0.08;
-        this.glow(pos(to), u * 0.5, WHITE, 0.3 * (1 - d) * a);
+        this.glow(pos(to), u * .5, WHITE, .3 * (1 - d) * a);
+        this.ring(pos(to), u * (.16 + .29 * smooth(d)), 1.4, IVORY, .52 * (1 - d) * a);
       }
     }
     for (let k = 0; k < n; k++) {
-      const p = add(pos(k), wobble[k], 0), color = hsvc(hash(k, 95) * 360, 0.25, 1);
-      this.glow(p, u * .65, color, .64 * a);
+      const p = add(pos(k), wobble[k], 0), hue = hash(k, 95) * 360;
+      const color = hsvc(hue, .56, 1), r = u * .16 * (1 + .04 * Math.sin(t * .8 + k));
+      this.glow(p, r * 4, color, .48 * a);
+      this.glow(p, r * 1.45, color, .78 * a);
+      this.lens(p, r, hue, a);
+      this.dot(p, r * .32, mixc(color, WHITE, .78), a);
+      this.glow(p, r * .72, WHITE, .72 * a);
       for (let moon = 0; moon < 3; moon++) {
         const angle = t * (.45 + k * .1) + moon * TAU / 3;
-        this.dot(add(p, .33 * Math.cos(angle) * u, .22 * Math.sin(angle) * u), 2, color, a);
+        for (let j = 6; j >= 0; j--) {
+          const v = angle - .065 * j, m = add(p, .33 * Math.cos(v) * u, .22 * Math.sin(v) * u);
+          this.dot(m, j === 0 ? 2 : 1, color, a * (1 - j / 7));
+          if (!j) this.glow(m, 9, color, .65 * a);
+        }
       }
-      this.dot(p, u * 0.16, bright(color, 1.1), a);
     }
   }
 

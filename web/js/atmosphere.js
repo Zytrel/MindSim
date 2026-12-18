@@ -1,6 +1,6 @@
 import { THREE, clamp, smooth } from './gfx.js';
 
-// The same three textures as the desktop renderer. Only the baking pass needs noise.
+// The same textures as the desktop renderer. Only the baking pass needs noise.
 export class Atmosphere {
   constructor(scene, renderer, source) {
     this.scene = scene;
@@ -21,6 +21,8 @@ export class Atmosphere {
     this.sky = bake(1920, 1080, 0);
     this.corona = bake(768, 768, 1);
     this.glass = bake(512, 512, 2);
+    this.pearl = bake(512, 512, 3);
+    this.mist = bake(256, 256, 4);
     renderer.setRenderTarget(null);
     quad.material.dispose(); quad.geometry.dispose();
 
@@ -45,7 +47,7 @@ export class Atmosphere {
     this.uniforms.fade.value = smooth(clamp((v.introTime - v.IGNITE_AT) / 4, 0, 1));
   }
 
-  glow(map, position, size, color, opacity) {
+  glow(map, position, size, color, opacity, rotation = 0) {
     let light = this.lights[this.used];
     if (!light) {
       light = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -54,6 +56,6 @@ export class Atmosphere {
     }
     this.used++;
     light.visible = true; light.position.copy(position); light.scale.setScalar(size);
-    light.material.map = map; light.material.color.setRGB(...color); light.material.opacity = opacity;
+    light.material.map = map; light.material.color.setRGB(...color); light.material.opacity = opacity; light.material.rotation = rotation;
   }
 }

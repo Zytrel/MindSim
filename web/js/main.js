@@ -55,7 +55,7 @@ export class View {
     this.selected = null; this.selectedBall = null;
     this.hoverFromList = null; this.hoverAt = { x: 0, y: 0 }; this.hoverScene = null; this.hoverScenePos = { x: 0, y: 0 };
     this.bubbles = new Map();
-    this.sparks = []; this.pulses = []; this.quantum = []; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
+    this.sparks = []; this.pulses = []; this.quantum = []; this.nextQuantum = 0; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
     this.novaDust = []; this.nebula = []; this.shellPoints = [];
     this.readCount = 0; this.fixed = null;
     this.details = new Details(this);
@@ -126,7 +126,7 @@ export class View {
       this.returnFlows = this.returnFlows.filter((f) => f.sender !== b);
       if (this.selected === b) this.selected = null;
     };
-    m.onEcho = (s, t) => { const a = this.bubbles.get(s), b = this.bubbles.get(t); if (a && b) this.quantum.push({ sender: a, target: b, t: 0 }); };
+    m.onEcho = (s, t) => { const a = this.bubbles.get(s), b = this.bubbles.get(t); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0 }); };
     // Before falling asleep: the first light point of the feedback stream starts immediately.
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; } };
     this.details.hook(m);
@@ -333,7 +333,20 @@ export class View {
 
     this.sparks = this.sparks.filter((f) => { f.life -= dt; f.pos.addScaledVector(f.velocity, dt); f.velocity.multiplyScalar(Math.max(0, 1 - dt * 1.5)); return f.life > 0; });
     this.pulses = this.pulses.filter((p) => (p.t += dt * 2.2) < 1);
-    this.quantum = this.quantum.filter((q) => (q.t += dt * 0.5) < 1);
+    // Use the same clock as the travelling wave, even at high simulation speed.
+    this.quantum = this.quantum.filter((q) => {
+      if (this.theses || this.audio.muted) q.reply = 0;
+      else if (q.t === 0 && this.viewTime >= this.nextQuantum && this.audio.buffers?.[Sfx.Echo]) {
+        const rising = q.sender.reality.physics.hue < q.target.reality.physics.hue;
+        this.quantumNote(q.sender, rising ? 1 : 1.5, 1);
+        q.reply = rising ? 1.5 : 1;
+        this.nextQuantum = this.viewTime + 4.2;
+      }
+      q.t += dt * .5;
+      if (q.t < 1) return true;
+      if (q.reply) this.quantumNote(q.target, q.reply, .83);
+      return false;
+    });
     // Feedback stream: when a light point reaches the mind, it lights up very slightly.
     this.returnFlows = this.returnFlows.filter((f) => {
       f.t += dt / f.duration;
@@ -353,6 +366,11 @@ export class View {
       const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
       this.sparks.push({ pos: b.position.clone().addScaledVector(d, R), velocity: d.multiplyScalar(rand(1.5, 4)), color, life: rand(0.6, 1.4) });
     }
+  }
+
+  quantumNote(b, pitch, strength) {
+    const { volume, pan } = this.details.place(b.position, b);
+    this.audio.play(Sfx.Echo, strength * (.48 + .46 * volume), pan, pitch);
   }
 
   breath(b) { return Math.sin((this.viewTime * Math.PI * 2) / 4.5 + b.phase); }

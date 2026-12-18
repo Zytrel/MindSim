@@ -51,7 +51,7 @@ namespace MindSim
 
     record struct Spark(Vector3 Pos, Vector3 Velocity, Color Color, float Life);
     record struct LightPulse(Bubble Target, float T, bool Outbound);
-    record struct QuantumPair(Bubble Sender, Bubble Target, float T);
+    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0);
     record struct InteractionFlight(Interaction Interaction, int Sender, int Target, Vector3 Deflection, float T, float Duration);
     record struct ReturnFlow(Bubble Sender, float T, float Duration, float Rotation, Color Color);
     record struct SleepMark(Bubble Sender, Vector3 Offset, float T);
@@ -64,6 +64,7 @@ namespace MindSim
         readonly List<Spark> sparks = new();
         readonly List<LightPulse> pulses = new();
         readonly List<QuantumPair> quantum = new();
+        float nextQuantum;
         readonly List<(Vector3 Pos, float Size)> stars = new();
         Community community;
         readonly List<InteractionFlight> flights = new();
@@ -501,6 +502,13 @@ namespace MindSim
 
         // ---------------------------------------------------------------- Update
 
+        // Use the same clock as the travelling wave, even at high simulation speed.
+        void QuantumNote(Bubble b, float pitch, float strength)
+        {
+            var (volume, pan) = Place(b.Position, b);
+            audio.Play(Sfx.Echo, strength * (.48f + .46f * volume), pan, pitch);
+        }
+
         void Update(float dt)
         {
             viewTime += dt;
@@ -536,8 +544,22 @@ namespace MindSim
             }
             for (int k = quantum.Count - 1; k >= 0; k--)
             {
-                var q = quantum[k]; q.T += dt * 0.5f;
-                if (q.T >= 1) quantum.RemoveAt(k); else quantum[k] = q;
+                var q = quantum[k];
+                if (theses || audio.Muted) q.Reply = 0;
+                else if (q.T == 0 && viewTime >= nextQuantum && audio.Loaded(Sfx.Echo))
+                {
+                    bool rising = q.Sender.Reality.Physics.Hue < q.Target.Reality.Physics.Hue;
+                    QuantumNote(q.Sender, rising ? 1 : 1.5f, 1);
+                    q.Reply = rising ? 1.5f : 1;
+                    nextQuantum = viewTime + 4.2f;
+                }
+                q.T += dt * 0.5f;
+                if (q.T >= 1)
+                {
+                    if (q.Reply > 0) QuantumNote(q.Target, q.Reply, .83f);
+                    quantum.RemoveAt(k);
+                }
+                else quantum[k] = q;
             }
             // Feedback stream: when a light point reaches the mind, it lights up very slightly.
             for (int k = returnFlows.Count - 1; k >= 0; k--)
@@ -718,8 +740,8 @@ namespace MindSim
 
             float starLight = Math.Clamp(introTime / 1.2f, 0, 1);
             foreach (var (pos, gr) in stars) Raylib.DrawSphereEx(pos, gr * .65f, 4, 6, Alpha(Ivory, starLight * (.55f + .3f * MathF.Sin(viewTime + pos.X))));
-            DrawLightBalls();
             DrawMind();
+            DrawLightBalls();
             DrawSupernova();
 
             foreach (var b in bubbles.Values)
@@ -939,6 +961,25 @@ namespace MindSim
             return Vector3.Lerp(start, target, u) + (cross1 * MathF.Cos(phi) + cross2 * MathF.Sin(phi)) * w;
         }
 
+        // Keep the rays in the same camera-facing plane as the corona, with depth testing.
+        void WorldMindRays(Vector3 center, float radius, float strength)
+        {
+            var forward = Vector3.Normalize(camera.Target - camera.Position);
+            var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
+            var down = Vector3.Cross(forward, right);
+            Vector3 Plane(Vector2 p) => center + right * p.X + down * p.Y;
+            TraceMindRays(radius, mindPulse, viewTime, (start, end, width, light) =>
+            {
+                var dir = Vector2.Normalize(end - start);
+                var edge = (right * dir.Y - down * dir.X) * (width * .5f);
+                var a = Plane(start);
+                var b = Plane(end);
+                var color = Alpha(Gold, strength * light);
+                Raylib.DrawTriangle3D(a - edge, b - edge, b + edge, color);
+                Raylib.DrawTriangle3D(a - edge, b + edge, a + edge, color);
+            });
+        }
+
         void DrawMind()
         {
             // During the supernova the mind first shines as a tiny point, then condenses to its full size.
@@ -949,7 +990,10 @@ namespace MindSim
             Raylib.DrawSphereEx(o, 2.0f * s + p, 40, 48, new Color(255, 243, 220, 255));
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
-            Radiance(corona, o, (2 * s + p) * 8, Color.White);
+            float radius = 2 * s + p;
+            Radiance(corona, o, radius * 8, Color.White, viewTime * 2);
+            float strength = Smooth(Math.Clamp((s - .65f) / .35f, 0, 1));
+            if (strength > 0) WorldMindRays(o, radius, strength);
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
             float rings = Math.Clamp((introTime - AwakenAt + 1.5f) / 1.5f, 0, 1);
@@ -960,7 +1004,7 @@ namespace MindSim
                 Raylib.DrawCircle3D(o, (3.2f + k * 0.5f) * s, Vector3.UnitX, 90, new Color(255, 238, 210, (int)(110 * rings)));
                 Rlgl.PopMatrix();
             }
-            if (s > 0.9f) DrawMindAura(o, s);
+            if (strength > 0) DrawMindAura(o, s, strength);
             if (ballFlash[0] > 0 || selectedBall == 0)
                 Raylib.DrawCircle3D(o, 4.8f + ballFlash[0], Vector3.UnitX, 90, new Color(255, 255, 255, (int)(80 + 175 * ballFlash[0])));
         }
@@ -969,17 +1013,17 @@ namespace MindSim
         /// A quiet life around the Mind: a halo that breathes slowly, a few motes of light circling on tilted
         /// orbits and twinkling, and now and then a soft wave of light that spreads out from its surface.
         /// </summary>
-        void DrawMindAura(Vector3 o, float s)
+        void DrawMindAura(Vector3 o, float s, float strength)
         {
             float t = viewTime;
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
             float breath = 0.5f + 0.5f * MathF.Sin(t * 0.55f);
-            Radiance(corona, o, s * (17 + breath), Alpha(new Color(255, 242, 222, 255), .16f));
+            Radiance(corona, o, s * (17 + breath), Alpha(new Color(255, 242, 222, 255), .22f * strength), 37 - t * 1.4f);
             // A soft wave about every seven seconds.
             float wave = t % 7f / 2.8f;
             if (wave < 1)
-                Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * MathF.Pow(1 - wave, 2))));
+                Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * strength * MathF.Pow(1 - wave, 2))));
             for (int k = 0; k < 18; k++)
             {
                 float radius = 2.6f + 1.1f * Hash(k, 60), speed = (0.18f + 0.25f * Hash(k, 61)) * (k % 2 == 0 ? 1 : -1);
@@ -988,7 +1032,7 @@ namespace MindSim
                 var flat = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * radius * s;
                 var tilt = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, axis) + new Vector3(0.001f, 0, 0)), MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.UnitY, axis), -1, 1)));
                 var p = o + Vector3.Transform(flat, tilt);
-                float twinkle = 0.35f + 0.65f * MathF.Max(0, MathF.Sin(t * (0.7f + Hash(k, 65)) + k * 1.9f));
+                float twinkle = strength * (0.35f + 0.65f * MathF.Max(0, MathF.Sin(t * (0.7f + Hash(k, 65)) + k * 1.9f)));
                 Raylib.DrawSphereEx(p, 0.045f, 5, 5, new Color(255, 246, 232, (int)(200 * twinkle)));
                 Raylib.DrawSphereEx(p, 0.16f, 6, 6, new Color(255, 232, 200, (int)(30 * twinkle)));
             }
@@ -1005,47 +1049,60 @@ namespace MindSim
                 float arrived = ballArrival[i];
                 if (ballArrivalAt[i] > introTime) continue;
                 var pos = BallPos(i);
-                var color = Raylib.ColorFromHSV(community.Balls[i].Hue, 0.25f, 1f);
+                var color = Raylib.ColorFromHSV(community.Balls[i].Hue, .54f, 1f);
                 float flash = ballFlash[i], size = 0.35f + 0.65f * Smooth(arrived), seen = Math.Clamp((introTime - ballArrivalAt[i]) / 1.5f, 0, 1);
                 if (arrived < 1) DrawArrivalTrail(i, color, seen);
-                Raylib.DrawSphereEx(pos, (1.5f + flash * 0.4f) * size, 16, 16, Alpha(Brighten(color, 1.1f), seen));
+                float phase = viewTime * .68f + i * 2.4f;
+                float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase));
+                var light = Mix(color, Color.White, .78f);
+                Raylib.DrawSphereEx(pos, radius * (pearl.Id == 0 ? 1 : .32f), 20, 24, Alpha(light, seen));
                 Rlgl.DisableDepthMask();
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                Radiance(corona, pos, (1.5f + flash * .4f) * size * 8, Alpha(new Color(90, 160, 255, 255), seen));
-                Raylib.EndBlendMode();
-                Rlgl.EnableDepthMask();
+                Radiance(pearl, pos, radius * 6.4f, Alpha(color, seen), phase * 14);
+                Radiance(corona, pos, radius * 2.6f, Alpha(light, .64f * seen), -phase * 9);
+                Radiance(glass, pos, radius * 3.1f, Alpha(light, .42f * seen), -phase * 17);
+                if (flash > 0) Radiance(glass, pos, radius * 3.1f * (2.1f - flash), Alpha(color, flash * .7f));
                 for (int m = 0; m < ballMoons[i] && arrived >= 1; m++)
                 {
-                    float a = viewTime * (0.1f + m * 0.03f) + m * 1.7f;
-                    var mp = pos + new Vector3(MathF.Cos(a) * (3 + m * 0.6f), MathF.Sin(a * 0.7f + m), MathF.Sin(a) * (3 + m * 0.6f));
-                    Raylib.DrawSphereEx(mp, 0.18f, 6, 6, Alpha(color, 0.6f));
+                    float angle = viewTime * (.12f + m * .03f) + m * 1.7f, d = 3 + m * .6f;
+                    Vector3 Moon(float a) => pos + new Vector3(MathF.Cos(a) * d, MathF.Sin(a + i) * d * .38f, MathF.Sin(a) * d);
+                    var mp = Moon(angle);
+                    for (int k = 1; k <= 7; k++)
+                        Raylib.DrawLine3D(Moon(angle - (k - 1) * .044f), Moon(angle - k * .044f), Alpha(color, .38f * (1 - k / 8f)));
+                    Raylib.DrawSphereEx(mp, .11f, 6, 6, Alpha(light, .95f));
+                    Radiance(pearl, mp, 1.65f, Alpha(color, .55f));
                 }
+                Raylib.EndBlendMode();
+                Rlgl.EnableDepthMask();
                 if (selectedBall == i) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Color.White);
             }
 
             // Interaction in flight: a light thread with a bright head. Missed attempts fade out behind the target.
+            Rlgl.DisableDepthMask();
+            Raylib.BeginBlendMode(BlendMode.Additive);
             foreach (var f in flights)
             {
                 Vector3 a = BallPos(f.Sender), z = BallPos(f.Target) + f.Deflection;
                 Vector3 Orbit(float u) => Vector3.Lerp(a, z, u) + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 4f;
                 float head = Smooth(Math.Clamp(f.T, 0, 1));
                 float ending = f.Interaction.Hit ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
-                var color = Raylib.ColorFromHSV(f.Interaction.Sender.Hue, 0.3f, 1f);
+                var color = Raylib.ColorFromHSV(f.Interaction.Sender.Hue, .55f, 1f);
                 Vector3 old = Orbit(Math.Max(0, head - 0.25f));
                 for (int s = 1; s <= 12; s++)
                 {
                     float u = Math.Max(0, head - 0.25f) + (head - Math.Max(0, head - 0.25f)) * s / 12f;
                     var fresh = Orbit(u);
                     Raylib.DrawLine3D(old, fresh, Alpha(color, ending * s / 12f));
-                    Raylib.DrawSphereEx(fresh, 0.08f + 0.22f * s / 12f, 6, 6, Alpha(color, ending * s / 14f));
+                    Radiance(pearl, fresh, .4f + 1.65f * s / 12f, Alpha(color, ending * s / 27f));
                     old = fresh;
                 }
                 var headPos = Orbit(head);
-                Raylib.DrawSphereEx(headPos, 0.5f, 10, 10, Alpha(Color.White, ending));
-                Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(headPos, 1.3f, 10, 10, Alpha(color, 0.25f * ending));
-                Raylib.EndBlendMode();
+                Raylib.DrawSphereEx(headPos, .23f, 10, 10, Alpha(Color.White, ending));
+                Radiance(pearl, headPos, 3.7f, Alpha(color, ending));
+                Radiance(corona, headPos, 2.1f, Alpha(Color.White, .7f * ending));
             }
+            Raylib.EndBlendMode();
+            Rlgl.EnableDepthMask();
         }
 
         static readonly Color Gold = new(255, 225, 190, 255), Ivory = new(235, 235, 245, 255), Gray = new(170, 175, 200, 255),

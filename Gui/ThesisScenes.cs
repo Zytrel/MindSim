@@ -70,10 +70,10 @@ namespace MindSim
             }
         }
 
-        /// <summary>The Mind: a warm, bright ball of light.</summary>
         /// <summary>The Mind: a warm, bright ball of light. Its rays turn slowly and breathe (t = time of the picture).</summary>
-        void SceneMind(Vector2 p, float r, float a, float pulse = 0, float t = 0)
+        void SceneMind(Vector2 p, float r, float a, float pulse, float t)
         {
+            if (a <= .003f) return;
             float breath = 1 + .04f * MathF.Sin(t * .7f);
             Glow(p, r * (2.6f + pulse) * breath, new Color(255, 226, 190, 255), 0.35f * a);
             float size = r * (1 + .15f * pulse);
@@ -88,7 +88,41 @@ namespace MindSim
                 Raylib.DrawTexturePro(tex, source, new Rectangle(p.X, p.Y, s2, s2), new Vector2(s2 / 2), 37 - t * 1.4f, Alpha(Color.White, a * (.28f + .08f * MathF.Sin(t * .8f + 3))));
                 Raylib.EndBlendMode();
             }
+            MindRays(p, size, a, pulse, t);
             Dot(p, size, Alpha(new Color(255, 245, 225, 255), a));
+        }
+
+        // Each strand carries a soft crest of light from the core to its tip.
+        static void MindRays(Vector2 p, float size, float a, float pulse, float t)
+        {
+            Raylib.BeginBlendMode(BlendMode.Additive);
+            TraceMindRays(size, pulse, t, (start, end, width, light) =>
+                Line(p + start, p + end, MathF.Max(1, width), Alpha(Gold, a * light)));
+            Raylib.EndBlendMode();
+        }
+
+        static void TraceMindRays(float size, float pulse, float t, Action<Vector2, Vector2, float, float> stroke)
+        {
+            const int count = 28;
+            for (int i = 0; i < count; i++)
+            {
+                float phase = MathF.Tau * Hash(i, 41);
+                float angle = MathF.Tau * (i + .55f * Hash(i, 42)) / count + .085f * t + .045f * MathF.Sin(.76f * t + phase);
+                float length = .38f + .56f * Hash(i, 43) + .13f * MathF.Sin(t + phase) + .23f * pulse;
+                float crest = (t * (.19f + .12f * Hash(i, 44)) + Hash(i, 45)) % 1;
+                float shine = .58f * MathF.Sin(MathF.PI * crest);
+                var prev = size * .98f * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                for (int j = 1; j <= 10; j++)
+                {
+                    float q = j * .1f;
+                    float theta = angle + .065f * q * MathF.Sin(phase + .83f * t - 1.6f * q);
+                    var end = size * (.98f + q * length) * new Vector2(MathF.Cos(theta), MathF.Sin(theta));
+                    float d = q - .05f - crest;
+                    float light = .34f * (1.05f - q) + shine * MathF.Exp(-60 * d * d);
+                    stroke(prev, end, size * .026f * (1.4f - .65f * q), light);
+                    prev = end;
+                }
+            }
         }
 
         // ---------------------------------------------------------------- the pictures
@@ -204,7 +238,7 @@ namespace MindSim
                 SceneBubble(Map(p), u * 0.17f * zoom, 30 + k * 47, a * reveal, t, k + 3);
             }
             Line(Map(c), Map(mine), 1.2f, Alpha(Blue, 0.4f * a));
-            SceneMind(Map(c), u * 0.32f * zoom, a * reveal, 0.15f * MathF.Sin(t * 1.3f));
+            SceneMind(Map(c), u * 0.32f * zoom, a * reveal, 0.15f * MathF.Sin(t * 1.3f), t);
             SceneBubble(Map(mine), u * 0.2f * zoom, 205, a, t, 1);
             Ring(Map(mine), u * 0.27f * zoom, 1.2f, Alpha(Blue, 0.7f * a));
         }
@@ -244,25 +278,29 @@ namespace MindSim
         {
             var left = c - new Vector2(u * 1.9f, 0);
             var right = c + new Vector2(u * 1.9f, 0);
-            float cycle = t % 4.8f;
-            bool toRight = (int)(t / 4.8f) % 2 == 0;
-            var (from, to) = toRight ? (left, right) : (right, left);
-            float travel = Math.Clamp((cycle - 0.4f) / 2.2f, 0, 1);
+            const float period = 4.8f;
+            float cycles = t / period, cycle = (cycles % 1) * period;
+            bool toRight = (int)cycles % 2 == 0;
+            // Keep the strands anchored. The phase slows to a stop before reversing.
+            var to = toRight ? right : left;
+            float travel = Smooth(Math.Clamp((cycle - .4f) / 2.2f, 0, 1));
+            if (!toRight) travel = 1 - travel;
+            float phase = 3.1f * period / MathF.PI * MathF.Cos(MathF.PI * cycles);
             var turquoise = new Color(80, 240, 255, 255);
             for (int strand = -1; strand <= 1; strand += 2)
             {
-                Vector2 old = from;
+                Vector2 old = left;
                 var tint = strand < 0 ? turquoise : new Color(206, 154, 255, 255);
                 for (int j = 1; j <= 120; j++)
                 {
-                    float v = j / 120f, wave = v * MathF.Tau * 3 - t * 3.1f;
+                    float v = j / 120f, wave = v * MathF.Tau * 3 + phase;
                     float edge = MathF.Sin(v * MathF.PI);
                     float envelope = MathF.Exp(-100 * (v - travel) * (v - travel));
                     float lift = MathF.Sin(wave) * strand * (.16f + .15f * envelope) - .13f;
-                    var point = Vector2.Lerp(from, to, v) + new Vector2(0, lift * u * edge);
+                    var point = Vector2.Lerp(left, right, v) + new Vector2(0, lift * u * edge);
                     Line(old, point, 1.3f + envelope * 2, Alpha(tint, a * (.42f + .5f * envelope + .11f * strand * MathF.Cos(wave))));
                     if (j % 6 == 0) Dot(point, 1.7f, Alpha(Ivory, .7f * a));
-                    if (envelope > .25f && j % 3 == 0) Glow(point, 18, tint, a * .42f * envelope * edge);
+                    if (j % 3 == 0) Glow(point, 18, tint, a * .42f * Smooth(envelope) * edge);
                     old = point;
                 }
             }
@@ -271,21 +309,28 @@ namespace MindSim
             SceneBubble(right, u * 0.42f, 320, a, t, 12);
             if (arrived > 0 && arrived < 1)
             {
-                Glow(to, u * 0.6f * (1 + arrived * 0.4f), turquoise, 0.4f * (1 - arrived) * a);
+                float response = a * Smooth(MathF.Min(1, arrived * 9));
+                Glow(to, u * 0.6f * (1 + arrived * 0.4f), turquoise, 0.4f * (1 - arrived) * response);
                 for (int k = 0; k < 6; k++)
                 {
                     float ang = t * 2.4f - k * 0.16f;
-                    Dot(to + new Vector2(MathF.Cos(ang), MathF.Sin(ang) * 0.5f) * u * 0.58f, k == 0 ? 3 : 2.2f * (1 - k / 7f), Alpha(new Color(130, 220, 240, 255), a * MathF.Min(1, (1 - arrived) * 3) * (k == 0 ? 1 : 0.6f)));
+                    Dot(to + new Vector2(MathF.Cos(ang), MathF.Sin(ang) * 0.5f) * u * 0.58f, k == 0 ? 3 : 2.2f * (1 - k / 7f), Alpha(new Color(130, 220, 240, 255), response * MathF.Min(1, (1 - arrived) * 3) * (k == 0 ? 1 : 0.6f)));
                 }
             }
             // Entangled spins: always opposite, flipping together.
-            bool up = (int)(t * 0.8f) % 2 == 0;
-            foreach (var (p, spin) in new[] { (left, up), (right, !up) })
+            float turn = t * .8f + .1f;
+            float angle = MathF.PI * ((int)turn % 2 + Smooth(Math.Clamp((turn % 1 - .8f) * 5, 0, 1)));
+            var axis = new Vector2(MathF.Sin(angle), -MathF.Cos(angle));
+            var ink = Alpha(turquoise, .8f * a);
+            for (int sign = -1; sign <= 1; sign += 2)
             {
-                var tip = p + new Vector2(0, (spin ? -1 : 1) * u * 0.25f);
-                Line(p, tip, 1.5f, Alpha(turquoise, 0.8f * a));
-                Line(tip, tip + new Vector2(-4, spin ? 5 : -5), 1.5f, Alpha(turquoise, 0.8f * a));
-                Line(tip, tip + new Vector2(4, spin ? 5 : -5), 1.5f, Alpha(turquoise, 0.8f * a));
+                var p = sign > 0 ? left : right;
+                var dir = axis * sign;
+                var tip = p + dir * (u * .25f);
+                var wing = new Vector2(-dir.Y, dir.X) * 4;
+                Line(p, tip, 1.5f, ink);
+                Line(tip, tip - dir * 5 + wing, 1.5f, ink);
+                Line(tip, tip - dir * 5 - wing, 1.5f, ink);
             }
         }
 
@@ -539,27 +584,40 @@ namespace MindSim
                     {
                         float v = MathF.Max(0, head - 0.3f) + (head - MathF.Max(0, head - 0.3f)) * s / 9f;
                         var p = Vector2.Lerp(aPos, bPos, v) - new Vector2(0, MathF.Sin(v * MathF.PI) * u * 0.45f);
-                        Dot(p, 1 + 2.5f * s / 9f, Alpha(color, a * s / 9f * (hit ? 1 : 1 - MathF.Max(0, f - 0.6f) / 0.4f)));
+                        float shine = a * s / 9f * (hit ? 1 : 1 - MathF.Max(0, f - .6f) / .4f);
+                        Glow(p, u * .105f, color, .44f * shine);
+                        Dot(p, 1 + 2.5f * s / 9f, Alpha(color, shine));
                     }
                 }
                 else if (hit)
                 {
                     float d = f - 1;
                     wobble[to] += MathF.Sin(d * 18) * MathF.Exp(-d * 4) * strength * u * 0.08f;
-                    Glow(Pos(to), u * 0.5f, Color.White, 0.3f * (1 - d) * a);
+                    Glow(Pos(to), u * .5f, Color.White, .3f * (1 - d) * a);
+                    Ring(Pos(to), u * (.16f + .29f * Smooth(d)), 1.4f, Alpha(Ivory, .52f * (1 - d) * a));
                 }
             }
             for (int k = 0; k < n; k++)
             {
                 var p = Pos(k) + new Vector2(wobble[k], 0);
-                var color = Hsv(Hash(k, 95) * 360, 0.25f, 1, 1);
-                Glow(p, u * .65f, color, .64f * a);
+                float hue = Hash(k, 95) * 360, r = u * .16f * (1 + .04f * MathF.Sin(t * .8f + k));
+                var color = Hsv(hue, .56f, 1, 1);
+                Glow(p, r * 4, color, .48f * a);
+                Glow(p, r * 1.45f, color, .78f * a);
+                Lens(p, r, hue, a);
+                Dot(p, r * .32f, Alpha(Mix(color, Color.White, .78f), a));
+                Glow(p, r * .72f, Color.White, .72f * a);
                 for (int moon = 0; moon < 3; moon++)
                 {
                     float angle = t * (.45f + k * .1f) + moon * MathF.Tau / 3;
-                    Dot(p + new Vector2(.33f * MathF.Cos(angle), .22f * MathF.Sin(angle)) * u, 2, Alpha(color, a));
+                    for (int j = 6; j >= 0; j--)
+                    {
+                        float v = angle - .065f * j;
+                        var m = p + new Vector2(.33f * MathF.Cos(v), .22f * MathF.Sin(v)) * u;
+                        Dot(m, j == 0 ? 2 : 1, Alpha(color, a * (1 - j / 7f)));
+                        if (j == 0) Glow(m, 9, color, .65f * a);
+                    }
                 }
-                Dot(p, u * 0.16f, Alpha(Brighten(color, 1.1f), a));
             }
         }
 

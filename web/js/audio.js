@@ -28,7 +28,7 @@ export class Audio {
       this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : this.level * .8; this.master.connect(ctx.destination);
       this.world = ctx.createGain(); this.world.connect(this.master);
       this.score = ctx.createGain(); this.score.connect(this.master);
-      this.world.gain.value = this.reading ? .09 : 1;
+      this.world.gain.value = this.reading ? .07 : 1;
       this.score.gain.value = this.reading ? 1 : 0;
       this.buffers = MAKERS.map(() => null);
       // The background: the notes of the realities, dry and through the echo of the room.
@@ -38,7 +38,7 @@ export class Audio {
       const echo = this.echo = ctx.createConvolver(); echo.normalize = false;   // its room arrives from the worker
       const wet = ctx.createGain(); wet.gain.value = WET;
       this.sing.connect(echo); echo.connect(wet); wet.connect(this.master);
-      this.voiceWave = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .17, .05]), { disableNormalization: true });
+      this.voiceWave = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .075, .012]), { disableNormalization: true });
       // The sea far below, over and over.
       this.sea = ctx.createGain(); this.sea.gain.value = 0; this.sea.connect(this.master);
       this.ready = true;
@@ -62,7 +62,12 @@ export class Audio {
         }
         return;
       }
-      const sea = this.ctx.createBufferSource(); sea.buffer = this.channels(l, r); sea.loop = true; sea.connect(this.sea); sea.start();
+      // A late worker result may arrive after the background gain has risen.
+      const sea = this.ctx.createBufferSource(), start = this.ctx.createGain();
+      sea.buffer = this.channels(l, r); sea.loop = true;
+      start.gain.value = 0;
+      start.gain.setTargetAtTime(1, this.ctx.currentTime, .35);
+      sea.connect(start); start.connect(this.sea); sea.start();
     };
     const jobs = ['echo', ...ORDER];
     let k = 0;
@@ -97,8 +102,8 @@ export class Audio {
   setReading(active) {
     this.reading = active;
     if (!this.ready) return;
-    this.world.gain.setTargetAtTime(active ? .09 : 1, this.ctx.currentTime, .2);
-    this.score.gain.setTargetAtTime(active ? 1 : 0, this.ctx.currentTime, .2);
+    this.world.gain.setTargetAtTime(active ? .07 : 1, this.ctx.currentTime, .4);
+    this.score.gain.setTargetAtTime(active ? 1 : 0, this.ctx.currentTime, .43);
   }
 
   beginChapter() {
@@ -106,10 +111,10 @@ export class Audio {
     if (!this.ready) return;
     // Let the previous phrase decay into the next page, even on quick skips.
     const now = this.ctx.currentTime;
-    this.score.gain.setTargetAtTime(0, now, .2);
+    this.score.gain.setTargetAtTime(0, now, .43);
     for (const kind of [Sfx.Glass, Sfx.Strings]) {
       this.last[kind] = -1e9;
-      for (const src of this.playing[kind]) src.stop(now + 1.4);
+      for (const src of this.playing[kind]) src.stop(now + 4.4);
       this.playing[kind].clear();
     }
     this.score = this.ctx.createGain();
@@ -126,12 +131,12 @@ export class Audio {
     }
     const ctx = this.ctx, now = ctx.currentTime;
     if (now - this.last[s] < MIN_GAP[s]) return;
-    if (s < Sfx.Glimmer && s !== Sfx.Click) {
+    if (s < Sfx.Glimmer && s !== Sfx.Click && s !== Sfx.Echo) {
       if (this.reading || now < this.nextAccent) return;
-      this.nextAccent = now + .74;
+      this.nextAccent = now + 1.05;
     }
     this.last[s] = now;
-    if (this.playing[s].size >= (s === Sfx.Glass ? 10 : 4)) return;
+    if (this.playing[s].size >= (s === Sfx.Glass ? 16 : 7)) return;
     const bus = s === Sfx.Click ? this.master : s >= Sfx.Glass ? this.score : this.world;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = this.buffers[s]; src.playbackRate.value = pitch;
@@ -149,8 +154,8 @@ export class Audio {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
     for (const src of this.playing[s]) {
-      this.envelopes.get(src).setTargetAtTime(0, now, .2);
-      src.stop(now + 1.4);
+      this.envelopes.get(src).setTargetAtTime(0, now, .25);
+      src.stop(now + 2.6);
     }
     this.playing[s].clear();
   }

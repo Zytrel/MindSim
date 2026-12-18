@@ -135,12 +135,15 @@ namespace MindSim
                     Raylib.DrawSphereEx(d.Pos, d.Size, 6, 6, Alpha(d.Color, a));
                     Raylib.DrawSphereEx(d.Pos, d.Size * 3, 6, 6, Alpha(d.Color, 0.12f * a));
                 }
-                // The nebula that remains slowly fades away.
-                float n = Math.Clamp(c / 1.5f, 0, 1) * Math.Clamp((14 - c) / 8, 0, 1);
-                // Several soft layers per cloud, so that it has no hard edge.
+                // Split the low intensity between tint and alpha for finer 8-bit fades.
+                // Smaller clouds dissipate first so their last visible steps don't coincide.
+                float density = .2f * Smooth(Math.Clamp(c / 1.5f, 0, 1));
                 foreach (var (pos, size, color) in nebula)
-                    for (int k = 0; k < 4; k++)
-                        Raylib.DrawSphereEx(pos, size * (1 - k * 0.22f), 16, 16, Alpha(color, 0.01f * n));
+                {
+                    float remaining = 14 - c - .35f * (7 - size);
+                    float opacity = density * Smooth(Math.Clamp(remaining / 8, 0, 1));
+                    if (opacity > 0) Radiance(mist, pos, 2 * size, Alpha(Brighten(color, .2f), opacity));
+                }
             }
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();

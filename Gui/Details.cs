@@ -65,7 +65,6 @@ namespace MindSim
             mind.Started += i => audio.Play(Sfx.Birth, 0.8f, 0, i.IsThis ? 1 : StepOf(i));
             mind.Completed += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Gather, b.Position, b); };
             mind.Aborted += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Glitch, b.Position, b); };
-            mind.Echo += (sender, target, _) => { if (bubbles.TryGetValue(target, out var b)) PlayAt(Sfx.Echo, b.Position, b); };
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) PlayAt(Sfx.Sparkle, b.Position, b, 1, StepOf(rm.Sender)); };
             mind.Computed += i =>
             {
@@ -170,13 +169,14 @@ namespace MindSim
             var voices = bubbles.Values.Where(b => !b.Returning).Select(b =>
             {
                 var i = b.Reality;
-                float level = i.Resting ? 0.0012f : i.NightMode > 0 ? 0.001f : 0.002f * b.Light;
+                float level = i.Resting ? .00045f : i.NightMode > 0 ? .0004f : .0008f * b.Light;
                 if (b == selected) level *= 3f;
                 var (volume, pan) = Place(b.Position);
                 level *= theses ? .14f : .65f + .55f * volume;
                 return ((object)b, i.Physics.Hue, level * b.Size * presence, pan);
             });
-            audio.SetBackground((theses ? .008f : .014f) * presence, voices);
+            const float seaGain = .7079458f; // -3 dB
+            audio.SetBackground((theses ? .008f : .014f) * seaGain * presence, voices);
         }
 
         // ---------------------------------------------------------------- particles

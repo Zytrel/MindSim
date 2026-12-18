@@ -9,12 +9,12 @@ const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
 // Attack, decay, detuning, second and third harmonics, breath.
 const timbres = {
-  wood: [.009, .083, .0006, .35, .13, .065],
-  felt: [.036, 1.21, .00085, .29, .094, .026],
-  halo: [.34, 1.32, .0016, .13, .18, .018],
-  bow:  [.84, 1.87, .0018, .26, .12, .043],
-  silk: [3.65, 4.65, .0022, .22, .09, .038],
-  hush: [.43, .73, .0012, 0, 0, 1],
+  wood: [.034, .13, .0007, .196, .05, .028],
+  felt: [.115, 1.62, .0011, .218, .057, .02],
+  halo: [.42, 2.02, .002, .124, .071, .018],
+  bow:  [.88, 2.42, .0021, .182, .061, .031],
+  silk: [3.85, 5.85, .0023, .16, .046, .026],
+  hush: [.48, 1.06, .0012, 0, 0, 1],
 };
 
 function voice(dry, side, note, seed) {
@@ -26,7 +26,7 @@ function voice(dry, side, note, seed) {
   const drift = .078 + .014 * (seed % 7), phase = seed * .381966;
   const begin = Math.floor(start * RATE), tail = Math.min(1.7, decay * .74);
   const fall = Math.exp(-1 / (RATE * decay)), mellow = Math.exp(-1 / (RATE * decay * .54));
-  const breathHz = Math.min(3900, hz * (type === 'hush' ? 1.45 : 4.45));
+  const breathHz = Math.min(1550, hz * (type === 'hush' ? 1.4 : 3.65));
   let release = 1, brightness = 1;
   for (let n = begin; n < dry.length; n++) {
     const t = (n - begin) / RATE;
@@ -38,12 +38,12 @@ function voice(dry, side, note, seed) {
     const delta = t * hz * spread + .05 * sin(.143 * t + phase);
     const left = sin(p - delta), right = sin(p + delta + .08);
     const colour = sustained ? .78 + .22 * sin(phase + t * .19) : brightness;
-    const base = .74 * sin(p) + .13 * (left + right);
+    const base = .68 * sin(p) + .16 * (left + right);
     const partials = h2 * sin(2 * p + .04 * wave) + h3 * sin(3 * p + .07 + t * .18);
     breath.run(noise.next(), breathHz, .68);
     const wind = breath.band * air;
     const tone = type === 'hush' ? wind : base + colour * (partials + wind);
-    const width = type === 'hush' ? 0 : .15 * (right - left);
+    const width = type === 'hush' ? 0 : .195 * (right - left);
     dry[n] += env * tone;
     side[n] += env * (pan * tone + width);
     brightness *= mellow;
@@ -55,16 +55,26 @@ export function render(name) {
   const patch = bank[name], frames = Math.round(patch.duration * RATE);
   const dry = new Float32Array(frames), side = new Float32Array(frames);
   patch.notes.forEach((note, i) => voice(dry, side, note, i + 1));
-  const room = new Room(), count = frames + Math.round((name === 'Click' ? .26 : 2.65) * RATE);
+  // Two quiet reflections feed the diffuse room, leaving the direct attack clear.
+  const reflect = name !== 'Click' && name !== 'Strings' && !name.startsWith('Pad');
+  const early = Math.floor(.39 * RATE), late = Math.floor(.81 * RATE);
+  const room = new Room(), count = frames + Math.round((name === 'Click' ? .26 : 3.8) * RATE);
   const out = new Float32Array(2 * count);
+  // Soften the direct tone and its reflections before measuring the final level.
+  const left = new Filter(), right = new Filter();
+  const cutoff = reflect ? 1050 : 680;
   let peak = 0, energy = 0, loudest = 0;
   const block = RATE / 4;
   for (let n = 0; n < count; n++) {
     const mid = n < frames ? dry[n] : 0, diff = n < frames ? side[n] : 0;
-    room.run(mid);
+    let send = mid;
+    if (reflect && n >= early && n - early < frames) send += .39 * dry[n - early];
+    if (reflect && n >= late && n - late < frames) send += .24 * dry[n - late];
+    room.run(send);
     const fade = smooth((count - n - 1) / (RATE * .24));
-    const l = (mid - diff + room.l * patch.wet) * fade;
-    const r = (mid + diff + room.r * patch.wet) * fade;
+    left.run(mid - diff + room.l * patch.wet, cutoff, 1.52);
+    right.run(mid + diff + room.r * patch.wet, cutoff, 1.52);
+    const l = left.low * fade, r = right.low * fade;
     out[2*n] = l; out[2*n+1] = r;
     peak = Math.max(peak, Math.abs(l), Math.abs(r));
     energy += .5 * (l*l + r*r);
@@ -106,7 +116,7 @@ class Filter {
  */
 const COMB_LENGTHS = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617], ALL_LENGTHS = [556, 441, 341, 225];
 const SPREAD = 23, PRE_DELAY = 1100;   // 25 ms until the first echo
-const FEEDBACK = 0.908, DAMP = 0.63;     // a long tail; the walls swallow the highs
+const FEEDBACK = 0.921, DAMP = 0.72;     // a long tail; the walls swallow the highs
 export class Room {
   constructor() {
     this.combs = []; this.alls = [];
@@ -140,8 +150,7 @@ export class Room {
   }
 }
 
-// A slow, seamless stereo bed. Two independent bands move at different speeds,
-// high-passed to leave room for the bass. The two ends use an equal-power splice.
+// Offset the 12 s and 8 s swells between channels for a slow stereo drift.
 export function ocean() {
   const count = RATE * 24, overlap = RATE * 4;
   const result = new Float32Array(count * 2);
@@ -168,7 +177,7 @@ export function ocean() {
 
 const progression = [0, 1, 0, 2, 1, 0, 1, 2];
 export const chordAt = phrase => progression[phrase % progression.length];
-const frequencies = [110, 146.8324, 164.8138, 220, 246.9417, 293.6648];
+const frequencies = [110, 123.4708, 146.8324, 164.8138, 220, 246.9417];
 export const voiceNote = hue => frequencies[Math.floor(hue / 360 * frequencies.length) % frequencies.length];
 
 /** The echo of the room for one click (stereo, L R L R ...): the background is folded with it (web only; the

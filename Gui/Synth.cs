@@ -33,12 +33,12 @@ static class Synth
         var (type, pitch, start, velocity, pan) = note;
         var (attack, decay, spread, h2, h3, air) = type switch
         {
-            "wood" => (.009, .083, .0006, .35, .13, .065),
-            "felt" => (.036, 1.21, .00085, .29, .094, .026),
-            "halo" => (.34, 1.32, .0016, .13, .18, .018),
-            "bow"  => (.84, 1.87, .0018, .26, .12, .043),
-            "silk" => (3.65, 4.65, .0022, .22, .09, .038),
-            "hush" => (.43, .73, .0012, 0d, 0d, 1d),
+            "wood" => (.034, .13, .0007, .196, .05, .028),
+            "felt" => (.115, 1.62, .0011, .218, .057, .02),
+            "halo" => (.42, 2.02, .002, .124, .071, .018),
+            "bow"  => (.88, 2.42, .0021, .182, .061, .031),
+            "silk" => (3.85, 5.85, .0023, .16, .046, .026),
+            "hush" => (.48, 1.06, .0012, 0d, 0d, 1d),
             _ => throw new InvalidDataException(type)
         };
         var noise = new Noise((uint)(7919 * seed));
@@ -49,7 +49,7 @@ static class Synth
         int begin = (int)(start * Rate);
         double tail = Math.Min(1.7, decay * .74);
         double fall = Math.Exp(-1 / (Rate * decay)), mellow = Math.Exp(-1 / (Rate * decay * .54));
-        float breathHz = (float)Math.Min(3900, hz * (type == "hush" ? 1.45 : 4.45));
+        float breathHz = (float)Math.Min(1550, hz * (type == "hush" ? 1.4 : 3.65));
         double release = 1, brightness = 1;
         for (int n = begin; n < dry.Length; n++)
         {
@@ -62,12 +62,12 @@ static class Synth
             double delta = t * hz * spread + .05 * Sin(.143 * t + phase);
             double left = Sin(p - delta), right = Sin(p + delta + .08);
             double colour = sustained ? .78 + .22 * Sin(phase + t * .19) : brightness;
-            double core = .74 * Sin(p) + .13 * (left + right);
+            double core = .68 * Sin(p) + .16 * (left + right);
             double partials = h2 * Sin(2 * p + .04 * wave) + h3 * Sin(3 * p + .07 + t * .18);
             breath.Run(noise.Next(), breathHz, .68f);
             double wind = breath.Band * air;
             double tone = type == "hush" ? wind : core + colour * (partials + wind);
-            double width = type == "hush" ? 0 : .15 * (right - left);
+            double width = type == "hush" ? 0 : .195 * (right - left);
             dry[n] += (float)(env * tone);
             side[n] += (float)(env * (pan * tone + width));
             brightness *= mellow;
@@ -81,8 +81,16 @@ static class Synth
         var dry = new float[frames];
         var side = new float[frames];
         for (int i = 0; i < patch.Notes.Length; i++) Voice(dry, side, patch.Notes[i], i + 1);
+        // Feed two soft, differently timed reflections into the room only.
+        // Leave the sustained chords and the UI click clear of the echo.
+        bool reflect = name != "Click" && name != "Strings" && !name.StartsWith("Pad", StringComparison.Ordinal);
+        const int early = (int)(.39 * Rate), late = (int)(.81 * Rate);
         var room = new Room();
-        int count = frames + (int)Math.Round((name == "Click" ? .26 : 2.65) * Rate);
+        // Soften the direct tone and its reflections before measuring the final level.
+        var left = new Filter();
+        var right = new Filter();
+        float cutoff = reflect ? 1050 : 680;
+        int count = frames + (int)Math.Round((name == "Click" ? .26 : 3.8) * Rate);
         var output = new float[2 * count];
         // Match the loudest 250 ms of each gesture while retaining headroom for transients.
         double peak = 0, energy = 0, loudest = 0;
@@ -90,10 +98,14 @@ static class Synth
         for (int n = 0; n < count; n++)
         {
             float mid = n < frames ? dry[n] : 0, diff = n < frames ? side[n] : 0;
-            room.Run(mid);
+            float send = mid;
+            if (reflect && n >= early && n - early < frames) send += .39f * dry[n - early];
+            if (reflect && n >= late && n - late < frames) send += .24f * dry[n - late];
+            room.Run(send);
             double fade = Smooth((count - n - 1) / (Rate * .24));
-            double l = (mid - diff + room.L * patch.Wet) * fade;
-            double r = (mid + diff + room.R * patch.Wet) * fade;
+            left.Run((float)(mid - diff + room.L * patch.Wet), cutoff, 1.52f);
+            right.Run((float)(mid + diff + room.R * patch.Wet), cutoff, 1.52f);
+            double l = left.Low * fade, r = right.Low * fade;
             output[2*n] = (float)l; output[2*n+1] = (float)r;
             peak = Math.Max(peak, Math.Max(Math.Abs(l), Math.Abs(r)));
             energy += .5 * (l*l + r*r);
@@ -145,7 +157,7 @@ static class Synth
         readonly float[] store = new float[16], pre = new float[PreDelay];
         readonly int[] combAt = new int[16], allAt = new int[8];
         int preAt;
-        const float Feedback = 0.908f, Damp = 0.63f;   // a long tail; the walls swallow the highs
+        const float Feedback = 0.921f, Damp = 0.72f;   // a long tail; the walls swallow the highs
         public float L, R;
 
         public Room()
@@ -184,7 +196,7 @@ static class Synth
         }
     }
 
-    // Two bands of filtered air leave room for the bass. Equal-power splice for seamless looping.
+    // Offset the 12 s and 8 s swells between channels for a slow stereo drift.
     public static float[] Ocean()
     {
         const int count = Rate * 24, overlap = Rate * 4;
@@ -218,6 +230,6 @@ static class Synth
 
     static readonly int[] progression = { 0, 1, 0, 2, 1, 0, 1, 2 };
     public static int ChordAt(int phrase) => progression[phrase % progression.Length];
-    static readonly float[] frequencies = { 110, 146.8324f, 164.8138f, 220, 246.9417f, 293.6648f };
+    static readonly float[] frequencies = { 110, 123.4708f, 146.8324f, 164.8138f, 220, 246.9417f };
     public static float VoiceNote(float hue) => frequencies[(int)(hue / 360 * frequencies.Length) % frequencies.Length];
 }
