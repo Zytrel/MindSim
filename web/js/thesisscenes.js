@@ -75,14 +75,16 @@ export class ThesisScenes {
     }
   }
 
-  /** The Mind: a warm, bright ball of light. */
-  mind(p, r, a, pulse = 0) {
-    this.glow(p, r * (2.6 + pulse), [255, 226, 190], 0.35 * a);
+  /** The Mind: a warm, bright ball of light. Its rays turn slowly and each one breathes in its own rhythm. */
+  mind(p, r, a, pulse = 0, t = 0) {
+    const breath = 1 + .04 * Math.sin(t * .7);
+    this.glow(p, r * (2.6 + pulse) * breath, [255, 226, 190], 0.35 * a);
     const size = r * (1 + .15 * pulse);
-    this.glow(p, 3.1 * size, [255,196,130], .66 * a);
+    this.glow(p, 3.1 * size * breath, [255,196,130], .66 * a);
     for (let i = 0; i < 80; i++) {
-      const angle = TAU * hash(i, 7), length = (1 + .68 * hash(i, 12)) * size;
-      this.line(p, add(p, length * Math.cos(angle), length * Math.sin(angle)), 1, GOLD, .21 * a);
+      const wave = Math.sin(t * (.5 + .4 * hash(i, 13)) + TAU * hash(i, 14));
+      const angle = TAU * hash(i, 7) + t * .035, length = (1 + .68 * hash(i, 12) * (.75 + .25 * wave)) * size;
+      this.line(p, add(p, length * Math.cos(angle), length * Math.sin(angle)), 1, GOLD, (.17 + .06 * wave) * a);
     }
     this.dot(p, size, [255, 245, 225], a);
   }
@@ -261,7 +263,7 @@ export class ThesisScenes {
     const awakeTime = round * 4.3 + Math.min(p, 3.5) + Math.max(0, p - 9.2), cycle = 12 + Math.floor(awakeTime * 2.5);
     const centre = add(c, -u * 1.25, u * 0.08), r = u * 0.68 * (1 + 0.04 * sleep * Math.sin(t * 1.4)), light = 1 - 0.65 * sleep;
     const mindPos = add(c, u * 1.55, -u * 0.1);
-    this.mind(mindPos, u * 0.34, a * (0.55 + 0.45 * dream), dream * 0.5);
+    this.mind(mindPos, u * 0.34, a * (0.55 + 0.45 * dream), dream * 0.5, t);
     // The dream: a soft stream of light from the sleeping reality up to the Mind, and golden light coming back.
     if (dream > 0) {
       const from = add(centre, r * 0.5, -r * 0.75), to = add(mindPos, -u * 0.2, -u * 0.1);
@@ -316,7 +318,7 @@ export class ThesisScenes {
     const period = 8, p = t % period, mindPos = add(c, u * 1.7, 0), life = add(c, -u * 1.3, 0);
     const progress = clamp(p / 4.2, 0, 1), contract = smooth(clamp((p - 4.4) / 0.9, 0, 1)), travel = smooth(clamp((p - 5.3) / 1.4, 0, 1));
     const arrived = p > 6.7 ? 1 - clamp((p - 6.7) / 1.3, 0, 1) : 0, hue = hash(Math.floor(t / period), 80) * 360;
-    this.mind(mindPos, u * 0.38, a, arrived * 0.6);
+    this.mind(mindPos, u * 0.38, a, arrived * 0.6, t);
     if (arrived > 0) this.ring(mindPos, u * 0.38 * (1.2 + 2.2 * (1 - arrived)), 2, [255, 220, 170], arrived * 0.6 * a);
     this.line(life, mindPos, 1, hsvc(hue, 0.4, 0.9), 0.2 * a * (1 - travel));
     this.bubble(life, u * 0.6 * (1 - contract) * smooth(clamp(p / 0.6, 0, 1)), hue, a, t, Math.floor(t / period));
@@ -336,7 +338,7 @@ export class ThesisScenes {
   bluescreen(c, u, t, a) {
     const period = 8, p = t % period, mindPos = add(c, u * 1.7, 0), life = add(c, -u * 1.3, 0);
     const frozen = p > 2.4, appear = smooth(clamp(p / 0.6, 0, 1)), off = clamp((p - 5) / 0.9, 0, 1), thread = [150, 170, 220];
-    this.mind(mindPos, u * 0.38, a * 0.85);
+    this.mind(mindPos, u * 0.38, a * 0.85, 0, t);
     // The thread to the Mind tears when the reality freezes.
     if (!frozen) this.line(life, mindPos, 1, thread, 0.25 * a);
     else { this.line(life, lerp2(life, mindPos, 0.3), 1, thread, 0.2 * a * (1 - off)); this.line(lerp2(life, mindPos, 0.55), mindPos, 1, thread, 0.12 * a); }

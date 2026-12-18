@@ -277,6 +277,9 @@ export class UI {
       this.ref = b ? this.buildReality(b.reality) : g != null ? this.buildBall(v.community.balls[g]) : null;
       if (want) { side.classList.add('fading'); side.classList.remove('empty'); void side.offsetWidth; side.classList.remove('fading'); }
       else { side.classList.add('empty'); side.classList.remove('fading'); }
+    } else if (this.sideFadeAt) {
+      // What is shown was chosen again while it faded out: it simply fades back in.
+      this.sideFadeAt = 0; side.classList.remove('fading');
     }
     if (b) this.fillReality(b.reality); else if (g != null) this.fillBall(v.community.balls[g]);
   }

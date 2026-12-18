@@ -71,16 +71,21 @@ namespace MindSim
         }
 
         /// <summary>The Mind: a warm, bright ball of light.</summary>
-        void SceneMind(Vector2 p, float r, float a, float pulse = 0)
+        /// <summary>The Mind: a warm, bright ball of light. Its rays turn slowly and breathe (t = time of the picture).</summary>
+        void SceneMind(Vector2 p, float r, float a, float pulse = 0, float t = 0)
         {
-            Glow(p, r * (2.6f + pulse), new Color(255, 226, 190, 255), 0.35f * a);
+            float breath = 1 + .04f * MathF.Sin(t * .7f);
+            Glow(p, r * (2.6f + pulse) * breath, new Color(255, 226, 190, 255), 0.35f * a);
             float size = r * (1 + .15f * pulse);
             if (corona.Id != 0)
             {
                 var tex = corona.Texture;
+                var source = new Rectangle(0, 0, tex.Width, -tex.Height);
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height),
-                    new Rectangle(p.X, p.Y, size * 8, size * 8), new Vector2(size * 4), 0, Alpha(Color.White, a));
+                // Two copies of the corona turn slowly against each other, so the rays move and swell gently.
+                float s1 = size * 8 * (1 + .03f * MathF.Sin(t * .6f)), s2 = size * 8 * (1 + .04f * MathF.Sin(t * .45f + 2));
+                Raylib.DrawTexturePro(tex, source, new Rectangle(p.X, p.Y, s1, s1), new Vector2(s1 / 2), t * 2f, Alpha(Color.White, a * (.72f + .08f * MathF.Sin(t * .8f))));
+                Raylib.DrawTexturePro(tex, source, new Rectangle(p.X, p.Y, s2, s2), new Vector2(s2 / 2), 37 - t * 1.4f, Alpha(Color.White, a * (.28f + .08f * MathF.Sin(t * .8f + 3))));
                 Raylib.EndBlendMode();
             }
             Dot(p, size, Alpha(new Color(255, 245, 225, 255), a));
@@ -374,7 +379,7 @@ namespace MindSim
             float r = u * 0.68f * (1 + 0.04f * sleep * MathF.Sin(t * 1.4f));
             float light = 1 - 0.65f * sleep;
             var mindPos = c + new Vector2(u * 1.55f, -u * 0.1f);
-            SceneMind(mindPos, u * 0.34f, a * (0.55f + 0.45f * dream), dream * 0.5f);
+            SceneMind(mindPos, u * 0.34f, a * (0.55f + 0.45f * dream), dream * 0.5f, t);
             // The dream: a soft stream of light from the sleeping reality up to the Mind, and golden light coming back.
             if (dream > 0)
             {
@@ -447,7 +452,7 @@ namespace MindSim
             float travel = Smooth(Math.Clamp((p - 5.3f) / 1.4f, 0, 1));
             float arrived = p > 6.7f ? 1 - Math.Clamp((p - 6.7f) / 1.3f, 0, 1) : 0;
             float hue = Hash((int)(t / period), 80) * 360;
-            SceneMind(mindPos, u * 0.38f, a, arrived * 0.6f);
+            SceneMind(mindPos, u * 0.38f, a, arrived * 0.6f, t);
             if (arrived > 0) Ring(mindPos, u * 0.38f * (1.2f + 2.2f * (1 - arrived)), 2, Alpha(new Color(255, 220, 170, 255), arrived * 0.6f * a));
             Line(life, mindPos, 1, Hsv(hue, 0.4f, 0.9f, 0.2f * a * (1 - travel)));
             float r = u * 0.6f * (1 - contract) * Smooth(Math.Clamp(p / 0.6f, 0, 1));
@@ -475,7 +480,7 @@ namespace MindSim
             var life = c - new Vector2(u * 1.3f, 0);
             float frozen = p > 2.4f ? 1 : 0, appear = Smooth(Math.Clamp(p / 0.6f, 0, 1));
             float off = Math.Clamp((p - 5f) / 0.9f, 0, 1);
-            SceneMind(mindPos, u * 0.38f, a * 0.85f);
+            SceneMind(mindPos, u * 0.38f, a * 0.85f, 0, t);
             // The thread to the Mind tears when the reality freezes.
             if (frozen == 0) Line(life, mindPos, 1, Alpha(new Color(150, 170, 220, 255), 0.25f * a));
             else
