@@ -453,6 +453,7 @@ namespace MindSim
                 }
             }
             Dot(centre, r, Hsv(205, 0.5f, 0.6f * light, 0.16f * a));
+            Ring(centre, r, 1, Hsv(205, .35f, light, .38f * a));
             Lens(centre, r, 204 + sleep * 40, (1 - sleep * .42f) * a);
             if (sleep > 0)
             {
@@ -462,12 +463,22 @@ namespace MindSim
                 Dot(moon + new Vector2(.12f, -.09f) * r, .26f * r, Alpha(new Color(32, 40, 81, 255), sleep * a));
             }
             Glow(centre, r * 1.2f, new Color(110, 130, 255, 255), 0.25f * sleep * a);
+            // The particles look like those of every other picture (pale core, trail, glow). Asleep they lie down
+            // at the bottom and only sway very gently.
+            float size = MathF.Max(1.15f, r * .048f);
             for (int k = 0; k < 12; k++)
             {
-                float ang = Hash(k, 60) * MathF.Tau + awakeTime * (0.8f + Hash(k, 61)) * (k % 2 == 0 ? 1 : -1);
-                var moving = centre + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * r * (0.2f + 0.6f * Hash(k, 62));
-                var resting = centre + new Vector2((Hash(k, 63) - 0.5f) * r * 1.1f, r * (0.72f - 0.12f * Hash(k, 64)));
-                Dot(Vector2.Lerp(moving, resting, sleep), MathF.Max(1.5f, r * 0.06f), Hsv(205, 0.7f, light, 0.9f * a));
+                float dir = k % 2 == 0 ? 1 : -1, d = r * (0.2f + 0.6f * Hash(k, 62));
+                float ang = Hash(k, 60) * MathF.Tau + awakeTime * (0.8f + Hash(k, 61)) * dir;
+                var resting = centre + new Vector2((Hash(k, 63) - 0.5f) * r * 1.1f + MathF.Sin(t * 0.55f + k * 1.7f) * r * 0.035f,
+                    r * (0.72f - 0.12f * Hash(k, 64)) + MathF.Sin(t * 0.8f + k) * r * 0.03f);
+                for (int j = r > 20 && sleep < 1 ? 7 : 0; j >= 0; j--)
+                {
+                    float theta = ang - j * .035f * dir;
+                    var point = Vector2.Lerp(centre + new Vector2(MathF.Cos(theta), MathF.Sin(theta)) * d, resting, sleep);
+                    Dot(point, size * (1 - j * .09f), Hsv(205, j == 0 ? .26f : .65f, light, a * (j == 0 ? 1 : (.35f - j * .04f) * (1 - sleep))));
+                    if (j == 0 && r > 20) Glow(point, size * 4, Hsv(205, .5f, light, 1), a * .48f);
+                }
             }
             for (int z = 0; z < 3 && sleep > 0.5f; z++)
             {

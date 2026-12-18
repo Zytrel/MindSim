@@ -7,17 +7,14 @@ partial class View
 {
     RenderTexture2D sky, corona, glass, pearl, mist;
 
-    Shader beadShader;
-    Texture2D beadQuad;
-    Texture2D softDot;   // a round, soft glow (like the web's soft dots), for halos that must not show a hard edge
+    Texture2D softDot, disc;   // a round, soft glow (like the web's soft dots), for halos that must not show a hard edge
 
     void BakeAtmosphere()
     {
         MakeSoftDot();
         using var source = new StreamReader(typeof(View).Assembly.GetManifestResourceStream("atmosphere.glsl")!);
-        string code = source.ReadToEnd();
         var shader = Raylib.LoadShaderFromMemory(null!, "#version 330\nin vec2 fragTexCoord; out vec4 finalColor;\n"
-            + code + "\nvoid main(){finalColor=bake(vec2(fragTexCoord.x,1.0-fragTexCoord.y));}");
+            + source.ReadToEnd() + "\nvoid main(){finalColor=bake(vec2(fragTexCoord.x,1.0-fragTexCoord.y));}");
         int layer = Raylib.GetShaderLocation(shader, "layer");
         if (layer < 0) { Raylib.UnloadShader(shader); return; } // Keep the plain star field on older graphics drivers.
         var white = Raylib.GenImageColor(2, 2, Color.White);
@@ -44,50 +41,57 @@ partial class View
         pearl = Bake(512, 512, 3);
         mist = Bake(256, 256, 4);
         Raylib.UnloadShader(shader);
-
-        beadShader = Raylib.LoadShaderFromMemory(null!, "#version 330\n#define BEAD\nin vec2 fragTexCoord; in vec4 fragColor; out vec4 finalColor;\n"
-            + code + "\nvoid main(){finalColor=bead(fragTexCoord,fragColor.rgb);}");
-        if (beadShader.Id == Rlgl.GetShaderIdDefault()) beadShader = default;
-        if (beadShader.Id != 0) beadQuad = quad;
-        else Raylib.UnloadTexture(quad);
+        Raylib.UnloadTexture(quad);
     }
 
     void MakeSoftDot()
+    {
+        // The soft glow of the web's soft dots, and the round dot with a smooth edge of its plain dots.
+        softDot = RoundTexture(d =>
+        {
+            float edge = Math.Clamp((d - .85f) / .15f, 0, 1);
+            return MathF.Exp(-d * d * 3.5f) * (1 - edge * edge * (3 - 2 * edge));
+        });
+        disc = RoundTexture(d => 1 - Math.Clamp((d - .82f) / .18f, 0, 1));
+    }
+
+    static Texture2D RoundTexture(Func<float, float> alphaAt)
     {
         const int size = 64;
         var image = Raylib.GenImageColor(size, size, Color.Blank);
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
-                float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1, d = MathF.Sqrt(dx * dx + dy * dy);
-                float edge = Math.Clamp((d - .85f) / .15f, 0, 1);
-                float a = MathF.Exp(-d * d * 3.5f) * (1 - edge * edge * (3 - 2 * edge));
+                float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1;
+                float a = Math.Clamp(alphaAt(MathF.Sqrt(dx * dx + dy * dy)), 0, 1);
                 Raylib.ImageDrawPixel(ref image, x, y, new Color(255, 255, 255, (int)(255 * a)));
             }
-        softDot = Raylib.LoadTextureFromImage(image);
+        var texture = Raylib.LoadTextureFromImage(image);
         Raylib.UnloadImage(image);
-        Raylib.SetTextureFilter(softDot, TextureFilter.Bilinear);
+        Raylib.SetTextureFilter(texture, TextureFilter.Bilinear);
+        return texture;
     }
 
     /// <summary>A soft camera-facing glow (call inside additive blending with the depth mask off).</summary>
-    void SoftDot(Vector3 center, float diameter, Color tint)
+    void SoftDot(Vector3 center, float diameter, Color tint) => Billboard(softDot, center, diameter, tint);
+
+    /// <summary>A round dot with a smooth edge, facing the camera (like the web's plain dots).</summary>
+    void Disc(Vector3 center, float diameter, Color tint) => Billboard(disc, center, diameter, tint);
+
+    void Billboard(Texture2D texture, Vector3 center, float diameter, Color tint)
     {
-        if (softDot.Id == 0 || tint.A == 0) return;
+        if (texture.Id == 0 || tint.A == 0) return;
         var forward = Vector3.Normalize(camera.Target - camera.Position);
         var up = Vector3.Normalize(Vector3.Cross(Vector3.Cross(forward, camera.Up), forward));
-        Raylib.DrawBillboardPro(camera, softDot, new Rectangle(0, 0, softDot.Width, softDot.Height), center, up,
+        Raylib.DrawBillboardPro(camera, texture, new Rectangle(0, 0, texture.Width, texture.Height), center, up,
             new Vector2(diameter), new Vector2(diameter / 2), 0, tint);
     }
 
     void CloseAtmosphere()
     {
         if (softDot.Id != 0) { Raylib.UnloadTexture(softDot); softDot = default; }
+        if (disc.Id != 0) { Raylib.UnloadTexture(disc); disc = default; }
         if (sky.Id == 0) return;
-        if (beadShader.Id != 0)
-        {
-            Raylib.UnloadShader(beadShader);
-            Raylib.UnloadTexture(beadQuad);
-        }
         Raylib.UnloadRenderTexture(sky);
         Raylib.UnloadRenderTexture(corona);
         Raylib.UnloadRenderTexture(glass);

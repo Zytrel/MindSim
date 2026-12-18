@@ -55,7 +55,7 @@ void main() { vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0;
 
 /** A pool of round dots with their own size and color. Size is in world units (diameter). */
 export class Dots {
-  constructor(capacity, { additive = false, soft = false, depthTest = true, beadSource = null } = {}) {
+  constructor(capacity, { additive = false, soft = false, depthTest = true } = {}) {
     this.capacity = capacity; this.n = 0;
     this.pos = new Float32Array(capacity * 3); this.size = new Float32Array(capacity); this.col = new Float32Array(capacity * 4);
     const g = new THREE.BufferGeometry();
@@ -63,9 +63,7 @@ export class Dots {
     g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('col', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     this.uniforms = { scale: { value: 500 }, soft: { value: soft ? 1 : 0 } };
-    const fragmentShader = beadSource ? '#define BEAD\n' + beadSource +
-      '\nvarying vec4 vCol; void main(){gl_FragColor=bead(gl_PointCoord,vCol.rgb);}' : DOT_FS;
-    this.material = new THREE.ShaderMaterial({ vertexShader: DOT_VS, fragmentShader, uniforms: this.uniforms, transparent: true, depthWrite: !!beadSource, depthTest,
+    this.material = new THREE.ShaderMaterial({ vertexShader: DOT_VS, fragmentShader: DOT_FS, uniforms: this.uniforms, transparent: true, depthWrite: false, depthTest,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
     this.points = new THREE.Points(g, this.material); this.points.frustumCulled = false;
     this.geometry = g;

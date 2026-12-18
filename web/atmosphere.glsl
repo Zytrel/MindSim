@@ -1,28 +1,3 @@
-#ifdef BEAD
-// Camera-facing spheres. UV starts at the top left on both renderers.
-vec4 bead(vec2 uv, vec3 tint) {
-    vec2 p = uv * 2.0 - 1.0;
-    float pixel = fwidth(p.x);
-    float d2 = dot(p,p);
-    if (d2 >= 1.0) discard;
-    float z = sqrt(1.0 - d2);
-    float light = max(0.0, dot(vec3(p,z), vec3(-.44,-.58,.68)));
-    float rim = (1.0-z)*(1.0-z);
-    vec2 h = p + vec2(.31,.38);
-    float glint = exp(-12.0 * dot(h,h));
-    float brightness = max(tint.r, max(tint.g,tint.b));
-    // A luminous pearl rather than a lit plastic ball: soft shading, a glowing edge in its own color,
-    // a pale inner light and a small glint.
-    vec3 pale = mix(tint, vec3(brightness), .55);
-    vec3 pearl = tint * (.62 + .26*light) + tint * rim * .9
-               + pale * .6 * z * z * z
-               + brightness * vec3(.86,.9,.95) * glint * .7;
-    // Fade back to solid color near one pixel so moving highlights don't sparkle.
-    float detail = 1.0 - smoothstep(.5,1.35,pixel);
-    float alpha = (1.0 - smoothstep(1.0-clamp(pixel*.72,.03,.35),1.0,sqrt(d2))) * mix(1.0, .82 + .18*z, detail);
-    return vec4(mix(tint,pearl,detail),alpha);
-}
-#else
 // Baked once at startup. Both renderers supply UVs in [0,1] and the layer index.
 uniform float layer;
 
@@ -123,4 +98,3 @@ vec4 bake(vec2 uv) {
     float density = (1. - smoothstep(.16, 1., length(p))) * (.78 + .34 * clouds(p * 3.));
     return vec4(vec3(density),1.);
 }
-#endif

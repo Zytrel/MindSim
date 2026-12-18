@@ -699,7 +699,9 @@ namespace MindSim
                 float breath = Breath(b);
                 for (int k = 0; k < b.Particles.Length; k++)
                 {
-                    var target = b.RestPlace[k] + new Vector3(0, breath * 0.05f + MathF.Sin(viewTime * 0.8f + k) * 0.015f, 0);
+                    // A very gentle sway ("Wabern") so the sleeping particles are never completely still.
+                    var target = b.RestPlace[k] + new Vector3(MathF.Sin(viewTime * 0.55f + k * 1.7f) * 0.05f,
+                        breath * 0.05f + MathF.Sin(viewTime * 0.8f + k) * 0.035f, MathF.Sin(viewTime * 0.47f + k * 2.3f) * 0.05f);
                     b.Particles[k] = Vector3.Lerp(b.Particles[k], target, MathF.Min(1, dt * 0.9f));
                 }
                 // Now and then a small "z" rises.
@@ -788,15 +790,13 @@ namespace MindSim
                     Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), 0.18f + b.Light * 0.15f));
             }
 
-            // Batch the particles across all realities with one shader and one camera basis.
+            // The particles of all realities, gathered with one camera basis and drawn together.
             var front = Vector3.Normalize(camera.Position - camera.Target);
             var right = Vector3.Normalize(Vector3.Cross(camera.Up, front));
             var up = Vector3.Cross(front, right);
-            if (beadShader.Id != 0) Raylib.BeginShaderMode(beadShader);
             foreach (var b in bubbles.Values)
                 if (b.Size > .01f) DrawParticles(b, front, right, up);
-            if (beadShader.Id != 0) Raylib.EndShaderMode();
-            DrawParticleHalos();
+            DrawParticleLights();
             DrawDetails3D();
 
             foreach (var p in pulses)
@@ -1633,55 +1633,70 @@ namespace MindSim
             }
         }
 
+        /// <summary>The help: [title, rows], each row (what, what it means). The same as HELP in web/js/ui.js.</summary>
+        static readonly (Txt Title, (Txt Key, Txt Text)[] Rows)[] HelpSections =
+        {
+            (new("Bedienen", "Controls"), new (Txt, Txt)[]
+            {
+                (new("Ziehen", "Drag"), new("Ansicht drehen · Mausrad: zoomen", "Turn the view · mouse wheel: zoom")),
+                (new("Klick", "Click"), new("Realität oder Geist auswählen · Klick ins Leere: zurück", "Choose a reality or a mind · click into the void: back")),
+                (new("Maus darüber", "Hover"), new("Kurze Karte einer Realität", "Short card of a reality")),
+                (new("Leertaste", "Space"), new("Pause · 1–4: Geschwindigkeit", "Pause · 1–4: speed")),
+                (new("M", "M"), new("Klang aus und ein (auch Klick auf die Balken)", "Sound off and on (or click the bars)")),
+                (new("Tab · I", "Tab · I"), new("Anzeigen aus- und einblenden", "Hide or show the panels")),
+                (new("A", "A"), new("Nachklang: die abgeschlossenen Leben · Esc: zurück", "Afterglow: the completed lives · Esc: back")),
+                (new("U", "U"), new("Übersicht oder Unendlichkeit", "Overview or infinity")),
+                (new("T · B", "T · B"), new("Die Thesen · Der Beweis", "The theses · The proof")),
+            }),
+            (new("Was du siehst", "What you see"), new (Txt, Txt)[]
+            {
+                (new("Helle Lichtbälle", "Bright balls of light"), new("Geister in der Ferne · anklicken, um mit ihnen zu interagieren", "Minds in the distance · click one to interact")),
+                (new("Leuchtende Kügelchen", "Glowing particles"), new("Das Leben in einer Realität · bei starken Erlebnissen formen sie ein Bild", "The life in a reality · strong experiences make them form a picture")),
+                (new("Goldene · rote Funken", "Golden · red sparks"), new("Gutes · Schlechtes", "Good · bad")),
+                (new("Türkise Wellen", "Turquoise waves"), new("Quantenechos zwischen zwei Realitäten", "Quantum echoes between two realities")),
+                (new("Lichtpunkte zum Geist", "Light towards the Mind"), new("Rückmeldung vor dem Schlaf", "Feedback before sleep")),
+                (new("Aufsteigende „z“", "Rising “z”"), new("Die Realität schläft und träumt in Sternbildern", "The reality sleeps and dreams in constellations")),
+                (new("Ring um eine Realität", "Ring around a reality"), new("Wie weit ihr Leben ist, eine Marke für jede Phase", "How far its life has come, a mark for every phase")),
+                (new("Kleine Zeichen", "Small signs"), new("Ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier", "Its surroundings: bars, rain, a crown, a swirl, a veil")),
+                (new("Violette Zeichen", "Violet glyphs"), new("Eine fremdartige Realität ohne Wörter in unserer Sprache", "An alien reality with no words in our language")),
+            }),
+        };
+
         void DrawHelp(int viewWidth)
         {
-            // Short instructions, a click on them hides them.
-            float w = MathF.Min(650, viewWidth - 2 * Margin);
-            float hx = (viewWidth - w) / 2;
-            string[] glyphSets = Lang.English ? new[]
-            {
-                "Tab or I hides the panels. Move to the top right to bring them back.",
-                "The bright balls of light are distant minds. Click one to interact.",
-                "A opens Afterglow. Choose a star and drag along the timeline. Esc returns.",
-                "Sleeping realities dream in constellations. Zoom out or press U to see Infinity.",
-                "Drag with the mouse button held: rotate the view · mouse wheel: zoom",
-                "Click a reality or a mind: details · hover over a reality: short card · click into the void: back",
-                "Golden sparks: good · red ones: bad · turquoise waves: quantum echoes",
-                "Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests",
-                "Violet glyphs: an alien reality, there are no words in our language for what happens there",
-                "Ring around a reality: how far its life has come, a mark for every phase · seed of light inside: its insight",
-                "Small signs show its surroundings: bars, rain, a crown, a swirl, a veil · turquoise point: a circling thought",
-                "Click the bars beside the volume slider or press M to mute or unmute.",
-            } : new[]
-            {
-                "Tab oder I blendet die Anzeigen aus. Oben rechts kannst du sie wieder einblenden.",
-                "Die hellen Lichtbälle sind ferne Geister. Klicke einen an, um mit ihm zu interagieren.",
-                "A öffnet den Nachklang. Wähle einen Stern und ziehe über die Zeitspur. Esc führt zurück.",
-                "Schlafende Realitäten träumen in Sternbildern. Herauszoomen oder U zeigt die Unendlichkeit.",
-                "Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad: zoomen",
-                "Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück",
-                "Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos",
-                "Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht",
-                "Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter",
-                "Ring um eine Realität: wie weit ihr Leben ist, eine Marke für jede Phase · Lichtkern innen: ihre Erkenntnis",
-                "Kleine Zeichen zeigen ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier · türkiser Punkt: ein kreisender Gedanke",
-                "Ein Klick auf die Balken am Lautstärkeregler oder die Taste M schaltet den Ton aus und ein.",
-            };
-            if (fontPath != null && GlyphSet.Error != null) glyphSets = glyphSets.Append(L($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}", $"Note: sharp font not available, {GlyphSet.Error}")).ToArray();
-            var lines = glyphSets.SelectMany(z => Wrap(z, 15, w - 28)).ToList();
-            float h = 34 + lines.Count * 20 + 30;
-            float hy = (LogicalHeight - h) / 2;
+            // Two short sections, each a list of "what · what it means"; a click anywhere closes the help.
+            float w = MathF.Min(720, viewWidth - 2 * Margin), pad = 22;
+            float keyWidth = HelpSections.SelectMany(sct => sct.Rows).Max(r => TextWidth(r.Key, 15)) + 18;
+            float textWidth = w - 2 * pad - keyWidth;
+            var layout = HelpSections.Select(sct => (Title: (string)sct.Title,
+                Rows: sct.Rows.Select(r => ((string)r.Key, Wrap(r.Text, 15, textWidth))).ToList())).ToList();
+            string? note = fontPath != null && GlyphSet.Error != null ? L($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}", $"Note: sharp font not available, {GlyphSet.Error}") : null;
+            float h = 16 + 30 + layout.Sum(sct => 34 + sct.Rows.Sum(r => r.Item2.Count * 20 + 5)) + 14 + 20 + (note != null ? 22 : 0) + 12;
+            float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
             Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .64f * drawFade));
             Panel(hx, hy, w, h);
-            Text(L("So geht's", "How it works"), hx + 14, hy + 8, 18, Ivory);
-            float ty = hy + 34;
-            foreach (var z in lines) { Text(z, hx + 14, ty, 15, Gray); ty += 20; }
-            Text(L("Klick auf diesen Hinweis blendet ihn aus.", "Click this note to hide it."), hx + 14, ty + 6, 14, Blue);
+            float ty = hy + 16;
+            Text(L("So geht's", "How it works"), hx + pad, ty, 22, Ivory);
+            ty += 30;
+            foreach (var (title, rows) in layout)
+            {
+                ty += 14;
+                Text(string.Join(" ", title.ToUpperInvariant().ToCharArray()), hx + pad, ty, 13, Gold);
+                ty += 20;
+                foreach (var (key, lines) in rows)
+                {
+                    Text(key, hx + pad, ty, 15, Aqua);
+                    foreach (var line in lines) { Text(line, hx + pad + keyWidth, ty, 15, Ivory); ty += 20; }
+                    ty += 5;
+                }
+            }
+            ty += 14;
+            if (note != null) { Text(note, hx + pad, ty, 14, Gray); ty += 22; }
+            Text(L("Ein Klick irgendwo schließt die Hilfe.", "Click anywhere to close the help."), hx + pad, ty, 14, Blue);
             var f = new Rectangle(hx, hy, w, h);
             if (Raylib.CheckCollisionPointRec(Mouse, f)) pointerHand = true;
             if (!inputOff && Raylib.IsMouseButtonReleased(MouseButton.Left)) help = false;
         }
-
 
         /// <summary>All actions as buttons, so that only the mouse is needed.</summary>
         void DrawButtonBar(float x, float y)

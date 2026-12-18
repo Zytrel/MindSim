@@ -93,8 +93,17 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
   overflow: auto; z-index: 6; cursor: pointer; background: #0a1325; box-shadow: 0 0 0 200vmax #030913ad; }
 #help { transition: opacity .6s ease, visibility .6s; }
 #help.off { opacity: 0; visibility: hidden; pointer-events: none; }
-#helpLines div { font-size: 15px; line-height: 20px; margin-bottom: 2px; }
-#helpHide { margin-top: 8px; font-size: 14px; }
+#help { width: min(720px, 94%); padding: 16px 22px 14px; }
+#helpTitle { font-size: 22px; margin-bottom: 2px; }
+#helpLines h4 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
+#helpLines dl { display: grid; grid-template-columns: 12.5em 1fr; column-gap: 18px; row-gap: 5px; margin: 0; }
+#helpLines dt { color: var(--aqua); font-size: 15px; line-height: 20px; }
+#helpLines dd { margin: 0; color: var(--ivory); font-size: 15px; line-height: 20px; }
+#helpHide { margin-top: 14px; font-size: 14px; }
+@media (max-width: 560px) {
+  #helpLines dl { grid-template-columns: 1fr; row-gap: 0; }
+  #helpLines dd { margin-bottom: 6px; color: var(--gray); }
+}
 
 #log { left: 356px; right: 458px; bottom: 14px; height: var(--dock-height);
   display: grid; align-items: center; padding: 0 12px; font-size: 15px; line-height: 22px; }

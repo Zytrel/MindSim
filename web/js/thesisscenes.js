@@ -326,6 +326,7 @@ export class ThesisScenes {
       }
     }
     this.dot(centre, r, hsvc(205, 0.5, 0.6 * light), 0.16 * a);
+    this.ring(centre, r, 1, hsvc(205, .35, light), .38 * a);
     this.lens(centre, r, 204 + sleep * 40, (1 - sleep * .42) * a);
     if (sleep > 0) {
       const moon = add(centre, -.1 * r, -.22 * r);
@@ -334,11 +335,20 @@ export class ThesisScenes {
       this.dot(add(moon, .12 * r, -.09 * r), .26 * r, [32,40,81], sleep * a);
     }
     this.glow(centre, r * 1.2, [110, 130, 255], 0.25 * sleep * a);
+    // The particles look like those of every other picture (pale core, trail, glow). Asleep they lie down
+    // at the bottom and only sway very gently.
+    const size = Math.max(1.15, r * .048);
     for (let k = 0; k < 12; k++) {
-      const ang = hash(k, 60) * TAU + awakeTime * (0.8 + hash(k, 61)) * (k % 2 === 0 ? 1 : -1), d = r * (0.2 + 0.6 * hash(k, 62));
-      const moving = add(centre, Math.cos(ang) * d, Math.sin(ang) * d);
-      const resting = add(centre, (hash(k, 63) - 0.5) * r * 1.1, r * (0.72 - 0.12 * hash(k, 64)));
-      this.dot(lerp2(moving, resting, sleep), Math.max(1.5, r * 0.06), hsvc(205, 0.7, light), 0.9 * a);
+      const dir = k % 2 === 0 ? 1 : -1, d = r * (0.2 + 0.6 * hash(k, 62));
+      const ang = hash(k, 60) * TAU + awakeTime * (0.8 + hash(k, 61)) * dir;
+      const resting = add(centre, (hash(k, 63) - 0.5) * r * 1.1 + Math.sin(t * 0.55 + k * 1.7) * r * 0.035,
+        r * (0.72 - 0.12 * hash(k, 64)) + Math.sin(t * 0.8 + k) * r * 0.03);
+      for (let j = r > 20 && sleep < 1 ? 7 : 0; j >= 0; j--) {
+        const theta = ang - j * .035 * dir;
+        const point = lerp2(add(centre, Math.cos(theta) * d, Math.sin(theta) * d), resting, sleep);
+        this.dot(point, size * (1 - j * .09), hsvc(205, j === 0 ? .26 : .65, light), a * (j === 0 ? 1 : (.35 - j * .04) * (1 - sleep)));
+        if (j === 0 && r > 20) this.glow(point, size * 4, hsvc(205, .5, light), a * .48);
+      }
     }
     for (let z = 0; z < 3 && sleep > 0.5; z++) {
       const rise = (t * 0.45 + z / 3) % 1;

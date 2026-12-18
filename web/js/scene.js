@@ -103,7 +103,6 @@ export class Scene {
     }
     this.solid = new SpherePool(this.scene, { depthWrite: true });            // opaque spheres
     this.dots = new Dots(6000);                                                   // small round things with depth
-    this.beads = new Dots(1024, { beadSource: atmosphere }); // includes returning realities
     this.additiveDots = new Dots(12000, { additive: true, soft: true });
     this.lines = new Segs(6000);
     this.additiveLines = new Segs(2600, { additive: true });
@@ -111,9 +110,9 @@ export class Scene {
     this.shells = new SpherePool(this.scene);                                     // transparent shells
     this.shellWires = new SpherePool(this.scene, { wire: true });
     this.shellGlow = new SpherePool(this.scene, { additive: true });
-    for (const o of [this.stars.points, this.beads.points, this.dots.points, this.additiveDots.points, this.lines.lines, this.additiveLines.lines]) this.scene.add(o);
+    for (const o of [this.stars.points, this.dots.points, this.additiveDots.points, this.lines.lines, this.additiveLines.lines]) this.scene.add(o);
     this.stars.points.renderOrder = -10;
-    this.beads.points.renderOrder = 5; this.dots.points.renderOrder = 5; this.lines.lines.renderOrder = 4;
+    this.dots.points.renderOrder = 5; this.lines.lines.renderOrder = 4;
     this.additiveDots.points.renderOrder = 8; this.additiveLines.lines.renderOrder = 8;
     this.shells.parent = this.scene;
     // Everything the supernova needs exists from the start and its shaders are compiled before the first frame.
@@ -129,7 +128,7 @@ export class Scene {
     this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix();
     // For the round dots: pixels per world unit at distance 1.
     this.dotScale = (window.innerHeight * dpr) / (2 * Math.tan((45 * Math.PI) / 360));
-    for (const d of [this.stars, this.beads, this.dots, this.additiveDots]) d.uniforms.scale.value = this.dotScale;
+    for (const d of [this.stars, this.dots, this.additiveDots]) d.uniforms.scale.value = this.dotScale;
   }
 
   /** A circle: center, radius, rotation of the whole circle about an axis (degrees), tilted 90 degrees about X like in raylib's DrawCircle3D. */
@@ -151,7 +150,7 @@ export class Scene {
     const v = this.view, t = v.viewTime, cam = this.camera;
     const dots = this.dots, ad = this.additiveDots, ln = this.lines, al = this.additiveLines;
     this.solid.begin(); this.glowSpheres.begin(); this.shells.begin(); this.shellWires.begin(); this.shellGlow.begin();
-    this.beads.begin(); dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
+    dots.begin(); ad.begin(); ln.begin(); al.begin(); this.stars.begin();
 
     const lowRes = this.phone && (v.introTime < v.INTRO_END || (v.nebula.length > 0 && v.introTime - v.IGNITE_AT < 14));
     if (lowRes !== this.lowRes) { this.lowRes = lowRes; this.resize(); }
@@ -243,7 +242,7 @@ export class Scene {
     }
 
     this.solid.end(); this.glowSpheres.end(); this.shells.end(); this.shellWires.end(); this.shellGlow.end();
-    this.beads.end(); dots.end(); ad.end(); ln.end(); al.end(); this.stars.end();
+    dots.end(); ad.end(); ln.end(); al.end(); this.stars.end();
     // Far shells first (three sorts transparent objects by distance on its own).
     this.renderer.render(this.scene, cam);
   }

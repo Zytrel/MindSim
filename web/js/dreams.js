@@ -55,12 +55,26 @@ export function drawParticles(scene, b) {
       for (let channel = 0; channel < 3; channel++) tint[channel] += (.95 - tint[channel]) * .28 * blend * b.light;
     }
     point.multiplyScalar(b.size).add(P);
-    const d = dot * b.size * scale;
-    scene.beads.add(point.x, point.y, point.z, d, tint[0], tint[1], tint[2], 1);
-    // A soft halo in the particle's own color makes it glow like a small pearl of light (hidden behind the bead itself).
-    const shimmer = 0.8 + 0.2 * Math.sin(scene.view.viewTime * 1.7 + k * 2.3 + b.phase);
-    scene.additiveDots.add(point.x, point.y, point.z, d * 3.8, tint[0], tint[1], tint[2], (0.14 + 0.22 * b.light) * shimmer);
+    drawParticle(scene, b, k, point, dot * b.size * scale, tint, active && k * 2 < b.figure.length);
   }
+}
+
+// Each particle looks like the ones in the thesis pictures: a pale, bright core, a soft glow in its own color,
+// and a short fading trail behind it along its way (no trail while it sleeps or forms a picture).
+const pale = [0, 0, 0];
+function drawParticle(scene, b, k, p, d, tint, inFigure) {
+  const light = b.light, v = b.velocity, s = b.size;
+  for (let c = 0; c < 3; c++) pale[c] = tint[c] + (Math.max(tint[0], tint[1], tint[2]) - tint[c]) * .62;
+  scene.additiveDots.add(p.x, p.y, p.z, d * 5.5, tint[0], tint[1], tint[2], .3 * (.45 + .55 * light));
+  const trail = inFigure || b.returning ? 0 : 1 - b.sleep;
+  if (trail > .05) {
+    const vx = v[k * 3], vy = v[k * 3 + 1], vz = v[k * 3 + 2];
+    for (let j = 7; j >= 1; j--) {
+      const back = j * .022 * s;
+      scene.dots.add(p.x - vx * back, p.y - vy * back, p.z - vz * back, d * (1 - j * .09), tint[0], tint[1], tint[2], trail * (.35 - j * .04));
+    }
+  }
+  scene.dots.add(p.x, p.y, p.z, d, pale[0], pale[1], pale[2], 1);
 }
 
 // Begin with the strongest impression. Then revisit the recent past in reverse.

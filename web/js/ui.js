@@ -50,6 +50,32 @@ function fresh(node, key) {
   node.style.animationDelay = -(now - born.get(key)) / 1000 + 's';
 }
 
+/** The help: [title, rows], each row [what, what it means], every text as [German, English]. Same as Gui/Program.cs. */
+const HELP = [
+  [['Bedienen', 'Controls'], [
+    [['Ziehen', 'Drag'], ['Ansicht drehen · Mausrad oder zwei Finger: zoomen', 'Turn the view · mouse wheel or two fingers: zoom']],
+    [['Klick', 'Click'], ['Realität oder Geist auswählen · Klick ins Leere: zurück', 'Choose a reality or a mind · click into the void: back']],
+    [['Maus darüber', 'Hover'], ['Kurze Karte einer Realität', 'Short card of a reality']],
+    [['Leertaste', 'Space'], ['Pause · 1–4: Geschwindigkeit', 'Pause · 1–4: speed']],
+    [['M', 'M'], ['Klang aus und ein (auch Klick auf die Balken)', 'Sound off and on (or click the bars)']],
+    [['I', 'I'], ['Anzeigen aus- und einblenden', 'Hide or show the panels']],
+    [['A', 'A'], ['Nachklang: die abgeschlossenen Leben · Esc: zurück', 'Afterglow: the completed lives · Esc: back']],
+    [['U', 'U'], ['Übersicht oder Unendlichkeit', 'Overview or infinity']],
+    [['T · B', 'T · B'], ['Die Thesen · Der Beweis', 'The theses · The proof']],
+  ]],
+  [['Was du siehst', 'What you see'], [
+    [['Helle Lichtbälle', 'Bright balls of light'], ['Geister in der Ferne · anklicken, um mit ihnen zu interagieren', 'Minds in the distance · click one to interact']],
+    [['Leuchtende Kügelchen', 'Glowing particles'], ['Das Leben in einer Realität · bei starken Erlebnissen formen sie ein Bild', 'The life in a reality · strong experiences make them form a picture']],
+    [['Goldene · rote Funken', 'Golden · red sparks'], ['Gutes · Schlechtes', 'Good · bad']],
+    [['Türkise Wellen', 'Turquoise waves'], ['Quantenechos zwischen zwei Realitäten', 'Quantum echoes between two realities']],
+    [['Lichtpunkte zum Geist', 'Light towards the Mind'], ['Rückmeldung vor dem Schlaf', 'Feedback before sleep']],
+    [['Aufsteigende „z“', 'Rising “z”'], ['Die Realität schläft und träumt in Sternbildern', 'The reality sleeps and dreams in constellations']],
+    [['Ring um eine Realität', 'Ring around a reality'], ['Wie weit ihr Leben ist, eine Marke für jede Phase', 'How far its life has come, a mark for every phase']],
+    [['Kleine Zeichen', 'Small signs'], ['Ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier', 'Its surroundings: bars, rain, a crown, a swirl, a veil']],
+    [['Violette Zeichen', 'Violet glyphs'], ['Eine fremdartige Realität ohne Wörter in unserer Sprache', 'An alien reality with no words in our language']],
+  ]],
+];
+
 export class UI {
   constructor(view) {
     this.view = view; this.items = new Map(); this.tick = 0; this.sideKey = null;
@@ -124,34 +150,15 @@ export class UI {
     $('bProof').textContent = L('Der Beweis', 'The proof');
     $('toggleUi').title = L('Anzeigen ein/aus', 'Show / hide panels');
     $('helpTitle').textContent = L("So geht's", 'How it works');
-    $('helpHide').textContent = L('Klick auf diesen Hinweis blendet ihn aus.', 'Click this note to hide it.');
-    const lines = lang.english ? [
-      'Press I to hide or show the controls. Click a distant light to interact with another mind.',
-      'A opens Afterglow. Choose a star and drag along the timeline. Esc returns.',
-      'Sleeping realities dream in constellations. Zoom out or press U to see Infinity.',
-      'Drag with the mouse button held: rotate the view · mouse wheel (or pinch): zoom',
-      'Click a reality or a mind: details · hover over a reality: short card · click into the void: back',
-      'Golden sparks: good · red ones: bad · turquoise waves: quantum echoes',
-      'Light points towards the Mind: feedback before sleep · rising “z”: the reality sleeps and rests',
-      'Violet glyphs: an alien reality, there are no words in our language for what happens there',
-      'Ring around a reality: how far its life has come, a mark for every phase · seed of light inside: its insight',
-      'Small signs show its surroundings: bars, rain, a crown, a swirl, a veil · turquoise point: a circling thought',
-      'Click the bars beside the volume slider or press M to mute or unmute.',
-    ] : [
-      'Mit I blendest du die Anzeigen ein oder aus. Klicke auf eine ferne Lichtkugel, um mit einem Geist zu interagieren.',
-      'A öffnet den Nachklang. Wähle einen Stern und ziehe über die Zeitspur. Esc führt zurück.',
-      'Schlafende Realitäten träumen in Sternbildern. Herauszoomen oder U zeigt die Unendlichkeit.',
-      'Mit gedrückter Maustaste ziehen: Ansicht drehen · Mausrad (oder Zwei-Finger-Geste): zoomen',
-      'Klick auf eine Realität oder einen Geist: Details · Maus über einer Realität: kurze Karte · Klick ins Leere: zurück',
-      'Goldene Funken: Gutes · rote: Schlechtes · türkise Wellen: Quantenechos',
-      'Lichtpunkte zum Geist: Rückmeldung vor dem Schlaf · aufsteigende „z“: Die Realität schläft und ruht',
-      'Violette Zeichen: eine fremdartige Realität, für das, was dort geschieht, hat unsere Sprache keine Wörter',
-      'Ring um eine Realität: wie weit ihr Leben ist, eine Marke für jede Phase · Lichtkern innen: ihre Erkenntnis',
-      'Kleine Zeichen zeigen ihre Umgebung: Gitter, Regen, Krone, Strudel, Schleier · türkiser Punkt: ein kreisender Gedanke',
-      'Ein Klick auf die Balken am Lautstärkeregler oder die Taste M schaltet den Ton aus und ein.',
-    ];
+    $('helpHide').textContent = L('Ein Klick irgendwo schließt die Hilfe.', 'Click anywhere to close the help.');
+    // The help in two short sections, each a list of "what · what it does" (the same as DrawHelp on Windows).
     const hl = $('helpLines'); hl.textContent = '';
-    for (const l of lines) hl.appendChild(el('div', '', l));
+    for (const [title, rows] of HELP) {
+      hl.appendChild(el('h4', '', L(...title)));
+      const list = el('dl');
+      for (const [key, text] of rows) { list.appendChild(el('dt', '', L(...key))); list.appendChild(el('dd', '', L(...text))); }
+      hl.appendChild(list);
+    }
     document.documentElement.lang = lang.english ? 'en' : 'de';
     document.title = L('MindSim 3D: Der Geist und seine Realitäten', 'MindSim 3D: The Mind and its realities');
     this.sideKey = null; this.skillRows = null; this.memo?.clear();

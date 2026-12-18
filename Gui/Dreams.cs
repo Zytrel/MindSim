@@ -44,16 +44,18 @@ partial class View
         b.FigureFade = 1;
     }
 
-    readonly List<(Vector3 Center, float Diameter, Color Tint)> halos = new();
+    readonly List<(Vector3 Center, float Diameter, Color Tint)> particleGlows = new(), particleDots = new();
 
-    void DrawParticleHalos()
+    /// <summary>All particles of all realities: first their glows (added like light), then trails and cores.</summary>
+    void DrawParticleLights()
     {
         Rlgl.DisableDepthMask();
         Raylib.BeginBlendMode(BlendMode.Additive);
-        foreach (var (center, diameter, tint) in halos) SoftDot(center, diameter, tint);
+        foreach (var (center, diameter, tint) in particleGlows) SoftDot(center, diameter, tint);
         Raylib.EndBlendMode();
+        foreach (var (center, diameter, tint) in particleDots) Disc(center, diameter, tint);
         Rlgl.EnableDepthMask();
-        halos.Clear();
+        particleGlows.Clear(); particleDots.Clear();
     }
 
     // Blend only the displayed positions. Gravity, collisions and velocities continue underneath.
@@ -87,15 +89,17 @@ partial class View
                 tint = Mix(tint, Ivory, .28f * blend * b.Light);
             }
             var center = b.Position + p * b.Size;
-            float radius = dot * b.Size * scale;
-            // A soft halo in the particle's own color makes it glow like a small pearl of light (drawn after all beads).
-            float shimmer = .8f + .2f * Sin(viewTime * 1.7f + k * 2.3f + b.Phase);
-            halos.Add((center, radius * 3.8f, Alpha(tint, (.14f + .22f * b.Light) * shimmer)));
-            if (beadShader.Id != 0)
-                Raylib.DrawBillboardPro(camera, beadQuad, new Rectangle(0, 0, 2, 2), center, up,
-                    new Vector2(2 * radius), new Vector2(radius), 0, tint);
-            else
-                Raylib.DrawSphereEx(center, radius, 4, 5, tint);
+            float diameter = 2 * dot * b.Size * scale;
+            // Like the particles in the thesis pictures: a pale, bright core, a soft glow in its own color and a short
+            // fading trail behind it along its way (no trail while it sleeps or forms a picture).
+            particleGlows.Add((center, diameter * 5.5f, Alpha(tint, .3f * (.45f + .55f * b.Light))));
+            float trail = (active && k * 2 < b.Figure.Length) || b.Returning ? 0 : 1 - b.Sleep;
+            if (trail > .05f)
+                for (int j = 7; j >= 1; j--)
+                    particleDots.Add((center - b.Velocity[k] * (j * .022f * b.Size), diameter * (1 - j * .09f), Alpha(tint, trail * (.35f - j * .04f))));
+            float top = Max(tint.R, Max(tint.G, tint.B));
+            var pale = new Color((byte)(tint.R + (top - tint.R) * .62f), (byte)(tint.G + (top - tint.G) * .62f), (byte)(tint.B + (top - tint.B) * .62f), (byte)255);
+            particleDots.Add((center, diameter, pale));
         }
     }
 

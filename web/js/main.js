@@ -451,8 +451,12 @@ export class View {
       // Resting: the reality pauses and interacts with nothing. Its particles lie down in a hollow at the bottom of the bubble.
       const breath = this.breath(b), k1 = Math.min(1, dt * 0.9);
       for (let k = 0; k < 36; k++) {
-        const ty = b.restPlace[k * 3 + 1] + breath * 0.05 + Math.sin(this.viewTime * 0.8 + k) * 0.015;
-        p[k * 3] += (b.restPlace[k * 3] - p[k * 3]) * k1; p[k * 3 + 1] += (ty - p[k * 3 + 1]) * k1; p[k * 3 + 2] += (b.restPlace[k * 3 + 2] - p[k * 3 + 2]) * k1;
+        // A very gentle sway ("Wabern") so the sleeping particles are never completely still.
+        const t = this.viewTime;
+        const tx = b.restPlace[k * 3] + Math.sin(t * 0.55 + k * 1.7) * 0.05;
+        const ty = b.restPlace[k * 3 + 1] + breath * 0.05 + Math.sin(t * 0.8 + k) * 0.035;
+        const tz = b.restPlace[k * 3 + 2] + Math.sin(t * 0.47 + k * 2.3) * 0.05;
+        p[k * 3] += (tx - p[k * 3]) * k1; p[k * 3 + 1] += (ty - p[k * 3 + 1]) * k1; p[k * 3 + 2] += (tz - p[k * 3 + 2]) * k1;
       }
       // Now and then a small "z" rises.
       b.markTimer -= dt;
