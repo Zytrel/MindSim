@@ -148,7 +148,7 @@ body.ui-hidden #toggleUi:hover { opacity: 1; }
 #buttons .row { display: flex; gap: 7px; margin-top: 8px; align-items: center; }
 #buttons .row.speed { margin-top: 0; gap: 6px; }
 /* The multiplier behind the slider is also the button back to 1×. */
-#speedValue { width: auto; min-width: 42px; padding: 0 4px; font: inherit; font-size: 14px; color: var(--aqua); }
+#speedValue { width: 58px; flex: none; text-align: center; white-space: nowrap; padding: 0; font: inherit; font-size: 14px; color: var(--aqua); }
 .btn { font: inherit; font-size: 15px; height: 30px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--frame);
   background: #16263d; color: var(--ivory); cursor: pointer; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: background .15s, border-color .15s, color .15s; }
