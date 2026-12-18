@@ -165,13 +165,16 @@ function closeGuide(){
 }
 $('info').onclick=openGuide;
 $('guide').querySelector('form button').onclick=e=>{e.preventDefault();closeGuide()};
-$('guide').addEventListener('cancel',e=>{e.preventDefault();closeGuide()});
+// No keyboard: Esc does not close the info window or Afterglow. Should the browser close one anyway, tidy up.
+$('guide').addEventListener('cancel',e=>e.preventDefault());
+$('guide').addEventListener('close',()=>$('guide').classList.remove('shown'));
 function hide(){
  if(!dialog.open||dialog.style.opacity==='0')return;
  dialog.style.opacity='0';clearTimeout(fadeTimer);
  fadeTimer=setTimeout(()=>{dialog.close();const g=$('guide');if(g.open){g.classList.remove('shown');g.close();}},reduced?0:FADE);
 }
-dialog.addEventListener('cancel',e=>{e.preventDefault();hide()});
+dialog.addEventListener('cancel',e=>e.preventDefault());
+dialog.addEventListener('close',()=>{dialog.style.opacity='0'});
 function syncSound(){
  $('sound').setAttribute('aria-pressed',String(!audio.muted));
  $('sound').title=audio.muted?L('Klang einschalten','Unmute'):L('Klang ausschalten','Mute');
@@ -194,7 +197,7 @@ function labels(){
  const guide=$('guide'),p=guide.querySelectorAll('p');
  guide.querySelector('h2').textContent=L('Was bleibt?','What remains?');
  p[0].textContent=L('Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.','Here you see up to 24 recently completed realities from this session.');
- p[1].textContent=L('Wähle einen Stern oder wechsle mit den Pfeiltasten die Realität. Ziehe am Himmel, um ihn zu drehen.','Choose a star or use the arrow keys to change realities. Drag the sky to turn it.');
+ p[1].textContent=L('Wähle einen Stern oder wechsle mit den Pfeilknöpfen die Realität. Ziehe am Himmel, um ihn zu drehen.','Choose a star or use the arrow buttons to change realities. Drag the sky to turn it.');
  p[2].textContent=L('Ziehe über die Spur, um Erlebnisse zu lesen. Hohe Striche stehen für tiefe Eindrücke. Gold markiert den stärksten.','Slide along the track to read each memory. Taller marks show stronger impressions. Gold marks the strongest.');
  guide.querySelector('button').textContent=L('Zurück zu den Sternen','Back to the stars');
 }
@@ -204,30 +207,6 @@ function updatePause(){
  $('pause').querySelector('path').setAttribute('d',stopped?'M7 5L18 12 7 19Z':'M8 5V19M16 5V19');
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
-dialog.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.altKey||e.metaKey||$('guide').open)return;
- if(e.key.toLowerCase()==='a'&&!e.repeat){e.stopPropagation();hide();return;}
- if(root.activeElement===$('seek')&&e.key.startsWith('Arrow'))return;
- if(nodes.length&&['ArrowLeft','ArrowRight'].includes(e.key)){choose(selected+(e.key==='ArrowRight'?1:-1));e.preventDefault();}
- if(e.key.toLowerCase()==='l'&&!e.repeat){
-   view.toggleLanguage();labels();syncSound();updatePause();
-   if(!nodes.length)return;
-   nodes.forEach(({btn},k)=>{
-     const life=archive[k];
-     btn.setAttribute('aria-label',str(life.reality)+' · '+str(life.lifePath));
-     btn.firstElementChild.textContent=str(life.lifePath);
-   });
-   const life=archive[selected];
-   $('who').textContent=str(life.reality)+'  ·  '+str(life.lifePath);
-   moment(eventIndex,false);
- }
- if(nodes.length&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
-   moment(clamp(eventIndex+(e.key==='ArrowUp'?1:-1),0,archive[selected].events.length-1));
-   e.preventDefault();
- }
- if(e.key===' '&&!e.repeat){$('pause').click();e.preventDefault();}
- if(e.key.toLowerCase()==='m'&&!e.repeat)$('sound').click();
-});
 gl.onpointerdown=e=>{drag=[e.clientX,e.clientY];gl.setPointerCapture(e.pointerId);gl.style.cursor='grabbing';};
 gl.onpointermove=e=>{if(!drag)return;spin+=(e.clientX-drag[0])*.005;tilt=clamp(tilt+(e.clientY-drag[1])*.0016,-.17,.23);drag=[e.clientX,e.clientY];};
 gl.onlostpointercapture=()=>{drag=null;gl.style.cursor='grab'};

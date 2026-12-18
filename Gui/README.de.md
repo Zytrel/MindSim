@@ -43,10 +43,10 @@ Alles geht mit der Maus:
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Geistes: Knopf **Mit diesem Geist interagieren**
 - Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter der Faktor, ein Klick darauf stellt 1× ein), Lautstärke, Neue Realität, Meine Realität, Übersicht, Schrift −/+, Hilfe, English/Deutsch für die Sprache, Die Thesen, Der Beweis und Ausblenden
-- **Tab** oder **I** blendet die Bedienfelder und Beschriftungen aus und wieder ein. Mit der Maus geht das über **Ausblenden** und danach **Anzeigen** oben rechts.
-- Mit **T** öffnest du die zwölf Thesen. Die Pfeiltasten **←** und **→** blättern, die Punkte springen direkt zur gewünschten Seite. Die **Leertaste** hält den automatischen Wechsel an oder setzt ihn fort. Die Animation läuft beim Lesen weiter. **Esc** führt zur Simulation zurück.
-- Jede These hat ein eigenes Klangmotiv. Die Thesenansicht hat dieselben runden Knöpfe wie der Nachklang: Klang an/aus, Anhalten/automatisch weiterblättern, Schließen. **M** schaltet den Ton aus und wieder ein.
+- **Ausblenden** blendet die Bedienfelder und Beschriftungen aus. Oben rechts holt **Anzeigen** sie zurück.
+- **Die Thesen** öffnet die zwölf Thesen. **Zurück** und **Weiter** blättern, die Punkte springen direkt zur gewünschten Seite. Die Animation läuft beim Lesen weiter.
+- Jede These hat ein eigenes Klangmotiv. Die Thesenansicht hat dieselben runden Knöpfe wie der Nachklang: Klang an/aus, Anhalten/automatisch weiterblättern, Schließen.
 - Die Oberfläche passt sich der Windows-Skalierung und der Fenstergröße an. Die maximale Schriftgröße hängt vom verfügbaren Platz ab.
 - Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
 
-Tastenkürzel gibt es zusätzlich: 0 oder Leertaste (Pause), 1 bis 4 (Tempo), N, D, S, B, T (Thesen), L (Sprache), H, M (Ton), + / - und Pfeil hoch/runter.
+Eine Tastatursteuerung gibt es nicht, alles geht mit der Maus.

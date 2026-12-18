@@ -21,7 +21,7 @@ partial class View
                 new Note(n[0].GetSingle(), n[1].GetSingle(), n[2].GetSingle())).ToArray())).ToArray();
     }
 
-    bool autoTheses = true, exitRequested;
+    bool autoTheses = true;
     float pageTime, beat, swell;
     int nextNote;
 
@@ -91,7 +91,7 @@ partial class View
         if (over || onIcon)
         {
             float ty = theses ? y + 12 : y - 41;
-            string hint = onIcon ? (audio.Muted ? L("Ton einschalten · M", "Unmute · M") : L("Stummschalten · M", "Mute · M")) : $"{audio.Level:P0}";
+            string hint = onIcon ? (audio.Muted ? L("Ton einschalten", "Unmute") : L("Stummschalten", "Mute")) : $"{audio.Level:P0}";
             float cx = onIcon ? x - 20 : x + w / 2, width = TextWidth(hint, 14) + 22;
             Raylib.DrawRectangleRounded(new Rectangle(cx - width / 2, ty, width, 23), .5f, 6, Ink);
             Centered(hint, cx, ty + 2, 14, Ivory);
@@ -105,10 +105,10 @@ partial class View
         Text($"{thesis + 1:00}  /  {Theses.Length:00}", 206, 30, 15, accent);
         // The same round controls as in Afterglow: sound, pause/play (automatic page turning), close.
         if (RoundButton(w - 156, 42, audio.Muted ? Glyph.Muted : Glyph.Sound,
-                audio.Muted ? L("Klang einschalten · M", "Unmute · M") : L("Klang ausschalten · M", "Mute · M"))) ToggleSound();
+                audio.Muted ? L("Klang einschalten", "Unmute") : L("Klang ausschalten", "Mute"))) ToggleSound();
         if (RoundButton(w - 102, 42, autoTheses ? Glyph.Pause : Glyph.Play,
-                autoTheses ? L("Anhalten · Leertaste", "Hold · Space") : L("Automatisch weiterblättern · Leertaste", "Turn pages automatically · Space"))) ToggleAuto();
-        if (RoundButton(w - 48, 42, Glyph.Close, L("Schließen · Esc", "Close · Esc"))) theses = false;
+                autoTheses ? L("Anhalten", "Hold") : L("Automatisch weiterblättern", "Turn pages automatically"))) ToggleAuto();
+        if (RoundButton(w - 48, 42, Glyph.Close, L("Schließen", "Close"))) theses = false;
 
         float x = w / 2f, y = h - 70, first = x - (Chapters.Length - 1) * 29 / 2f;
         if (Button(first - 30 - 122, y, 122, 36, L("‹  Zurück", "‹  Back"))) ShowThesis(thesis - 1);

@@ -230,7 +230,7 @@ class Reality
 
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }
         insightSinceSleep += strength;
-        // What happens also colors the mindset in return. You steer "this reality" yourself with the arrow keys.
+        // What happens also colors the mindset in return. You steer "this reality" yourself with the mindset slider in its panel.
         if (!IsThis) Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
         Insight += strength;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);

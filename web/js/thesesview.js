@@ -74,11 +74,11 @@ export class ThesesView {
     if (key === this.controlsKey) return;
     this.controlsKey = key;
     const set = (id, label) => { const b = document.getElementById(id); b.title = label; b.setAttribute('aria-label', label); return b; };
-    const sound = set('tSound', muted ? L('Klang einschalten · M', 'Unmute · M') : L('Klang ausschalten · M', 'Mute · M'));
+    const sound = set('tSound', muted ? L('Klang einschalten', 'Unmute') : L('Klang ausschalten', 'Mute'));
     sound.classList.toggle('muted', muted); sound.setAttribute('aria-pressed', String(!muted));
-    const auto = set('tAuto', this.auto ? L('Anhalten · Leertaste', 'Hold · Space') : L('Automatisch weiterblättern · Leertaste', 'Turn pages automatically · Space'));
+    const auto = set('tAuto', this.auto ? L('Anhalten', 'Hold') : L('Automatisch weiterblättern', 'Turn pages automatically'));
     auto.querySelector('path').setAttribute('d', this.auto ? 'M8 5V19M16 5V19' : 'M7 5L18 12 7 19Z');
-    set('tClose', L('Schließen · Esc', 'Close · Esc'));
+    set('tClose', L('Schließen', 'Close'));
   }
   toggle() { this.open ? this.close() : this.openView(); }
   openView() {

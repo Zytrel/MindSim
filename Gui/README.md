@@ -43,10 +43,10 @@ Everything works with the mouse:
 - In "Diese Realität" you move the **mindset** with the slider and watch how the events change
 - In the panel of a mind: button **Mit diesem Geist interagieren**
 - Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and the multiplier after it; click the multiplier to return to 1×), volume, new reality, my reality, overview, font −/+, help, English/Deutsch for the language, the theses, the proof and Hide UI
-- **Tab** or **I** toggles the panels and labels. You can also click **Hide UI**, then move to the top right and click **Show UI**.
-- Press **T** to open the twelve theses. Use **←** and **→** to turn the page or click a dot to jump to a specific thesis. **Space** pauses or resumes automatic page turns while the animation continues. **Esc** returns to the simulation.
-- Each thesis has its own musical motif. The thesis view has the same round controls as Afterglow: sound on/off, hold/turn pages automatically, close. Press **M** to mute or unmute.
+- **Hide UI** hides the panels and labels. **Show UI** at the top right brings them back.
+- **The theses** opens the twelve theses. **Back** and **Next** turn the page, or click a dot to jump to a specific thesis. The animation continues while you read.
+- Each thesis has its own musical motif. The thesis view has the same round controls as Afterglow: sound on/off, hold/turn pages automatically, close.
 - The interface adapts to Windows display scaling and the window size. The maximum font size depends on the available space.
 - The font is created pixel-exactly for every size with FreeType and hinting, so that it stays sharp
 
-Keyboard shortcuts exist in addition: 0 or space (pause), 1 to 4 (speed), N, D, S, B, T (theses), L (language), H, M (sound), + / - and arrow up/down.
+There are no keyboard controls. Everything works with the mouse.

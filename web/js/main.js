@@ -1,7 +1,6 @@
 // MindSim 3D: a presentation of the theory (web version).
 // Mouse-only controls: drag = rotate, mouse wheel = zoom, click = pick a reality or a mind,
 // everything else via the buttons at the bottom right and in the panels.
-// Keyboard shortcuts are available in addition: 0-4, N, D, S, B, T, A, U, L, H, M (sound), +/-, arrow up/down.
 // Parts: model.js (the rules), scene.js (the 3D view), overlay.js (labels, blue screen, glow at the edge),
 // ui.js (panels), thesesview.js (the theses and the proof).
 import { THREE, clamp, smooth, rand } from './gfx.js';
@@ -162,7 +161,6 @@ export class View {
 
   openMemory() {
     if (!this.introDone || this.proof || this.theses || this.afterglow?.open) return;
-    this.keys.clear();
     this.afterglow ??= createAfterglow(this, this.skyShader);
     this.afterglow.show();
   }
@@ -325,9 +323,11 @@ export class View {
     this.mindPulse = Math.max(0, this.mindPulse - dt);
     this.updateLightBalls(dt);
 
-    const target = this.selected ? this.selected.position : this.selectedBall != null ? this.ballPos(this.selectedBall) : new THREE.Vector3();
+    // A selected reality is the exact centre of rotation; a selected mind is only approached a little (wide screens).
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
-    this.camTarget.lerp(target.clone().multiplyScalar(narrow ? 1 : .72), Math.min(1, dt * 2));
+    const target = this.selected ? this.selected.position.clone()
+      : this.selectedBall != null ? this.ballPos(this.selectedBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
+    this.camTarget.lerp(target, Math.min(1, dt * 2));
     const cam = this.scene.camera;
     // Keep the focus in the visible area above the bottom controls on phones.
     const inset = narrow && this.introDone && !document.body.classList.contains('ui-hidden') ? this.panels.bottomInset || 0 : 0;
@@ -558,51 +558,13 @@ export class View {
     gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
     gl.addEventListener('lostpointercapture', up);
     gl.addEventListener('pointerleave', leave);
-    window.addEventListener('blur', () => { pts.clear(); leave(); this.keys.clear(); });
+    window.addEventListener('blur', () => { pts.clear(); leave(); });
     gl.addEventListener('wheel', (e) => {
       e.preventDefault();
       const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
       this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 430);
     }, { passive: false });
 
-    window.addEventListener('keydown', (e) => {
-      if (this.afterglow?.open || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key;
-      if (k === ' ' && e.target.matches?.('.sound-icon')) return;
-      if (k === 'Escape') {
-        this.closeProof(); this.thesesView.close(); this.setHelp(false);
-        document.body.classList.remove('list-open', 'ui-hidden'); return;
-      }
-      if (this.theses) {
-        if (k.startsWith('Arrow') && e.target.matches('input[type=range]')) return;
-        if (k === 'ArrowLeft') this.thesesView.show(this.thesesView.index - 1);
-        if (k === 'ArrowRight') this.thesesView.show(this.thesesView.index + 1);
-        if (k === ' ') { e.preventDefault(); if (!e.repeat) this.thesesView.toggleAuto(); }
-        if (k.toLowerCase() === 'm') this.details.toggleSound();
-        if (k.toLowerCase() === 'l') this.toggleLanguage();
-        if (k.toLowerCase() === 't') this.thesesView.close();
-        return;
-      }
-      if (k.toLowerCase() === 'a') { if (!e.repeat) this.openMemory(); return; }
-      if (k.toLowerCase() === 'u' && !this.proof && this.introDone) { if (!e.repeat) this.overview(this.zoomTarget < 200); return; }
-      if (k === 'i' || k === 'I') { if (!e.repeat) document.getElementById('hideUi').click(); return; }
-      if (k.startsWith('Arrow') && e.target.matches('input[type=range]')) return;
-      if (k === '0' || k === ' ') { this.paused = !this.paused; e.preventDefault(); }
-      else if ('1234'.includes(k) && k.length === 1) { this.speed = [0.1, 0.24, 0.6, 1.6][+k - 1]; this.paused = false; }
-      else if (k === 'b' || k === 'B') (this.proof ? this.proofView.close() : this.proofView.openView());
-      else if (k === 't' || k === 'T') this.thesesView.toggle();
-      else if (k === 'l' || k === 'L') this.toggleLanguage();
-      else if (k === 'h' || k === 'H') this.setHelp(!this.help);
-      else if (k === 'm' || k === 'M') this.details.toggleSound();
-      else if (k === '+' || k === '=' || k === ']') this.setUiScale(this.ui + 0.1);
-      else if (k === '-' || k === '/') this.setUiScale(this.ui - 0.1);
-      else if (k === 'd' || k === 'D') this.selectMine();
-      else if (k === 's' || k === 'S') this.interact();
-      else if (k === 'n' || k === 'N') this.newReality();
-      else if (k === 'ArrowUp' || k === 'ArrowDown') this.keys.add(k);
-    });
-    this.keys = new Set();
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key));
   }
 
   resize() {
@@ -619,12 +581,6 @@ export class View {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
     try {
       if (this.afterglow?.open) { this.afterglow.frame(now); return; }
-      // Arrow keys move the mindset of your own reality (during sleep it rests).
-      const you = this.mind.active.find((i) => i.isThis);
-      if (you && !you.resting) {
-        if (this.keys.has('ArrowUp')) you.mindset = clamp(you.mindset + dt * 0.6, -1, 1);
-        if (this.keys.has('ArrowDown')) you.mindset = clamp(you.mindset - dt * 0.6, -1, 1);
-      }
       this.update(dt);
       this.scene.draw();
       this.updateSceneHover();

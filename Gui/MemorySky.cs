@@ -46,43 +46,20 @@ partial class View
         audio.Play(Sfx.Echo, .83f, pan, notes[(starIndex + momentIndex) % notes.Length]);
     }
 
-    void MoveMoment(int step)
-    {
-        int next = Math.Clamp(momentIndex + step, 0, Tracks[starIndex].Events.Count-1);
-        if (momentIndex == next) return;
-        momentIndex = next;
-        Recall();
-    }
-
     void CloseMemory() { inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
 
     void MemoryInput()
     {
         if (guideOpen)
         {
-            // The info window takes the input: Esc, its button or a click beside it closes it.
-            if (Raylib.IsKeyPressed(KeyboardKey.Escape) || Raylib.IsKeyPressed(KeyboardKey.Enter)) guideOpen = false;
+            // The info window takes the input: its button or a click beside it closes it.
             if (Raylib.IsMouseButtonPressed(MouseButton.Left)) { pressStart = Mouse; pressOnUi = true; }
             return;
         }
-        if (Raylib.IsKeyPressed(KeyboardKey.Escape) || Raylib.IsKeyPressed(KeyboardKey.A))
-        {
-            CloseMemory(); return;
-        }
-        if (Raylib.IsKeyPressed(KeyboardKey.M)) ToggleSound();
-        if (Raylib.IsKeyPressed(KeyboardKey.L)) Lang.English = !Lang.English;
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             pressStart = Mouse;
             pressOnUi = true;
-        }
-        if (Raylib.IsKeyPressed(KeyboardKey.Space)) stillSky = !stillSky;
-        if (Tracks.Count > 0)
-        {
-            if (Raylib.IsKeyPressed(KeyboardKey.Up)) MoveMoment(1);
-            if (Raylib.IsKeyPressed(KeyboardKey.Down)) MoveMoment(-1);
-            if (Raylib.IsKeyPressed(KeyboardKey.Left)) SelectStar(starIndex-1);
-            if (Raylib.IsKeyPressed(KeyboardKey.Right)) SelectStar(starIndex+1);
         }
         float x = (LogicalWidth - TrackWidth)/2, y = LogicalHeight - 78;
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
@@ -196,7 +173,7 @@ partial class View
         string[] paragraphs =
         {
             L("Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.", "Here you see up to 24 recently completed realities from this session."),
-            L("Wähle einen Stern oder wechsle mit den Pfeiltasten die Realität. Ziehe am Himmel, um ihn zu drehen.", "Choose a star or use the arrow keys to change realities. Drag the sky to turn it."),
+            L("Wähle einen Stern oder wechsle mit den Pfeilknöpfen die Realität. Ziehe am Himmel, um ihn zu drehen.", "Choose a star or use the arrow buttons to change realities. Drag the sky to turn it."),
             L("Ziehe über die Spur, um Erlebnisse zu lesen. Hohe Striche stehen für tiefe Eindrücke. Gold markiert den stärksten.", "Slide along the track to read each memory. Taller marks show stronger impressions. Gold marks the strongest."),
         };
         var lines = paragraphs.Select(p => Wrap(p, 16, inner)).ToList();
@@ -320,16 +297,16 @@ partial class View
             Text(L("Wähle einen Stern und folge seiner Spur.","Choose a star and follow its trail."),36,94,15,Gray);
         // Round controls like the web's: sound, pause/play, how it works, back.
         float rx = w - 48;
-        if (RoundButton(rx, 46, Glyph.Close, L("Zurück zur Simulation · Esc", "Return to simulation · Esc"))) CloseMemory();
+        if (RoundButton(rx, 46, Glyph.Close, L("Zurück zur Simulation", "Return to simulation"))) CloseMemory();
         rx -= 54;
         if (RoundButton(rx, 46, Glyph.Info, L("So funktioniert es", "How it works"))) guideOpen = true;
         rx -= 54;
-        if (RoundButton(rx, 46, stillSky ? Glyph.Play : Glyph.Pause, stillSky ? L("Bewegung fortsetzen · Leertaste", "Resume motion · Space") : L("Bewegung anhalten · Leertaste", "Pause motion · Space"))) stillSky = !stillSky;
+        if (RoundButton(rx, 46, stillSky ? Glyph.Play : Glyph.Pause, stillSky ? L("Bewegung fortsetzen", "Resume motion") : L("Bewegung anhalten", "Pause motion"))) stillSky = !stillSky;
         rx -= 54;
-        if (RoundButton(rx, 46, audio.Muted ? Glyph.Muted : Glyph.Sound, audio.Muted ? L("Klang einschalten · M", "Unmute · M") : L("Klang ausschalten · M", "Mute · M"))) ToggleSound();
+        if (RoundButton(rx, 46, audio.Muted ? Glyph.Muted : Glyph.Sound, audio.Muted ? L("Klang einschalten", "Unmute") : L("Klang ausschalten", "Mute"))) ToggleSound();
         if (Tracks.Count == 0) return;
-        if (RoundButton(left - 57, y - 58, Glyph.Previous, L("Vorige Realität · ←", "Previous reality · ←"), false)) SelectStar(starIndex-1);
-        if (RoundButton(left + TrackWidth + 57, y - 58, Glyph.Next, L("Nächste Realität · →", "Next reality · →"), false)) SelectStar(starIndex+1);
+        if (RoundButton(left - 57, y - 58, Glyph.Previous, L("Vorige Realität", "Previous reality"), false)) SelectStar(starIndex-1);
+        if (RoundButton(left + TrackWidth + 57, y - 58, Glyph.Next, L("Nächste Realität", "Next reality"), false)) SelectStar(starIndex+1);
         var life=Tracks[starIndex]; var color=starTints[starIndex];
         Centered($"{life.Life.Reality}   ·   {life.Life.LifePath}",mid,y-116,16,Mix(color,Ivory,.48f));
         var e=life.Events[momentIndex];
