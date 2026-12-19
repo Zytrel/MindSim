@@ -38,13 +38,18 @@ export class Overlay {
   draw(dt) {
     const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
     // The labels in the scene fade with the interface (Hide UI) and under the theses and the proof.
-    const labelsOn = v.distance < 135 && v.introDone && !v.theses && !v.proof && !document.body.classList.contains('ui-hidden');
+    // The "z" of sleeping realities belong to the scene and stay when the panels are hidden.
+    const sceneOn = v.distance < 135 && v.introDone && !v.theses && !v.proof;
+    const labelsOn = sceneOn && !document.body.classList.contains('ui-hidden');
     this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
-    if (this.labelFade > 0) {
+    this.sceneFade = Math.min(1, Math.max(0, (this.sceneFade ?? 0) + (sceneOn ? dt : -dt) / 0.6));
+    if (this.labelFade > 0 || (this.sceneFade > 0 && v.sleepMarks.length)) {
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
-      const f = this.labelFade;
-      c.save(); c.globalAlpha = f * f * (3 - 2 * f);
-      c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0); this.labels(c);
+      const ease = (f) => f * f * (3 - 2 * f);
+      c.save(); c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0);
+      const { right, infront } = this.viewHelpers();
+      c.globalAlpha = ease(this.sceneFade); this.sleepZ(c, right, infront);
+      if (this.labelFade > 0) { c.globalAlpha = ease(this.labelFade); this.labels(c, right, infront); }
       c.restore();
       this.dirty = true; this.fx.style.visibility = '';
     } else if (this.dirty !== false) {
@@ -61,8 +66,9 @@ export class Overlay {
     }
   }
 
-  labels(c) {
-    const v = this.view, cam = v.scene.camera, ui = v.ui;
+  /** The camera's right-hand direction and a test whether a point is visible, i.e. not hidden by the Mind. */
+  viewHelpers() {
+    const v = this.view, cam = v.scene.camera;
     const toward = new THREE.Vector3(), look = new THREE.Vector3(); cam.getWorldDirection(look);
     // Visible only when the Mind does not stand in front of it: the signs of a reality behind the Mind must not shine through.
     const mindR = 2 * v.mindScale + (Math.sin(v.viewTime * 1.3) * 0.08 + v.mindPulse * 0.35) * v.mindScale, mind = v.wobble[0], ray = new THREE.Vector3(), off = new THREE.Vector3();
@@ -76,9 +82,19 @@ export class Overlay {
       return !(t > 0 && t < 1);
     };
     const right = new THREE.Vector3().crossVectors(look, new THREE.Vector3(0, 1, 0)).add(new THREE.Vector3(0.001, 0, 0)).normalize();
+    return { right, infront };
+  }
+
+  labels(c, right, infront) {
+    const v = this.view;
     this.details(c, right, infront);
     for (const b of v.bubbles.values()) if (b.bluescreen) this.bluescreen(c, b, right, infront);
-    // "z" of sleeping realities.
+    this.nameplates(c, right);
+  }
+
+  /** "z" of sleeping realities. */
+  sleepZ(c, right, infront) {
+    const v = this.view;
     for (const a of v.sleepMarks) {
       const b = a.sender; if (b.returning) continue;
       const r = R * b.size, t = a.t;
@@ -88,7 +104,6 @@ export class Overlay {
       const s = this.screen(p); if (!s) continue;
       c.font = `${14 + t * 12}px ${FONT}`; c.fillStyle = `rgba(170,190,255,${clamp(Math.sin(t * Math.PI) * b.sleep, 0, 1) * 0.9})`; c.textBaseline = 'top'; c.fillText('z', s.x, s.y);
     }
-    this.nameplates(c, right);
   }
 
   // As in Gui/Interface.cs, keep a caption on its current side while it fits.

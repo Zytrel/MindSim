@@ -962,6 +962,12 @@ namespace MindSim
                 {
                     // Below an open window the interface stays visible while the window fades, but takes no input.
                     inputOff = theses || proof || memoryFade > 0;
+                    if (proofFade < 1 && thesesFade < 1)
+                    {
+                        drawFade = Smooth(1 - proofFade) * Smooth(1 - thesesFade);
+                        DrawSleepMarks();
+                        drawFade = 1;
+                    }
                     if (uiFade > 0) DrawFadingInterface();
                     // "Show UI" appears softly when the mouse comes to the top right corner.
                     if (cleanView && showUiFade > 0)
@@ -1296,6 +1302,13 @@ namespace MindSim
             DrawDetails2D();
             foreach (var b in bubbles.Values)
                 if (b.Bluescreen) DrawBluescreen(b);
+            DrawNameplates();
+        }
+
+        /// <summary>The "z" belong to the scene, not to the interface: they stay when the panels are hidden.</summary>
+        void DrawSleepMarks()
+        {
+            if (distance > 135) return;
             foreach (var a in sleepMarks)
             {
                 if (a.Sender.Returning) continue;
@@ -1305,7 +1318,6 @@ namespace MindSim
                 float visible = MathF.Sin(a.T * MathF.PI) * a.Sender.Sleep;
                 Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * visible)));
             }
-            DrawNameplates();
         }
 
         /// <summary>Alien realities: even their state can only be written in their own script.</summary>
