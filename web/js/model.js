@@ -202,7 +202,6 @@ export class Reality {
 
 /** "My waking reality is only a simulation of a larger whole": the mind (der Geist). */
 export const ECHOES = [
-  { thought: txt('Ich brauche eine Säge', 'I need a saw'), outcome: txt('Das Fahrrad ist mit einem fremden Schloss abgeschlossen', 'The bike is locked with a stranger\'s lock'), good: false },
   { thought: txt('Ich stelle noch eine Tasse hin', 'I’ll set out another cup'), outcome: txt('Ein alter Freund steht vor der Tür', 'An old friend is at the door'), good: true },
   { thought: txt('Woher kenne ich diese Melodie?', 'How do I know this tune?'), outcome: txt('Die Spieluhr aus der Kindheit taucht wieder auf', 'A childhood music box turns up'), good: true },
   { thought: txt('Heute bleibe ich länger wach', 'I’ll stay up late tonight'), outcome: txt('Polarlichter über den Dächern', 'Northern lights dance above the rooftops'), good: true },
