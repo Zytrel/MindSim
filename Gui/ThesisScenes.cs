@@ -334,20 +334,20 @@ namespace MindSim
             }
         }
 
-        /// <summary>4: There is no shared clock. Every reality has its own, each running at its own, changing pace. One sleeps.</summary>
+        /// <summary>4: There is no shared clock. Every reality has its own, each running at its own, changing pace. One sleeps, and the last one runs backwards.</summary>
         void SceneClocks(Vector2 c, float u, float t, float a)
         {
-            float[] speeds = { 0.35f, 1.4f, 0.8f, 0f, 2.3f };
+            float[] speeds = { 0.35f, 1.4f, 0.8f, 0f, -2.3f }; // The last clock runs backwards.
             float r = u * 0.42f, gap = MathF.Min(u * 1.25f, r * 3f);
             for (int k = 0; k < speeds.Length; k++)
             {
                 var p = c + new Vector2((k - 2) * gap, 0);
                 float hue = 30 + k * 70;
-                // Each clock runs in its own rhythm, sometimes faster, sometimes slower.
-                float time = speeds[k] * (t + 0.6f * MathF.Sin(t * (0.7f + k * 0.3f) + k));
+                // Each clock runs in its own rhythm, sometimes faster, sometimes slower (always in its own direction).
+                float time = speeds[k] * (t + MathF.Min(0.6f, 0.9f / (0.7f + k * 0.3f)) * MathF.Sin(t * (0.7f + k * 0.3f) + k));
                 Dot(p, r, Hsv(hue, 0.4f, 0.4f, 0.25f * a));
                 Lens(p, r, hue, a);
-                Arc(p, r * 1.11f, 2, -90, -90 + 360 * ((time * .25f + k) % 1), Hsv(hue, .45f, 1, .6f * a));
+                Arc(p, r * 1.11f, 2, -90, -90 + 360 * (((time * .25f + k) % 1 + 1) % 1), Hsv(hue, .45f, 1, .6f * a));
                 for (int m = 0; m < 12; m++)
                 {
                     float ang = m * MathF.Tau / 12;

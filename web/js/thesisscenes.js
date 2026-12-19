@@ -240,16 +240,17 @@ export class ThesisScenes {
     }
   }
 
-  /** 4: There is no shared clock. Every reality has its own, each running at its own, changing pace. One sleeps. */
+  /** 4: There is no shared clock. Every reality has its own, each running at its own, changing pace. One sleeps, and the last one runs backwards. */
   clocks(c, u, t, a) {
-    const speeds = [0.35, 1.4, 0.8, 0, 2.3], r = u * 0.42, gap = Math.min(u * 1.25, r * 3);
+    const speeds = [0.35, 1.4, 0.8, 0, -2.3], // The last clock runs backwards.
+      r = u * 0.42, gap = Math.min(u * 1.25, r * 3);
     speeds.forEach((sp, k) => {
       const p = add(c, (k - 2) * gap, 0), hue = 30 + k * 70;
-      // Each clock runs in its own rhythm, sometimes faster, sometimes slower.
-      const time = sp * (t + 0.6 * Math.sin(t * (0.7 + k * 0.3) + k));
+      // Each clock runs in its own rhythm, sometimes faster, sometimes slower (always in its own direction).
+      const time = sp * (t + Math.min(0.6, 0.9 / (0.7 + k * 0.3)) * Math.sin(t * (0.7 + k * 0.3) + k));
       this.dot(p, r, hsvc(hue, 0.4, 0.4), 0.25 * a);
       this.lens(p, r, hue, a);
-      this.arc(p, r * 1.11, 2, -90, -90 + 360 * ((time * .25 + k) % 1), hsvc(hue, .45, 1), .6 * a);
+      this.arc(p, r * 1.11, 2, -90, -90 + 360 * (((time * .25 + k) % 1 + 1) % 1), hsvc(hue, .45, 1), .6 * a);
       for (let m = 0; m < 12; m++) {
         const an = (m * TAU) / 12, dx = Math.cos(an), dy = Math.sin(an);
         this.line(add(p, dx * r * 0.82, dy * r * 0.82), add(p, dx * r * 0.95, dy * r * 0.95), 1, hsvc(hue, 0.3, 1), 0.5 * a);
