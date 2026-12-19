@@ -1631,7 +1631,8 @@ namespace MindSim
                 if (focus+glow>0)
                     Raylib.DrawRectangleRounded(field, .25f, 4, Faded(Alpha(
                         Mix(new Color(30,50,73,255),new Color(28,68,87,255),focus),220/255f*MathF.Max(glow,focus))));
-                if (inside && Clicked(field)) SelectReality(b);
+                // A second click on the same reality closes its panel again (the camera stays).
+                if (inside && Clicked(field)) { if (selected == b) selected = null; else SelectReality(b); }
 
                 // Dot in the color of the mindset, then name and state.
                 zy += 3;

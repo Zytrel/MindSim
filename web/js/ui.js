@@ -261,7 +261,8 @@ export class UI {
         const l2 = el('div', 'l2'), pa = el('span', 'pa'), cy = el('span', 'cy'), l3 = el('div', 'l3'), life = el('div', 'life'), lf = el('i');
         l1.append(nm, st); l2.append(pa, cy); life.append(lf); root.append(dot, l1, l2, l3, life);
         root.setAttribute('role', 'button');
-        root.onclick = () => { document.body.classList.remove('list-open'); const b = v.bubbles.get(i); if (b && !b.returning) v.selectReality(b); };
+        // A second click on the same reality closes its panel again (the camera stays).
+        root.onclick = () => { document.body.classList.remove('list-open'); const b = v.bubbles.get(i); if (b && !b.returning) { if (v.selected === b) v.selected = null; else v.selectReality(b); } };
         root.onpointerenter = (e) => { if (e.pointerType === 'mouse') { v.hoverFromList = i; const r = root.getBoundingClientRect(); v.hoverAt = { x: r.right / v.ui + 8, y: r.top / v.ui }; } };
         root.onpointerleave = () => { if (v.hoverFromList === i) v.hoverFromList = null; };
         it = { root, dot, nm, st, pa, cy, l3, lf };
