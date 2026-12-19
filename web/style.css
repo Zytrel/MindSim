@@ -2,7 +2,7 @@
   --ui: 1;
   --dock-height: 162px;
   --gold: #ffe1be; --ivory: #ebebf5; --gray: #aaafc8; --dim: #8287a5; --blue: #8cd2ff;
-  --panel: rgba(10, 19, 37, .935); --see-through: rgba(10, 19, 37, .72); --help-see-through: rgba(10, 19, 37, .75); --aqua: #70e1de; --frame: #304764; --ink: #071223;
+  --panel: rgba(10, 19, 37, .935); --see-through: rgba(10, 19, 37, .72); --help-see-through: rgba(10, 19, 37, .90); --aqua: #70e1de; --frame: #304764; --ink: #071223;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #04050e; color: var(--ivory);

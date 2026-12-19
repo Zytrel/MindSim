@@ -102,6 +102,9 @@ namespace MindSim
         bool UiPress => pressOnUi && !inputOff;
         Camera3D camera;
         float yaw = 0.6f, pitch = 0.35f, distance = 26f, zoomTarget = 26f, mindPulse;
+        // Camera moves glide: rotation, zoom and focus follow their goals softly, without a jolt at the start or the end.
+        float yawGoal = 0.6f, pitchGoal = 0.35f, zoomSpeed;
+        Vector3 targetSpeed;
         Bubble? selected;
         Vector2 clickStart;
         // Speed: continuous and exponential. 1× is the default (two steps slower than the former "Normal").
@@ -389,8 +392,8 @@ namespace MindSim
             if (draggingCamera)
             {
                 var d = Raylib.GetMouseDelta();
-                yaw -= d.X * 0.005f; // The scene follows the mouse (and the finger in the web version).
-                pitch = Math.Clamp(pitch + d.Y * 0.005f, -1.3f, 1.3f);
+                yawGoal -= d.X * 0.005f; // The scene follows the mouse (and the finger in the web version).
+                pitchGoal = Math.Clamp(pitchGoal + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
             float wheel = help && !cleanView ? 0 : Raylib.GetMouseWheelMove();
@@ -521,7 +524,18 @@ namespace MindSim
             }
             viewTime += dt;
             UpdateIntro(dt);
-            if (IntroDone) distance = float.Lerp(distance, zoomTarget, 1 - MathF.Exp(-10 * dt));
+            if (IntroDone)
+            {
+                // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
+                float logDistance = MathF.Log(distance);
+                Glide(ref logDistance, ref zoomSpeed, MathF.Log(zoomTarget), 6f, dt);
+                distance = MathF.Exp(logDistance);
+            }
+            else zoomSpeed = 0;
+            // The rotation trails the mouse a little and comes to rest softly after letting go.
+            float follow = 1 - MathF.Exp(-11 * dt);
+            yaw += (yawGoal - yaw) * follow;
+            pitch += (pitchGoal - pitch) * follow;
             if (theses && IntroDone) UpdateTheses(dt);
             if (!proof) mind.Compute(Rate * dt);
             // New realities appear at the pace of the speed, until an equilibrium of about ten is reached.
@@ -532,7 +546,9 @@ namespace MindSim
             // A selected reality is the exact centre of rotation; a selected mind is only approached a little.
             if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
             var target = focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
-            camera.Target = Vector3.Lerp(camera.Target, target, MathF.Min(1, dt * 2));
+            var focusPoint = camera.Target;
+            Glide(ref focusPoint, ref targetSpeed, target, 3.2f, dt);
+            camera.Target = focusPoint;
             camera.Position = camera.Target + new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
 
             // Sparks from the realities: good events golden, bad ones dark red.
@@ -929,6 +945,22 @@ namespace MindSim
 
         static float Smooth(float t) => t * t * (3 - 2 * t);
 
+        /// <summary>Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time).</summary>
+        static void Glide(ref float value, ref float speed, float goal, float stiffness, float dt)
+        {
+            float away = value - goal, push = (speed + stiffness * away) * dt, fade = MathF.Exp(-stiffness * dt);
+            speed = (speed - stiffness * push) * fade;
+            value = goal + (away + push) * fade;
+        }
+
+        static void Glide(ref Vector3 value, ref Vector3 speed, Vector3 goal, float stiffness, float dt)
+        {
+            Vector3 away = value - goal, push = (speed + stiffness * away) * dt;
+            float fade = MathF.Exp(-stiffness * dt);
+            speed = (speed - stiffness * push) * fade;
+            value = goal + (away + push) * fade;
+        }
+
         static readonly Color BluescreenBlue = new(0, 90, 200, 255);
 
         /// <summary>
@@ -1243,7 +1275,7 @@ namespace MindSim
         };
 
         // The panel of the selected reality (or mind) and the help let the scene shine through.
-        const float SeeThrough = .72f, HelpSeeThrough = .75f;
+        const float SeeThrough = .72f, HelpSeeThrough = .90f;
 
         void Panel(float x, float y, float w, float h, float opacity = 239 / 255f)
         {

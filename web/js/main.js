@@ -15,6 +15,12 @@ import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
 import { Sfx } from './audio.js';
 
+/** Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time). Returns [value, speed]. */
+function glide(value, speed, goal, stiffness, dt) {
+  const away = value - goal, push = (speed + stiffness * away) * dt, fade = Math.exp(-stiffness * dt);
+  return [goal + (away + push) * fade, (speed - stiffness * push) * fade];
+}
+
 const R = 1.5;   // radius of a reality bubble
 const rnd = Math.random;
 
@@ -54,6 +60,8 @@ export class View {
     this.help = false; this.ui = 1;
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
+    // Camera moves glide: rotation, zoom and focus follow their goals softly, without a jolt at the start or the end.
+    this.yawGoal = this.yaw; this.pitchGoal = this.pitch; this.zoomSpeed = 0; this.targetSpeed = new THREE.Vector3();
     this.selected = null; this.selectedBall = null;
     // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
     this.focusBubble = null; this.focusBall = null;
@@ -329,7 +337,15 @@ export class View {
   update(dt) {
     this.viewTime += dt;
     this.updateIntro(dt);
-    if (this.introDone) this.distance += (this.zoomTarget - this.distance) * (1 - Math.exp(-10 * dt));
+    if (this.introDone) {
+      // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
+      const [logDistance, speed] = glide(Math.log(this.distance), this.zoomSpeed, Math.log(this.zoomTarget), 6, dt);
+      this.distance = Math.exp(logDistance); this.zoomSpeed = speed;
+    } else this.zoomSpeed = 0;
+    // The rotation trails the finger or mouse a little and comes to rest softly after letting go.
+    const follow = 1 - Math.exp(-11 * dt);
+    this.yaw += (this.yawGoal - this.yaw) * follow;
+    this.pitch += (this.pitchGoal - this.pitch) * follow;
     this.thesesView.time !== undefined && this.thesesView.update(dt);
     if (!this.proof) this.mind.compute(this.rate * dt);
     // New realities appear at the pace of the speed, until about ten are there.
@@ -342,11 +358,11 @@ export class View {
     if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
     const target = this.focusBubble ? this.focusBubble.position.clone()
       : this.focusBall != null ? this.ballPos(this.focusBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
-    this.camTarget.lerp(target, Math.min(1, dt * 2));
+    for (const axis of ['x', 'y', 'z']) [this.camTarget[axis], this.targetSpeed[axis]] = glide(this.camTarget[axis], this.targetSpeed[axis], target[axis], 3.2, dt);
     const cam = this.scene.camera;
     // Keep the focus in the visible area above the bottom controls on phones.
     const inset = narrow && this.introDone && !document.body.classList.contains('ui-hidden') ? this.panels.bottomInset || 0 : 0;
-    this.offsetY = (this.offsetY || 0) + (inset / 2 - (this.offsetY || 0)) * (1 - Math.exp(-9 * dt));
+    [this.offsetY, this.offsetSpeed] = glide(this.offsetY || 0, this.offsetSpeed || 0, inset / 2, 6, dt);
     if (this.offsetY > .5) cam.setViewOffset(innerWidth, innerHeight, 0, this.offsetY, innerWidth, innerHeight);
     else if (cam.view?.enabled) cam.clearViewOffset();
     cam.position.set(Math.cos(this.pitch) * Math.sin(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch) * Math.cos(this.yaw)).multiplyScalar(this.distance).add(this.camTarget);
@@ -591,7 +607,7 @@ export class View {
       const p = pts.get(e.pointerId);
       if (!p) return remember(e);
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-      if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yaw -= dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
+      if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yawGoal -= dx * 0.005; this.pitchGoal = clamp(this.pitchGoal + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
       else if (pts.size === 2) {
         const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
         this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 430); pinch = d;

@@ -23,13 +23,16 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 
 Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in [`Gui/README.de.md`](Gui/README.de.md).
 
-## Download
+## Plattformen und Download
 
-Der Windows-Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha4**.
+MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung:
+
+- **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha4**.
+- **Web (Browser):** [`web/MindSim.html`](web/MindSim.html) ist eine einzelne Datei, die in jedem aktuellen Browser läuft, unter Windows, macOS, Linux, auf Tablets und Handys. Herunterladen und per Doppelklick öffnen, ohne Installation, Server oder Internet (siehe [Web-Version](#web-version)).
 
 ## Bedienung
 
-Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht.
+Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 

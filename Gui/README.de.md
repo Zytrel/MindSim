@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-Die Thesen als 3D-Szene. Gebaut mit [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), läuft unter Windows, Linux und macOS.
+Die Thesen als 3D-Szene. Gebaut mit [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), läuft unter Windows, Linux und macOS. Dieselbe Simulation läuft auch im Browser, siehe [`web/`](../web/MindSim.html) und die [Haupt-README](../README.de.md#plattformen-und-download).
 
 Quelldateien: `Program.cs` (Ansicht, Eingabe, Zeichnen), `Intro.cs` (die Supernova am Anfang und die Ankunft der Geister), `Theses.cs` (die Thesen im Vollbild), `ThesisScenes.cs` (ein bewegtes Bild zu jeder These), `Details.cs` (kleine Details, was in den Realitäten los ist), `Synth.cs` und `Audio.cs` (die Klänge, berechnet ohne Sounddateien), `EdgeGlow.cs` (das Wabern am Rand), `Model.cs` (das Simulationsmodell), `LifePaths.cs` (Lebenspfade und ihre Ereignisse), `Language.cs` (Deutsch/Englisch und die Schrift der fremdartigen Realitäten), `Typography.cs` (scharfe Schrift mit FreeType).
 
