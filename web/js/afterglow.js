@@ -110,7 +110,8 @@ function resize(){
  for(const f of fields)f.uniforms.scale.value=unit*dpr*40;
  for(const f of fogs)f.uniforms.scale.value=unit*dpr*40/HAZE;
  haze.setSize(Math.ceil(w*dpr/HAZE),Math.ceil(h*dpr/HAZE));
- if($('words').textContent)$('words').classList.toggle('long',$('words').textContent.length>(w<680?44:68));
+ if(quoteText)$('words').classList.toggle('long',isLong(quoteText));
+ fitQuotes();
 }
 addEventListener('resize',()=>{if(dialog.open)resize()});
 
@@ -138,102 +139,149 @@ function advance(dt){
 // The incoming selection is interactive immediately. Only the outgoing
 // caption and ticks are copied, never controls or their event handlers.
 let previous=null, mix=1, duration=.46, opening=false;
-const copies=new Map(), transitions=new WeakMap();
-function beginChange(star,j,animate){
+const fading=new Map(), transitions=new WeakMap();
+const QUOTE_FADE=600;   // like a page turn in the theses: the old text fades out while the new one builds up
+// The outgoing copy sits in the same parent at the same layout place, so it follows the lift of the caption.
+function fadeAway(id,el,ms,moveRun){
+  const parent=el.offsetParent;
+  if(!parent)return;
+  // Several quick changes in a row: older copies leave faster, so the text never piles up.
+  for(const old of fading.get(id)??[])old.updatePlaybackRate(3);
+  const alpha=Number(getComputedStyle(el).opacity);
+  const copy=el.cloneNode(!moveRun);
+  if(moveRun)copy.append(...el.childNodes);
+  copy.removeAttribute('id');copy.removeAttribute('aria-live');copy.setAttribute('aria-hidden','true');
+  copy.classList.add('past-'+id);
+  Object.assign(copy.style,{position:'absolute',margin:'0',left:el.offsetLeft+'px',top:el.offsetTop+'px',
+    width:el.offsetWidth+'px',height:el.offsetHeight+'px',pointerEvents:'none'});
+  copy.style.setProperty('--accent',getComputedStyle(el).getPropertyValue('--accent'));
+  parent.append(copy);
+  const out=copy.animate([{opacity:alpha},{opacity:0}],{duration:ms,easing:'ease-in-out',fill:'forwards'});
+  const list=fading.get(id)??[];list.push(out);fading.set(id,list);
+  out.onfinish=()=>{copy.remove();list.splice(list.indexOf(out),1)};
+}
+function beginChange(star,j){
   const changing=selected!==star;
   if(opening || reduced || (!changing && j===eventIndex))return ()=>{};
-  duration=changing ? .6 : animate ? .44 : .16;
+  duration=changing ? .6 : .44;
   if(!previous || mix>=.5){
     previous={star:selected,index:eventIndex,age:stopped?1:age};
     mix=0;
   }
   if(previous.star===star && previous.index===j){previous=null;mix=1}
   const keys=changing?['who','words','ticks','mark','cycle']:['words','cycle'];
-  const elements=keys.map(id=>{
-    const el=$(id), box=el.getBoundingClientRect(), style=getComputedStyle(el);
-    const alpha=Number(style.opacity);
-    const keep=copies.get(id);
-    if(keep && alpha<.5)return {el,alpha};
-    keep?.remove();
-    // A clone loses running letter animations. Move the original run into
-    // the outgoing layer once the new text has taken its place.
-    const run=id==='words' ? Array.from(el.childNodes) : null;
-    const copy=el.cloneNode(!run);
-    copy.removeAttribute('id');
-    copy.removeAttribute('aria-live');
-    copy.setAttribute('aria-hidden','true');
-    copy.classList.add('past-'+id);
-    Object.assign(copy.style,{position:'fixed',margin:'0',inset:'auto',left:box.left+'px',top:box.top+'px',
-      width:box.width+'px',height:box.height+'px',transform:'none',pointerEvents:'none',transition:'none'});
-    copy.style.setProperty('--accent',style.getPropertyValue('--accent'));
-    root.append(copy);
-    copies.set(id,copy);
-    // Give letters a shorter overlap than the paths and ticks.
-    const text=id==='words' || id==='who' || id==='cycle';
-    const out=copy.animate([{opacity:alpha},{opacity:0}],{duration:duration*(text?570:1000),easing:'ease-in-out',fill:'forwards'});
-    out.onfinish=()=>{copy.remove();if(copies.get(id)===copy)copies.delete(id)};
-    return {el,alpha:0,run,copy};
-  });
-  const titleY=$('who').getBoundingClientRect().top;
+  for(const id of keys)fadeAway(id,$(id),id==='words'?QUOTE_FADE:duration*1000,id==='words');
   return ()=>{
-    for(const {el,alpha,run,copy} of elements){
-      if(run)copy.append(...run);
+    for(const id of keys){
+      if(id==='words')continue;   // the quote builds up letter by letter (see letters below)
+      const el=$(id);
       transitions.get(el)?.cancel();
-      const text=el.id==='words' || el.id==='who' || el.id==='cycle';
-      const effect=el.animate([{opacity:alpha},{opacity:1}],{
-        duration:duration*(text?610:1000),delay:text && !alpha?duration*390:0,fill:'backwards',easing:'ease-in-out'
-      });
-      transitions.set(el,effect);
-    }
-    if(!changing){
-      const title=$('who'), offset=titleY-title.getBoundingClientRect().top;
-      if(Math.abs(offset)>.5)title.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:260,easing:'ease-out'});
+      transitions.set(el,el.animate([{opacity:0},{opacity:1}],{duration:(id==='cycle'&&!changing?.3:duration)*1000,fill:'backwards',easing:'ease-in-out'}));
     }
   };
 }
 
-// The same two faint echoes as the thesis lettering, at the smaller scale
-// of the quote. Keep the text selectable by assistive technology as one line.
-function writeQuote(words,text,animate) {
-  if(!animate || reduced) {
-    words.textContent=text;
+// The quote builds up like the lettering of the theses: every letter comes out of a
+// scattered place with two faint ghosts (superposition) and settles. Driven from frame().
+let quoteText='', quoteClock=0;
+const runs=[];
+const isLong=text=>text.length>(w<680?44:68);
+function writeQuote(words,text) {
+  quoteText=text;
+  const line=document.createElement('span');line.className='q';
+  if(reduced) {
+    line.textContent=text;
+    words.replaceChildren(line);
     return;
   }
-  const run=document.createDocumentFragment();
+  const letters=[];
   let index=0;
   for(const word of text.split(/(\s+)/)){
-    if(!word.trim()){run.append(word);continue}
+    if(!word.trim()){line.append(word);continue}
     const group=document.createElement('span');
     for(const letter of word){
-      const ch=document.createElement('span'), k=index++;
+      const ch=document.createElement('span');
       ch.textContent=letter;
-      const x=(thash(k,1)-.5)*22, y=(thash(k,2)-.5)*17;
-      ch.animate([
-        {opacity:.08,transform:'translate('+x+'px,'+y+'px)',textShadow:'4px -3px 1px #78c8ff90,-4px 2px 1px #c88cff80'},
-        {opacity:.93,transform:'translate('+(x*.055)+'px,'+(y*.055)+'px)',textShadow:'1px -1px 2px #78c8ff45,0 0 7px var(--accent)',offset:.74},
-        {opacity:1,transform:'none',textShadow:'0 2px 14px #020512'}
-      ],{delay:85+Math.min(190,k*3.1),duration:520,fill:'backwards',easing:'ease-in-out'});
+      letters.push(ch);
       group.append(ch);
     }
-    run.append(group);
+    line.append(group);
   }
-  words.replaceChildren(run);
+  words.replaceChildren(line);
+  const run={letters,born:quoteClock,scale:parseFloat(getComputedStyle(words).fontSize)/30};
+  runs.push(run);
+  shapeLetters(run);
+}
+function shapeLetters(run){
+  const a=quoteClock-run.born, k=run.scale;
+  let done=true;
+  for(const [g,ch] of run.letters.entries()){
+    const start=.12+g*.005;
+    const shown=clamp((a-start+.5)/.5,0,1), u=smooth(clamp((a-start)/.9,0,1));
+    if(u>=1){
+      if(ch.style.transform)ch.style.transform=ch.style.color=ch.style.textShadow='';
+      continue;
+    }
+    done=false;
+    const sx=(thash(g,1)-.5)*90*k, sy=(thash(g,2)-.5)*90*k, s2x=(thash(g,3)-.5)*70*k, s2y=(thash(g,4)-.5)*70*k;
+    const spread=.55*(1-u);
+    const x=sx*spread+Math.sin(quoteClock*5+g)*6*k*(1-u), y=sy*spread+Math.cos(quoteClock*4.3+g*1.7)*6*k*(1-u);
+    const ink=(.25+.75*u)*shown, ghosts=.3*shown*(1-u);
+    ch.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
+    ch.style.color='rgba(249,245,238,'+ink.toFixed(3)+')';
+    ch.style.textShadow=(s2x*spread-x).toFixed(1)+'px '+(s2y*spread-y).toFixed(1)+'px 0 rgba(120,200,255,'+ghosts.toFixed(3)+'),'+
+      (-.6*sx*spread-x).toFixed(1)+'px '+(-.6*sy*spread-y).toFixed(1)+'px 0 rgba(200,140,255,'+(ghosts*.8).toFixed(3)+'),'+
+      '0 2px 14px rgba(2,5,18,'+ink.toFixed(3)+')';
+  }
+  return done;
+}
+// The quote box keeps the height of the longest quote, so sliding along the track never moves the lines.
+let measure=null;
+function fitQuotes(){
+  const words=$('words');
+  if(!dialog.open || !archive.length || !words.offsetParent)return;
+  measure??=Object.assign(document.createElement('div'),{className:'past-words'});
+  measure.style.cssText='position:absolute;visibility:hidden;height:auto;left:0;top:0;margin:0';
+  measure.style.width=words.clientWidth+'px';
+  const line=document.createElement('span');line.className='q';
+  measure.replaceChildren(line);words.offsetParent.append(measure);
+  const seen=new Set();let tallest=0;
+  for(const life of archive)for(const e of life.events){
+    const text=L('„','“')+str(e.text)+L('“','”');
+    if(seen.has(text))continue;
+    seen.add(text);
+    measure.classList.toggle('long',isLong(text));
+    line.textContent=text;
+    tallest=Math.max(tallest,line.offsetHeight);
+  }
+  measure.remove();
+  words.style.height=Math.ceil(tallest+2)+'px';
+}
+
+// The marker on the track glides to its moment like a damped spring, also after a click.
+let markAt=0,markVelocity=0,markGoal=0;
+function glideMark(dt){
+  const x=markAt-markGoal, v=markVelocity, W=17, e=Math.exp(-W*dt), c=v+W*x;
+  markAt=markGoal+(x+c*dt)*e;markVelocity=(v-W*c*dt)*e;
+  if(Math.abs(markAt-markGoal)<1e-4 && Math.abs(markVelocity)<1e-3){markAt=markGoal;markVelocity=0}
+  $('mark').style.left=100*markAt+'%';
 }
 
 function moment(j,animate=true,switching=false){
- const finish=switching?null:beginChange(selected,j,animate);
+ const finish=switching?null:beginChange(selected,j);
  const life=archive[selected];if(!life)return;
  const newQuote=opening || switching || eventIndex!==j;
  eventIndex=j;
  const event=life.events[j],text=str(event.text);
  const words=$('words');
- if(newQuote)writeQuote(words,L('„','“')+text+L('“','”'),animate);
- words.classList.toggle('long',text.length>(w<680?42:66));
+ const quote=L('„','“')+text+L('“','”');
+ if(newQuote){words.classList.toggle('long',isLong(quote));writeQuote(words,quote);}
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
  $('seek').value=j;$('seek').setAttribute('aria-valuetext',L('Zyklus ','Cycle ')+event.time+' · '+text);
- $('mark').style.left=100*j/Math.max(1,life.events.length-1)+'%';
+ markGoal=j/Math.max(1,life.events.length-1);
+ if(switching||opening||reduced){markAt=markGoal;markVelocity=0;glideMark(0)}
  for(const [k,tick] of Array.from($('ticks').children).entries())tick.classList.toggle('now',k===j);
  age=animate?0:1;
  finish?.();
@@ -245,7 +293,7 @@ function choose(index){
  playMemories(false);
  const destination=(index+nodes.length)%nodes.length;
  const switching=destination!==selected;
- const finish=switching?beginChange(destination,archive[destination].peak,true):null;
+ const finish=switching?beginChange(destination,archive[destination].peak):null;
  $('track').classList.add('switching');
  selected=destination;
  const life=archive[selected];
@@ -259,9 +307,12 @@ function choose(index){
   if(j===life.peak)tick.className='peak';
   $('ticks').append(tick);
  });
+ // The cycle counter keeps the width of its longest value, so the buttons beside it stand still.
+ const cycle=$('cycle');cycle.style.minWidth='';
+ cycle.textContent=L('Zyklus ','Cycle ')+life.subjectiveTime+L(' von ',' of ')+life.subjectiveTime;
+ cycle.style.minWidth=Math.ceil(cycle.getBoundingClientRect().width+1)+'px';
  moment(life.peak,true,switching);
  finish?.();
- void $('mark').offsetWidth;
  $('track').classList.remove('switching');
  audio.signature(life.voice,0,true);
 }
@@ -428,6 +479,9 @@ function drawThread(star,index,clock,weight){
 
 function frame(now){
  const dt=clamp((now-last)/1000,0,.09);last=now;
+ quoteClock+=dt;
+ for(let i=runs.length-1;i>=0;i--)if(shapeLetters(runs[i]) || !runs[i].letters[0]?.isConnected)runs.splice(i,1);
+ glideMark(dt);
  if(!stopped&&!$('guide').open){t+=dt;age+=dt;}
  advance(dt);
  constellation.step(dt);

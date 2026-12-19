@@ -56,33 +56,59 @@ partial class View
     float lastAge, priorAge, memoryMix=1, mixDuration=.48f, peakGlow;
     readonly float[] starHover = new float[24];
 
+    // The caption crossfades like a page turn in the theses: the old text fades out (0.6 s)
+    // while the new one builds up letter by letter. Separate from the sky's crossfade.
+    int quoteStar=-1, quoteMoment;
+    float quoteFade;
+    // The marker on the track glides to its moment like a damped spring, also after a click.
+    float markAt, markVelocity;
+
     void StepSelection(float dt)
     {
         if (Tracks.Count==0) return;
         quoteAge+=dt;
         priorQuoteAge+=dt;
+        quoteFade=Max(0,quoteFade-dt/.6f);
+        if (quoteFade<=0) quoteStar=-1;
         if (starIndex!=shownStar || momentIndex!=shownMoment)
         {
+            // Quick changes in a row keep only the more visible of the two texts as the outgoing one.
+            if (shownStar>=0 && (quoteStar<0 || Ramp(quoteAge/.6f)>=Smooth(quoteFade)))
+            {
+                quoteStar=shownStar;
+                quoteMoment=shownMoment;
+                priorQuoteAge=quoteAge;
+                quoteFade=1;
+            }
             // Preserve the more visible layer if another click interrupts the fade.
             if (memoryMix>=.5f || priorStar<0)
             {
                 priorStar=shownStar;
                 priorMoment=shownMoment;
                 priorAge=lastAge;
-                priorQuoteAge=quoteAge;
                 memoryMix=0;
             }
+            bool switched=shownStar!=starIndex;
             shownStar=starIndex;
             shownMoment=momentIndex;
-            quoteAge=scrubbing ? 1 : 0;
-            mixDuration=priorStar!=shownStar ? .6f : scrubbing ? .16f : .44f;
+            quoteAge=0;
+            if (switched) { markAt=MarkGoal; markVelocity=0; }
+            mixDuration=priorStar!=shownStar ? .6f : .44f;
             if (priorStar<0 || (priorStar==shownStar && priorMoment==shownMoment)) memoryMix=1;
+        }
+        {
+            const float W=17;
+            float x=markAt-MarkGoal, v=markVelocity, e=Exp(-W*dt), c=v+W*x;
+            markAt=MarkGoal+(x+c*dt)*e;
+            markVelocity=(v-W*c*dt)*e;
         }
         memoryMix=Min(1,memoryMix+dt/mixDuration);
         if (memoryMix>=1) priorStar=-1;
         lastAge=stillSky || scrubbing ? 1 : echoAge;
         peakGlow=Approach(peakGlow,momentIndex==Tracks[starIndex].Peak,dt/.22f);
     }
+
+    float MarkGoal => (float)shownMoment/Max(1,Tracks[shownStar].Events.Count-1);
 
     float StarWeight(int index)
     {
@@ -95,7 +121,8 @@ partial class View
     {
         inMemory = true; guideOpen = false; guideFade = 0;
         pressOnUi = draggingCamera = spinning = scrubbing = false;
-        shownStar=priorStar=-1;
+        shownStar=priorStar=quoteStar=-1;
+        quoteFade=0;
         previewAlpha=0;
         previewShape=null;
         preview.Clear();
@@ -417,34 +444,43 @@ partial class View
     // Apply each offset to the final, pixel-snapped origin. Measuring letters
     // separately loses pair kerning and FreeType's hinting corrections.
     float quoteAge, priorQuoteAge;
-    void MemoryQuote(string line,float mid,float y,int size,float weight,ref int index,float age,Color tint)
+    void MemoryQuote(string line,float mid,float y,int size,float weight,ref int index,float age)
     {
         if (weight<=0) return;
         var font=GlyphSetFor(Pixel(size));
-        if (age>=.8f || settled || font==null)
+        if (age>=2.4f || settled || font==null)
         {
             Centered(line,mid,y,size,Alpha(Ivory,weight));
             return;
         }
         Span<int> origins=stackalloc int[line.Length];
         int width=font.Width(line,origins), j=0;
-        float start=Round((mid-width/ui*.5f)*ui);
+        float start=Round((mid-width/ui*.5f)*ui), k=size/30f;
         foreach(var rune in line.EnumerateRunes())
         {
             float x=(start+origins[j++])/ui;
             if(rune.Value!=' ')
             {
+                // Like the lettering of the theses: each letter comes from a scattered place
+                // with two faint ghosts (superposition) and settles.
                 string glyph=rune.ToString();
-                int k=index++;
-                float u=Ramp((age-.085f-Min(.19f,k*.0031f))/.52f);
-                var d=new Vector2((Hash(k,1)-.5f)*22,(Hash(k,2)-.5f)*17)*(1-u);
-                float ink=weight*(.08f+.92f*u);
-                if (u<.95f)
+                int g=index++;
+                float begin=.12f+g*.005f;
+                float shown=Math.Clamp((age-begin+.5f)/.5f,0,1);
+                if (shown<=0) continue;
+                float u=Ramp((age-begin)/.9f);
+                if (u>=1) { Text(glyph,x,y,size,Alpha(Ivory,weight)); continue; }
+                var scatter=new Vector2(Hash(g,1)-.5f,Hash(g,2)-.5f)*90*k;
+                var scatter2=new Vector2(Hash(g,3)-.5f,Hash(g,4)-.5f)*70*k;
+                float spread=.55f*(1-u);
+                var wobble=new Vector2(Sin(age*5+g),Cos(age*4.3f+g*1.7f))*6*k*(1-u);
+                float ghosts=.3f*shown*(1-u)*weight;
+                if (ghosts>.01f)
                 {
-                    Text(glyph,x-d.X*.6f,y-d.Y*.6f,size,Alpha(new Color(120,200,255,255),ink*(1-u)*.55f));
-                    Text(glyph,x+d.Y*.65f,y-d.X*.5f,size,Alpha(new Color(200,140,255,255),ink*(1-u)*.42f));
+                    Text(glyph,x+scatter2.X*spread,y+scatter2.Y*spread,size,Alpha(new Color(120,200,255,255),ghosts));
+                    Text(glyph,x-scatter.X*.6f*spread,y-scatter.Y*.6f*spread,size,Alpha(new Color(200,140,255,255),ghosts*.8f));
                 }
-                Text(glyph,x+d.X,y+d.Y,size,Alpha(Mix(Ivory,tint,.38f*Sin(PI*u)),ink));
+                Text(glyph,x+scatter.X*spread+wobble.X,y+scatter.Y*spread+wobble.Y,size,Alpha(Ivory,(.25f+.75f*u)*shown*weight));
             }
         }
     }
@@ -478,31 +514,34 @@ partial class View
         var life=Tracks[starIndex]; var color=starTints[starIndex];
         float X(int i) => left + TrackWidth*i/Max(1,life.Events.Count-1);
         // Both the title and the quote keep their own line breaks during a handover.
-        void CaptionAt(int index,int moment,float weight)
+        void CaptionAt(int index,int moment,float weight,float age,float title,float count)
         {
-            if (weight<=0 && priorStar!=shownStar) return;
             var track=Tracks[index];
             var e=track.Events[moment];
             string quote=L($"„{e.Text}“",$"“{e.Text}”");
             int size=TextWidth(quote,26)>TrackWidth ? 19 : 26;
             var lines=Wrap(quote,size,TrackWidth,3);
-            float titleWeight=priorStar==shownStar ? 1 : weight;
-            if (index!=priorStar || priorStar!=shownStar || moment==shownMoment)
-                Centered($"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(Mix(starTints[index],Ivory,.48f),titleWeight));
+            if (title>0)
+                Centered($"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(Mix(starTints[index],Ivory,.48f),title));
             int glyph=0;
             for(int j=0;j<lines.Count;j++)
             {
                 float row=y-60-lift+(j-lines.Count*.5f)*(size+4);
-                bool incoming=index==shownStar && moment==shownMoment;
-                MemoryQuote(lines[j],mid,row,size,weight,ref glyph,incoming?quoteAge:priorQuoteAge,starTints[index]);
+                MemoryQuote(lines[j],mid,row,size,weight,ref glyph,age);
             }
             string cycle=L($"Zyklus {e.Time} von {track.Life.SubjectiveTime}",$"Cycle {e.Time} of {track.Life.SubjectiveTime}");
-            Centered(cycle,mid-151,y+32,15,Alpha(Gray,weight));
+            if (count>0) Centered(cycle,mid-151,y+32,15,Alpha(Gray,count));
         }
         float mix=Smooth(memoryMix);
-        // Reduce the overlap of text without interrupting the sky crossfade.
-        if (priorStar>=0) CaptionAt(priorStar,priorMoment,1-Ramp(memoryMix/.57f));
-        CaptionAt(shownStar,shownMoment,Ramp((memoryMix-.39f)/.61f));
+        bool newStar=quoteStar>=0 && quoteStar!=shownStar;
+        if (quoteStar>=0)
+        {
+            float fade=Smooth(quoteFade);
+            CaptionAt(quoteStar,quoteMoment,fade,priorQuoteAge,newStar ? fade : 0,fade);
+        }
+        // The quote builds up by itself; the title fades in only with a new reality, the cycle count always.
+        CaptionAt(shownStar,shownMoment,1,quoteAge,newStar ? Ramp(quoteAge/.6f) : 1,
+            quoteStar>=0 ? Ramp(quoteAge/(newStar ? .6f : .3f)) : 1);
         if (hoverTrack)
         {
             pointerHand=true;
@@ -530,8 +569,7 @@ partial class View
                 var shade=track.Peak==j ? Bands[0] : starTints[index];
                 Line(new(At(j),y-peak),new(At(j),y+peak),2,Alpha(shade,opacity*(track.Peak==j || j==moment ? 1 : .6f)));
             }
-            float marker=At(moment);
-            if (priorStar==shownStar && !scrubbing) marker=float.Lerp(At(priorMoment),marker,mix);
+            float marker=index==shownStar ? left+TrackWidth*markAt : At(moment);
             Dot(new(marker,y),4,Alpha(Ivory,opacity));
             Ring(new(marker,y),8,1,Alpha(Ivory,opacity));
         }
