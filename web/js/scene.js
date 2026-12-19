@@ -58,6 +58,8 @@ class SpherePool {
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const FLOW = { direction: new THREE.Vector3(), target: new THREE.Vector3(), cross1: new THREE.Vector3(), cross2: new THREE.Vector3(), pos: new THREE.Vector3(), old: new THREE.Vector3() };
 const RING = { q: new THREE.Quaternion(), turn: new THREE.Quaternion(), axis: new THREE.Vector3(), p: new THREE.Vector3(), o: new THREE.Vector3() };
 
 const brighten = ([r, g, b], f) => [Math.min(1, r * f), Math.min(1, g * f), Math.min(1, b * f)];
@@ -190,8 +192,8 @@ export class Scene {
     // Feedback stream before falling asleep.
     for (const f of v.returnFlows) {
       if (f.sender.returning) continue;
-      const pos = this.flowPlace(f, f.t), vis = Math.min(1, Math.min(f.t * 8, (1 - f.t) * 6)), c = hsv(f.hue, 0.5, 1);
-      const old = this.flowPlace(f, f.t - 0.05);
+      const pos = this.flowPlace(f, f.t, FLOW.pos), vis = Math.min(1, Math.min(f.t * 8, (1 - f.t) * 6)), c = hsv(f.hue, 0.5, 1);
+      const old = this.flowPlace(f, f.t - 0.05, FLOW.old);
       ln.add(old.x, old.y, old.z, pos.x, pos.y, pos.z, c[0], c[1], c[2], 0.25 * vis);
       dots.add(pos.x, pos.y, pos.z, 0.12, c[0], c[1], c[2], 0.65 * vis);
       ad.add(pos.x, pos.y, pos.z, 0.26, c[0], c[1], c[2], 0.5 * vis);
@@ -349,16 +351,18 @@ export class Scene {
     }
   }
 
-  flowPlace(f, t) {
+  /** Where a light point of the feedback stream is at time t (written into out, no new vectors per frame). */
+  flowPlace(f, t, out) {
     const a = f.sender.position;
-    if (a.lengthSq() < 0.01) return a.clone();
-    const direction = a.clone().negate().normalize();
-    const start = a.clone().addScaledVector(direction, R * f.sender.size * 0.9);
-    const target = direction.clone().multiplyScalar(-2.3);
-    const cross1 = new THREE.Vector3().crossVectors(direction, new THREE.Vector3(0, 1, 0)).add(new THREE.Vector3(0.001, 0, 0)).normalize();
-    const cross2 = new THREE.Vector3().crossVectors(direction, cross1);
+    if (a.lengthSq() < 0.01) return out.copy(a);
+    const { direction, target, cross1, cross2 } = FLOW;
+    direction.copy(a).negate().normalize();
+    target.copy(direction).multiplyScalar(-2.3);
+    cross1.crossVectors(direction, Y_AXIS); cross1.x += 0.001; cross1.normalize();
+    cross2.crossVectors(direction, cross1);
     const u = clamp(t, 0, 1), w = Math.sin(u * Math.PI) * 0.35, phi = f.rotation + u * 9;
-    return start.lerp(target, u).addScaledVector(cross1, Math.cos(phi) * w).addScaledVector(cross2, Math.sin(phi) * w);
+    return out.copy(a).addScaledVector(direction, R * f.sender.size * 0.9).lerp(target, u)
+      .addScaledVector(cross1, Math.cos(phi) * w).addScaledVector(cross2, Math.sin(phi) * w);
   }
 
   drawMindRays(center, radius, strength) {
@@ -435,11 +439,11 @@ export class Scene {
         if (grow <= 0) continue;
         const angle = t * (.12 + m * .03) + m * 1.7 - 1.2 * (1 - grow), d = (3 + m * .6) * (.3 + .7 * grow);
         let x = pos.x + Math.cos(angle) * d, y = pos.y + Math.sin(angle + i) * d * .38, z = pos.z + Math.sin(angle) * d;
-        this.dots.add(x, y, z, .22 * (.4 + .6 * grow), ...light, .95 * grow);
-        this.additiveDots.add(x, y, z, 1.12 * (.6 + .4 * grow), ...color, .7 * grow);
+        this.dots.add(x, y, z, .22 * (.4 + .6 * grow), light[0], light[1], light[2], .95 * grow);
+        this.additiveDots.add(x, y, z, 1.12 * (.6 + .4 * grow), color[0], color[1], color[2], .7 * grow);
         for (let k = 1; k <= 7; k++) {
           const a = angle - k * .044, nx = pos.x + Math.cos(a) * d, ny = pos.y + Math.sin(a + i) * d * .38, nz = pos.z + Math.sin(a) * d;
-          this.additiveLines.add(x, y, z, nx, ny, nz, ...color, .38 * (1 - k / 8) * grow);
+          this.additiveLines.add(x, y, z, nx, ny, nz, color[0], color[1], color[2], .38 * (1 - k / 8) * grow);
           x = nx; y = ny; z = nz;
         }
       }

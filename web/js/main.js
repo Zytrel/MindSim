@@ -397,10 +397,17 @@ export class View {
     this.mindPulse = Math.max(0, this.mindPulse - dt);
     this.updateLightBalls(dt);
 
+    // Sparks from the realities: good events golden, bad ones dark red.
+    while (this.mind.log.length > this.readCount) this.happening(this.mind.log[this.readCount++]);
+    if (this.readCount > 150) { this.mind.log.splice(0, 50); this.readCount -= 50; }
+
+    for (const b of [...this.bubbles.values()]) this.updateBubble(b, dt);
+
+    // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
     // A selected reality is the exact centre of rotation; a selected mind is only approached a little (wide screens).
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
     if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
-    const target = this.tourTime ? this.tourTarget : this.focusBubble ? this.focusBubble.position.clone()
+    const target = this.tourTime ? this.tourGoal() : this.focusBubble ? this.focusBubble.position.clone()
       : this.focusBall != null ? this.ballPos(this.focusBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
     for (const axis of ['x', 'y', 'z']) [this.camTarget[axis], this.targetSpeed[axis]] = glide(this.camTarget[axis], this.targetSpeed[axis], target[axis], 3.2, dt);
     const cam = this.scene.camera;
@@ -412,12 +419,6 @@ export class View {
     cam.position.set(Math.cos(this.pitch) * Math.sin(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch) * Math.cos(this.yaw)).multiplyScalar(this.distance).add(this.camTarget);
     cam.lookAt(this.camTarget);
     cam.updateMatrixWorld();
-
-    // Sparks from the realities: good events golden, bad ones dark red.
-    while (this.mind.log.length > this.readCount) this.happening(this.mind.log[this.readCount++]);
-    if (this.readCount > 150) { this.mind.log.splice(0, 50); this.readCount -= 50; }
-
-    for (const b of [...this.bubbles.values()]) this.updateBubble(b, dt);
 
     this.sparks = this.sparks.filter((f) => { f.life -= dt; f.pos.addScaledVector(f.velocity, dt); f.velocity.multiplyScalar(Math.max(0, 1 - dt * 1.5)); return f.life > 0; });
     this.pulses = this.pulses.filter((p) => (p.t += dt * 2.2) < 1);
@@ -645,13 +646,15 @@ export class View {
     this.manualTour = false;
   }
 
-  beginVisit(index) {
+  beginVisit(index, from = null) {
     this.visit = index;
-    this.initialZoom = this.distance;
+    // The next visit starts exactly where the last one's goals are; the zoom keeps its speed, so nothing jolts.
+    this.initialZoom = from ? this.zoomTarget : this.distance;
     this.initialPitch = this.pitchGoal;
     this.initialYaw = this.yawGoal;
-    this.initialTarget = this.camTarget.clone();
-    this.zoomSpeed = this.yawSpeed = this.pitchSpeed = 0;
+    this.initialTarget = from ?? this.camTarget.clone();
+    this.yawSpeed = this.pitchSpeed = 0;
+    if (!from) this.zoomSpeed = 0;
     this.zoomByHand = false;
     // A dream, a waking scene and a third life across the system.
     const score = b => index===0 ? b.sleep + (b.dreamLight||0)
@@ -678,14 +681,16 @@ export class View {
     this.idle += dt;
     if (this.idle < 14 || dt<=0) return;
     if (!this.tourTime || this.tourTime>=78) {
+      // A new round continues from where the last one looks, without a jolt.
+      const from = this.tourTime ? this.tourGoal().clone() : null;
       this.tourTime=0;
       this.visited.clear();
-      this.beginVisit(0);
+      this.beginVisit(0, from);
       document.body.classList.add('touring');
       this.panels.tourLabel();
     }
     this.tourTime+=dt;
-    if (this.visit<2 && this.tourTime>=(this.visit+1)*VISIT_LENGTH) this.beginVisit(this.visit+1);
+    if (this.visit<2 && this.tourTime>=(this.visit+1)*VISIT_LENGTH) this.beginVisit(this.visit+1, this.tourGoal().clone());
     const t=this.tourTime, local=t-this.visit*VISIT_LENGTH;
     const ease=x=>smooth(clamp(x,0,1)), lerp=THREE.MathUtils.lerp;
     const sweep=ease(local/7), orbit=ease((local-3)/8), direction=this.visit===1 ? -1 : 1;
@@ -700,9 +705,15 @@ export class View {
     this.yawGoal=this.initialYaw+this.turn*sweep+direction*1.04*orbit+.8*home+2.2*ease((t-40)/34);
     this.pitchGoal=lerp(this.initialPitch,this.visit===1 ? -.32 : .38,sweep)
       +direction*.32*Math.sin(Math.PI*sweep)-.24*direction*orbit+.22*home+.62*wide-.67*back;
-    this.tourTarget=this.initialTarget.clone().lerp(this.visitor?.position ?? new THREE.Vector3(),sweep);
-    this.tourTarget.y+=(this.visit===1 ? 4 : -2)*Math.sin(Math.PI*sweep);
-    this.tourTarget.multiplyScalar(1-home);
+  }
+
+  /** Where the tour looks right now, from the realities' positions of this frame. */
+  tourGoal() {
+    const local=this.tourTime-this.visit*VISIT_LENGTH, sweep=smooth(clamp(local/7,0,1)), home=smooth(clamp(this.homeProgress,0,1));
+    const goal=(this.tourTarget ??= new THREE.Vector3()).copy(this.initialTarget);
+    if (this.visitor) goal.lerp(this.visitor.position,sweep); else goal.multiplyScalar(1-sweep);
+    goal.y+=(this.visit===1 ? 4 : -2)*Math.sin(Math.PI*sweep);
+    return goal.multiplyScalar(1-home);
   }
 
   bindInput() {

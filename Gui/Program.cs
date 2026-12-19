@@ -311,12 +311,23 @@ namespace MindSim
             Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
             int shownFrames = 0;
             float windowFade = 0;
+            // The screen's vertical sync paces the frames. An extra 60 fps limiter would run on its own clock and
+            // now and then miss a refresh, which shows as a tiny jolt in camera moves. Only if there is no vsync
+            // (hundreds of frames a second) the limiter comes back, at the screen's refresh rate.
+            Raylib.SetTargetFPS(0);
+            double pacingStart = Raylib.GetTime();
+            int frames = 0;
             while (!Raylib.WindowShouldClose() && !exitRequested)
             {
                 FitPanels();
                 Input();
-                Update(Math.Min(Raylib.GetFrameTime(), .1f));
+                Update(FrameStep());
                 Draw();
+                if (++frames == 120)
+                {
+                    double average = (Raylib.GetTime() - pacingStart) / 120;
+                    if (average < .004) Raylib.SetTargetFPS(RefreshRate());
+                }
                 if (windowFade < 1 && ++shownFrames > 3)
                 {
                     windowFade = MathF.Min(1, windowFade + Math.Min(Raylib.GetFrameTime(), .05f) / .3f);
@@ -603,6 +614,14 @@ namespace MindSim
             mindPulse = MathF.Max(0, mindPulse - dt);
 
             UpdateLightBalls(dt);
+
+            // Sparks from the realities: good events golden, bad ones dark red.
+            while (mind.Log.Count > readCount) Happening(mind.Log[readCount++]);
+            if (readCount > 150) { mind.Log.RemoveRange(0, 50); readCount -= 50; }
+
+            foreach (var b in bubbles.Values.ToList()) UpdateBubble(b, dt);
+
+            // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
             // A selected reality is the exact centre of rotation; a selected mind is only approached a little.
             if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
             var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
@@ -610,12 +629,6 @@ namespace MindSim
             Glide(ref focusPoint, ref targetSpeed, target, 3.2f, dt);
             camera.Target = focusPoint;
             camera.Position = camera.Target + new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
-
-            // Sparks from the realities: good events golden, bad ones dark red.
-            while (mind.Log.Count > readCount) Happening(mind.Log[readCount++]);
-            if (readCount > 150) { mind.Log.RemoveRange(0, 50); readCount -= 50; }
-
-            foreach (var b in bubbles.Values.ToList()) UpdateBubble(b, dt);
 
             for (int k = sparks.Count - 1; k >= 0; k--)
             {
@@ -1324,6 +1337,30 @@ namespace MindSim
             float r = Bubble.Radius * a.Sender.Size;
             return a.Sender.Position + right * (r * 0.8f + a.T * 1.6f + MathF.Sin(a.T * 6 + a.Offset.X * 5) * 0.2f)
                    + Vector3.UnitY * (r * 0.35f + a.T * 1.5f) + a.Offset * 0.3f;
+        }
+
+        static int refreshRate;
+        static double refreshAsked = -10;
+
+        /// <summary>The refresh rate of the screen the window is on (asked again every two seconds, the window may move).</summary>
+        static int RefreshRate()
+        {
+            if (Raylib.GetTime() - refreshAsked > 2)
+            {
+                refreshAsked = Raylib.GetTime();
+                int rate = Raylib.GetMonitorRefreshRate(Raylib.GetCurrentMonitor());
+                refreshRate = rate is >= 30 and <= 360 ? rate : 60;
+            }
+            return refreshRate;
+        }
+
+        /// <summary>Frame time for the animation: a time that is almost a whole number of screen refreshes is taken as
+        /// exactly that, so the small jitter of the measured frame time does not make the camera wobble.</summary>
+        static float FrameStep()
+        {
+            float raw = Math.Min(Raylib.GetFrameTime(), .1f), interval = 1f / RefreshRate();
+            float refreshes = MathF.Round(raw / interval);
+            return refreshes >= 1 && MathF.Abs(raw - refreshes * interval) < .15f * interval ? refreshes * interval : raw;
         }
 
         /// <summary>Zooming out towards the infinity, the labels and "z" in the scene fade gradually with the distance (gone at 135).</summary>

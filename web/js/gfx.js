@@ -13,9 +13,11 @@ export const rand = (a, b) => a + Math.random() * (b - a);
 /** HSV (h in degrees, s and v from 0 to 1) to [r, g, b] in 0..1, like raylib's ColorFromHSV. */
 export function hsv(h, s, v) {
   h = ((h % 360) + 360) % 360;
-  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
-  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
-  return [r + m, g + m, b + m];
+  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c, k = Math.floor(h / 60);
+  // Sextants 0…5: (c,x,0) (x,c,0) (0,c,x) (0,x,c) (x,0,c) (c,0,x), without a temporary array.
+  return [(k === 0 || k === 5 ? c : k === 1 || k === 4 ? x : 0) + m,
+          (k === 1 || k === 2 ? c : k === 0 || k === 3 ? x : 0) + m,
+          (k === 3 || k === 4 ? c : k === 2 || k === 5 ? x : 0) + m];
 }
 export const rgbCss = ([r, g, b], a = 1) => `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
 

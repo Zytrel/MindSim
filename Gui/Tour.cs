@@ -41,14 +41,16 @@ partial class View
         manualTour = false;
     }
 
-    void BeginVisit(int index)
+    void BeginVisit(int index, Vector3? from = null)
     {
+        // The next visit starts exactly where the last one's goals are; the zoom keeps its speed, so nothing jolts.
+        initialTarget = from ?? camera.Target;
         visit = index;
-        initialZoom = distance;
+        initialZoom = from != null ? zoomTarget : distance;
         initialPitch = pitchGoal;
         initialYaw = yawGoal;
-        initialTarget = camera.Target;
-        zoomSpeed = yawSpeed = pitchSpeed = 0;
+        yawSpeed = pitchSpeed = 0;
+        if (from == null) zoomSpeed = 0;
         zoomByHand = false;
         // Prefer a dream, an awake scene, then a different life across the system.
         float Score(Bubble b) => index switch {
@@ -78,12 +80,14 @@ partial class View
         if (idle < 14 || dt <= 0) return;
         if (!Touring || tourTime >= TourLength)
         {
+            // A new round continues from where the last one looks, without a jolt.
+            Vector3? from = Touring ? TourTarget() : null;
             tourTime = 0;
             visited.Clear();
-            BeginVisit(0);
+            BeginVisit(0, from);
         }
         tourTime += dt;
-        if (visit < 2 && tourTime >= (visit+1)*VisitLength) BeginVisit(visit+1);
+        if (visit < 2 && tourTime >= (visit+1)*VisitLength) BeginVisit(visit+1, TourTarget());
         float local = tourTime-visit*VisitLength;
         float sweep = Ramp(local/7);
         float orbit = Ramp((local-3)/8);
