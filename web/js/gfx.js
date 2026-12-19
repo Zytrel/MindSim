@@ -46,7 +46,11 @@ export function setGlow(sprite, radius, [r, g, b], opacity) {
 
 const DOT_VS = `
 attribute float size; attribute vec4 col; varying vec4 vCol; uniform float scale;
-void main() { vCol = col; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, size * scale / -mv.z); gl_Position = projectionMatrix * mv; }`;
+void main() { vCol = col; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  // A point right at or behind the lens is dropped: its size would explode, and some phone GPUs draw such points
+  // even when their centre lies outside the picture.
+  if (-mv.z < 0.5) { gl_PointSize = 0.0; gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+  gl_PointSize = max(1.0, size * scale / -mv.z); gl_Position = projectionMatrix * mv; }`;
 const DOT_FS = `
 varying vec4 vCol; uniform float soft;
 void main() { vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0;

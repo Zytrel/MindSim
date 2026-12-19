@@ -30,6 +30,13 @@ partial class View
             : Raylib.GetTime() - lastActivity < 3 ? .25f : 0;
         float barStep = dt / (barGoal > showUiFade ? .3f : 1.2f);
         showUiFade = showUiFade < barGoal ? MathF.Min(barGoal, showUiFade + barStep) : MathF.Max(barGoal, showUiFade - barStep);
+        // Once the bar has gone, the mouse pointer goes too; any movement brings both back.
+        bool hidePointer = cleanView && IntroDone && barGoal == 0 && !theses && !proof && !inMemory;
+        if (hidePointer != Raylib.IsCursorHidden())
+        {
+            if (hidePointer) Raylib.HideCursor();
+            else Raylib.ShowCursor();
+        }
         captionFade = Approach(captionFade, !IntroDone, step);
         pageFade = Math.Max(0, pageFade - step);
         StepPanelFades(dt);

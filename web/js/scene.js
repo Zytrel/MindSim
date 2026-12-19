@@ -162,7 +162,13 @@ export class Scene {
       return;
     }
     const starLight = clamp(v.introTime / 1.2, 0, 1);
-    for (const s of this.starData) this.stars.add(s.d.x, s.d.y, s.d.z, s.size * .65, .92, .92, .96, starLight * (.55 + .3 * Math.sin(t + s.d.x)));
+    // When the camera flies out through the star shell (tour, Overview → Infinity), stars close to it fade away.
+    // Otherwise a star right beside the lens becomes a huge disc, which phones draw as a flickering blob at the edge.
+    const eye = cam.position;
+    for (const s of this.starData) {
+      const near = clamp((Math.hypot(s.d.x - eye.x, s.d.y - eye.y, s.d.z - eye.z) - 12) / 18, 0, 1);
+      if (near > 0) this.stars.add(s.d.x, s.d.y, s.d.z, s.size * .65, .92, .92, .96, near * starLight * (.55 + .3 * Math.sin(t + s.d.x)));
+    }
     drawInfinity(this);
     this.drawLightBalls(); this.drawMind(); this.drawSupernova();
 

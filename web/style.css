@@ -63,6 +63,8 @@ body.ui-hidden #tourBar:has(:focus-visible),body.ui-hidden #tourBar:has(.pressed
 #tourBar .btn:is(:hover,:focus-visible) { background:#70e1de18; color:white; }
 #tourBar #tourNow:is(:hover,:focus-visible) { background:#70e1de35; color:white; }
 #tourBar .btn:is(:active,.pressed) { transform:translateY(1px); }
+/* Once the bar has gone, the mouse pointer goes too (desktop); any movement brings both back. */
+body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !important; }
 /* On touch screens a tap on the faded-out bar only wakes it, it does not press an invisible button. */
 @media (hover:none) {
   body.ui-hidden:not(.ui-awake) #tourBar, body.ui-hidden:not(.ui-awake) #tourBar .btn { pointer-events:none; }

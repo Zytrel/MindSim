@@ -828,7 +828,12 @@ namespace MindSim
             Raylib.BeginMode3D(camera);
 
             float starLight = Math.Clamp(introTime / 1.2f, 0, 1);
-            foreach (var (pos, gr) in stars) Raylib.DrawSphereEx(pos, gr * .65f, 4, 6, Alpha(Ivory, starLight * (.55f + .3f * MathF.Sin(viewTime + pos.X))));
+            // Stars close to the camera (flying out through the star shell) fade away, as in the web version.
+            foreach (var (pos, gr) in stars)
+            {
+                float near = Math.Clamp((Vector3.Distance(pos, camera.Position) - 12) / 18, 0, 1);
+                if (near > 0) Raylib.DrawSphereEx(pos, gr * .65f, 4, 6, Alpha(Ivory, near * starLight * (.55f + .3f * MathF.Sin(viewTime + pos.X))));
+            }
             DrawInfinity();
             DrawMind();
             DrawLightBalls();

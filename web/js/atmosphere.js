@@ -84,6 +84,6 @@ export class Atmosphere {
     }
     this.used++;
     light.visible = true; light.position.copy(position); light.scale.setScalar(size);
-    light.material.map = map; light.material.color.setRGB(...color); light.material.opacity = opacity; light.material.rotation = rotation;
+    light.material.map = map; light.material.color.setRGB(...color); light.material.opacity = opacity; light.material.rotation = rotation % (2 * Math.PI);   // small angles stay exact on phone GPUs
   }
 }
