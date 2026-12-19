@@ -9,13 +9,16 @@ const {sin,cos,PI}=Math;
 export function drawAccents(scene) {
   const v=scene.view, t=v.viewTime;
   if (!v.introDone) return;
-  if (v.distance>145) return;
+  if (v.distance>145) {
+    for(const b of v.bubbles.values()) b.shadow=0;
+    return;
+  }
   const cam=scene.camera, core=v.wobble[0], sky=scene.atmosphere;
   const right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0);
   const up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
   const front=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,2);
   const local=p=>p.clone().applyMatrix4(cam.matrixWorldInverse);
-  const lenses=[];
+  const center=local(core), coreDepth=-center.z, lenses=[];
   const point=(p,size,color,a)=>scene.additiveDots.add(p.x,p.y,p.z,size,...color,a);
   const line=(a,b,color,alpha)=>scene.additiveLines.add(a.x,a.y,a.z,b.x,b.y,b.z,...color,alpha);
   function trailLight(from,to,u,tint) {
@@ -40,6 +43,7 @@ export function drawAccents(scene) {
     }
   }
   for(const b of v.bubbles.values()) {
+    b.shadow=0;
     if(b.bluescreen)continue;
     const p=b.position;
     if(b.returning)continue;
@@ -81,6 +85,11 @@ export function drawAccents(scene) {
         line(foot,base.clone().addScaledVector(axis,r*.07),ink,alpha);
         line(thash(k,9)<.5 ? top : foot,base.clone().addScaledVector(axis,-r*.076),ink,alpha);
       }
+    }
+    if(coreDepth>depth+2) {
+      const d=Math.hypot(q.x-center.x*depth/coreDepth,q.y-center.y*depth/coreDepth);
+      b.shadow=.95*ramp((r+2*depth/coreDepth-d)/(1.25*r))*ramp((coreDepth-depth-2)/2);
+      if(b.shadow>.01)sky.glow(sky.glass,p,3.16*r,gold,b.shadow);
     }
     // Spectral highlights at the two intersections of projected rims.
     for(const other of lenses) {

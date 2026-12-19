@@ -30,7 +30,11 @@ partial class View
     void DrawAccents()
     {
         if (!IntroDone) return;
-        if (distance > 145) return;
+        if (distance > 145)
+        {
+            foreach (var b in bubbles.Values) b.Shadow=0;
+            return;
+        }
         var front = Vector3.Normalize(camera.Position-camera.Target);
         var right = Vector3.Normalize(Vector3.Cross(camera.Up,front));
         var up = Vector3.Cross(front,right);
@@ -38,6 +42,7 @@ partial class View
         var core = wobble[0];
         float Depth(Vector3 p) => Vector3.Dot(camera.Position-p,front);
         Vector2 Plane(Vector3 p) => new(Vector3.Dot(p-camera.Position,right),Vector3.Dot(p-camera.Position,up));
+        float coreDepth = Depth(core);
         lenses.Clear();
         Rlgl.DisableDepthMask();
         Raylib.BeginBlendMode(BlendMode.Additive);
@@ -64,6 +69,7 @@ partial class View
 
         foreach (var b in bubbles.Values)
         {
+            b.Shadow=0;
             if (b.Bluescreen) continue;
             var p=b.Position;
             if (b.Returning) continue;
@@ -117,7 +123,14 @@ partial class View
                 }
             }
 
+            // Work in the camera plane: only a foreground shell can eclipse the Mind.
             var c=Plane(p)/depth;
+            if(coreDepth>depth+2)
+            {
+                float d=Vector2.Distance(c,Plane(core)/coreDepth)*depth;
+                b.Shadow=.95f*Ramp((r+2*depth/coreDepth-d)/(1.25f*r))*Ramp((coreDepth-depth-2)/2);
+                if (b.Shadow>.01f) Radiance(glass,p,3.16f*r,Alpha(Gold,b.Shadow));
+            }
             // Split the light at the two intersections of projected rims.
             foreach (var lens in lenses)
             {

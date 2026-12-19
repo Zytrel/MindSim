@@ -33,7 +33,7 @@ class Bubble {
     this.angle = this.phase;
     this.light = 1; this.size = 0; this.pulse = 0;
     this.seenMoments = 0; this.figureAge = 12; this.figureFade = 0; this.figure = [];
-    this.echoStep = 1; this.echoDelay = 0; this.rebirth = -1;
+    this.echoStep = 1; this.echoDelay = 0; this.rebirth = -1; this.shadow = 0;
     this.sleep = 0;           // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
     this.streamTimer = 0; this.streamRest = 0;
     this.markTimer = 0;

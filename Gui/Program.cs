@@ -41,7 +41,7 @@ namespace MindSim
         public Vector3[] RestPlace = new Vector3[36];   // where the particles lie down during sleep
         public bool Returning; public float ReturnT;
         public float EchoStep = 1, EchoDelay;
-        public float Rebirth = -1;
+        public float Rebirth = -1, Shadow;
         public Color Inherited;
         public bool Bluescreen;       // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the mind.
         // Details of what is going on inside (see Details.cs).
@@ -920,7 +920,7 @@ namespace MindSim
                 float breath = Breath(b) * b.Sleep;
                 float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
                 var aura = Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f);
-                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light), 0.10f + 0.10f * b.Light));
+                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
                 Raylib.DrawSphereWires(b.Position, rad, 8, 12, Alpha(aura, .05f + .12f * b.Light));
                 Raylib.BeginBlendMode(BlendMode.Additive);
                 var tint = Mix(aura, Raylib.ColorFromHSV(i.Physics.Hue, .48f, 1), .35f);

@@ -222,7 +222,7 @@ export class Scene {
       const breath = v.breath(b) * b.sleep;
       const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
       const aura = mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7);
-      this.shells.add(P.x, P.y, P.z, rad, brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), 0.10 + 0.10 * b.light);
+      this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
       this.shellWires.add(P.x, P.y, P.z, rad, aura, .05 + .12 * b.light);
       const tint = brighten(mix(aura, hsv(i.physics.hue, .48, 1), .35), 1.28);
       this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, .45 + .55 * b.light);
