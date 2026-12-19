@@ -13,7 +13,25 @@ partial class View
     int visit;
     Vector3 initialTarget;
     Bubble? visitor;
+    int visitBall = -1;   // a visit to one of the minds in the distance instead of a reality
     readonly HashSet<Bubble> visited = new();
+    // Every round is a little different: direction, height, closeness, which visit goes to a mind in the
+    // distance, how far out the wide orbit goes and how far it turns.
+    float roundSpin = 1, roundLift, roundNear = 1, roundWide = 390, roundTurn = 2.2f;
+    int roundMindVisit = -1;
+
+    void NewRound()
+    {
+        roundSpin = r.Next(2) == 0 ? 1 : -1;
+        roundLift = Rnd(-.12f, .12f);
+        roundNear = Rnd(.85f, 1.2f);
+        roundWide = r.NextDouble() < .7 ? 390 : Rnd(120, 170);
+        roundTurn = Rnd(1.6f, 2.6f) * (r.Next(2) == 0 ? 1 : -1);
+        roundMindVisit = r.NextDouble() < .65 ? 1 + r.Next(2) : -1;
+    }
+
+    /// <summary>Where the current visit goes: a reality or a mind in the distance.</summary>
+    Vector3? VisitPoint() => visitBall > 0 ? BallPos(visitBall) : visitor?.Position;
     bool Touring => tourTime > 0;
     Bubble? ListeningTo => Touring ? visitor : focusBubble;
     float HomeProgress => (tourTime-Homeward)/9;
@@ -38,6 +56,7 @@ partial class View
         }
         idle = tourTime = 0;
         visitor = null;
+        visitBall = -1;
         manualTour = false;
     }
 
@@ -58,12 +77,21 @@ partial class View
             1 => 1-b.Sleep + b.FigureFade + (b.Reality.Premonition != null ? 1 : 0),
             _ => Vector3.Distance(b.Position, initialTarget)
         };
-        var options = bubbles.Values.Where(b => !b.Returning && b.Size>.8f)
-            .OrderBy(b => b == visitor).ThenBy(b => visited.Contains(b)).ThenByDescending(Score);
-        visitor = options.FirstOrDefault();
-        if (visitor != null) visited.Add(visitor);
+        if (index == 0) NewRound();
+        // Now and then a visit goes to one of the minds in the distance that have already arrived.
+        var minds = Enumerable.Range(1, Math.Max(0, ballPlace.Length - 1)).Where(i => ballArrival[i] >= 1 && community.Balls[i].Present).ToList();
+        visitBall = index == roundMindVisit && minds.Count > 0 ? minds[r.Next(minds.Count)] : -1;
+        if (visitBall > 0) visitor = null;
+        else
+        {
+            var options = bubbles.Values.Where(b => !b.Returning && b.Size>.8f)
+                .OrderBy(b => b == visitor).ThenBy(b => visited.Contains(b)).ThenByDescending(Score);
+            visitor = options.FirstOrDefault();
+            if (visitor != null) visited.Add(visitor);
+        }
         // Approach from outside the orbit so the core rarely hides the destination.
-        float delta = visitor == null ? .85f : Atan2(visitor.Position.X,visitor.Position.Z)-initialYaw;
+        var point = VisitPoint();
+        float delta = point is not Vector3 p ? .85f : Atan2(p.X,p.Z)-initialYaw;
         turn = Math.Clamp(Atan2(Sin(delta),Cos(delta)),-2.4f,2.4f);
     }
 
@@ -91,23 +119,24 @@ partial class View
         float local = tourTime-visit*VisitLength;
         float sweep = Ramp(local/7);
         float orbit = Ramp((local-3)/8);
-        float direction = visit == 1 ? -1 : 1;
+        // The turn may go either way; the height stays as designed, so the pitch never runs into its limit.
+        float side = visit == 1 ? -1 : 1, direction = side * roundSpin;
         float home = Ramp(HomeProgress), wide = Ramp((tourTime-42)/15), back = Ramp((tourTime-64)/14);
-        float near = visitor == null ? 26 : visit == 0 ? 10 : visit == 1 ? 8.6f : 11.5f;
+        float near = visitBall > 0 ? 12 * roundNear : visitor == null ? 26 : (visit == 0 ? 10 : visit == 1 ? 8.6f : 11.5f) * roundNear;
         float zoom = float.Lerp(Log(initialZoom),Log(near),sweep);
         if (initialZoom < 22) zoom += .81f*Sin(PI*sweep);
         zoom = float.Lerp(zoom,Log(31),home);
-        zoom = float.Lerp(zoom,Log(390),wide);
+        zoom = float.Lerp(zoom,Log(roundWide),wide);
         zoomTarget = Exp(float.Lerp(zoom,Log(32),back));
-        yawGoal = initialYaw + turn*sweep + direction*1.04f*orbit + .8f*home + 2.2f*Ramp((tourTime-40)/34);
-        pitchGoal = float.Lerp(initialPitch,visit==1 ? -.32f : .38f,sweep)
-            + direction*.32f*Sin(PI*sweep) - .24f*direction*orbit + .22f*home + .62f*wide - .67f*back;
+        yawGoal = initialYaw + turn*sweep + direction*1.04f*orbit + .8f*home + roundTurn*Ramp((tourTime-40)/34);
+        pitchGoal = float.Lerp(initialPitch,(visit==1 ? -.32f : .38f) + roundLift,sweep)
+            + side*.32f*Sin(PI*sweep) - .24f*side*orbit + .22f*home + .62f*wide - .67f*back;
     }
 
     Vector3 TourTarget()
     {
         float u = Ramp((tourTime-visit*VisitLength)/7);
-        var point = visitor?.Position ?? Vector3.Zero;
+        var point = VisitPoint() ?? Vector3.Zero;
         var target = Vector3.Lerp(initialTarget,point,u);
         // Lift the path over the Mind between close-ups.
         target.Y += (visit == 1 ? 4 : -2)*Sin(PI*u);

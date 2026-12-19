@@ -647,9 +647,22 @@ export class View {
       this.panels.tourLabel();
     }
     this.idle = this.tourTime = 0;
-    this.visitor = null;
+    this.visitor = null; this.visitBall = -1;
     this.manualTour = false;
   }
+
+  /** Every round is a little different: direction, height, closeness, which visit goes to a mind in the
+   *  distance, how far out the wide orbit goes and how far it turns. */
+  newRound() {
+    this.round = {
+      spin: rnd() < .5 ? 1 : -1, lift: rand(-.12, .12), near: rand(.85, 1.2),
+      wide: rnd() < .7 ? 390 : rand(120, 170), turn: rand(1.6, 2.6) * (rnd() < .5 ? 1 : -1),
+      mindVisit: rnd() < .65 ? 1 + Math.floor(rnd() * 2) : -1,
+    };
+  }
+
+  /** Where the current visit goes: a reality or a mind in the distance. */
+  visitPoint() { return this.visitBall > 0 ? this.ballPos(this.visitBall) : this.visitor?.position; }
 
   beginVisit(index, from = null) {
     this.visit = index;
@@ -665,12 +678,19 @@ export class View {
     const score = b => index===0 ? b.sleep + (b.dreamLight||0)
       : index===1 ? 1-b.sleep + b.figureFade + (b.reality.premonition ? 1 : 0)
       : b.position.distanceTo(this.initialTarget);
-    const options = [...this.bubbles.values()].filter(b=>!b.returning && b.size>.8);
-    options.sort((a,b)=>(a===this.visitor)-(b===this.visitor) ||
-      this.visited.has(a)-this.visited.has(b) || score(b)-score(a));
-    this.visitor = options[0] ?? null;
-    if (this.visitor) this.visited.add(this.visitor);
-    const p = this.visitor?.position;
+    if (index === 0) this.newRound();
+    // Now and then a visit goes to one of the minds in the distance that have already arrived.
+    const minds = this.community.balls.map((b, i) => i).filter(i => i > 0 && this.community.balls[i].present && this.ballArrival[i] >= 1);
+    this.visitBall = index === this.round.mindVisit && minds.length ? minds[Math.floor(rnd() * minds.length)] : -1;
+    if (this.visitBall > 0) this.visitor = null;
+    else {
+      const options = [...this.bubbles.values()].filter(b=>!b.returning && b.size>.8);
+      options.sort((a,b)=>(a===this.visitor)-(b===this.visitor) ||
+        this.visited.has(a)-this.visited.has(b) || score(b)-score(a));
+      this.visitor = options[0] ?? null;
+      if (this.visitor) this.visited.add(this.visitor);
+    }
+    const p = this.visitPoint();
     const delta = p ? Math.atan2(p.x,p.z)-this.initialYaw : .85;
     this.turn = clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-2.4,2.4);
   }
@@ -698,25 +718,26 @@ export class View {
     if (this.visit<2 && this.tourTime>=(this.visit+1)*VISIT_LENGTH) this.beginVisit(this.visit+1, this.tourGoal().clone());
     const t=this.tourTime, local=t-this.visit*VISIT_LENGTH;
     const ease=x=>smooth(clamp(x,0,1)), lerp=THREE.MathUtils.lerp;
-    const sweep=ease(local/7), orbit=ease((local-3)/8), direction=this.visit===1 ? -1 : 1;
+    const sweep=ease(local/7), orbit=ease((local-3)/8), side=this.visit===1 ? -1 : 1, direction=side*this.round.spin;
     this.homeProgress=(t-HOMEWARD)/9;
     const home=ease(this.homeProgress), wide=ease((t-42)/15), back=ease((t-64)/14);
-    const near=this.visitor ? [10,8.6,11.5][this.visit] : 26;
+    const near=this.visitBall > 0 ? 12*this.round.near : this.visitor ? [10,8.6,11.5][this.visit]*this.round.near : 26;
     let zoom=lerp(Math.log(this.initialZoom),Math.log(near),sweep);
     if(this.initialZoom<22) zoom+=.81*Math.sin(Math.PI*sweep);
     zoom=lerp(zoom,Math.log(31),home);
-    zoom=lerp(zoom,Math.log(390),wide);
+    zoom=lerp(zoom,Math.log(this.round.wide),wide);
     this.zoomTarget=Math.exp(lerp(zoom,Math.log(32),back));
-    this.yawGoal=this.initialYaw+this.turn*sweep+direction*1.04*orbit+.8*home+2.2*ease((t-40)/34);
-    this.pitchGoal=lerp(this.initialPitch,this.visit===1 ? -.32 : .38,sweep)
-      +direction*.32*Math.sin(Math.PI*sweep)-.24*direction*orbit+.22*home+.62*wide-.67*back;
+    this.yawGoal=this.initialYaw+this.turn*sweep+direction*1.04*orbit+.8*home+this.round.turn*ease((t-40)/34);
+    this.pitchGoal=lerp(this.initialPitch,(this.visit===1 ? -.32 : .38)+this.round.lift,sweep)
+      +side*.32*Math.sin(Math.PI*sweep)-.24*side*orbit+.22*home+.62*wide-.67*back;
   }
 
   /** Where the tour looks right now, from the realities' positions of this frame. */
   tourGoal() {
     const local=this.tourTime-this.visit*VISIT_LENGTH, sweep=smooth(clamp(local/7,0,1)), home=smooth(clamp(this.homeProgress,0,1));
     const goal=(this.tourTarget ??= new THREE.Vector3()).copy(this.initialTarget);
-    if (this.visitor) goal.lerp(this.visitor.position,sweep); else goal.multiplyScalar(1-sweep);
+    const point = this.visitPoint();
+    if (point) goal.lerp(point,sweep); else goal.multiplyScalar(1-sweep);
     goal.y+=(this.visit===1 ? 4 : -2)*Math.sin(Math.PI*sweep);
     return goal.multiplyScalar(1-home);
   }
