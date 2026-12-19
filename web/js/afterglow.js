@@ -339,10 +339,21 @@ function previewAt(e){
   constellation.target(picture(life,life.events[j]),j/Math.max(1,end),css(blend(nodes[selected].color,white,.43)));
   footer.classList.add('preview');
 }
-seek.onpointermove=previewAt;
-seek.onpointerleave=seek.onpointercancel=hidePreview;
-seek.onpointerup=e=>{if(e.pointerType!=='mouse')hidePreview()};
-seek.onpointerdown=e=>{playMemories(false);previewAt(e)};
+// A finger shows the preview (and lifts the caption) only once it slides: a tap moves nothing.
+let touchFrom=null;
+seek.onpointermove=e=>{
+  if(e.pointerType==='mouse'){previewAt(e);return}
+  if(touchFrom===null)return;
+  if(Math.abs(e.clientX-touchFrom)>8)touchFrom=-Infinity;
+  if(touchFrom===-Infinity)previewAt(e);
+};
+seek.onpointerleave=seek.onpointercancel=()=>{touchFrom=null;hidePreview()};
+seek.onpointerup=e=>{if(e.pointerType!=='mouse'){touchFrom=null;hidePreview()}};
+seek.onpointerdown=e=>{
+  playMemories(false);
+  if(e.pointerType==='mouse')previewAt(e);
+  else touchFrom=e.clientX;
+};
 // While sliding, only the marker and the small preview follow at once. The text changes when the
 // pointer rests for a moment (or lets go), so quick slides never pile up letters.
 const REST=220;
