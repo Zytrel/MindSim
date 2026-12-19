@@ -14,9 +14,9 @@ MindSim makes the theses of the theory of life visible and tangible:
 
 - At the start **the mind** (*der Geist*) appears slowly like a supernova. Then the **realities** (*Realitäten*) begin one by one until about ten orbit it, each with its own physics (gravity, speed of light, elasticity) and its own subjective time.
 - Every reality lives a **life path** from baby to the evening of life: bright, dark, turning or completely alien. Alien realities are entirely cryptic: their names, activities and events appear only in glyphs no language can read. The **mindset** colors what happens.
-- Realities **sleep** and rest while doing so, they **report their result** back when they end, and sometimes one aborts: a **blue screen**.
-- From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light. **The minds play** (*Die Geister spielen*) interacting with each other and become more accurate over time.
-- Inside every reality you can see what is going on: a ring for its life so far, a seed of light for its insight, its surroundings, events rippling outwards.
+- Realities **sleep** and rest while doing so. Shortly before falling asleep they send their feedback to the mind as a stream of light, and every point that arrives sounds a soft piano note. They **report their result** back when they end, and sometimes one aborts: a **blue screen**.
+- From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light whose own small realities grow out of them one by one. **The minds play** (*Die Geister spielen*) interacting with each other and become more accurate over time.
+- Inside every reality you can see what is going on: a ring for its life so far, a warm glow for its insight, its surroundings, events rippling outwards.
 - **The theses** (*Die Thesen*) can be shown one at a time in full screen, with quantum effects and a small moving picture for every thesis; **the proof** (*Der Beweis*) shows only shapes, no words.
 - A quiet, slowly breathing sound follows the mood of the realities, and every thesis has its own motif. Everything is computed, there are no sound files. The sound bars next to the volume slider mute it.
 - Around everything, a bluish glow undulates at the edge of the screen and a soft atmosphere surrounds the mind and the realities.
@@ -29,18 +29,20 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 
 MindSim runs on two platforms, with the same content and controls:
 
-- **Windows:** the installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.0.0-Alpha4**.
+- **Windows:** the installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.0.0-Alpha5**.
 - **Web (browser):** [`web/MindSim.html`](web/MindSim.html) is a single file that runs in any current browser on Windows, macOS, Linux, tablets and phones. Download it and open it with a double-click, no installation, server or internet needed (see [Web version](#web-version)).
 
 ## Usage
 
 Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. There are no keyboard controls. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
 
-Click **Hide UI** to see the scene without panels or labels. Move the pointer to the top right and click **Show UI** to bring them back. In a narrow browser window, use **Realities** to open the list.
+Click **Hide UI** to see the scene without panels or labels. While the panels are hidden, a faint bar appears at the top right when you move the mouse and fades out again after 3 seconds, together with the mouse pointer. Point at it and click **Show UI** to bring the panels back. In a narrow browser window, use **Realities** to open the list.
 
 The **camera icon** beside the volume slider starts a tour immediately. It visits several realities, now and then one of the minds in the distance, and travels past the Mind into infinity. Every round runs a little differently. With the panels hidden, the tour starts automatically after 14 seconds of inactivity. Move the pointer to the top right to reveal the tour controls. The panels stay as they are, and **Hide UI** does not stop the tour. Click or tap the scene, drag, zoom, use **Overview** or choose a reality to take control. Use **Auto** to switch automatic tours on or off.
 
 **Afterglow** opens the last 24 completed lives of this session. At first only the Mind and its rings are visible. Each completed life adds a star. Choose a star or use the arrow buttons, then drag along its timeline. Taller marks show stronger impressions. Gold marks the strongest memory. The controls below the timeline jump to the first, last or strongest memory and play or pause the sequence. Use the separate control at the top right to pause the sky. The simulation rests until you return with the close button.
+
+![Afterglow: the completed lives as stars around the Mind](docs/images/afterglow.png)
 
 In waking realities, particles briefly form a picture in response to a strong impression. **Dreams** appear as constellations inside sleeping realities. Select a sleeping reality and zoom in to see the memory.
 

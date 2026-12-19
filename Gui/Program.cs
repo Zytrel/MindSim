@@ -248,7 +248,7 @@ namespace MindSim
             {
                 // For preview images: compute ahead for a while, then save an image.
                 Lang.English = focus is not ("german" or "theses-de");
-                if (focus != null && focus.StartsWith("thesis") && focus.EndsWith("-de"))
+                if (focus != null && focus.EndsWith("-de"))   // "afterglow-de", "thesis7-de" …: the same picture in German
                 {
                     Lang.English = false;
                     focus = focus[..^3];

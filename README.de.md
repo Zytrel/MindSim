@@ -12,9 +12,9 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 
 - Beim Start entsteht **der Geist** langsam wie eine Supernova. Danach beginnen die **Realitäten** eine nach der anderen, bis etwa zehn um ihn kreisen, jede mit eigener Physik (Gravitation, Lichtgeschwindigkeit, Elastizität) und eigener subjektiver Zeit.
 - Jede Realität lebt einen **Lebenspfad** vom Baby bis zum Lebensabend, hell, dunkel, wendend oder völlig fremdartig. Fremdartige Realitäten sind ganz kryptisch: Namen, Tätigkeiten und Ereignisse erscheinen nur in Zeichen, die keine Sprache lesen kann. Das **Mindset** färbt, was geschieht.
-- Realitäten **schlafen** und ruhen dabei, sie **melden ihr Ergebnis** zurück, wenn sie enden, und manchmal bricht eine ab: ein **Bluescreen**.
-- Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle. **Die Geister spielen**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
-- Im Inneren jeder Realität sieht man, was dort vor sich geht: ein Ring für das bisherige Leben, ein Lichtkeim für die Erkenntnis, die Umgebung, Ereignisse, die sich als Wellen ausbreiten.
+- Realitäten **schlafen** und ruhen dabei. Kurz vor dem Einschlafen schicken sie ihre Rückmeldung als Lichtstrom zum Geist, und jeder ankommende Lichtpunkt erklingt als leiser Klavierton. Sie **melden ihr Ergebnis** zurück, wenn sie enden, und manchmal bricht eine ab: ein **Bluescreen**.
+- Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle, aus denen nach und nach ihre eigenen kleinen Realitäten herauswachsen. **Die Geister spielen**, miteinander zu interagieren, und werden mit der Zeit treffsicherer.
+- Im Inneren jeder Realität sieht man, was dort vor sich geht: ein Ring für das bisherige Leben, ein warmer Schimmer für die Erkenntnis, die Umgebung, Ereignisse, die sich als Wellen ausbreiten.
 - **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten und einem kleinen bewegten Bild zu jeder These; **Der Beweis** zeigt nur Formen, ohne Worte.
 - Ein leiser, langsam atmender Klang folgt der Stimmung der Realitäten, und jede These hat ihr eigenes Motiv. Alles wird berechnet, es gibt keine Klangdateien. Ein Klick auf die Klang-Balken neben dem Lautstärkeregler schaltet ihn stumm.
 - Um alles herum wabert am Bildschirmrand ein bläulicher Schimmer, und eine sanfte Atmosphäre umgibt den Geist und die Realitäten.
@@ -27,7 +27,7 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung:
 
-- **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha4**.
+- **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha5**.
 - **Web (Browser):** [`web/MindSim.html`](web/MindSim.html) ist eine einzelne Datei, die in jedem aktuellen Browser läuft, unter Windows, macOS, Linux, auf Tablets und Handys. Herunterladen und per Doppelklick öffnen, ohne Installation, Server oder Internet (siehe [Web-Version](#web-version)).
 
 ## Bedienung
@@ -36,11 +36,13 @@ Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf ei
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 
-Mit **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Bewege die Maus nach oben rechts und klicke auf **Anzeigen**, um sie zurückzuholen. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
+Mit **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Solange sie ausgeblendet sind, erscheint oben rechts eine blasse Leiste, wenn du die Maus bewegst, und verschwindet nach 3 Sekunden wieder, zusammen mit dem Mauszeiger. Zeige darauf und klicke auf **Anzeigen**, um die Bedienfelder zurückzuholen. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
 
 Das **Kamerasymbol** neben der Lautstärke startet die Kamerafahrt sofort. Sie besucht mehrere Realitäten, ab und zu auch einen der Geister in der Ferne, und fliegt über den Geist hinaus in die Unendlichkeit. Jede Runde verläuft ein wenig anders. Bei ausgeblendeten Bedienfeldern startet sie nach 14 Sekunden Ruhe automatisch. Bewege die Maus nach oben rechts, um die Tourleiste einzublenden. Die Bedienfelder bleiben dabei so, wie sie sind, und **Ausblenden** unterbricht die Fahrt nicht. Ein Klick oder Tippen in die Szene, Ziehen, Zoomen, **Übersicht** oder die Wahl einer Realität beenden die Fahrt. Über **Auto** kannst du den automatischen Start ein- und ausschalten.
 
 **Nachklang** öffnet die letzten 24 abgeschlossenen Leben dieser Sitzung. Zu Beginn siehst du den Geist und seine Ringe. Jedes abgeschlossene Leben fügt einen Stern hinzu. Wähle einen Stern oder nimm die Pfeilknöpfe und ziehe über die Zeitspur. Die Höhe jedes Strichs zeigt die Stärke des Erlebnisses, Gold markiert den prägendsten Moment. Unten kannst du zum ersten, letzten oder prägendsten Moment springen und die Erinnerungen abspielen oder pausieren. Die Bewegung des Himmels steuerst du separat oben rechts. Die Simulation ruht, bis du mit dem Schließen-Knopf zurückkehrst.
+
+![Nachklang: die abgeschlossenen Leben als Sterne um den Geist](docs/images/afterglow.de.png)
 
 Im Wachzustand bilden die Kugeln bei besonders intensiven Erlebnissen kurz ein passendes Motiv. **Träume** erscheinen als Sternbilder in schlafenden Realitäten. Wähle eine schlafende Realität aus und zoome näher heran, um die Erinnerung zu sehen.
 
