@@ -2,7 +2,7 @@
   --ui: 1;
   --dock-height: 162px;
   --gold: #ffe1be; --ivory: #ebebf5; --gray: #aaafc8; --dim: #8287a5; --blue: #8cd2ff;
-  --panel: rgba(10, 19, 37, .935); --see-through: rgba(10, 19, 37, .72); --aqua: #70e1de; --frame: #304764; --ink: #071223;
+  --panel: rgba(10, 19, 37, .935); --see-through: rgba(10, 19, 37, .72); --help-see-through: rgba(10, 19, 37, .75); --aqua: #70e1de; --frame: #304764; --ink: #071223;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #04050e; color: var(--ivory);
@@ -93,7 +93,7 @@ body.ui-hidden #toggleUi { opacity: .55; visibility: visible; }
 #skillLines div { font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 #help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(580px, 94%); max-height: 90%;
-  overflow: auto; z-index: 6; cursor: pointer; background: var(--see-through); box-shadow: 0 0 0 200vmax #03091366; }
+  overflow: auto; z-index: 6; cursor: pointer; background: var(--help-see-through); box-shadow: 0 0 0 200vmax #03091366; }
 #help { transition: opacity .6s ease, visibility .6s; }
 #help.off { opacity: 0; visibility: hidden; pointer-events: none; }
 #help { width: min(720px, 94%); padding: 16px 22px 14px; }
@@ -158,12 +158,24 @@ body.ui-hidden #toggleUi { opacity: .55; visibility: visible; }
   background: #16263d; color: var(--ivory); cursor: pointer; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: background .3s ease, border-color .3s ease, color .3s ease; }
 @media (hover: hover) and (pointer: fine) { .btn:hover { background: #27435d; border-color: var(--aqua); color: #fff; } }
-.btn:active { background: #4e7b97; }
-/* Touch: a tap lights a button up at once, then it fades softly; nothing stays lit after the finger is gone. */
-.btn:active, .round:active, .icon-btn:active, .sound-icon:active { transition-duration: 0s; }
-.round:active { background: #90dee738; border-color: #96d6e7c0; color: white; }
-.icon-btn:active, .sound-icon:active { color: white; background: #27435d; }
-#dots button:active::after { background: white; transition-duration: 0s; }
+/* Pressing lights a button up at once, then it fades softly. The mouse uses :active. A finger gets the class
+   "pressed" from main.js instead, held for a moment so that even a quick tap is seen (touch browsers set :active
+   late or not at all on a quick tap, and sometimes leave it on). */
+.btn.pressed { background: #4e7b97; }
+.round.pressed { background: #90dee738; border-color: #96d6e7c0; color: white; }
+.icon-btn.pressed, .sound-icon.pressed { color: white; background: #27435d; }
+#dots button.pressed::after { background: white; transition-duration: 0s; }
+.btn.pressed, .round.pressed, .icon-btn.pressed, .sound-icon.pressed { transition-duration: 0s; }
+@media (hover: hover) and (pointer: fine) {
+  .btn:active { background: #4e7b97; }
+  .round:active { background: #90dee738; border-color: #96d6e7c0; color: white; }
+  .icon-btn:active, .sound-icon:active { color: white; background: #27435d; }
+  #dots button:active::after { background: white; transition-duration: 0s; }
+  .btn:active, .round:active, .icon-btn:active, .sound-icon:active { transition-duration: 0s; }
+}
+/* No double-tap gestures on buttons; in the theses a finger that slides a little still turns the page (main.js). */
+button { touch-action: manipulation; }
+#thesesView button { touch-action: none; }
 .btn.active { background: var(--aqua); border-color: var(--aqua); color: var(--ink); }
 .btn:focus-visible, .item:focus-visible, .bar:focus-within { outline: 2px solid var(--aqua); outline-offset: -2px; }
 .volume, #speedSlider { --track: linear-gradient(to right, var(--aqua) var(--fill), var(--frame) var(--fill)); }

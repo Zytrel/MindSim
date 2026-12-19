@@ -1243,7 +1243,7 @@ namespace MindSim
         };
 
         // The panel of the selected reality (or mind) and the help let the scene shine through.
-        const float SeeThrough = .72f;
+        const float SeeThrough = .72f, HelpSeeThrough = .75f;
 
         void Panel(float x, float y, float w, float h, float opacity = 239 / 255f)
         {
@@ -1655,7 +1655,7 @@ namespace MindSim
             float h = 16 + 30 + layout.Sum(sct => 34 + sct.Rows.Sum(r => r.Item2.Count * 20 + 5)) + 14 + 20 + (note != null ? 22 : 0) + 12;
             float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
             Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .4f * drawFade));
-            Panel(hx, hy, w, h, SeeThrough);
+            Panel(hx, hy, w, h, HelpSeeThrough);
             float ty = hy + 16;
             Text(L("So geht's", "How it works"), hx + pad, ty, 22, Ivory);
             ty += 30;

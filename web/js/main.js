@@ -527,9 +527,42 @@ export class View {
 
   // ---------------------------------------------------------------- input
 
+  /**
+   * Fingers on buttons. A touched button lights up at once (class "pressed") and stays lit for at least a moment,
+   * then fades softly. In the theses the page turns as soon as the finger lifts anywhere on the button, even if it
+   * slid a little, which the browser's own click would not count as a tap; that click is then swallowed.
+   */
+  bindPress() {
+    const HOLD = 150, held = new Map();
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const b = e.target.closest?.('button');
+      if (!b || b.disabled) return;
+      clearTimeout(b.pressTimer); b.classList.add('pressed');
+      held.set(e.pointerId, { b, at: performance.now() });
+    }, true);
+    const release = (e) => {
+      const p = held.get(e.pointerId);
+      if (!p) return;
+      held.delete(e.pointerId);
+      const { b, at } = p;
+      b.pressTimer = setTimeout(() => b.classList.remove('pressed'), Math.max(0, HOLD - (performance.now() - at)));
+      if (e.type !== 'pointerup' || !b.closest('#thesesView')) return;
+      const r = b.getBoundingClientRect(), slack = 14;
+      if (e.clientX < r.left - slack || e.clientX > r.right + slack || e.clientY < r.top - slack || e.clientY > r.bottom + slack) return;
+      b.tappedAt = performance.now(); b.click(); b.blur();
+    };
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, true);
+    window.addEventListener('click', (e) => {
+      const b = e.isTrusted && e.target.closest?.('button');
+      if (b && performance.now() - (b.tappedAt ?? -1e9) < 800) { b.tappedAt = -1e9; e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
+
   bindInput() {
     // After a tap a button must not keep its focus glow (touch has no hover that could end it).
     window.addEventListener('click', (e) => { if (e.pointerType && e.pointerType !== 'mouse') e.target.closest?.('button')?.blur(); }, true);
+    this.bindPress();
     const gl = document.getElementById('gl');
     const pts = new Map();
     let start = null, moved = 0, pinch = 0;
