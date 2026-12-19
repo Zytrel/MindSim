@@ -1083,6 +1083,9 @@ namespace MindSim
             float p = (MathF.Sin(viewTime * 1.3f) * 0.08f + mindPulse * 0.35f) * s;
             var o = wobble[0];
             Raylib.DrawSphereEx(o, 2.0f * s + p, 40, 48, new Color(255, 243, 220, 255));
+            // Draw the core now, while it still writes depth: switching the depth mask does not flush raylib's batch,
+            // so without this the core landed in the depth buffer only by chance and realities behind it showed through.
+            Rlgl.DrawRenderBatchActive();
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
             float radius = 2 * s + p;
@@ -1151,6 +1154,7 @@ namespace MindSim
                 float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase));
                 var light = Mix(color, Color.White, .78f);
                 Raylib.DrawSphereEx(pos, radius * (pearl.Id == 0 ? 1 : .32f), 20, 24, Alpha(light, seen));
+                Rlgl.DrawRenderBatchActive();   // the ball writes depth before the mask goes off (see DrawMind)
                 Rlgl.DisableDepthMask();
                 Raylib.BeginBlendMode(BlendMode.Additive);
                 Radiance(pearl, pos, radius * 6.4f, Alpha(color, seen), phase * 14);
