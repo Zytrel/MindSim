@@ -116,13 +116,13 @@ export class Overlay {
     const edge = this.screen(v.wobble[0].clone().addScaledVector(right, 2));
     const core = origin && edge ? Math.hypot(edge.x - origin.x, edge.y - origin.y) : 0;
     if (core) reserve(origin, core);
-    const visible = [];
+    const visible = [], leaving = [];
     for (const b of v.bubbles.values()) {
-      if (b.returning || b.size < .3) continue;
-      const circle = this.circle(b, right);
-      if (!circle) continue;
-      const i = b.reality, focus = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
       const plate = b.plate ??= { level: 0 };
+      const circle = b.returning || b.size < .3 ? null : this.circle(b, right);
+      // A reality that leaves (behind the camera, home to the mind) lets its caption fade out where it was.
+      if (!circle) { if (plate.level > 0 && plate.title) leaving.push(plate); continue; }
+      const i = b.reality, focus = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
       const priority = (focus ? 4 : 0) + (i.isThis ? 2 : 0) + (plate.level > 0 ? 1 : 0);
       visible.push({ ...circle, b, focus, priority, plate });
       reserve(circle.m, circle.r);
@@ -141,7 +141,7 @@ export class Overlay {
       const detailWidth = detail ? this.width(c, smallFont, detail) + 18 : 0;
       const stageWidth = stage ? this.width(c, smallFont, stage) + 18 : 0;
       let width = plate.width, height = plate.height, fits = false;
-      if (p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) {
+      if (p && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) {
         for (let lines = stage ? 3 : detail ? 2 : 1; lines > 0 && !fits; lines--) {
           const bw = Math.max(titleWidth, lines >= 2 ? detailWidth : 0, lines === 3 ? stageWidth : 0);
           const bh = 26 + (lines - 1) * 16;
@@ -163,7 +163,7 @@ export class Overlay {
           }
         }
       }
-      plate.level = clamp(plate.level + dt * (fits ? 5 : -7), -.35, 1);
+      plate.level = clamp(plate.level + dt * (fits ? 2.5 : -3.3), -.3, 1);   // in .4 s, out .3 s
       if (plate.level <= 0 || titleWidth > w - 10) return;
       const ease = 1 - Math.exp(-17 * dt);
       plate.width = clamp(pinned ? plate.width + (width - plate.width) * ease : width, titleWidth, w - 10);
@@ -173,15 +173,26 @@ export class Overlay {
 
       // A subpixel filter with bounded lag keeps captions attached during a fast turn.
       const follow = (old, value) => pinned ? value + clamp((old-value) * Math.exp(-32*dt), -4, 4) : value;
-      plate.x = follow(plate.x, p.x);
-      plate.y = follow(plate.y, p.y + (plate.below ? 1 : -1) * (radius + 12));
+      if (p) {
+        plate.x = follow(plate.x, p.x);
+        plate.y = follow(plate.y, p.y + (plate.below ? 1 : -1) * (radius + 12));
+      }
+      // A new title or color (state, language, hover) crossfades with the old one.
+      if (plate.title !== title || plate.tint !== tint) {
+        if (pinned && plate.title) { plate.oldTitle = plate.title; plate.oldTint = plate.tint; plate.swap = 0; } else plate.swap = 1;
+        plate.title = title; plate.tint = tint;
+      }
+      plate.swap = Math.min(1, plate.swap + dt / .4);
       const x = clamp(plate.x - plate.width / 2, 5, w - plate.width - 5);
       const y = plate.y - (plate.below ? 0 : plate.height);
       const mid = x + plate.width / 2;
       const alpha = opacity * smooth(plate.level);
       c.globalAlpha = alpha;
       c.fillStyle = 'rgba(7,18,35,.81)'; c.beginPath(); c.roundRect(x, y, plate.width, plate.height, 7); c.fill();
-      c.font = titleFont; c.fillStyle = tint; c.fillText(title, mid, y + 13);
+      c.font = titleFont;
+      const swap = smooth(plate.swap);
+      if (swap < 1) { c.globalAlpha = alpha * (1 - swap); c.fillStyle = plate.oldTint; c.fillText(plate.oldTitle, mid, y + 13); }
+      c.globalAlpha = alpha * swap; c.fillStyle = tint; c.fillText(title, mid, y + 13);
       const extra = (text, row, color) => {
         const room = Math.min(plate.height - 26 - (row-1)*16, plate.width - this.width(c, smallFont, text));
         if (room <= 0) return;
@@ -191,7 +202,8 @@ export class Overlay {
       if (plate.height > 26.5) extra(plate.detail, 1, '#aaafc8');
       if (plate.height > 42.5) extra(plate.stage, 2, '#ffe1be');
     };
-    if (core) caption(this.mindPlate ??= { level: 0 }, origin, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be');
+    const mindPlate = this.mindPlate ??= { level: 0 };
+    if (core || mindPlate.level > 0) caption(mindPlate, core ? origin : null, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be');
     for (const { m, r, b, focus, plate } of visible) {
       const i = b.reality;
       const extra = i.state !== State.Awake || i.nightMode > 0 ? ' · ' + stateWord(i) : '';
@@ -202,6 +214,7 @@ export class Overlay {
       caption(plate, m, r * 1.12, str(i.name) + extra, focus ? '#70e1de' : i.isThis ? '#8cd2ff' : '#ebebf5',
         focus || r > (plate.lines >= 2 ? 23 : 27) ? cycle : '', stage);
     }
+    for (const plate of leaving) caption(plate, null, 0, plate.title, plate.tint, '', '');
     c.restore();
   }
 

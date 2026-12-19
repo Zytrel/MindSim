@@ -52,8 +52,10 @@ partial class View
             .ThenByDescending(a => a.Bubble.Plate.Level > 0)
             .ThenByDescending(a => a.Circle.Radius).ToList();
         foreach (var (_, circle) in visible) Reserve(circle.Middle, circle.Radius);
+        // A reality that leaves (behind the camera, home to the mind) lets its caption fade out where it was.
+        var leaving = bubbles.Values.Where(b => b.Plate.Level > 0 && b.Plate.Title.Length > 0 && !visible.Any(a => a.Bubble == b)).ToList();
 
-        void Caption(Nameplate plate, Vector2 center, float radius, string title, Color ink, string detail = "", string stage = "")
+        void Caption(Nameplate plate, Vector2? at, float radius, string title, Color ink, string detail = "", string stage = "")
         {
             float dt = Math.Clamp(viewTime - plate.Last, 0, .1f);
             if (viewTime - plate.Last > .25f) plate.Level = 0;
@@ -65,7 +67,8 @@ partial class View
             float width = plate.Width, height = plate.Height;
             int lines = stageWidth > 0 ? 3 : detailWidth > 0 ? 2 : 1;
             bool fits = false;
-            if (center.X >= left && center.X <= right && center.Y >= 0 && center.Y <= bottom)
+            var center = at ?? Vector2.Zero;
+            if (at != null && center.X >= left && center.X <= right && center.Y >= 0 && center.Y <= bottom)
             {
                 for (; lines > 0 && !fits; lines--)
                 {
@@ -93,7 +96,7 @@ partial class View
                 }
             }
 
-            plate.Level = settled ? (fits ? 1 : 0) : Math.Clamp(plate.Level + dt * (fits ? 5 : -7), -.35f, 1);
+            plate.Level = settled ? (fits ? 1 : 0) : Math.Clamp(plate.Level + dt * (fits ? 2.5f : -3.3f), -.3f, 1);   // in .4 s, out .3 s
             if (plate.Level <= 0 || titleWidth > right - left) return;
             float ease = pinned ? 1 - MathF.Exp(-17 * dt) : 1;
             plate.Width = Math.Clamp(float.Lerp(plate.Width, width, ease), titleWidth, right - left);
@@ -102,15 +105,29 @@ partial class View
             if (fits && plate.Lines == 3) plate.Stage = stage;
 
             // Dampen tiny movements without leaving the title behind on fast turns.
-            var anchor = center + new Vector2(0, (plate.Below ? 1 : -1) * (radius + 12));
-            var lag = pinned ? (plate.Anchor - anchor) * MathF.Exp(-32 * dt) : Vector2.Zero;
-            plate.Anchor = anchor + Vector2.Clamp(lag, new Vector2(-4), new Vector2(4));
+            if (at != null)
+            {
+                var anchor = center + new Vector2(0, (plate.Below ? 1 : -1) * (radius + 12));
+                var lag = pinned ? (plate.Anchor - anchor) * MathF.Exp(-32 * dt) : Vector2.Zero;
+                plate.Anchor = anchor + Vector2.Clamp(lag, new Vector2(-4), new Vector2(4));
+            }
+            // A new title or color (state, language, hover) crossfades with the old one.
+            if (plate.Title != title || plate.Tint.R != ink.R || plate.Tint.G != ink.G || plate.Tint.B != ink.B)
+            {
+                if (pinned && plate.Title.Length > 0) { plate.OldTitle = plate.Title; plate.OldTint = plate.Tint; plate.Swap = 0; }
+                else plate.Swap = 1;
+                plate.Title = title;
+                plate.Tint = ink;
+            }
+            plate.Swap = settled ? 1 : MathF.Min(1, plate.Swap + dt / .4f);
             float px = Math.Clamp(plate.Anchor.X - plate.Width / 2, left, right - plate.Width);
             float py = plate.Anchor.Y - (plate.Below ? 0 : plate.Height);
             float mid = px + plate.Width / 2;
             float a = Smooth(plate.Level);
             Raylib.DrawRectangleRounded(new Rectangle(px, py, plate.Width, plate.Height), .42f, 6, Alpha(Ink, .81f * a));
-            Centered(title, mid, py + 3, 15, Alpha(ink, a));
+            float swap = Smooth(plate.Swap);
+            if (swap < 1) Centered(plate.OldTitle, mid, py + 3, 15, Alpha(plate.OldTint, a * (1 - swap)));
+            Centered(title, mid, py + 3, 15, Alpha(ink, a * swap));
             void Extra(string text, int row, Color color)
             {
                 float room = MathF.Min(plate.Height - 26 - (row - 1) * 16, plate.Width - TextWidth(text, 13));
@@ -121,6 +138,7 @@ partial class View
         }
 
         Caption(mindPlate, origin, core * 1.24f, L("Der Geist", "The Mind"), Gold);
+        foreach (var b in leaving) Caption(b.Plate, null, 0, b.Plate.Title, b.Plate.Tint);
         foreach (var (b, (center, radius)) in visible)
         {
             var i = b.Reality;
@@ -143,4 +161,7 @@ sealed class Nameplate
     public int Lines;
     public Vector2 Anchor;
     public string Detail = "", Stage = "";
+    public string Title = "", OldTitle = "";   // a new title crossfades with the old one
+    public Color Tint, OldTint;
+    public float Swap = 1;
 }
