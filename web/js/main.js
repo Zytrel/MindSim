@@ -60,8 +60,9 @@ export class View {
     this.help = false; this.ui = 1;
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
-    // Camera moves glide: rotation, zoom and focus follow their goals softly, without a jolt at the start or the end.
-    this.yawGoal = this.yaw; this.pitchGoal = this.pitch; this.zoomSpeed = 0; this.targetSpeed = new THREE.Vector3();
+    // Camera moves started by the controls glide softly in and out; what the hand does (drag, wheel, pinch) responds at once and only comes to rest softly.
+    this.yawGoal = this.yaw; this.pitchGoal = this.pitch; this.yawSpeed = this.pitchSpeed = this.zoomSpeed = 0;
+    this.zoomByHand = false; this.dragging = false; this.targetSpeed = new THREE.Vector3();
     this.selected = null; this.selectedBall = null;
     // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
     this.focusBubble = null; this.focusBall = null;
@@ -169,13 +170,13 @@ export class View {
   selectReality(b) {
     this.selected = b; this.selectedBall = null;
     if (b) { this.focusBubble = b; this.focusBall = null; }
-    if (b && this.zoomTarget >= 95) this.zoomTarget = 26;
+    if (b && this.zoomTarget >= 95) { this.zoomTarget = 26; this.zoomByHand = false; }
   }
   selectMine() { this.selectReality([...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null); }
   /** The "My reality" button: a second click closes the panel again (the camera stays). */
   toggleMine() { if (this.selected?.reality.isThis) this.selected = null; else this.selectMine(); }
   overview(far = this.zoomTarget === 95) {
-    this.selected = null; this.selectedBall = null; this.focusBubble = null; this.focusBall = null; this.zoomTarget = far ? 390 : 95;
+    this.selected = null; this.selectedBall = null; this.focusBubble = null; this.focusBall = null; this.zoomTarget = far ? 390 : 95; this.zoomByHand = false;
   }
 
   openMemory() {
@@ -339,13 +340,32 @@ export class View {
     this.updateIntro(dt);
     if (this.introDone) {
       // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
-      const [logDistance, speed] = glide(Math.log(this.distance), this.zoomSpeed, Math.log(this.zoomTarget), 6, dt);
-      this.distance = Math.exp(logDistance); this.zoomSpeed = speed;
+      // Wheel and pinch zoom at once and slow down softly; the buttons glide in and out.
+      const before = Math.log(this.distance), goal = Math.log(this.zoomTarget);
+      if (this.zoomByHand) {
+        const logDistance = before + (goal - before) * (1 - Math.exp(-8 * dt));
+        if (dt > 0) this.zoomSpeed = (logDistance - before) / dt;
+        this.distance = Math.exp(logDistance);
+      } else {
+        const [logDistance, speed] = glide(before, this.zoomSpeed, goal, 6, dt);
+        this.distance = Math.exp(logDistance); this.zoomSpeed = speed;
+      }
     } else this.zoomSpeed = 0;
-    // The rotation trails the finger or mouse a little and comes to rest softly after letting go.
-    const follow = 1 - Math.exp(-11 * dt);
-    this.yaw += (this.yawGoal - this.yaw) * follow;
-    this.pitch += (this.pitchGoal - this.pitch) * follow;
+    // The rotation sticks to the finger or mouse while dragging and keeps turning a little after letting go, coming to rest softly.
+    if (this.dragging) {
+      if (dt > 0) {
+        const catchUp = 1 - Math.exp(-25 * dt);
+        this.yawSpeed += ((this.yawGoal - this.yaw) / dt - this.yawSpeed) * catchUp;
+        this.pitchSpeed += ((this.pitchGoal - this.pitch) / dt - this.pitchSpeed) * catchUp;
+      }
+    } else {
+      this.yawGoal += this.yawSpeed * dt;
+      this.pitchGoal = clamp(this.pitchGoal + this.pitchSpeed * dt, -1.3, 1.3);
+      if (Math.abs(this.pitchGoal) >= 1.3) this.pitchSpeed = 0;
+      const settle = Math.exp(-6 * dt);
+      this.yawSpeed *= settle; this.pitchSpeed *= settle;
+    }
+    this.yaw = this.yawGoal; this.pitch = this.pitchGoal;
     this.thesesView.time !== undefined && this.thesesView.update(dt);
     if (!this.proof) this.mind.compute(this.rate * dt);
     // New realities appear at the pace of the speed, until about ten are there.
@@ -599,6 +619,7 @@ export class View {
     gl.addEventListener('pointerenter', remember);
     gl.addEventListener('pointerdown', (e) => {
       gl.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.dragging = pts.size === 1; if (pts.size > 1) this.yawSpeed = this.pitchSpeed = 0;
       if (pts.size === 1) { start = { x: e.clientX, y: e.clientY }; moved = 0; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
       this.hoverScene = null;
@@ -610,12 +631,12 @@ export class View {
       if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); this.yawGoal -= dx * 0.005; this.pitchGoal = clamp(this.pitchGoal + dy * 0.005, -1.3, 1.3); gl.style.cursor = 'move'; }
       else if (pts.size === 2) {
         const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-        this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 430); pinch = d;
+        this.zoomTarget = clamp(this.zoomTarget * (pinch / Math.max(1, d)), 6, 430); pinch = d; this.zoomByHand = true;
       }
     });
     const up = (e) => {
       if (!pts.has(e.pointerId)) return;
-      const wasSingle = pts.size === 1; pts.delete(e.pointerId); gl.style.cursor = 'default';
+      const wasSingle = pts.size === 1; pts.delete(e.pointerId); gl.style.cursor = 'default'; this.dragging = false;
       if (e.type === 'pointerup') remember(e); else leave();
       // A click (without dragging) into the scene selects, a click into the void returns to the overview.
       if (wasSingle && e.type === 'pointerup' && moved < (e.pointerType === 'touch' ? 12 : 5) && start) {
@@ -625,11 +646,11 @@ export class View {
     gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
     gl.addEventListener('lostpointercapture', up);
     gl.addEventListener('pointerleave', leave);
-    window.addEventListener('blur', () => { pts.clear(); leave(); });
+    window.addEventListener('blur', () => { pts.clear(); this.dragging = false; leave(); });
     gl.addEventListener('wheel', (e) => {
       e.preventDefault();
       const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
-      this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 430);
+      this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 430); this.zoomByHand = true;
     }, { passive: false });
 
   }

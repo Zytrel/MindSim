@@ -102,8 +102,9 @@ namespace MindSim
         bool UiPress => pressOnUi && !inputOff;
         Camera3D camera;
         float yaw = 0.6f, pitch = 0.35f, distance = 26f, zoomTarget = 26f, mindPulse;
-        // Camera moves glide: rotation, zoom and focus follow their goals softly, without a jolt at the start or the end.
-        float yawGoal = 0.6f, pitchGoal = 0.35f, zoomSpeed;
+        // Camera moves started by the controls glide softly in and out; what the hand does (drag, wheel) responds at once and only comes to rest softly.
+        float yawGoal = 0.6f, pitchGoal = 0.35f, yawSpeed, pitchSpeed, zoomSpeed;
+        bool zoomByHand;
         Vector3 targetSpeed;
         Bubble? selected;
         Vector2 clickStart;
@@ -398,7 +399,7 @@ namespace MindSim
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
             float wheel = help && !cleanView ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
-            else if (!proof && !theses) zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430);
+            else if (!proof && !theses && wheel != 0) { zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
             if (!IntroDone && Raylib.IsMouseButtonReleased(MouseButton.Left)) SkipIntro();
         }
@@ -419,7 +420,7 @@ namespace MindSim
             selected = bubble;
             selectedBall = null;
             if (bubble != null) { focusBubble = bubble; focusBall = null; }
-            if (bubble != null && zoomTarget >= 95) zoomTarget = 26;
+            if (bubble != null && zoomTarget >= 95) { zoomTarget = 26; zoomByHand = false; }
         }
 
         Bubble? RealityAt(Ray ray) =>
@@ -527,15 +528,37 @@ namespace MindSim
             if (IntroDone)
             {
                 // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
+                // The wheel zooms at once and slows down softly; the buttons glide in and out.
                 float logDistance = MathF.Log(distance);
-                Glide(ref logDistance, ref zoomSpeed, MathF.Log(zoomTarget), 6f, dt);
+                if (zoomByHand)
+                {
+                    float before = logDistance;
+                    logDistance += (MathF.Log(zoomTarget) - logDistance) * (1 - MathF.Exp(-8 * dt));
+                    if (dt > 0) zoomSpeed = (logDistance - before) / dt;
+                }
+                else Glide(ref logDistance, ref zoomSpeed, MathF.Log(zoomTarget), 6f, dt);
                 distance = MathF.Exp(logDistance);
             }
             else zoomSpeed = 0;
-            // The rotation trails the mouse a little and comes to rest softly after letting go.
-            float follow = 1 - MathF.Exp(-11 * dt);
-            yaw += (yawGoal - yaw) * follow;
-            pitch += (pitchGoal - pitch) * follow;
+            // The rotation sticks to the mouse while dragging and keeps turning a little after letting go, coming to rest softly.
+            if (draggingCamera)
+            {
+                if (dt > 0)
+                {
+                    float catchUp = 1 - MathF.Exp(-25 * dt);
+                    yawSpeed += ((yawGoal - yaw) / dt - yawSpeed) * catchUp;
+                    pitchSpeed += ((pitchGoal - pitch) / dt - pitchSpeed) * catchUp;
+                }
+            }
+            else
+            {
+                yawGoal += yawSpeed * dt;
+                pitchGoal = Math.Clamp(pitchGoal + pitchSpeed * dt, -1.3f, 1.3f);
+                if (MathF.Abs(pitchGoal) >= 1.3f) pitchSpeed = 0;
+                float settle = MathF.Exp(-6 * dt);
+                yawSpeed *= settle; pitchSpeed *= settle;
+            }
+            yaw = yawGoal; pitch = pitchGoal;
             if (theses && IntroDone) UpdateTheses(dt);
             if (!proof) mind.Compute(Rate * dt);
             // New realities appear at the pace of the speed, until an equilibrium of about ten is reached.
