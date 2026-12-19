@@ -481,7 +481,10 @@ namespace MindSim
         {
             var ray = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera);
             // A click into the void only closes the panel: the camera keeps turning around the last focus.
-            SelectReality(RealityAt(ray));
+            // A second click on the selected reality closes its panel the same way.
+            var hit = RealityAt(ray);
+            if (hit != null && hit == selected) { selected = null; return; }
+            SelectReality(hit);
             if (selected != null) return;
             for (int i = 0; i < ballPlace.Length; i++)
                 if (community.Balls[i].Present && Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { selectedBall = focusBall = i; focusBubble = null; break; }
