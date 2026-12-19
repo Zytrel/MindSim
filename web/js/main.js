@@ -55,6 +55,8 @@ export class View {
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
     this.selected = null; this.selectedBall = null;
+    // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
+    this.focusBubble = null; this.focusBall = null;
     this.hoverFromList = null; this.hoverAt = { x: 0, y: 0 }; this.hoverScene = null; this.hoverScenePos = { x: 0, y: 0 };
     this.bubbles = new Map();
     this.sparks = []; this.pulses = []; this.quantum = []; this.nextQuantum = 0; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
@@ -158,11 +160,14 @@ export class View {
   newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
   selectReality(b) {
     this.selected = b; this.selectedBall = null;
+    if (b) { this.focusBubble = b; this.focusBall = null; }
     if (b && this.zoomTarget >= 95) this.zoomTarget = 26;
   }
   selectMine() { this.selectReality([...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null); }
+  /** The "My reality" button: a second click closes the panel again (the camera stays). */
+  toggleMine() { if (this.selected?.reality.isThis) this.selected = null; else this.selectMine(); }
   overview(far = this.zoomTarget === 95) {
-    this.selected = null; this.selectedBall = null; this.zoomTarget = far ? 390 : 95;
+    this.selected = null; this.selectedBall = null; this.focusBubble = null; this.focusBall = null; this.zoomTarget = far ? 390 : 95;
   }
 
   openMemory() {
@@ -334,8 +339,9 @@ export class View {
 
     // A selected reality is the exact centre of rotation; a selected mind is only approached a little (wide screens).
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
-    const target = this.selected ? this.selected.position.clone()
-      : this.selectedBall != null ? this.ballPos(this.selectedBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
+    if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
+    const target = this.focusBubble ? this.focusBubble.position.clone()
+      : this.focusBall != null ? this.ballPos(this.focusBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
     this.camTarget.lerp(target, Math.min(1, dt * 2));
     const cam = this.scene.camera;
     // Keep the focus in the visible area above the bottom controls on phones.
@@ -511,11 +517,12 @@ export class View {
   }
 
   pick(x, y) {
+    // A click into the void only closes the panel: the camera keeps turning around the last focus.
     this.selectReality(this.bubbleAt(x, y));
     if (this.selected) return;
     const ray = this.rayAt(x, y);
     for (let i = 0; i < this.ballPlace.length; i++)
-      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { this.selectedBall = i; break; }
+      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { this.selectedBall = this.focusBall = i; this.focusBubble = null; break; }
   }
 
   // ---------------------------------------------------------------- input

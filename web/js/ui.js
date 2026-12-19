@@ -54,7 +54,7 @@ function fresh(node, key) {
 const HELP = [
   [['Bedienen', 'Controls'], [
     [['Ziehen', 'Drag'], ['Ansicht drehen · Mausrad oder zwei Finger: zoomen', 'Turn the view · mouse wheel or two fingers: zoom']],
-    [['Klick', 'Click'], ['Realität oder Geist auswählen · ins Leere: zurück', 'Choose a reality or a mind · into the void: back']],
+    [['Klick', 'Click'], ['Realität oder Geist auswählen · ins Leere: Fenster zu', 'Choose a reality or a mind · into the void: close the panel']],
     [['„1.0×“', '“1.0×”'], ['Zurück zum normalen Tempo', 'Back to normal speed']],
     [['Übersicht', 'Overview'], ['Zweiter Klick: Unendlichkeit', 'Second click: infinity']],
   ]],
@@ -85,7 +85,7 @@ export class UI {
     const slider = $('speedSlider'), span = Math.log(v.SPEED_MAX / v.SPEED_MIN);
     slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
     on('bNew', () => v.newReality());
-    on('bMine', () => v.selectMine());
+    on('bMine', () => v.toggleMine());
     on('bMemory', () => v.openMemory());
     on('bOverview', () => v.overview());
     on('bLang', () => v.toggleLanguage());

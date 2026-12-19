@@ -39,7 +39,7 @@ Everything works with the mouse:
 - At the bottom left are all **running realities** with life path, phase and state (awake, sleeping, night mode), plus cycle and latest event. If they do not all fit, scroll with the mouse wheel or the bar at the side. A click on a line selects it
 - Hovering over a reality (in the list or in the scene) shows a card with everything at a glance: path, current phase and activity, state, cycle, mindset, good and bad events, insight and the latest events
 - Click a reality: details, physics and history. Click a mind in the distance (or the middle): its practice level
-- Click into the void: back to the overview
+- Click into the void: closes the panel, the view stays. A second click on **My reality** closes it as well.
 - In "Diese Realität" you move the **mindset** with the slider and watch how the events change
 - In the panel of a mind: button **Mit diesem Geist interagieren**
 - Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and the multiplier after it; click the multiplier to return to 1×), volume, new reality, my reality, overview, font −/+, help, English/Deutsch for the language, the theses, the proof and Hide UI

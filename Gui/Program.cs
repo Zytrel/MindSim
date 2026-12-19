@@ -80,6 +80,9 @@ namespace MindSim
         int[] ballMoons = Array.Empty<int>();
         float[] ballAngle = Array.Empty<float>(), ballDistance = Array.Empty<float>(), ballHeight = Array.Empty<float>(), ballDrift = Array.Empty<float>();
         int? selectedBall;
+        // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
+        Bubble? focusBubble;
+        int? focusBall;
 
         // Font: a separate set of letters with hinting is created for every pixel size (see Typography.cs).
         readonly Dictionary<int, GlyphSet?> glyphSets = new();
@@ -251,7 +254,7 @@ namespace MindSim
                 };
                 bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
-                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
+                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
                 showCard = focus == "card";
                 cleanView = focus is "scene" or "infinity";
                 if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; }
@@ -412,6 +415,7 @@ namespace MindSim
         {
             selected = bubble;
             selectedBall = null;
+            if (bubble != null) { focusBubble = bubble; focusBall = null; }
             if (bubble != null && zoomTarget >= 95) zoomTarget = 26;
         }
 
@@ -424,10 +428,11 @@ namespace MindSim
         void Pick()
         {
             var ray = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera);
+            // A click into the void only closes the panel: the camera keeps turning around the last focus.
             SelectReality(RealityAt(ray));
             if (selected != null) return;
             for (int i = 0; i < ballPlace.Length; i++)
-                if (community.Balls[i].Present && Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { selectedBall = i; break; }
+                if (community.Balls[i].Present && Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { selectedBall = focusBall = i; focusBubble = null; break; }
         }
 
         Vector3 BallPos(int i) => ballPlace[i] + wobble[i];
@@ -525,7 +530,8 @@ namespace MindSim
 
             UpdateLightBalls(dt);
             // A selected reality is the exact centre of rotation; a selected mind is only approached a little.
-            var target = selected?.Position ?? (selectedBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
+            if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
+            var target = focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
             camera.Target = Vector3.Lerp(camera.Target, target, MathF.Min(1, dt * 2));
             camera.Position = camera.Target + new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
 
@@ -1618,7 +1624,7 @@ namespace MindSim
             (new("Bedienen", "Controls"), new (Txt, Txt)[]
             {
                 (new("Ziehen", "Drag"), new("Ansicht drehen · Mausrad: zoomen", "Turn the view · mouse wheel: zoom")),
-                (new("Klick", "Click"), new("Realität oder Geist auswählen · ins Leere: zurück", "Choose a reality or a mind · into the void: back")),
+                (new("Klick", "Click"), new("Realität oder Geist auswählen · ins Leere: Fenster zu", "Choose a reality or a mind · into the void: close the panel")),
                 (new("„1.0×“", "“1.0×”"), new("Zurück zum normalen Tempo", "Back to normal speed")),
                 (new("Übersicht", "Overview"), new("Zweiter Klick: Unendlichkeit", "Second click: infinity")),
             }),
@@ -1684,7 +1690,9 @@ namespace MindSim
             bool youActive = selected?.Reality.IsThis == true;
             if (Button(x + 151, y + 38, 130, 28, L("Meine Realität", "My reality"), youActive))
             {
-                SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
+                // A second click closes the panel again (the camera stays).
+                if (youActive) selected = null;
+                else SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
             }
             if (Button(x + 288, y + 38, 130, 28, zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview")))
                 Overview(zoomTarget == 95);

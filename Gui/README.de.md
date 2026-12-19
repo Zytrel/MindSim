@@ -39,7 +39,7 @@ Alles geht mit der Maus:
 - Links unten stehen alle **laufenden Realitäten** mit Lebenspfad, Phase und Zustand (wach, schläft, Nachtmodus), dazu Zyklus und das letzte Ereignis. Passen nicht alle hin, scrollst du mit dem Mausrad oder der Leiste an der Seite. Klick auf eine Zeile wählt sie aus
 - Fährst du mit der Maus über eine Realität (in der Liste oder in der Szene), zeigt eine Karte alles auf einen Blick: Pfad, aktuelle Phase und Tätigkeit, Zustand, Zyklus, Mindset, gute und schlechte Ereignisse, Erkenntnis und die letzten Ereignisse
 - Klick auf eine Realität: Details, Physik und Verlauf. Klick auf einen Geist in der Ferne (oder den Geist in der Mitte): sein Übungsstand
-- Klick ins Leere: zurück zur Übersicht
+- Klick ins Leere: schließt das Fenster, die Ansicht bleibt. Ein zweiter Klick auf **Meine Realität** schließt es ebenfalls.
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Geistes: Knopf **Mit diesem Geist interagieren**
 - Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter der Faktor, ein Klick darauf stellt 1× ein), Lautstärke, Neue Realität, Meine Realität, Übersicht, Schrift −/+, Hilfe, English/Deutsch für die Sprache, Die Thesen, Der Beweis und Ausblenden
