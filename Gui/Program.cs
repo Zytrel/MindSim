@@ -1174,15 +1174,19 @@ namespace MindSim
                 Radiance(corona, pos, radius * 2.6f, Alpha(light, .64f * seen), -phase * 9);
                 Radiance(glass, pos, radius * 3.1f, Alpha(light, .42f * seen), -phase * 17);
                 if (flash > 0) Radiance(glass, pos, radius * 3.1f * (2.1f - flash), Alpha(color, flash * .7f));
+                // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
+                float settled = introTime - ballArrivalAt[i] - 7;
                 for (int m = 0; m < ballMoons[i] && arrived >= 1; m++)
                 {
-                    float angle = viewTime * (.12f + m * .03f) + m * 1.7f, d = 3 + m * .6f;
+                    float grow = Smooth(Math.Clamp((settled - .5f - m * .7f) / 2.6f, 0, 1));
+                    if (grow <= 0) continue;
+                    float angle = viewTime * (.12f + m * .03f) + m * 1.7f - 1.2f * (1 - grow), d = (3 + m * .6f) * (.3f + .7f * grow);
                     Vector3 Moon(float a) => pos + new Vector3(MathF.Cos(a) * d, MathF.Sin(a + i) * d * .38f, MathF.Sin(a) * d);
                     var mp = Moon(angle);
                     for (int k = 1; k <= 7; k++)
-                        Raylib.DrawLine3D(Moon(angle - (k - 1) * .044f), Moon(angle - k * .044f), Alpha(color, .38f * (1 - k / 8f)));
-                    Raylib.DrawSphereEx(mp, .11f, 6, 6, Alpha(light, .95f));
-                    Radiance(pearl, mp, 1.65f, Alpha(color, .55f));
+                        Raylib.DrawLine3D(Moon(angle - (k - 1) * .044f), Moon(angle - k * .044f), Alpha(color, .38f * (1 - k / 8f) * grow));
+                    Raylib.DrawSphereEx(mp, .11f * (.4f + .6f * grow), 6, 6, Alpha(light, .95f * grow));
+                    Radiance(pearl, mp, 1.65f * (.6f + .4f * grow), Alpha(color, .55f * grow));
                 }
                 Raylib.EndBlendMode();
                 Rlgl.EnableDepthMask();

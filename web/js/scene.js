@@ -428,14 +428,18 @@ export class Scene {
       sky.glow(sky.corona, pos, radius * 2.6, light, .64 * seen, -spin * 9);
       sky.glow(sky.glass, pos, radius * 3.1, light, .42 * seen, -spin * 17);
       if (flash > 0) sky.glow(sky.glass, pos, radius * 3.1 * (2.1 - flash), color, flash * .7);
+      // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
+      const settled = v.introTime - v.ballArrivalAt[i] - 7;
       for (let m = 0; m < v.ballMoons[i] && arrived >= 1; m++) {
-        const angle = t * (.12 + m * .03) + m * 1.7, d = 3 + m * .6;
+        const grow = smooth(clamp((settled - .5 - m * .7) / 2.6, 0, 1));
+        if (grow <= 0) continue;
+        const angle = t * (.12 + m * .03) + m * 1.7 - 1.2 * (1 - grow), d = (3 + m * .6) * (.3 + .7 * grow);
         let x = pos.x + Math.cos(angle) * d, y = pos.y + Math.sin(angle + i) * d * .38, z = pos.z + Math.sin(angle) * d;
-        this.dots.add(x, y, z, .22, ...light, .95);
-        this.additiveDots.add(x, y, z, 1.12, ...color, .7);
+        this.dots.add(x, y, z, .22 * (.4 + .6 * grow), ...light, .95 * grow);
+        this.additiveDots.add(x, y, z, 1.12 * (.6 + .4 * grow), ...color, .7 * grow);
         for (let k = 1; k <= 7; k++) {
           const a = angle - k * .044, nx = pos.x + Math.cos(a) * d, ny = pos.y + Math.sin(a + i) * d * .38, nz = pos.z + Math.sin(a) * d;
-          this.additiveLines.add(x, y, z, nx, ny, nz, ...color, .38 * (1 - k / 8));
+          this.additiveLines.add(x, y, z, nx, ny, nz, ...color, .38 * (1 - k / 8) * grow);
           x = nx; y = ny; z = nz;
         }
       }
