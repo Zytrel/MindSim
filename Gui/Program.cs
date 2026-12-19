@@ -305,13 +305,23 @@ namespace MindSim
             Update(0);
             Draw();
             Draw();
+            // Windows paints a freshly shown window white until its first picture arrives: show it fully
+            // transparent and let it fade in once a few frames have been drawn.
+            Raylib.SetWindowOpacity(0);
             Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
+            int shownFrames = 0;
+            float windowFade = 0;
             while (!Raylib.WindowShouldClose() && !exitRequested)
             {
                 FitPanels();
                 Input();
                 Update(Math.Min(Raylib.GetFrameTime(), .1f));
                 Draw();
+                if (windowFade < 1 && ++shownFrames > 3)
+                {
+                    windowFade = MathF.Min(1, windowFade + Math.Min(Raylib.GetFrameTime(), .05f) / .3f);
+                    Raylib.SetWindowOpacity(Smooth(windowFade));
+                }
             }
             audio.Close();
             CloseAtmosphere();
