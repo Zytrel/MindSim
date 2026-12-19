@@ -516,9 +516,9 @@ export class View {
       if (b.rebirth >= 7) b.rebirth=-1;
     }
 
-    // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it drops immediately.
+    // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it dims quickly but softly.
     const targetLight = i.nightMode > 0 ? 0.12 : resting ? 0.3 + 0.07 * this.breath(b) : i.state === State.Reporting ? 0.7 : 1;
-    if (i.nightMode > 0) b.light = targetLight; else b.light += (targetLight - b.light) * Math.min(1, dt * 0.8);
+    b.light += (targetLight - b.light) * Math.min(1, dt * (i.nightMode > 0 ? 4 : 0.8));
 
     // Shortly before falling asleep: the feedback flows as a stream of small light points to the mind.
     if (b.streamRest > 0 && this.rate > 0) {
@@ -529,14 +529,18 @@ export class View {
     const p = b.particles, v = b.velocity;
     if (resting) {
       // Resting: the reality pauses and interacts with nothing. Its particles lie down in a hollow at the bottom of the bubble.
-      const breath = this.breath(b), k1 = Math.min(1, dt * 0.9);
+      // They glide there with their speed: a moving particle slows down softly instead of stopping at once.
+      const breath = this.breath(b), steer = Math.min(1, dt * 2.5);
       for (let k = 0; k < 36; k++) {
         // A very gentle sway ("Wabern") so the sleeping particles are never completely still.
         const t = this.viewTime;
         const tx = b.restPlace[k * 3] + Math.sin(t * 0.55 + k * 1.7) * 0.05;
         const ty = b.restPlace[k * 3 + 1] + breath * 0.05 + Math.sin(t * 0.8 + k) * 0.035;
         const tz = b.restPlace[k * 3 + 2] + Math.sin(t * 0.47 + k * 2.3) * 0.05;
-        p[k * 3] += (tx - p[k * 3]) * k1; p[k * 3 + 1] += (ty - p[k * 3 + 1]) * k1; p[k * 3 + 2] += (tz - p[k * 3 + 2]) * k1;
+        v[k * 3] += ((tx - p[k * 3]) * 0.9 - v[k * 3]) * steer;
+        v[k * 3 + 1] += ((ty - p[k * 3 + 1]) * 0.9 - v[k * 3 + 1]) * steer;
+        v[k * 3 + 2] += ((tz - p[k * 3 + 2]) * 0.9 - v[k * 3 + 2]) * steer;
+        p[k * 3] += v[k * 3] * dt; p[k * 3 + 1] += v[k * 3 + 1] * dt; p[k * 3 + 2] += v[k * 3 + 2] * dt;
       }
       // Now and then a small "z" rises.
       b.markTimer -= dt;
@@ -546,12 +550,13 @@ export class View {
 
     // Particles in the bubble obey the fixed laws of exactly this reality.
     this.details.forces(b, dt);
-    const ph = i.physics, g = ph.gravity * 0.12, c = ph.lightSpeed * 1.4, el = ph.elasticity, inner = R * 0.85;
+    const ph = i.physics, g = ph.gravity * 0.12 * (1 - b.sleep), c = ph.lightSpeed * 1.4, el = ph.elasticity, inner = R * 0.85;
     for (let k = 0; k < 36; k++) {
       let vx = v[k * 3], vy = v[k * 3 + 1] - g * dt, vz = v[k * 3 + 2];
       let len = Math.hypot(vx, vy, vz);
       if (len > c) { const f = c / len; vx *= f; vy *= f; vz *= f; len = c; }
-      if (len < 0.2) { vx += rand(-1, 1) * 0.5; vy += rand(0, 2) * 0.5; vz += rand(-1, 1) * 0.5; }
+      // Nudge slow particles back into motion: a soft push over a few frames (not one jolt), just after waking up even softer.
+      if (len < 0.2) { const kick = 3 * dt * (1 - b.sleep); vx += rand(-1, 1) * kick; vy += rand(0, 2) * kick; vz += rand(-1, 1) * kick; }
       let x = p[k * 3] + vx * dt, y = p[k * 3 + 1] + vy * dt, z = p[k * 3 + 2] + vz * dt;
       const pl = Math.hypot(x, y, z);
       if (pl > inner) {

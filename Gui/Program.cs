@@ -757,12 +757,11 @@ namespace MindSim
                 if (b.Rebirth >= 7) b.Rebirth = -1;
             }
 
-            // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it drops immediately.
+            // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it dims quickly but softly.
             float targetLight = i.NightMode > 0 ? 0.12f
                             : resting ? 0.3f + 0.07f * Breath(b)
                             : i.State == State.Reporting ? 0.7f : 1f;
-            if (i.NightMode > 0) b.Light = targetLight;
-            else b.Light += (targetLight - b.Light) * MathF.Min(1, dt * 0.8f);
+            b.Light += (targetLight - b.Light) * MathF.Min(1, dt * (i.NightMode > 0 ? 4 : 0.8f));
 
             // Shortly before falling asleep: the feedback flows as a stream of small light points to the mind.
             if (b.StreamRest > 0 && Rate > 0)
@@ -781,13 +780,15 @@ namespace MindSim
             {
                 // Resting: the reality pauses and interacts with nothing. Its particles lie down in a
                 // hollow at the bottom of the bubble and rise and fall with the calm breath.
-                float breath = Breath(b);
+                // They glide there with their speed: a moving particle slows down softly instead of stopping at once.
+                float breath = Breath(b), steer = MathF.Min(1, dt * 2.5f);
                 for (int k = 0; k < b.Particles.Length; k++)
                 {
                     // A very gentle sway ("Wabern") so the sleeping particles are never completely still.
                     var target = b.RestPlace[k] + new Vector3(MathF.Sin(viewTime * 0.55f + k * 1.7f) * 0.05f,
                         breath * 0.05f + MathF.Sin(viewTime * 0.8f + k) * 0.035f, MathF.Sin(viewTime * 0.47f + k * 2.3f) * 0.05f);
-                    b.Particles[k] = Vector3.Lerp(b.Particles[k], target, MathF.Min(1, dt * 0.9f));
+                    b.Velocity[k] += ((target - b.Particles[k]) * 0.9f - b.Velocity[k]) * steer;
+                    b.Particles[k] += b.Velocity[k] * dt;
                 }
                 // Now and then a small "z" rises.
                 b.MarkTimer -= dt;
@@ -801,7 +802,7 @@ namespace MindSim
 
             // Particles in the bubble obey the fixed laws of exactly this reality.
             var ph = i.Physics;
-            float g = (float)ph.Gravity * 0.12f, c = (float)ph.LightSpeed * 1.4f, el = (float)ph.Elasticity;
+            float g = (float)ph.Gravity * 0.12f * (1 - b.Sleep), c = (float)ph.LightSpeed * 1.4f, el = (float)ph.Elasticity;
             float inner = Bubble.Radius * 0.85f;
             ParticleForces(b, dt);
             for (int k = 0; k < b.Particles.Length; k++)
@@ -809,7 +810,8 @@ namespace MindSim
                 var v = b.Velocity[k];
                 v.Y -= g * dt;
                 if (v.Length() > c) v = Vector3.Normalize(v) * c;
-                if (v.Length() < 0.2f) v += new Vector3(Rnd(-1, 1), Rnd(0, 2), Rnd(-1, 1)) * 0.5f;
+                // Nudge slow particles back into motion: a soft push over a few frames (not one jolt), just after waking up even softer.
+                if (v.Length() < 0.2f) v += new Vector3(Rnd(-1, 1), Rnd(0, 2), Rnd(-1, 1)) * (3 * dt * (1 - b.Sleep));
                 var pos = b.Particles[k] + v * dt;
                 if (pos.Length() > inner)
                 {
