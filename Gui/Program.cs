@@ -1316,6 +1316,9 @@ namespace MindSim
                    + Vector3.UnitY * (r * 0.35f + a.T * 1.5f) + a.Offset * 0.3f;
         }
 
+        /// <summary>Zooming out towards the infinity, the labels and "z" in the scene fade gradually with the distance (gone at 135).</summary>
+        float FarFade => Smooth(Math.Clamp((135 - distance) / 55f, 0, 1));
+
         void DrawLabels()
         {
             if (distance > 135) return;
@@ -1335,7 +1338,7 @@ namespace MindSim
                 var place = SleepMarkPlace(a);
                 if (!InFront(place)) continue;
                 var p = OnScreen(place);
-                float visible = MathF.Sin(a.T * MathF.PI) * a.Sender.Sleep;
+                float visible = MathF.Sin(a.T * MathF.PI) * a.Sender.Sleep * FarFade;
                 Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * visible)));
             }
         }

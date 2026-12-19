@@ -39,17 +39,19 @@ export class Overlay {
     const v = this.view, c = this.c, g = this.g, dpr = this.dpr;
     // The labels in the scene fade with the interface (Hide UI) and under the theses and the proof.
     // The "z" of sleeping realities belong to the scene and stay when the panels are hidden.
-    const sceneOn = v.distance < 135 && v.introDone && !v.theses && !v.proof;
+    const sceneOn = v.introDone && !v.theses && !v.proof;
+    // Zooming out towards the infinity, they fade gradually with the distance (gone at 135).
+    const far = smooth(clamp((135 - v.distance) / 55, 0, 1));
     const labelsOn = sceneOn && !document.body.classList.contains('ui-hidden');
     this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
     this.sceneFade = Math.min(1, Math.max(0, (this.sceneFade ?? 0) + (sceneOn ? dt : -dt) / 0.6));
-    if (this.labelFade > 0 || (this.sceneFade > 0 && v.sleepMarks.length)) {
+    if (far > 0 && (this.labelFade > 0 || (this.sceneFade > 0 && v.sleepMarks.length))) {
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
       const ease = (f) => f * f * (3 - 2 * f);
       c.save(); c.setTransform(dpr * v.ui, 0, 0, dpr * v.ui, 0, 0);
       const { right, infront } = this.viewHelpers();
-      c.globalAlpha = ease(this.sceneFade); this.sleepZ(c, right, infront);
-      if (this.labelFade > 0) { c.globalAlpha = ease(this.labelFade); this.labels(c, right, infront); }
+      c.globalAlpha = ease(this.sceneFade) * far; this.sleepZ(c, right, infront);
+      if (this.labelFade > 0) { c.globalAlpha = ease(this.labelFade) * far; this.labels(c, right, infront); }
       c.restore();
       this.dirty = true; this.fx.style.visibility = '';
     } else if (this.dirty !== false) {

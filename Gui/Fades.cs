@@ -107,7 +107,7 @@ partial class View
         if (cleanView) inputOff = true;
         Faded(Smooth(uiFade), () =>
         {
-            if (proofFade < 1) DrawLabels();
+            if (proofFade < 1) Faded(FarFade, DrawLabels);
             DrawInterface();
         });
         // A fading interface takes no clicks: the world below it can be grabbed right away.
