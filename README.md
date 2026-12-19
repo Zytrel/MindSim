@@ -38,7 +38,7 @@ Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click 
 
 Click **Hide UI** to see the scene without panels or labels. Move the pointer to the top right and click **Show UI** to bring them back. In a narrow browser window, use **Realities** to open the list.
 
-The **camera icon** beside the volume slider starts a tour immediately. It visits several realities and travels past the Mind into infinity. With the panels hidden, the tour starts automatically after 14 seconds of inactivity. Move the pointer to the top right to reveal the tour controls. Click or tap the scene, drag or zoom to take control. Use **Auto** to switch automatic tours on or off.
+The **camera icon** beside the volume slider starts a tour immediately. It visits several realities and travels past the Mind into infinity. With the panels hidden, the tour starts automatically after 14 seconds of inactivity. Move the pointer to the top right to reveal the tour controls. The panels stay as they are, and **Hide UI** does not stop the tour. Click or tap the scene, drag, zoom, use **Overview** or choose a reality to take control. Use **Auto** to switch automatic tours on or off.
 
 **Afterglow** opens the last 24 completed lives of this session. At first only the Mind and its rings are visible. Each completed life adds a star. Choose a star or use the arrow buttons, then drag along its timeline. Taller marks show stronger impressions. Gold marks the strongest memory. The controls below the timeline jump to the first, last or strongest memory and play or pause the sequence. Use the separate control at the top right to pause the sky. The simulation rests until you return with the close button.
 

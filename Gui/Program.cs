@@ -383,7 +383,6 @@ namespace MindSim
         {
             // Hover delays auto-start but leaves an active camera path untouched.
             if (!Touring && !manualTour && Raylib.GetMouseDelta() != Vector2.Zero) idle = 0;
-            if (Raylib.GetMouseWheelMove() != 0) InterruptTour();
             if (inMemory) { MemoryInput(); return; }
             if (memoryFade > 0) return;   // Afterglow is still fading out
             // Two quiet keys for the desktop: Esc closes what is open (or the app), Tab hides or shows the panels.
@@ -419,7 +418,7 @@ namespace MindSim
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
             float wheel = help && !cleanView ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
-            else if (!proof && !theses && wheel != 0) { zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
+            else if (!proof && !theses && wheel != 0) { InterruptTour(); zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
             if (!IntroDone && Raylib.IsMouseButtonReleased(MouseButton.Left)) SkipIntro();
         }
@@ -437,6 +436,7 @@ namespace MindSim
 
         void SelectReality(Bubble? bubble)
         {
+            if (bubble != null) InterruptTour();
             selected = bubble;
             selectedBall = null;
             if (bubble != null) { focusBubble = bubble; focusBall = null; }
@@ -1760,7 +1760,11 @@ namespace MindSim
             SpeedSlider(x + 52, y + 12, 140);
             if (ValueButton(x + 208, y + 4, 52, SpeedText, paused ? Gold : Aqua, L("Zurück auf 1×", "Back to 1×"))) { speed = SpeedDefault; paused = false; }
             VolumeSlider(x + 306, y + 16, 76);
-            if (IconButton(x + 393,y + 4,Icon.Camera,false,L("Kamerafahrt starten","Start camera tour"))) StartTour();
+            if (IconButton(x + 393, y + 4, Icon.Camera, Touring, Touring ? L("Kamerafahrt stoppen", "Stop camera tour") : L("Kamerafahrt starten", "Start camera tour")))
+            {
+                if (Touring) InterruptTour();
+                else StartTour();
+            }
 
             if (DockButton("bNew", x + 14, y + 38, 130, L("Neue Realität", "New reality"))) NewReality();
             bool youActive = selected?.Reality.IsThis == true;

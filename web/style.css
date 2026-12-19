@@ -36,6 +36,7 @@ p { margin: 0; }
 /* The list switch and the clean-view controls share the top right. */
 #topbar { position: absolute; right: 14px; top: 14px; z-index: 4; display: grid; justify-items: end; }
 #toggleList { grid-area:1/1; padding:0 15px; opacity:0; visibility:hidden; transition:opacity .5s,visibility .5s; }
+#startTour.on { color:var(--gold); }
 #startTour svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.55; stroke-linejoin:round; fill:none; }
 #tourBar { grid-area:1/1; display:flex; align-items:center; gap:4px; padding:5px;
   max-width:calc(100cqw - 28px); border:1px solid #5985a49a; border-radius:28px; background:#081224f0;

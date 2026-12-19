@@ -89,9 +89,10 @@ export class UI {
     $('toggleUi').querySelector('span').textContent=L('Anzeigen','Show UI');
     $('toggleUi').setAttribute('aria-label',L('Anzeigen','Show UI'));
     for (const id of ['startTour','tourNow']) {
-      $(id).title=id==='startTour' ? start : action;
-      $(id).setAttribute('aria-label',$(id).title);
+      $(id).title=action;
+      $(id).setAttribute('aria-label',action);
     }
+    $('startTour').classList.toggle('on',document.body.classList.contains('touring'));
   }
 
   wire() {
@@ -127,7 +128,7 @@ export class UI {
     // Every button ticks softly.
     document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
-    $('startTour').onclick = () => v.startTour();
+    $('startTour').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();
     $('tourNow').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();
     $('tour').onclick = () => {
       v.tourEnabled = !v.tourEnabled;

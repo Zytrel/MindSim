@@ -46,6 +46,7 @@ partial class View
 
     void Overview(bool far)
     {
+        InterruptTour();
         selected = null; selectedBall = null; focusBubble = null; focusBall = null; zoomTarget = far ? 390 : 95; zoomByHand = false;
     }
 

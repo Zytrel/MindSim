@@ -186,6 +186,7 @@ export class View {
   }
   newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
   selectReality(b) {
+    if (b) this.interruptTour();
     this.selected = b; this.selectedBall = null;
     if (b) { this.focusBubble = b; this.focusBall = null; }
     if (b && this.zoomTarget >= 95) { this.zoomTarget = 26; this.zoomByHand = false; }
@@ -194,6 +195,7 @@ export class View {
   /** The "My reality" button: a second click closes the panel again (the camera stays). */
   toggleMine() { if (this.selected?.reality.isThis) this.selected = null; else this.selectMine(); }
   overview(far = this.zoomTarget === 95) {
+    this.interruptTour();
     this.selected = null; this.selectedBall = null; this.focusBubble = null; this.focusBall = null; this.zoomTarget = far ? 390 : 95; this.zoomByHand = false;
   }
 
@@ -621,10 +623,8 @@ export class View {
     }, true);
   }
 
+  // The tour starts at once and leaves the panels as they are.
   startTour() {
-    document.body.classList.remove('list-open');
-    document.body.classList.add('ui-hidden');
-    this.hoverFromList = null;
     this.idle = 14;
     this.manualTour = true;
   }
@@ -668,8 +668,10 @@ export class View {
   }
 
   updateTour(dt) {
+    // Once a tour runs, hiding or showing the panels does not stop it.
+    const panels = !document.body.classList.contains('ui-hidden') && !this.manualTour && !this.tourTime;
     if ((!this.manualTour && (!this.tourEnabled || this.paused)) || !this.introDone || this.dragging ||
-        this.theses || this.proof || !document.body.classList.contains('ui-hidden')) {
+        this.theses || this.proof || panels) {
       this.interruptTour();
       return;
     }
@@ -709,12 +711,10 @@ export class View {
     window.addEventListener('pointermove', () => {
       if (!this.tourTime && !this.manualTour) this.idle=0;
     }, passive);
+    // Only a touch on the scene itself takes over the camera; buttons and panels leave the tour running.
     window.addEventListener('pointerdown', e => {
-      if (!e.target.closest?.('#tourBar')) this.interruptTour();
+      if (e.target?.id === 'gl') this.interruptTour();
       else if (!this.tourTime) this.idle=0;
-    }, passive);
-    window.addEventListener('wheel', e => {
-      if (e.deltaY) this.interruptTour();
     }, passive);
     // After a tap a button must not keep its focus glow (touch has no hover that could end it).
     window.addEventListener('click', (e) => { if (e.pointerType && e.pointerType !== 'mouse') e.target.closest?.('button')?.blur(); }, true);
@@ -769,6 +769,7 @@ export class View {
     window.addEventListener('blur', () => { pts.clear(); this.dragging = false; leave(); });
     gl.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (e.deltaY) this.interruptTour();
       const notch = -e.deltaY / (e.deltaMode === 1 ? 3 : 100);
       this.zoomTarget = clamp(this.zoomTarget * .9 ** clamp(notch, -3, 3), 6, 430); this.zoomByHand = true;
     }, { passive: false });

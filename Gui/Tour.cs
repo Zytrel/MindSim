@@ -18,9 +18,9 @@ partial class View
     Bubble? ListeningTo => Touring ? visitor : focusBubble;
     float HomeProgress => (tourTime-Homeward)/9;
 
+    // The tour starts at once and leaves the panels as they are.
     void StartTour()
     {
-        cleanView = true;
         idle = 14;
         manualTour = true;
     }
@@ -67,7 +67,9 @@ partial class View
 
     void UpdateTour(float dt)
     {
-        if (!cleanView || (!manualTour && (!tourEnabled || paused)) || proof || theses || !IntroDone || draggingCamera)
+        // Once a tour runs, hiding or showing the panels does not stop it.
+        bool panels = !cleanView && !manualTour && !Touring;
+        if (panels || (!manualTour && (!tourEnabled || paused)) || proof || theses || !IntroDone || draggingCamera)
         {
             InterruptTour();
             return;

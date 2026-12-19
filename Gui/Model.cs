@@ -282,8 +282,11 @@ record Premonition(Txt Thought, Txt Outcome, bool Good);
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
 class Mind
 {
+    // "On the way to school the thought 'I need a saw' kept circling in my head.
+    //  After school my bike was locked with a stranger's lock."
     public static readonly Premonition[] Echoes =
     {
+        new(new("Ich brauche eine Säge", "I need a saw"), new("Das Fahrrad ist mit einem fremden Schloss abgeschlossen", "The bike is locked with a stranger's lock"), false),
         new(new("Ich stelle noch eine Tasse hin", "I’ll set out another cup"), new("Ein alter Freund steht vor der Tür", "An old friend is at the door"), true),
         new(new("Woher kenne ich diese Melodie?", "How do I know this tune?"), new("Die Spieluhr aus der Kindheit taucht wieder auf", "A childhood music box turns up"), true),
         new(new("Heute bleibe ich länger wach", "I’ll stay up late tonight"), new("Polarlichter über den Dächern", "Northern lights dance above the rooftops"), true),
