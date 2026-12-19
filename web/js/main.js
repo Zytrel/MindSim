@@ -35,7 +35,7 @@ class Bubble {
     this.seenMoments = 0; this.figureAge = 12; this.figureFade = 0; this.figure = [];
     this.echoStep = 1; this.echoDelay = 0; this.rebirth = -1; this.shadow = 0;
     this.sleep = 0;           // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
-    this.streamTimer = 0; this.streamRest = 0; this.notePending = false;
+    this.streamTimer = 0; this.streamRest = 0; this.noteStep = 0;
     this.markTimer = 0;
     this.position = new THREE.Vector3();
     const N = 36;
@@ -159,7 +159,7 @@ export class View {
       this.quantum.push({ sender: a, target: b, t: 0, reply: 0 });
     };
     // Before falling asleep: the first light point of the feedback stream starts immediately.
-    m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; b.notePending = true; } };
+    m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; b.noteStep = 0; } };
     this.details.hook(m);
   }
 
@@ -435,10 +435,10 @@ export class View {
       if (q.reply) this.quantumNote(q.target, q.reply, .83);
       return false;
     });
-    // Feedback stream: when a light point reaches the mind, it lights up very slightly; the first point of each stream sounds a soft piano note.
+    // Feedback stream: when a light point reaches the mind, it lights up very slightly; each point sounds a soft piano note.
     this.returnFlows = this.returnFlows.filter((f) => {
       f.t += dt / f.duration;
-      if (f.t >= 1 || !this.bubbles.has(f.sender.reality)) { if (f.t >= 1) { this.mindPulse = Math.max(this.mindPulse, 0.22); if (f.sender.notePending) { f.sender.notePending = false; this.details.feedbackNote(f.sender); } } return false; }
+      if (f.t >= 1 || !this.bubbles.has(f.sender.reality)) { if (f.t >= 1) { this.mindPulse = Math.max(this.mindPulse, 0.22); this.details.feedbackNote(f.sender, f.sender.noteStep++); } return false; }
       return true;
     });
     this.sleepMarks = this.sleepMarks.filter((a) => (a.t += dt / 3.4) < 1 && this.bubbles.has(a.sender.reality));

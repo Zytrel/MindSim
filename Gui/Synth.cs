@@ -89,7 +89,7 @@ static class Synth
         // Soften the direct tone and its reflections before measuring the final level.
         var left = new Filter();
         var right = new Filter();
-        float cutoff = reflect ? 1050 : 680;
+        float cutoff = name == "Feedback" ? 2100 : reflect ? 1050 : 680;   // the feedback piano notes are a little brighter
         int count = frames + (int)Math.Round((name == "Click" ? .26 : 3.8) * Rate);
         var output = new float[2 * count];
         // Match the loudest 250 ms of each gesture while retaining headroom for transients.

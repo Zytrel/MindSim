@@ -12,6 +12,11 @@ import { Audio, Sfx } from './audio.js';
 import { pathColor } from './ui.js';
 import { chordAt } from './synth.js';
 
+/** Chord tones for the feedback piano notes, in semitones from D5: I = D major, IV = G major, V = A major. */
+/** Up the tones and back down again: 0 1 2 … n-1 n-2 … 1 0 1 … */
+const turn = (step, n) => { const k = step % (2 * n - 2); return k < n ? k : 2 * n - 2 - k; };
+const FEEDBACK_TONES = [[-12, -8, -5, 0, 4, 7], [-12, -7, -3, 0, 5, 9], [-13, -10, -5, -1, 2, 7]];
+
 /** Fixed pseudo random number from two integers, like View.Hash() in the desktop version. */
 export const thash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h & 0xffff) / 65535; };
 
@@ -45,8 +50,12 @@ export class Details {
 
   playAt(s, p, b = null, volume = 1, pitch = 1) { if (!this.audio.ready) return; const pl = this.place(p, b); this.audio.play(s, pl.volume * volume, pl.pan, pitch); }
 
-  /** The first light point of a feedback stream reaches the mind: a soft piano note from the current background chord. */
-  feedbackNote(b) { this.playAt(Sfx.Feedback, b.position, b, 1, 2 ** ([0, 5, 7][chordAt(Math.max(0, this.phrase - 1))] / 12)); }
+  /** A light point of a feedback stream reaches the mind: a soft piano note. The points of one stream climb up and down the
+   *  tones of the current background chord (around D5, so the notes are only pitched by up to an octave down). */
+  feedbackNote(b, step) {
+    const tones = FEEDBACK_TONES[chordAt(Math.max(0, this.phrase - 1))];
+    this.playAt(Sfx.Feedback, b.position, b, 0.85 + 0.15 * Math.random(), 2 ** (tones[turn(step, tones.length)] / 12));
+  }
 
   toggleSound() {
     if (this.audio.level === 0) this.audio.setLevel(.5);

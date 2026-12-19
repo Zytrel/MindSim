@@ -48,11 +48,17 @@ namespace MindSim
             return (volume, pan);
         }
 
-        /// <summary>The first light point of a feedback stream reaches the mind: a soft piano note from the current background chord.</summary>
-        void FeedbackNote(Bubble b)
+        /// <summary>Chord tones for the feedback piano notes, in semitones from D5: I = D major, IV = G major, V = A major.</summary>
+        /// <summary>Up the tones and back down again: 0 1 2 … n-1 n-2 … 1 0 1 …</summary>
+        static int Turn(int step, int n) { int k = step % (2 * n - 2); return k < n ? k : 2 * n - 2 - k; }
+        static readonly int[][] FeedbackTones = { new[] { -12, -8, -5, 0, 4, 7 }, new[] { -12, -7, -3, 0, 5, 9 }, new[] { -13, -10, -5, -1, 2, 7 } };
+
+        /// <summary>A light point of a feedback stream reaches the mind: a soft piano note. The points of one stream climb up and down the
+        /// tones of the current background chord (around D5, so the notes are only pitched by up to an octave down).</summary>
+        void FeedbackNote(Bubble b, int step)
         {
-            int[] roots = { 0, 5, 7 };
-            PlayAt(Sfx.Feedback, b.Position, b, 1, MathF.Pow(2, roots[Synth.ChordAt(Math.Max(0, phrase - 1))] / 12f));
+            var tones = FeedbackTones[Synth.ChordAt(Math.Max(0, phrase - 1))];
+            PlayAt(Sfx.Feedback, b.Position, b, Rnd(0.85f, 1f), MathF.Pow(2, tones[Turn(step, tones.Length)] / 12f));
         }
 
         void PlayAt(Sfx s, Vector3 p, Bubble? b = null, float volume = 1, float pitch = 1)

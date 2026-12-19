@@ -62,7 +62,7 @@ export function render(name) {
   const out = new Float32Array(2 * count);
   // Soften the direct tone and its reflections before measuring the final level.
   const left = new Filter(), right = new Filter();
-  const cutoff = reflect ? 1050 : 680;
+  const cutoff = name === 'Feedback' ? 2100 : reflect ? 1050 : 680;   // the feedback piano notes are a little brighter
   let peak = 0, energy = 0, loudest = 0;
   const block = RATE / 4;
   for (let n = 0; n < count; n++) {
