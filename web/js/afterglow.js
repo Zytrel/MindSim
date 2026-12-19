@@ -3,6 +3,7 @@ import {L,str} from './lang.js';
 import {Atmosphere} from './atmosphere.js';
 import {traceMindRays} from './thesisscenes.js';
 import {Sfx} from './audio.js';
+import {Constellation} from './constellation.js';
 import {picture} from './dreams.js';
 import {hueStep, thash} from './details.js';
 
@@ -33,7 +34,7 @@ const phone=matchMedia('(pointer: coarse)').matches;
 const zero=new T.Vector3(),core=new T.Mesh(new T.SphereGeometry(1,80,56),new T.MeshBasicMaterial({color:0xfff4db}));
 world.add(core);
 const halo=glowSprite();world.add(halo);
-const dots=new Dots(1100,{additive:true,soft:true}),rays=new Segs(900,{additive:true});
+const dots=new Dots(1500,{additive:true,soft:true}),rays=new Segs(1250,{additive:true});
 world.add(dots.points,rays.lines);
 const fields=[dots],lanes=[],fogs=[];
 // The soft haze along the orbits is large and blurry: it is drawn into a small picture (a quarter of the resolution)
@@ -134,13 +135,100 @@ function advance(dt){
  if(eventIndex<end)moment(eventIndex+1);
  if(eventIndex===end)playMemories(false);
 }
-function moment(j,animate=true){
- const life=archive[selected];if(!life)return;eventIndex=j;
+// The incoming selection is interactive immediately. Only the outgoing
+// caption and ticks are copied, never controls or their event handlers.
+let previous=null, mix=1, duration=.46, opening=false;
+const copies=new Map(), transitions=new WeakMap();
+function beginChange(star,j,animate){
+  const changing=selected!==star;
+  if(opening || reduced || (!changing && j===eventIndex))return ()=>{};
+  duration=changing ? .6 : animate ? .44 : .16;
+  if(!previous || mix>=.5){
+    previous={star:selected,index:eventIndex,age:stopped?1:age};
+    mix=0;
+  }
+  if(previous.star===star && previous.index===j){previous=null;mix=1}
+  const keys=changing?['who','words','ticks','mark','cycle']:['words','cycle'];
+  const elements=keys.map(id=>{
+    const el=$(id), box=el.getBoundingClientRect(), style=getComputedStyle(el);
+    const alpha=Number(style.opacity);
+    const keep=copies.get(id);
+    if(keep && alpha<.5)return {el,alpha};
+    keep?.remove();
+    // A clone loses running letter animations. Move the original run into
+    // the outgoing layer once the new text has taken its place.
+    const run=id==='words' ? Array.from(el.childNodes) : null;
+    const copy=el.cloneNode(!run);
+    copy.removeAttribute('id');
+    copy.removeAttribute('aria-live');
+    copy.setAttribute('aria-hidden','true');
+    copy.classList.add('past-'+id);
+    Object.assign(copy.style,{position:'fixed',margin:'0',inset:'auto',left:box.left+'px',top:box.top+'px',
+      width:box.width+'px',height:box.height+'px',transform:'none',pointerEvents:'none',transition:'none'});
+    copy.style.setProperty('--accent',style.getPropertyValue('--accent'));
+    root.append(copy);
+    copies.set(id,copy);
+    // Give letters a shorter overlap than the paths and ticks.
+    const text=id==='words' || id==='who' || id==='cycle';
+    const out=copy.animate([{opacity:alpha},{opacity:0}],{duration:duration*(text?570:1000),easing:'ease-in-out',fill:'forwards'});
+    out.onfinish=()=>{copy.remove();if(copies.get(id)===copy)copies.delete(id)};
+    return {el,alpha:0,run,copy};
+  });
+  const titleY=$('who').getBoundingClientRect().top;
+  return ()=>{
+    for(const {el,alpha,run,copy} of elements){
+      if(run)copy.append(...run);
+      transitions.get(el)?.cancel();
+      const text=el.id==='words' || el.id==='who' || el.id==='cycle';
+      const effect=el.animate([{opacity:alpha},{opacity:1}],{
+        duration:duration*(text?610:1000),delay:text && !alpha?duration*390:0,fill:'backwards',easing:'ease-in-out'
+      });
+      transitions.set(el,effect);
+    }
+    if(!changing){
+      const title=$('who'), offset=titleY-title.getBoundingClientRect().top;
+      if(Math.abs(offset)>.5)title.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:260,easing:'ease-out'});
+    }
+  };
+}
+
+// The same two faint echoes as the thesis lettering, at the smaller scale
+// of the quote. Keep the text selectable by assistive technology as one line.
+function writeQuote(words,text,animate) {
+  if(!animate || reduced) {
+    words.textContent=text;
+    return;
+  }
+  const run=document.createDocumentFragment();
+  let index=0;
+  for(const word of text.split(/(\s+)/)){
+    if(!word.trim()){run.append(word);continue}
+    const group=document.createElement('span');
+    for(const letter of word){
+      const ch=document.createElement('span'), k=index++;
+      ch.textContent=letter;
+      const x=(thash(k,1)-.5)*22, y=(thash(k,2)-.5)*17;
+      ch.animate([
+        {opacity:.08,transform:'translate('+x+'px,'+y+'px)',textShadow:'4px -3px 1px #78c8ff90,-4px 2px 1px #c88cff80'},
+        {opacity:.93,transform:'translate('+(x*.055)+'px,'+(y*.055)+'px)',textShadow:'1px -1px 2px #78c8ff45,0 0 7px var(--accent)',offset:.74},
+        {opacity:1,transform:'none',textShadow:'0 2px 14px #020512'}
+      ],{delay:85+Math.min(190,k*3.1),duration:520,fill:'backwards',easing:'ease-in-out'});
+      group.append(ch);
+    }
+    run.append(group);
+  }
+  words.replaceChildren(run);
+}
+
+function moment(j,animate=true,switching=false){
+ const finish=switching?null:beginChange(selected,j,animate);
+ const life=archive[selected];if(!life)return;
+ const newQuote=opening || switching || eventIndex!==j;
+ eventIndex=j;
  const event=life.events[j],text=str(event.text);
  const words=$('words');
- words.replaceChildren(L('„','“')+text+L('“','”'));
+ if(newQuote)writeQuote(words,L('„','“')+text+L('“','”'),animate);
  words.classList.toggle('long',text.length>(w<680?42:66));
- if(animate&&!reduced)words.animate([{opacity:.15,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:380});
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
@@ -148,12 +236,18 @@ function moment(j,animate=true){
  $('mark').style.left=100*j/Math.max(1,life.events.length-1)+'%';
  for(const [k,tick] of Array.from($('ticks').children).entries())tick.classList.toggle('now',k===j);
  age=animate?0:1;
+ finish?.();
  if(animate)note();
 }
 function choose(index){
+ hidePreview();
  if(!nodes.length)return;
  playMemories(false);
- selected=(index+nodes.length)%nodes.length;
+ const destination=(index+nodes.length)%nodes.length;
+ const switching=destination!==selected;
+ const finish=switching?beginChange(destination,archive[destination].peak,true):null;
+ $('track').classList.add('switching');
+ selected=destination;
  const life=archive[selected];
  nodes.forEach(({btn},k)=>{btn.classList.toggle('chosen',k===selected);btn.setAttribute('aria-pressed',String(k===selected));});
  host.style.setProperty('--accent',css(blend(nodes[selected].color,white,.33)));
@@ -165,9 +259,38 @@ function choose(index){
   if(j===life.peak)tick.className='peak';
   $('ticks').append(tick);
  });
- moment(life.peak);
+ moment(life.peak,true,switching);
+ finish?.();
+ void $('mark').offsetWidth;
+ $('track').classList.remove('switching');
+ audio.signature(life.voice,0,true);
 }
-$('seek').onpointerdown=()=>playMemories(false);
+// One small cached canvas per track. Hovering never seeks or sounds a note.
+const preview=$('preview'), footer=preview.closest('footer'), seek=$('seek');
+const constellation=new Constellation(preview,reduced);
+let previewIndex=-1;
+function hidePreview(){
+  footer.classList.remove('preview');
+  if(reduced)constellation.visible=false;
+  previewIndex=-1;
+}
+preview.ontransitionend=e=>{
+  if(e.propertyName==='opacity' && previewIndex<0)constellation.visible=false;
+};
+function previewAt(e){
+  const life=archive[selected];
+  if(!life)return;
+  const rect=$('track').getBoundingClientRect(), end=life.events.length-1;
+  const j=Math.round(clamp((e.clientX-rect.left)/rect.width,0,1)*end);
+  if(j===previewIndex)return;
+  previewIndex=j;
+  constellation.target(picture(life,life.events[j]),j/Math.max(1,end),css(blend(nodes[selected].color,white,.43)));
+  footer.classList.add('preview');
+}
+seek.onpointermove=previewAt;
+seek.onpointerleave=seek.onpointercancel=hidePreview;
+seek.onpointerup=e=>{if(e.pointerType!=='mouse')hidePreview()};
+seek.onpointerdown=e=>{playMemories(false);previewAt(e)};
 $('seek').oninput=e=>{playMemories(false);moment(+e.target.value,false)};
 $('seek').onchange=()=>{age=0;note()};
 $('playMemories').onclick=()=>{
@@ -185,6 +308,7 @@ $('prev').onclick=()=>choose(selected-1);$('next').onclick=()=>choose(selected+1
 const FADE=600,GUIDE_FADE=450;
 let fadeTimer=0,guideTimer=0;
 function openGuide(){
+ hidePreview();
  const g=$('guide');clearTimeout(guideTimer);
  if(!g.open)g.showModal();
  void g.offsetWidth;g.classList.add('shown');
@@ -200,6 +324,7 @@ $('guide').querySelector('form button').onclick=e=>{e.preventDefault();closeGuid
 $('guide').addEventListener('cancel',e=>e.preventDefault());
 $('guide').addEventListener('close',()=>$('guide').classList.remove('shown'));
 function hide(){
+ hidePreview();
  playMemories(false);
  if(!dialog.open||dialog.style.opacity==='0')return;
  dialog.style.opacity='0';clearTimeout(fadeTimer);
@@ -246,16 +371,15 @@ gl.onpointermove=e=>{if(!drag)return;spin+=(e.clientX-drag[0])*.005;tilt=clamp(t
 gl.onlostpointercapture=()=>{drag=null;gl.style.cursor='grab'};
 gl.style.cursor='grab';
 
-function recollection(n,life){
- const elapsed=stopped?1:age;
+function recollection(n,life,index,elapsed,weight){
  if(elapsed>=4.8)return;
- const shape=picture(life,life.events[eventIndex]),s=n.p;
+ const shape=picture(life,life.events[index]),s=n.p;
  const scale=clamp(unit*.078,1.5,4.4)/unit, color=blend(n.color,white,.47);
  let x=s.x,y=s.y+Math.sign(s.y||1)*(25/unit+10*scale);
  if(y>camera.top-95/unit-9*scale || y<camera.bottom+205/unit+9*scale){
    x-=Math.sign(x||1)*(26/unit+11*scale);y=s.y;
  }
- const rise=smooth(Math.min(1,elapsed/.78)), fade=smooth(clamp((elapsed-2.6)/2.2,0,1)),a=rise*(1-fade);
+ const rise=smooth(Math.min(1,elapsed/.78)), fade=smooth(clamp((elapsed-2.6)/2.2,0,1)),a=rise*(1-fade)*weight;
  let k=0;
  for(const path of shape.paths){
    let ox,oy;
@@ -271,34 +395,34 @@ function recollection(n,life){
  }
 }
 
-function drawThread(){
- const n=nodes[selected],s=n.p;
- recollection(n,archive[selected]);
+function drawThread(star,index,clock,weight){
+ const n=nodes[star],s=n.p;
  const arc=u=>{
    const a=(1-u)*.74,r=Math.pow(u,.82);
    return new T.Vector3((s.x*Math.cos(a)-s.y*Math.sin(a))*r,(s.x*Math.sin(a)+s.y*Math.cos(a))*r,s.z*u);
  };
- const head=stopped?0:1-smooth(Math.min(1,age/2));
+ const head=stopped?0:1-smooth(Math.min(1,clock/2));
  // Each bead on the thread is one event, ordered from the star to the Mind.
- const events=archive[selected].events;
+ const events=archive[star].events;
  for(const [j,event] of events.entries()){
    const u=1-(j+.5)/events.length;
    const p=arc(u), c=blend(n.color,gold,event.strength*.64);
-   const v=j===eventIndex?1:0;
-   dots.add(p.x,p.y,p.z,.046+.074*event.strength+v*.19,...c,.68+.28*v);
+   let v=j===index?1:0;
+   if(previous?.star===selected)v=T.MathUtils.lerp(j===previous.index?1:0,v,smooth(mix));
+   dots.add(p.x,p.y,p.z,.046+.074*event.strength+v*.19,...c,weight*(.68+.28*v));
  }
  let before=zero;
  for(let j=1;j<=116;j++){
    const u=j/116,point=arc(u),pulse=Math.exp(-((head-u)**2)*188);
    const color=blend(gold,n.color,u);
-   rays.add(before.x,before.y,before.z,point.x,point.y,point.z,...color,.28+.57*pulse);
-   dots.add(point.x,point.y,point.z,.13+pulse*.22,...color,.12+pulse*.39);
+   rays.add(before.x,before.y,before.z,point.x,point.y,point.z,...color,weight*(.28+.57*pulse));
+   dots.add(point.x,point.y,point.z,.13+pulse*.22,...color,weight*(.12+pulse*.39));
    before=point;
  }
  if(head>0){
    const p=arc(head);
-   dots.add(p.x,p.y,p.z,.8,...n.color,.85);
-   dots.add(p.x,p.y,p.z,.19,...white,1);
+   dots.add(p.x,p.y,p.z,.8,...n.color,.85*weight);
+   dots.add(p.x,p.y,p.z,.19,...white,weight);
  }
 }
 
@@ -306,6 +430,10 @@ function frame(now){
  const dt=clamp((now-last)/1000,0,.09);last=now;
  if(!stopped&&!$('guide').open){t+=dt;age+=dt;}
  advance(dt);
+ constellation.step(dt);
+ mix=Math.min(1,mix+dt/duration);
+ if(mix>=1)previous=null;
+ const blendIn=smooth(mix), switching=previous && previous.star!==selected;
  sky.begin({introTime:10,IGNITE_AT:2.6,yaw:spin*.2+t*.008,pitch:Math.sin(t*.035)*.12});
  disk.rotation.order='ZXY';
  const portrait=w/h<.9;
@@ -328,8 +456,10 @@ function frame(now){
    n.btn.firstElementChild.style.right= x > w-128 ? '2px' : '';
    n.btn.style.transform='translate('+x+'px,'+y+'px)';
    const active=i===selected,hover=n.btn.matches(':hover')||n.btn.matches(':focus-visible');
-   const power=(active?1.14:hover?1.09:.78)*(.94+.09*Math.sin(t*1.7+i*2.7));
-   const r=Math.min(Math.max(n.size,3.8/unit)*power,(active?9:10)/unit);
+   const focus=active?(switching?blendIn:1):switching && i===previous.star?1-blendIn:0;
+   n.hover=reduced?Number(hover):T.MathUtils.lerp(n.hover??0,Number(hover),1-Math.exp(-14*dt));
+   const power=(.78+Math.max(.36*focus,.31*n.hover))*(.94+.09*Math.sin(t*1.7+i*2.7));
+   const r=Math.min(Math.max(n.size,3.8/unit)*power,(10-focus)/unit);
    setGlow(n.glow,r*6.8,n.color,.51*power);
    n.glow.position.copy(p);
    sky.glow(sky.corona,p,r*5.7,n.color,.72,t*.18+i);
@@ -340,7 +470,15 @@ function frame(now){
      rays.add(p.x,p.y,p.z,p.x+r*(j%2?2.45:3.85)*Math.cos(a),p.y+r*(j%2?2.45:3.85)*Math.sin(a),p.z,...n.color,.75,0);
    }
  }
- if(nodes.length)drawThread();
+ if(nodes.length){
+   if(previous){
+     const {star,index,age:clock}=previous;
+     if(switching)drawThread(star,index,clock,1-blendIn);
+     recollection(nodes[star],archive[star],index,clock,1-blendIn);
+   }
+   drawThread(selected,eventIndex,age,switching?blendIn:1);
+   recollection(nodes[selected],archive[selected],eventIndex,stopped?1:age,blendIn);
+ }
  dots.end();rays.end();
  camera.layers.set(1);renderer.setRenderTarget(haze);renderer.render(world,camera);
  camera.layers.set(0);renderer.setRenderTarget(null);renderer.render(world,camera);
@@ -358,7 +496,9 @@ return {
    if(!dialog.open)dialog.showModal();
    resize();last=performance.now();
    void dialog.offsetWidth;dialog.style.opacity='1';
+   previous=null;mix=1;opening=true;
    if(nodes.length)choose(0);
+   opening=false;
    frame(last);
  },
  frame

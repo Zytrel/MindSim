@@ -49,6 +49,7 @@ partial class View
     {
         var life = b.Reality;
         b.FigureAge += dt;
+        if (b.FigureAge >= 4.4f) b.FigureFade = 0;
         if (life.State != State.Awake) b.FigureFade = Max(0, b.FigureFade - dt * 2);
         if (b.SeenMoments == life.Moments.Count) return;
         var strongest = life.Moments[b.SeenMoments];
@@ -81,6 +82,19 @@ partial class View
         float dot = b.Reality.HasPhases && b.Reality.Phase == 0 ? .045f : .06f;
         float age = b.FigureAge;
         bool active = age < 4.4f && b.FigureFade > 0;
+        // Gather the actual particles into the strongest memory before contraction.
+        var life = b.Reality;
+        var last = b.Returning && !b.Bluescreen && life.Moments.Count > 0
+            ? Picture(life.Alien, life.Moments[life.Peak]) : null;
+        float gather = last == null ? 0 : Ramp(b.ReturnT/.17f);
+        if (last != null && gather > .5f)
+        {
+            var ink = Alpha(Ivory,.48f * (2*gather-1) * b.Size);
+            Vector3 At(int x,int y) => b.Position + (.118f*(right*x+up*y) + front*.34f)*b.Size;
+            foreach (var path in last.Paths)
+                for (int j=2;j<path.Length;j+=2)
+                    Raylib.DrawLine3D(At(path[j-2],path[j-1]),At(path[j],path[j+1]),ink);
+        }
         // A shared sway keeps the silhouette intact. A smaller wave travels across it.
         float beat = active ? age * 2.85f + b.Phase : 0;
         float angle = .12f * Sin(beat);
@@ -105,6 +119,18 @@ partial class View
                 p = Vector3.Lerp(p, target, blend);
                 tint = Mix(tint, Ivory, .28f * blend * b.Light);
             }
+            if (last != null)
+            {
+                if (k*2 < last.Points.Length)
+                {
+                    var q = .118f*(right*last.Points[2*k] + up*last.Points[2*k+1]) + front*.34f;
+                    p = Vector3.Lerp(p, q, gather);
+                    tint = Mix(tint,Gold,.68f*gather);
+                    scale *= 1+.28f*gather;
+                }
+                else scale *= 1-gather;
+            }
+            if (scale <= .02f) continue;
             var center = b.Position + p * b.Size;
             float diameter = 2 * dot * b.Size * scale;
             // Like the particles in the thesis pictures: a pale, bright core, a soft glow in its own color and a short

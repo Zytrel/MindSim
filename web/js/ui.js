@@ -244,7 +244,7 @@ export class UI {
 
   mindPanel() {
     const m = this.view.mind;
-    [m.active.length, m.results.length, num(m.totalInsight, 1), m.feedbackCount, m.aborts]
+    [m.active.length, m.completedCount, num(m.totalInsight, 1), m.feedbackCount, m.aborts]
       .forEach((value, k) => { this.stats[k].firstChild.textContent = value; });
   }
 
@@ -322,10 +322,10 @@ export class UI {
     const want = key ? key + (b ? b.reality.alien : '') + lang.english : '';
     side.hidden = false;
     if (this.sideKey !== want || (b && this.sideReality !== b.reality)) {
-      // Something else is selected: the old content fades out first (0.4 s), then the new one fades in.
+      // The panel hands over its controls only once the old content has faded.
       const showing = this.sideKey && !side.classList.contains('empty');
       if (showing && !this.sideFadeAt) { side.classList.add('fading'); this.sideFadeAt = performance.now(); }
-      if (showing && performance.now() - this.sideFadeAt < 400) return;
+      if (showing && !v.reducedTour && performance.now() - this.sideFadeAt < 230) return;
       this.sideFadeAt = 0;
       this.sideKey = want; this.sideReality = b?.reality; side.textContent = ''; side.scrollTop = 0;
       this.ref = b ? this.buildReality(b.reality) : g != null ? this.buildBall(v.community.balls[g]) : null;
@@ -466,7 +466,19 @@ export class UI {
     const v = this.view, card = $('card');
     const i = v.hoverFromList ?? v.hoverScene;
     // Without a reality under the pointer the card keeps its last content while it fades out.
-    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open) { card.classList.remove('on'); return; }
+    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open) {
+      card.classList.remove('on','switching'); this.cardFadeAt=0; return;
+    }
+    if(this.cardLife && this.cardLife!==i && !v.reducedTour){
+      if(card.classList.contains('on')) {
+        this.cardFadeAt=performance.now();
+        card.classList.add('switching');card.classList.remove('on');
+      }
+      if(this.cardFadeAt && performance.now()-this.cardFadeAt<130)return;
+    }
+    this.cardFadeAt=0;
+    this.cardLife=i;
+    card.classList.remove('switching');
     const at = v.hoverFromList ? v.hoverAt : v.hoverScenePos;
     const events = i.history.filter((e) => e.kind !== Kind.Signal).slice(-3).reverse();
     card.textContent = '';

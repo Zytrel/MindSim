@@ -26,6 +26,7 @@ export function picture(reality, event) {
 export function updateFigure(b, dt) {
   const life = b.reality, events = life.moments;
   b.figureAge += dt;
+  if (b.figureAge >= 4.4) b.figureFade = 0;
   if (life.state !== State.Awake) b.figureFade = Math.max(0, b.figureFade - dt * 2);
   if (b.seenMoments === events.length) return;
   let strongest = events[b.seenMoments];
@@ -44,6 +45,19 @@ export function drawParticles(scene, b) {
   const i = b.reality, P = b.position, age = b.figureAge;
   const dot = i.hasPhases && i.phase === 0 ? .09 : .12;
   const active = age < 4.4 && b.figureFade > 0;
+  const last = b.returning && !b.bluescreen && i.moments.length ? picture(i,i.moments[i.peak]) : null;
+  const gather = last ? smooth(clamp(b.returnT/.17,0,1)) : 0;
+  if (last && gather>.5) {
+    const at=(p,x,y)=>p.set(.118*x,.118*y,.34).applyQuaternion(scene.camera.quaternion).multiplyScalar(b.size).add(P);
+    for(const path of last.paths) {
+      at(point,path[0],path[1]);
+      for(let j=2;j<path.length;j+=2) {
+        at(target,path[j],path[j+1]);
+        scene.additiveLines.add(point.x,point.y,point.z,target.x,target.y,target.z,.92,.92,.96,.48*(2*gather-1)*b.size);
+        point.copy(target);
+      }
+    }
+  }
   // A shared sway keeps the silhouette intact. A smaller wave travels across it.
   const beat = active ? age * 2.85 + b.phase : 0;
   const angle = .12 * Math.sin(beat);
@@ -52,7 +66,7 @@ export function drawParticles(scene, b) {
   const lift = .24 + .06 * Math.cos(beat * 1.5);
   const spacing = .088 + .003 * Math.sin(beat);
   for (let k = 0; k < 36; k++) {
-    const scale = b.returning ? 1 : clamp(b.grown - k, 0, 1);
+    let scale = b.returning ? 1 : clamp(b.grown - k, 0, 1);
     if (scale <= .02) continue;
     const tint = scene.particleColor(b, k);
     point.fromArray(b.particles, k * 3);
@@ -66,6 +80,15 @@ export function drawParticles(scene, b) {
       point.lerp(target, blend);
       for (let channel = 0; channel < 3; channel++) tint[channel] += (.95 - tint[channel]) * .28 * blend * b.light;
     }
+    if (last) {
+      if (k*2 < last.points.length) {
+        target.set(.118*last.points[2*k],.118*last.points[2*k+1],.34).applyQuaternion(scene.camera.quaternion);
+        point.lerp(target,gather);
+        for(let c=0;c<3;c++) tint[c]+=((1-.13*c)-tint[c])*.68*gather;
+        scale*=1+.28*gather;
+      } else scale*=1-gather;
+    }
+    if(scale<=.02)continue;
     point.multiplyScalar(b.size).add(P);
     drawParticle(scene, b, k, point, dot * b.size * scale, tint, active && k * 2 < b.figure.length);
   }

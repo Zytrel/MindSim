@@ -152,6 +152,26 @@ export class Audio {
     src.start();
   }
 
+  // Match Audio.cs. Starting a new selection replaces any pending notes.
+  signature(id,pan,selected) {
+    if (!this.ready || this.muted || this.reading || !this.buffers?.[Sfx.Signature] || (!selected && this.quiet>0)) return;
+    this.phrase={id,pan,note:0,delay:selected ? .14 : .32};
+    this.quiet=3.2;
+  }
+
+  stepSignature(dt) {
+    if (this.quiet>0) this.quiet-=dt;
+    if (this.muted || this.reading) this.phrase=null;
+    const p=this.phrase;
+    if (!p || (p.delay-=dt)>0) return;
+    let key=p.id%5;
+    if(p.note>0)key=(key+1+Math.floor(p.id/5)%4)%5;
+    if(p.note>1)key=(key+1+Math.floor(p.id/20))%5;
+    this.play(Sfx.Signature,1-.16*p.note,p.pan*(1-.35*p.note),2**([-5,-3,-1,2,4][key]/12));
+    p.delay=p.note++===0 ? .49 : .67;
+    if(p.note>=3)this.phrase=null;
+  }
+
   stop(s) {
     if (!this.ready) return;
     const now = this.ctx.currentTime;

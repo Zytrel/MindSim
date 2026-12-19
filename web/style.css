@@ -163,7 +163,8 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
 #side[hidden] { display: none; }
 #side.empty { background: none; padding: 0; border: 0; box-shadow: none; pointer-events: none; }
 /* The panel of the selected reality fades out before its content changes and fades in with the new one. */
-#side { transition: opacity .4s ease; }
+#side { transition: opacity .3s ease; }
+#side.fading { transition-duration: .23s; pointer-events: none; }
 /* The panel of the selected reality and the help let the scene shine through (the desktop version does the same). */
 #side { background: var(--see-through); }
 #side.empty, #side.fading { opacity: 0; }
@@ -242,6 +243,7 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 
 .card { position: absolute; width: 340px; padding: 10px 12px; border-radius: 10px; background: rgba(14, 17, 38, 0.96); border: 1px solid #888; pointer-events: none; z-index: 5; }
 /* The hover card fades in and out (a little quicker than the windows, it follows the pointer). */
 #ui > #card.card { opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility .3s; }
+#ui > #card.card.switching { transition-duration:.13s; }
 #ui > #card.card.on { opacity: 1; visibility: visible; }
 .card .t { display: flex; justify-content: space-between; align-items: baseline; }
 .card .t b { font-size: 18px; font-weight: 600; } .card .t span { font-size: 14px; color: var(--gray); }

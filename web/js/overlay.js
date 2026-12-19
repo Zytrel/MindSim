@@ -239,12 +239,36 @@ export class Overlay {
   /** The ring of life around every reality, ripples of events, rising signs and new phases of life (see details.js). */
   details(c, right, infront) {
     const v = this.view, d = v.details, TAU = Math.PI * 2;
+    // The projected silhouette of an off-axis sphere is an ellipse. Cut it
+    // out of the overlay only for rings behind the Mind and near its edge.
+    const cam = v.scene.camera, eye = cam.matrixWorldInverse;
+    const center = v.wobble[0].clone().applyMatrix4(eye);
+    const rMind = v.mindScale * (2 + Math.sin(v.viewTime * 1.3) * .08 + v.mindPulse * .35);
+    const f = this.h * .5 * cam.projectionMatrix.elements[5] / v.ui;
+    const den = center.z ** 2 - rMind ** 2;
+    const cx = this.w / (2*v.ui) - center.x * center.z * f / den;
+    const cy = this.h / (2*v.ui) + center.y * center.z * f / den;
+    const minor = f * rMind / Math.sqrt(den);
+    const major = minor * Math.sqrt(1 + (center.x ** 2 + center.y ** 2) / den);
+    const angle = Math.atan2(-center.y,center.x);
+    const mask = (b, m, radius) => {
+      if (center.z >= -rMind || rMind <= .01 || Math.hypot(m.x-cx,m.y-cy) > radius+major ||
+          this.tmp.copy(b.position).applyMatrix4(eye).z > center.z) return false;
+      c.save();
+      c.beginPath();
+      c.rect(0,0,this.w/v.ui,this.h/v.ui);
+      c.moveTo(cx+major*Math.cos(angle),cy+major*Math.sin(angle));
+      c.ellipse(cx,cy,major,minor,angle,0,TAU);
+      c.clip('evenodd');
+      return true;
+    };
     for (const b of v.bubbles.values()) {
-      if (b.returning || b.size < 0.5 || !infront(b.position)) continue;
+      if (b.returning || b.size < 0.5) continue;
       const sc = this.circle(b, right); if (!sc || sc.r < 9) continue;
       const i = b.reality, close = b === v.selected || v.hoverScene === i || v.hoverFromList === i;
       const color = i.isThis ? [140, 210, 255] : pathColor(i.course.kind);
       const a = (close ? 0.75 : 0.28) * (0.45 + 0.55 * b.light), r0 = sc.r * 1.17;
+      const clipped = mask(b, sc.m, r0 + 5);
       const progress = clamp(i.subjectiveTime / i.physics.lifespan, 0, 1);
       c.lineWidth = 1.2; c.strokeStyle = rgba(color, 0.1 * a); c.beginPath(); c.arc(sc.m.x, sc.m.y, r0 + 0.6, 0, TAU); c.stroke();
       if (progress > 0) { c.lineWidth = 1.9; c.strokeStyle = rgba(color, a); c.beginPath(); c.arc(sc.m.x, sc.m.y, r0 + 0.6, -Math.PI / 2, -Math.PI / 2 + TAU * progress); c.stroke(); }
@@ -260,15 +284,17 @@ export class Overlay {
       const head = -Math.PI / 2 + TAU * progress;
       c.fillStyle = rgba(color.map((x) => Math.min(255, x * 1.2)), a); c.beginPath();
       c.arc(sc.m.x + Math.cos(head) * (r0 + 0.6), sc.m.y + Math.sin(head) * (r0 + 0.6), close ? 2.6 : 2, 0, TAU); c.fill();
+      if (clipped) c.restore();
     }
     // Ripples of events.
     for (const p of d.ripples) {
-      if (!infront(p.b.position)) continue;
       const sc = this.circle(p.b, right); if (!sc || sc.r < 4) continue;
       // A soft, widening halo instead of a sharp line.
       const r = sc.r * (1 + 0.8 * smooth(p.t)), fade = Math.sin(Math.PI * Math.min(1, p.t * 1.15));
+      const clipped = mask(p.b, sc.m, r + 3);
       c.lineWidth = 6; c.strokeStyle = rgba(p.color, 0.06 * fade); c.beginPath(); c.arc(sc.m.x, sc.m.y, r, 0, TAU); c.stroke();
       c.lineWidth = 1; c.strokeStyle = rgba(p.color, 0.22 * fade); c.beginPath(); c.arc(sc.m.x, sc.m.y, r, 0, TAU); c.stroke();
+      if (clipped) c.restore();
     }
     // Rising signs, words and new phases of life.
     c.textBaseline = 'top';

@@ -4,14 +4,14 @@ using Raylib_cs;
 
 namespace MindSim;
 
-enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, Sparkle, Echo, Whoosh, Touch, Click, Pluck, Dim, Glimmer, Boom, Awaken, PadI, PadIMinor, PadIV, PadIVMinor, PadV, PadVMinor, Glass, Strings, Feedback }
+enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, Sparkle, Echo, Whoosh, Touch, Click, Pluck, Dim, Glimmer, Boom, Awaken, PadI, PadIMinor, PadIV, PadIVMinor, PadV, PadVMinor, Signature, Glass, Strings, Feedback }
 
 sealed unsafe class Audio
 {
     static readonly string[] Names = Enum.GetNames<Sfx>();
     static readonly float[] Volume = Names.Select(Synth.Gain).ToArray();
     static readonly double[] MinGap = Names.Select(Synth.Gap).ToArray();
-    static readonly int[] Order = { 16, 17, 18, 13, 25, 26, 10, 19, 2, 0, 1, 14, 12, 11, 3, 4, 9, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24, 27 };
+    static readonly int[] Order = { 16, 17, 18, 13, (int)Sfx.Glass, (int)Sfx.Strings, 10, (int)Sfx.Signature, 19, 2, 0, 1, 14, 12, 11, 3, 4, 9, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24, (int)Sfx.Feedback };
     readonly double[] lastPlayed = new double[Names.Length];
     readonly float[]?[] sounds = new float[Names.Length][];
     double nextAccent;
@@ -89,6 +89,34 @@ sealed unsafe class Audio
         }
         lastPlayed[k] = now;
         mixer.Start(s, data, Math.Clamp(Volume[k] * volume, 0, 1), Math.Clamp(pan, -.55f, .55f), pitch);
+    }
+
+    // Five pentatonic notes with four possible moves per step. Only one
+    // phrase can be pending, even when several lives finish together.
+    static readonly int[] Scale = { -5, -3, -1, 2, 4 };
+    int voice, note = 3;
+    float delay, quiet, balance;
+
+    public void Signature(int id, float pan, bool selected)
+    {
+        if (!Ready || Muted || Reading || !Loaded(Sfx.Signature) || (!selected && quiet > 0)) return;
+        voice=id;
+        balance=pan;
+        note=0;
+        delay=selected ? .14f : .32f;
+        quiet=3.2f;
+    }
+
+    public void StepSignature(float dt)
+    {
+        quiet-=dt;
+        if (Muted || Reading) note=3;
+        if (note>=3 || (delay-=dt)>0) return;
+        int key=voice%5;
+        if (note>0) key=(key+1+voice/5%4)%5;
+        if (note>1) key=(key+1+voice/20)%5;
+        Play(Sfx.Signature, 1-.16f*note, balance*(1-.35f*note), MathF.Pow(2,Scale[key]/12f));
+        delay=note++ == 0 ? .49f : .67f;
     }
 
     public void Stop(Sfx s) => mixer.Release(s);

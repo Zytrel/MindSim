@@ -222,7 +222,7 @@ export class Mind {
   constructor() {
     this.clock = new Map(); this.account = new Map();   // every reality gets computation time at its own rhythm
     this.number = 1; this.newRealityIn = 0;
-    this.active = []; this.results = []; this.archive = []; this.log = [];
+    this.active = []; this.completedCount = this.totalInsight = this.nextVoice = 0; this.archive = []; this.log = [];
     this.feedbackCount = 0; this.aborts = 0;
     this.maxActive = 14;
     this.equilibrium = 10;   // around this many realities the mind settles
@@ -230,7 +230,7 @@ export class Mind {
     this.onStarted = this.onComputed = this.onCompleted = this.onAborted = this.onReportedBack = this.onEcho = null;
     this.addToLog = (e) => { this.log.push(e); if (this.log.length > 200) this.log.shift(); };
   }
-  get totalInsight() { return this.results.reduce((s, e) => s + e.insight, 0); }
+
 
   /** After the supernova: your own reality begins first, then the others follow one by one. */
   awaken() {
@@ -250,6 +250,8 @@ export class Mind {
   }
 
   start(i) {
+    i.voice = this.nextVoice;
+    this.nextVoice = (this.nextVoice+29)%80;
     this.active.push(i);
     this.clock.set(i, 0.6 + rnd());
     this.account.set(i, rnd());
@@ -280,10 +282,11 @@ export class Mind {
         this.active.splice(this.active.indexOf(i), 1);
         this.clock.delete(i); this.account.delete(i);   // nothing may stay behind for a finished reality
         const life = i.result();
-        this.results.push(life);
+        this.completedCount++;
+        this.totalInsight += life.insight;
         // Keep only the most recent complete tracks, without retaining any live realities.
         if (i.moments.length) {
-          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien });
+          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice });
           if (this.archive.length > 24) this.archive.pop();
         }
         this.onCompleted?.(i);
@@ -310,7 +313,7 @@ export class Mind {
     let n = this.active.length;
     if (n < this.maxActive && (n < this.equilibrium || rnd() < 0.4)) this.startRandom();
     n = this.active.length;
-    const growing = this.results.length === 0 && this.aborts === 0;   // the first build-up after the supernova
+    const growing = this.completedCount === 0 && this.aborts === 0;   // the first build-up after the supernova
     this.newRealityIn = n < this.equilibrium ? (growing ? 3.5 + rnd() * 3 : 5 + rnd() * 9) : 30 + rnd() * 40;
   }
 

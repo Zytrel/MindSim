@@ -5,6 +5,8 @@ import { lang } from './lang.js';
 import { thash } from './details.js';
 import { pathColor } from './ui.js';
 import { drawAccents } from './accents.js';
+import { drawSparks } from './sparks.js';
+import { drawKinship } from './resonance.js';
 import { drawHomecoming } from './homecoming.js';
 import { drawInfinity } from './infinity.js';
 import { drawDream, drawParticles } from './dreams.js';
@@ -22,14 +24,6 @@ export function hash(a, b) {
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-
-/** The 18 motes around the Mind: everything about their orbits is fixed, so it is worked out only once. */
-const MOTE_POS = new THREE.Vector3();
-const MOTES = Array.from({ length: 18 }, (_, k) => ({
-  radius: 2.6 + 1.1 * hash(k, 60), speed: (0.18 + 0.25 * hash(k, 61)) * (k % 2 === 0 ? 1 : -1), start: hash(k, 62) * Math.PI * 2,
-  tilt: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(hash(k, 63) - 0.5, 1, hash(k, 64) - 0.5).normalize()),
-  twinkle: 0.7 + hash(k, 65),
-}));
 
 /** A pool of translucent spheres (or wire spheres) that is reused every frame. */
 class SpherePool {
@@ -179,7 +173,7 @@ export class Scene {
       if (b.size <= 0.01) continue;
       const i = b.reality, P = b.position, hue = i.physics.hue;
       // Life thread: the mind computes this reality. Torn with a blue screen.
-      if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(0, 0, 0, P.x, P.y, P.z, c[0], c[1], c[2], (0.18 + b.light * 0.15)*(b.returning ? b.size : 1)); }
+      if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(v.wobble[0].x, v.wobble[0].y, v.wobble[0].z, P.x, P.y, P.z, c[0], c[1], c[2], (0.18 + b.light * 0.15 + .34*v.heartbeat)*(b.returning ? b.size : 1)); }
       // Particles: as many as the phase of life allows, colored by their surroundings (see details.js).
       drawParticles(this, b);
     }
@@ -198,6 +192,7 @@ export class Scene {
       dots.add(pos.x, pos.y, pos.z, 0.12, c[0], c[1], c[2], 0.65 * vis);
       ad.add(pos.x, pos.y, pos.z, 0.26, c[0], c[1], c[2], 0.5 * vis);
     }
+    drawKinship(this);
     for (const b of v.bubbles.values()) if (b.returning && !b.bluescreen) drawHomecoming(this,b);
     // Quantum echoes: entangled wavy line between two realities ("possibly").
     for (const q of v.quantum) {
@@ -216,8 +211,7 @@ export class Scene {
         ox = fx; oy = fy; oz = fz;
       }
     }
-    for (const f of v.sparks) dots.add(f.pos.x, f.pos.y, f.pos.z, .122, f.color[0], f.color[1], f.color[2], .74*smooth(clamp(f.life, 0, 1)));
-
+    drawSparks(this);
     drawAccents(this);
     // Transparent shells.
     for (const b of v.bubbles.values()) {
@@ -229,7 +223,7 @@ export class Scene {
         this.shellWires.add(P.x, P.y, P.z, rb * 1.02, c255(150, 190, 255), 0.5 * flicker);
         continue;
       }
-      const breath = v.breath(b) * b.sleep;
+      const breath = v.breath(b) * (b.sleep+(1-b.sleep)*v.unison);
       const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
       const aura = mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7);
       this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
@@ -238,7 +232,7 @@ export class Scene {
       this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, .45 + .55 * b.light);
       drawDream(this, b, rad);
       if (b.sleep > 0.01) this.shellGlow.add(P.x, P.y, P.z, rad * 1.2, c255(110, 130, 255), (0.09 + 0.08 * (v.breath(b) + 1) / 2) * b.sleep);
-      if (b === v.selected) this.ring(ln, P, rad * 1.45, WHITE, 1);
+      if (b.selection>0) this.ring(ln, P, rad * 1.45, WHITE, smooth(b.selection));
       if (i.isThis) this.ring(ln, P, rad * 1.3, c255(120, 200, 255), 200 / 255, null, 0, 90 + t * 20);
     }
 
@@ -396,24 +390,16 @@ export class Scene {
     for (let k = 0; k < 3 && rings > 0; k++)
       this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 238, 210), (110 / 255) * rings, new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
     if (strength > 0) this.drawMindAura(o, s, strength);
-    if (v.ballFlash[0] > 0 || v.selectedBall === 0) this.ring(this.lines, o, 4.8 + v.ballFlash[0], WHITE, (80 + 175 * v.ballFlash[0]) / 255);
+    if (v.ballFlash[0] > 0 || v.ballSelection[0]>0) this.ring(this.lines, o, 4.8 + v.ballFlash[0], WHITE, Math.max(80/255*smooth(v.ballSelection[0]),v.ballFlash[0]));
   }
 
-  /** A quiet life around the Mind: a halo that breathes, motes on tilted orbits, now and then a soft wave of light. */
+  /** A breathing halo and an occasional soft wave of light. */
   drawMindAura(o, s, strength) {
-    const t = this.view.viewTime, g = this.glowSpheres, ad = this.additiveDots;
+    const t = this.view.viewTime, g = this.glowSpheres;
     const breath = 0.5 + 0.5 * Math.sin(t * 0.55);
     this.atmosphere.glow(this.atmosphere.corona, o, s * (17 + breath), c255(255, 242, 222), .22 * strength, (37 - t * 1.4) * Math.PI / 180);
     const wave = (t % 7) / 2.8;
     if (wave < 1) g.add(o.x, o.y, o.z, 2 * s * (1.05 + 1.6 * smooth(wave)), c255(255, 242, 220), (22 * strength * (1 - wave) ** 2) / 255);
-    const pos = MOTE_POS;
-    for (let k = 0; k < 18; k++) {
-      const m = MOTES[k], a = t * m.speed + m.start;
-      pos.set(Math.cos(a) * m.radius * s, 0, Math.sin(a) * m.radius * s).applyQuaternion(m.tilt).add(o);
-      const tw = strength * (0.35 + 0.65 * Math.max(0, Math.sin(t * m.twinkle + k * 1.9)));
-      this.dots.add(pos.x, pos.y, pos.z, 0.09, 1, 246 / 255, 232 / 255, (200 / 255) * tw);
-      ad.add(pos.x, pos.y, pos.z, 0.5, 1, 232 / 255, 200 / 255, (60 / 255) * tw);
-    }
   }
 
   drawLightBalls() {
@@ -447,7 +433,7 @@ export class Scene {
           x = nx; y = ny; z = nz;
         }
       }
-      if (v.selectedBall === i) this.ring(this.lines, pos, 3.6, WHITE, 1);
+      if (v.ballSelection[i]>0) this.ring(this.lines, pos, 3.6, WHITE, smooth(v.ballSelection[i]));
     }
     // Interaction in flight: a light thread with a bright head. Missed attempts fade out behind the target.
     for (const f of v.flights) {

@@ -37,7 +37,7 @@ record Physics(
 enum Kind { Good, Bad, Signal }
 
 record Moment(int Time, Txt Text, double Strength, bool Good);
-record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien);
+record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice);
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
@@ -97,6 +97,7 @@ class Reality
     public static double AbortChance = 0.001;
 
     public Txt Name { get; }
+    public int Voice { get; set; }
     public LifeCourse Course { get; }
     public Txt LifePath => Course.Name;
     /// <summary>An alien reality: everything it experiences is written in a script no language can translate.</summary>
@@ -309,11 +310,11 @@ class Mind
 
     public List<Reality> Active { get; } = new();
     public List<MemoryStar> Archive { get; } = new();
-    public List<Result> Results { get; } = new();
+    public long CompletedCount { get; private set; }
     public List<Entry> Log { get; } = new();
     public int FeedbackCount { get; private set; }
     public int Aborts { get; private set; }
-    public double TotalInsight => Results.Sum(e => e.Insight);
+    public double TotalInsight { get; private set; }
     public int MaxActive { get; set; } = 14;
     /// <summary>Around this many realities the mind settles: below it, new ones come quickly, above it only rarely.</summary>
     public int Equilibrium { get; set; } = 10;
@@ -352,8 +353,12 @@ class Mind
         Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog));
     }
 
+    int nextVoice;
+
     void Start(Reality i)
     {
+        i.Voice = nextVoice;
+        nextVoice = (nextVoice+29)%80;
         Active.Add(i);
         clock[i] = 0.6 + r.NextDouble();
         account[i] = r.NextDouble();
@@ -390,10 +395,12 @@ class Mind
             {
                 Active.Remove(i);
                 clock.Remove(i); account.Remove(i);   // nothing may stay behind for a finished reality
-                Results.Add(i.Result());
+                var life = i.Result();
+                CompletedCount++;
+                TotalInsight += life.Insight;
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(Results[^1], i.Physics.Hue, i.Moments, i.Peak, i.Alien));
+                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice));
                     if (Archive.Count > 24) Archive.RemoveAt(24);
                 }
                 Completed?.Invoke(i);
@@ -424,7 +431,7 @@ class Mind
         int n = Active.Count;
         if (n < MaxActive && (n < Equilibrium || r.NextDouble() < 0.4)) StartRandom();
         n = Active.Count;
-        bool growing = Results.Count == 0 && Aborts == 0;   // the first build-up after the supernova
+        bool growing = CompletedCount == 0 && Aborts == 0;   // the first build-up after the supernova
         NewRealityIn = n < Equilibrium ? (growing ? 3.5 + r.NextDouble() * 3 : 5 + r.NextDouble() * 9) : 30 + r.NextDouble() * 40;
     }
 

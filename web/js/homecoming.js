@@ -1,35 +1,32 @@
 import { THREE, clamp, smooth, hsv } from './gfx.js';
-import { thash } from './details.js';
 
 const ramp=x=>smooth(clamp(x,0,1));
 const ivory=[.92,.92,.96], gold=[1,.88,.74];
 const { sin, cos, min, PI }=Math;
 
-// Same 3.2 s curve as the desktop renderer. All grains and strands share
-// existing point/line buffers. Only the rim and the corona need sprites.
-export function drawHomecoming(scene,b) {
-  const t=b.returnT, sky=scene.atmosphere;
-  const tint=hsv(b.reality.physics.hue,.56,1), light=tint.map((c,i)=>c*.48+gold[i]*.52);
-  const core=scene.view.wobble[0], axis=b.position.clone().sub(core), length=axis.length();
-  if(length<.01)return;
-  axis.multiplyScalar(1/length);
+// Camera and light share one curve. The camera may sample it before drawing.
+export function returnPath(b,corePosition) {
+  const core=corePosition, axis=b.position.clone().sub(core), length=axis.length();
+  if(length<.01)axis.set(0,0,1);else axis.multiplyScalar(1/length);
   const side=(Math.abs(axis.y)<.95 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0)).cross(axis).normalize();
   const lift=new THREE.Vector3().crossVectors(axis,side);
   const bend=lift.clone().multiplyScalar(.8).addScaledVector(side,.45*sin(b.phase)).multiplyScalar(min(3.2,.27*length));
-  const end=core.clone().addScaledVector(axis,min(1.6,length*.5));
-  const path=(p,u)=>p.copy(b.position).lerp(end,u).addScaledVector(bend,4*u*(1-u));
+  const path=(p,u)=>p.copy(b.position).lerp(core,u).addScaledVector(bend,4*u*(1-u));
+  const flight=clamp((b.returnT-.46)/.54,0,1);
+  return {side,lift,path,flight,head:flight*flight*(2-flight)};
+}
+
+export function drawHomecoming(scene,b) {
+  const t=b.returnT, sky=scene.atmosphere;
+  const tint=hsv(b.reality.physics.hue,.56,1), light=tint.map((c,i)=>c*.48+gold[i]*.52);
+  const {side,lift,path,flight,head}=returnPath(b,scene.view.wobble[0]);
   const dot=(p,d,c,a)=>scene.additiveDots.add(p.x,p.y,p.z,d,...c,a);
-  const gather=ramp(t/.34), flight=clamp((t-.3)/.7,0,1), head=flight*flight*(2-flight);
+  const gather=ramp((t-.31)/.18);
   const gain=gather*ramp((1-t)/.14);
   const bead=path(new THREE.Vector3(),head), p=new THREE.Vector3();
   if(t<.61) {
-    const bloom=gather*ramp((.61-t)/.32);
-    sky.glow(sky.glass,b.position,3.8+4.8*ramp(t/.61),tint,.44*bloom);
-    for(let j=0;j<18;j++) {
-      const a=j*2.4+5*gather, r=(1-gather)*1.5*(.68+.48*thash(j,8));
-      p.copy(b.position).addScaledVector(side,r*cos(a)).addScaledVector(lift,r*sin(a)).addScaledVector(axis,r*(thash(j,5)-.5));
-      dot(p,.18,light,.68*sin(PI*gather));
-    }
+    const bloom=gather*ramp((.61-t)/.18);
+    sky.glow(sky.glass,b.position,3.8+4.8*gather,tint,.44*bloom);
   }
 
   const span=min(head,.54);

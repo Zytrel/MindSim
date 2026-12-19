@@ -176,6 +176,15 @@ unsafe sealed class GlyphSet
 
     Glyph Lookup(int z) => glyphs.TryGetValue(z, out var g) ? g : fallback;
 
+    // Identical kerning and hinting for full lines and individually animated letters.
+    int Adjustment(int before, int beforeRsb, int z, Glyph g)
+    {
+        if (before < 0) return 0;
+        kerningTable.TryGetValue(((long)before << 32) | (uint)z, out var k);
+        int delta = beforeRsb - g.LsbDelta;
+        return k + (delta > 32 ? -1 : delta < -31 ? 1 : 0);
+    }
+
     /// <summary>Draws the text with its top left corner on the screen pixel (x, y).</summary>
     public void Draw(string s, int x, int y, Color color)
     {
@@ -184,13 +193,7 @@ unsafe sealed class GlyphSet
         {
             int z = r.Value;
             var g = Lookup(z);
-            if (before >= 0)
-            {
-                if (kerningTable.TryGetValue(((long)before << 32) | (uint)z, out var k)) pen += k;
-                // Compensation for the hinting, so that the spacing between the letters stays even.
-                if (beforeRsb - g.LsbDelta > 32) pen--;
-                else if (beforeRsb - g.LsbDelta < -31) pen++;
-            }
+            pen += Adjustment(before, beforeRsb, z, g);
             if (g.Source.Width > 0)
                 Raylib.DrawTexturePro(atlas, g.Source, new Rectangle(pen + g.Left, y + g.Top, g.Source.Width, g.Source.Height), Vector2.Zero, 0, color);
             pen += g.Advance;
@@ -199,19 +202,15 @@ unsafe sealed class GlyphSet
     }
 
     /// <summary>Width of the text in screen pixels, exactly as Draw sets it.</summary>
-    public int Width(string s)
+    public int Width(string s, Span<int> origins = default)
     {
-        int pen = 0, before = -1, beforeRsb = 0;
+        int pen = 0, index = 0, before = -1, beforeRsb = 0;
         foreach (var r in s.EnumerateRunes())
         {
             int z = r.Value;
             var g = Lookup(z);
-            if (before >= 0)
-            {
-                if (kerningTable.TryGetValue(((long)before << 32) | (uint)z, out var k)) pen += k;
-                if (beforeRsb - g.LsbDelta > 32) pen--;
-                else if (beforeRsb - g.LsbDelta < -31) pen++;
-            }
+            pen += Adjustment(before, beforeRsb, z, g);
+            if (!origins.IsEmpty) origins[index++] = pen;
             pen += g.Advance;
             before = z; beforeRsb = g.RsbDelta;
         }

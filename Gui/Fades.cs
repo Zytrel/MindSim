@@ -46,6 +46,8 @@ partial class View
     void SettleFades()
     {
         thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; uiFade = cleanView || !IntroDone ? 0 : 1; captionFade = IntroDone ? 0 : 1; pageFade = 0;
+        foreach (var b in bubbles.Values) b.Selection = b==selected ? 1 : 0;
+        for (int i=0;i<ballSelection.Length;i++) ballSelection[i]=i==selectedBall ? 1 : 0;
         shownBubble = selected; shownBall = selectedBall; sideFade = selected != null || selectedBall != null ? 1 : 0;
         cardFade = shownCard != null ? 1 : 0; settled = true;
     }
@@ -194,10 +196,10 @@ partial class View
         bool same = shownBubble == selected && shownBall == selectedBall;
         if (!same)
         {
-            sideFade = Math.Max(0, sideFade - dt / .4f);
+            sideFade = Math.Max(0, sideFade - dt / .23f);
             if (sideFade == 0) { shownBubble = selected; shownBall = selectedBall; }
         }
-        else sideFade = Approach(sideFade, shownBubble != null || shownBall != null, dt / .4f);
+        else sideFade = Approach(sideFade, shownBubble != null || shownBall != null, dt / .3f);
     }
 
     /// <summary>How far something new (a line in the log, a reality in the list) has faded in: 0 when first drawn, 1 after FadeTime.</summary>

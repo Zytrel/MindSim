@@ -8,9 +8,12 @@ import { lang } from './lang.js';
 import { Mind, Community, State, Kind, config } from './model.js';
 import { UI } from './ui.js';
 import { ThesesView, ProofView } from './thesesview.js';
-import { updateDream, updateFigure } from './dreams.js';
+import { updateResonance, rememberSimilarity } from './resonance.js';
+import { returnPath } from './homecoming.js';
+import { updateDream, updateFigure, picture } from './dreams.js';
 import { createAfterglow } from './afterglow.js';
 import { Scene } from './scene.js';
+import { emitSparks } from './sparks.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
 import { Sfx } from './audio.js';
@@ -57,7 +60,7 @@ export class View {
     this.SPEED_DEFAULT = 0.24; this.SPEED_MIN = 0.02; this.SPEED_MAX = 4; this.SPEED_STEP = 1.25;
     // Intro: the supernova.
     this.GLIMMER_AT = 0.8; this.IGNITE_AT = 2.6; this.AWAKEN_AT = 6; this.INTRO_END = 6.6;
-    this.introTime = 0; this.viewTime = 0;
+    this.introTime = 0; this.viewTime = 0; this.heartbeat = this.unison = this.nextKinship = 0;
     this.speed = this.SPEED_DEFAULT; this.paused = false;
     this.help = false; this.ui = 1;
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
@@ -68,7 +71,8 @@ export class View {
     this.selected = null; this.selectedBall = null;
     // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
     this.focusBubble = null; this.focusBall = null;
-    this.tourEnabled = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reducedTour = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.tourEnabled = !this.reducedTour;
     this.visited = new Set();
     this.idle = this.tourTime = 0;
     this.duetStart = -14; this.nextRecall = 0;
@@ -89,7 +93,7 @@ export class View {
     this.ballPlace = Array.from({ length: n }, () => new THREE.Vector3());
     this.wobble = Array.from({ length: n }, () => new THREE.Vector3());
     this.wobbleVelocity = Array.from({ length: n }, () => new THREE.Vector3());
-    this.ballFlash = z(); this.ballMoons = z(); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
+    this.ballFlash = z(); this.ballSelection = z(); this.ballMoons = z(); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
     this.ballArrival = z(); this.ballArrivalAt = z();
     for (let i = 1; i < n; i++) {
       this.ballArrivalAt[i] = this.AWAKEN_AT + 3 + (i - 1) * 5 + rand(0, 2.5);
@@ -186,7 +190,10 @@ export class View {
   }
   newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
   selectReality(b) {
-    if (b) this.interruptTour();
+    if (b) {
+      this.interruptTour();
+      if(b!==this.selected)this.audio.signature(b.reality.voice,this.details.place(b.position).pan,true);
+    }
     this.selected = b; this.selectedBall = null;
     if (b) { this.focusBubble = b; this.focusBall = null; }
     if (b && this.zoomTarget >= 95) { this.zoomTarget = 26; this.zoomByHand = false; }
@@ -397,10 +404,13 @@ export class View {
     this.mindPulse = Math.max(0, this.mindPulse - dt);
     this.updateLightBalls(dt);
 
-    // Sparks from the realities: good events golden, bad ones dark red.
+    // Sparks from the realities: good events golden, bad ones red.
     while (this.mind.log.length > this.readCount) this.happening(this.mind.log[this.readCount++]);
     if (this.readCount > 150) { this.mind.log.splice(0, 50); this.readCount -= 50; }
 
+    updateResonance(this);
+    for(let i=0;i<this.ballSelection.length;i++)
+      this.ballSelection[i]=this.selectionLevel(this.ballSelection[i],i===this.selectedBall,dt);
     for (const b of [...this.bubbles.values()]) this.updateBubble(b, dt);
 
     // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
@@ -420,7 +430,7 @@ export class View {
     cam.lookAt(this.camTarget);
     cam.updateMatrixWorld();
 
-    this.sparks = this.sparks.filter((f) => { f.life -= dt; f.pos.addScaledVector(f.velocity, dt); f.velocity.multiplyScalar(Math.max(0, 1 - dt * 1.5)); return f.life > 0; });
+    this.sparks = this.sparks.filter(f => this.viewTime - f.start < f.duration);
     this.pulses = this.pulses.filter((p) => (p.t += dt * 2.2) < 1);
     // Use the same clock as the travelling wave, even at high simulation speed.
     this.quantum = this.quantum.filter((q) => {
@@ -450,12 +460,9 @@ export class View {
     const b = this.bubbles.get(e.source);
     if (!b || e.kind === Kind.Signal) return;
     if (b.returning) return;
+    rememberSimilarity(this,b,e);
     this.details.event(b, e);
-    const color = e.kind === Kind.Good ? [255 / 255, 205 / 255, 80 / 255] : [200 / 255, 40 / 255, 50 / 255];
-    for (let k = 0; k < 11; k++) {
-      const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-      this.sparks.push({ pos: b.position.clone().addScaledVector(d, R), velocity: d.multiplyScalar(rand(1.35, 3.5)), color, life: rand(0.6, 1.25) });
-    }
+    emitSparks(this,b,R,e.kind===Kind.Good);
   }
 
   quantumNote(b, pitch, strength) {
@@ -463,9 +470,14 @@ export class View {
     this.audio.play(Sfx.Echo, strength * (.48 + .46 * volume), pan, pitch);
   }
 
-  breath(b) { return Math.sin((this.viewTime * Math.PI * 2) / 4.5 + b.phase); }
+  breath(b) { return (1-this.unison)*Math.sin((this.viewTime * Math.PI * 2) / 4.5 + b.phase) + 2*this.heartbeat-this.unison; }
+
+  selectionLevel(value,on,dt) {
+    return this.reducedTour ? Number(on) : clamp(value+(on?dt:-dt)/.36,0,1);
+  }
 
   updateBubble(b, dt) {
+    b.selection=this.selectionLevel(b.selection??0,b===this.selected,dt);
     const i = b.reality;
     updateFigure(b, dt);
     if (b.bluescreen) {
@@ -480,10 +492,7 @@ export class View {
     if (b.returning) {
       // Farewell: the bubble contracts glowing, its particles swirl to the center, then the result travels to the mind as a ball of light.
       b.returnT += dt / 3.2;
-      const contracted = clamp(b.returnT / 0.4, 0, 1);
-      b.size = 1 - smooth(contracted);
-      const ang = dt * (1.5 + 8 * contracted), c = Math.cos(ang), s = Math.sin(ang), p = b.particles;
-      for (let k = 0; k < 36; k++) { const x = p[k * 3], z = p[k * 3 + 2]; p[k * 3] = x * c + z * s; p[k * 3 + 2] = -x * s + z * c; }
+      b.size = 1 - smooth(clamp((b.returnT-.31)/.21,0,1));
       this.mindPulse=Math.max(this.mindPulse,1.2*smooth(clamp((b.returnT-.87)/.13,0,1)));
       if (b.returnT >= 1) {
         this.bubbles.delete(i); this.mindPulse = 1.2;
@@ -662,7 +671,23 @@ export class View {
   }
 
   /** Where the current visit goes: a reality or a mind in the distance. */
-  visitPoint() { return this.visitBall > 0 ? this.ballPos(this.visitBall) : this.visitor?.position; }
+  visitPoint() {
+    if (this.visitBall > 0) return this.ballPos(this.visitBall);
+    const b=this.visitor;
+    if (!b?.returning) return b?.position;
+    const target=this.returnTarget ??= new THREE.Vector3();
+    if (b.bluescreen) return target.copy(b.position).lerp(this.wobble[0],smooth(clamp((b.returnT-.65)/.35,0,1)));
+    const arc=returnPath(b,this.wobble[0]);
+    return arc.path(target,arc.head);
+  }
+
+  visitMemory(b,lead) {
+    if (!b || b.returning || b.reality.state!==State.Awake || b.figureAge+lead<12 || this.reducedTour) return null;
+    const events=b.reality.moments;
+    for(let j=events.length-1;j>=Math.max(0,events.length-3);j--)
+      if(events[j].strength>=.73)return events[j];
+    return null;
+  }
 
   beginVisit(index, from = null) {
     this.visit = index;
@@ -676,7 +701,7 @@ export class View {
     this.zoomByHand = false;
     // A dream, a waking scene and a third life across the system.
     const score = b => index===0 ? b.sleep + (b.dreamLight||0)
-      : index===1 ? 1-b.sleep + b.figureFade + (b.reality.premonition ? 1 : 0)
+      : index===1 ? 1-b.sleep + (this.visitMemory(b,7) ? 1 : 0) + (b.reality.premonition ? 1 : 0)
       : b.position.distanceTo(this.initialTarget);
     if (index === 0) this.newRound();
     // Now and then a visit goes to one of the minds in the distance that have already arrived.
@@ -717,11 +742,21 @@ export class View {
     this.tourTime+=dt;
     if (this.visit<2 && this.tourTime>=(this.visit+1)*VISIT_LENGTH) this.beginVisit(this.visit+1, this.tourGoal().clone());
     const t=this.tourTime, local=t-this.visit*VISIT_LENGTH;
+    if(this.visitor?.returning && this.visitor.returnT>=1) this.visitor=null;
+    if(this.visit===1 && local>=7 && local-dt<7) {
+      const b=this.visitor, moment=this.visitMemory(b,0);
+      if(moment) {
+        b.figure=picture(b.reality,moment).points;
+        b.figureAge=0;
+        b.figureFade=1;
+      }
+    }
     const ease=x=>smooth(clamp(x,0,1)), lerp=THREE.MathUtils.lerp;
     const sweep=ease(local/7), orbit=ease((local-3)/8), side=this.visit===1 ? -1 : 1, direction=side*this.round.spin;
     this.homeProgress=(t-HOMEWARD)/9;
     const home=ease(this.homeProgress), wide=ease((t-42)/15), back=ease((t-64)/14);
-    const near=this.visitBall > 0 ? 12*this.round.near : this.visitor ? [10,8.6,11.5][this.visit]*this.round.near : 26;
+    let near=this.visitBall > 0 ? 12*this.round.near : this.visitor ? [10,8.6,11.5][this.visit]*this.round.near : 26;
+    if(this.visitor?.returning)near=lerp(near,26,ease((this.visitor.returnT-.4)/.6));
     let zoom=lerp(Math.log(this.initialZoom),Math.log(near),sweep);
     if(this.initialZoom<22) zoom+=.81*Math.sin(Math.PI*sweep);
     zoom=lerp(zoom,Math.log(31),home);
@@ -834,6 +869,7 @@ export class View {
     requestAnimationFrame((t) => this.frame(t));
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
     try {
+      this.audio.stepSignature(dt);
       if (this.afterglow?.open) { this.afterglow.frame(now); return; }
       this.update(dt);
       this.scene.draw();

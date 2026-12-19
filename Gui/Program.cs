@@ -25,8 +25,12 @@ namespace MindSim
         public required Reality Reality;
         public readonly Nameplate Plate = new();
         public float OrbitRadius, Tilt, Node, Phase, Angle;
-        public float Light = 1, Size = 0, Pulse;
+        public float Light = 1, Size = 0, Pulse, Selection;
         public int SeenMoments;
+        public string? RecentText;
+        public int[]? RecentShape;
+        public float RecentAt;
+        public bool RecentGood;
         public int[] Figure = Array.Empty<int>();
         public float FigureAge = 12, FigureFade;
         public float DreamTime, DreamLight;
@@ -57,7 +61,6 @@ namespace MindSim
         public const float Radius = 1.5f;
     }
 
-    record struct Spark(Vector3 Pos, Vector3 Velocity, Color Color, float Life);
     record struct LightPulse(Bubble Target, float T, bool Outbound);
     record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0);
     record struct InteractionFlight(Interaction Interaction, int Sender, int Target, Vector3 Deflection, float T, float Duration);
@@ -79,7 +82,7 @@ namespace MindSim
         readonly List<ReturnFlow> returnFlows = new();
         readonly List<SleepMark> sleepMarks = new();
         Vector3[] ballPlace = Array.Empty<Vector3>(), wobble = Array.Empty<Vector3>(), wobbleVelocity = Array.Empty<Vector3>();
-        float[] ballFlash = Array.Empty<float>();
+        float[] ballFlash = Array.Empty<float>(), ballSelection = Array.Empty<float>();
         int[] ballMoons = Array.Empty<int>();
         float[] ballAngle = Array.Empty<float>(), ballDistance = Array.Empty<float>(), ballHeight = Array.Empty<float>(), ballDrift = Array.Empty<float>();
         int? selectedBall;
@@ -135,7 +138,7 @@ namespace MindSim
             // After the supernova they join one by one from far away (see Intro.cs).
             community = new Community(r, 6);
             int n = community.Balls.Count;
-            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballMoons = new int[n];
+            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballSelection = new float[n]; ballMoons = new int[n];
             ballAngle = new float[n]; ballDistance = new float[n]; ballHeight = new float[n]; ballDrift = new float[n];
             ballArrival = new float[n]; ballArrivalAt = new float[n];
             for (int i = 1; i < n; i++)
@@ -460,7 +463,11 @@ namespace MindSim
 
         void SelectReality(Bubble? bubble)
         {
-            if (bubble != null) InterruptTour();
+            if (bubble != null)
+            {
+                InterruptTour();
+                if (bubble != selected) audio.Signature(bubble.Reality.Voice,Place(bubble.Position).Pan,true);
+            }
             selected = bubble;
             selectedBall = null;
             if (bubble != null) { focusBubble = bubble; focusBall = null; }
@@ -563,6 +570,7 @@ namespace MindSim
 
         void Update(float dt)
         {
+            audio.StepSignature(dt);
             if (inMemory || memoryFade > 0)
             {
                 if (!stillSky) { skyTime += dt; echoAge += dt; }
@@ -615,10 +623,13 @@ namespace MindSim
 
             UpdateLightBalls(dt);
 
-            // Sparks from the realities: good events golden, bad ones dark red.
+            // Sparks from the realities: good events golden, bad ones red.
             while (mind.Log.Count > readCount) Happening(mind.Log[readCount++]);
             if (readCount > 150) { mind.Log.RemoveRange(0, 50); readCount -= 50; }
 
+            UpdateResonance();
+            for (int j=0;j<ballSelection.Length;j++)
+                ballSelection[j] = Approach(ballSelection[j],j==selectedBall,dt/.36f);
             foreach (var b in bubbles.Values.ToList()) UpdateBubble(b, dt);
 
             // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
@@ -631,11 +642,7 @@ namespace MindSim
             camera.Position = camera.Target + new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
 
             for (int k = sparks.Count - 1; k >= 0; k--)
-            {
-                var f = sparks[k];
-                f.Life -= dt; f.Pos += f.Velocity * dt; f.Velocity *= 1 - dt * 1.5f;
-                if (f.Life <= 0) sparks.RemoveAt(k); else sparks[k] = f;
-            }
+                if (viewTime - sparks[k].Start >= sparks[k].Duration) sparks.RemoveAt(k);
             for (int k = pulses.Count - 1; k >= 0; k--)
             {
                 var p = pulses[k]; p.T += dt * 2.2f;
@@ -689,19 +696,16 @@ namespace MindSim
         {
             if (!bubbles.TryGetValue(e.Source, out var b) || e.Kind == Kind.Signal) return;
             if (b.Returning) return;
+            RememberSimilarity(b, e);
             EventDetails(b, e);
-            var color = e.Kind == Kind.Good ? new Color(255, 205, 80, 255) : new Color(200, 40, 50, 255);
-            for (int k = 0; k < 11; k++)
-            {
-                var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
-                sparks.Add(new(b.Position + d * Bubble.Radius, d * Rnd(1.35f, 3.5f), color, Rnd(0.6f, 1.25f)));
-            }
+            EmitSparks(b, e.Kind == Kind.Good);
         }
 
         void UpdateBubble(Bubble b, float dt)
         {
             var i = b.Reality;
 
+            b.Selection = Approach(b.Selection,b==selected,dt/.36f);
             UpdateFigure(b, dt);
             if (b.Bluescreen)
             {
@@ -720,10 +724,7 @@ namespace MindSim
                 // Farewell: the bubble contracts glowing, its particles swirl to the center,
                 // then the result travels to the mind as a ball of light.
                 b.ReturnT += dt / 3.2f;
-                float contracted = Math.Clamp(b.ReturnT / 0.4f, 0, 1);
-                b.Size = 1 - Smooth(contracted);
-                var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, dt * (1.5f + 8 * contracted));
-                for (int k = 0; k < b.Particles.Length; k++) b.Particles[k] = Vector3.Transform(b.Particles[k], rotation);
+                b.Size = 1 - Ramp((b.ReturnT-.31f)/.21f);
                 mindPulse = MathF.Max(mindPulse,1.2f*Ramp((b.ReturnT-.87f)/.13f));
                 if (b.ReturnT >= 1)
                 {
@@ -879,7 +880,7 @@ namespace MindSim
                 // Life thread: the mind computes this reality.
                 // With a blue screen it is torn.
                 if (!b.Bluescreen)
-                    Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), (0.18f + b.Light * 0.15f)*(b.Returning ? b.Size : 1)));
+                    Raylib.DrawLine3D(wobble[0], b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), (0.18f + b.Light * 0.15f + .34f*heartbeat)*(b.Returning ? b.Size : 1)));
             }
 
             // The particles of all realities, gathered with one camera basis and drawn together.
@@ -888,6 +889,7 @@ namespace MindSim
             var up = Vector3.Cross(front, right);
             foreach (var b in bubbles.Values)
                 if (b.Size > .01f) DrawParticles(b, front, right, up);
+            GatherSparks(front);
             DrawParticleLights();
             DrawDetails3D();
 
@@ -917,14 +919,17 @@ namespace MindSim
             // Completed lives return along a colored arc. An abort has no result.
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
+            DrawKinship();
             foreach (var b in bubbles.Values)
                 if (b.Returning && !b.Bluescreen) DrawHomecoming(b);
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
 
-            // Quantum echoes: entangled wavy line between two realities ("possibly").
+            // A fading thread must not write an invisible line into the depth buffer.
+            Rlgl.DisableDepthMask();
             foreach (var q in quantum)
             {
+                float fade = Ramp(MathF.Min(q.T / .12f, (1 - q.T) / .3f));
                 Vector3 a = q.Sender.Position, z = q.Target.Position;
                 var cross = Vector3.Normalize(Vector3.Cross(z - a, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
                 Vector3 old = a;
@@ -934,12 +939,13 @@ namespace MindSim
                     var fresh = Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
                               + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
                     float bright = MathF.Max(0, 1 - MathF.Abs(u - q.T) * 4);
-                    Raylib.DrawLine3D(old, fresh, new Color(80, 240, 255, (int)(40 + 215 * bright)));
+                    Raylib.DrawLine3D(old, fresh, new Color(80, 240, 255, (int)((40 + 215 * bright) * fade)));
                     old = fresh;
                 }
             }
 
-            foreach (var f in sparks) Raylib.DrawSphereEx(f.Pos, .061f, 4, 4, Alpha(f.Color, .74f*Ramp(f.Life)));
+            if (quantum.Count > 0) Rlgl.DrawRenderBatchActive();
+            Rlgl.EnableDepthMask();
 
             DrawAccents();
             // Transparent shells last.
@@ -958,7 +964,7 @@ namespace MindSim
                     continue;
                 }
                 // During sleep the shell rises and falls gently with the breath.
-                float breath = Breath(b) * b.Sleep;
+                float breath = Breath(b) * (b.Sleep + (1-b.Sleep)*unison);
                 float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
                 var aura = Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f);
                 Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
@@ -971,9 +977,11 @@ namespace MindSim
                 if (b.Sleep > 0.01f)
                     Raylib.DrawSphereEx(b.Position, rad * 1.2f, 16, 16, Alpha(new Color(110, 130, 255, 255), (0.09f + 0.08f * (Breath(b) + 1) / 2) * b.Sleep));
                 Raylib.EndBlendMode();
-                if (b == selected) Raylib.DrawCircle3D(b.Position, rad * 1.45f, Vector3.UnitX, 90, Color.White);
+                if (b.Selection > 0) Raylib.DrawCircle3D(b.Position, rad * 1.45f, Vector3.UnitX, 90, Alpha(Color.White,Smooth(b.Selection)));
                 if (i.IsThis) Raylib.DrawCircle3D(b.Position, rad * 1.3f, Vector3.UnitX, 90 + viewTime * 20, new Color(120, 200, 255, 200));
             }
+            DrawLifeRings(front);
+            Rlgl.DrawRenderBatchActive();
             Rlgl.EnableDepthMask();
             Raylib.EndMode3D();
         }
@@ -1087,7 +1095,7 @@ namespace MindSim
         }
 
         /// <summary>Calm breath of a sleeping reality, about every four and a half seconds, from −1 to 1.</summary>
-        float Breath(Bubble b) => MathF.Sin(viewTime * MathF.Tau / 4.5f + b.Phase);
+        float Breath(Bubble b) => (1-unison)*MathF.Sin(viewTime * MathF.Tau / 4.5f + b.Phase) + 2*heartbeat-unison;
 
         /// <summary>Place of a light point in the feedback stream: from the bubble along the life thread to the mind, slightly winding.</summary>
         static Vector3 ReturnFlowPlace(ReturnFlow f, float t)
@@ -1150,13 +1158,12 @@ namespace MindSim
                 Rlgl.PopMatrix();
             }
             if (strength > 0) DrawMindAura(o, s, strength);
-            if (ballFlash[0] > 0 || selectedBall == 0)
-                Raylib.DrawCircle3D(o, 4.8f + ballFlash[0], Vector3.UnitX, 90, new Color(255, 255, 255, (int)(80 + 175 * ballFlash[0])));
+            if (ballFlash[0] > 0 || ballSelection[0] > 0)
+                Raylib.DrawCircle3D(o, 4.8f + ballFlash[0], Vector3.UnitX, 90, Alpha(Color.White,MathF.Max(80/255f*Smooth(ballSelection[0]),ballFlash[0])));
         }
 
         /// <summary>
-        /// A quiet life around the Mind: a halo that breathes slowly, a few motes of light circling on tilted
-        /// orbits and twinkling, and now and then a soft wave of light that spreads out from its surface.
+        /// A breathing halo and an occasional soft wave of light.
         /// </summary>
         void DrawMindAura(Vector3 o, float s, float strength)
         {
@@ -1169,18 +1176,6 @@ namespace MindSim
             float wave = t % 7f / 2.8f;
             if (wave < 1)
                 Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * strength * MathF.Pow(1 - wave, 2))));
-            for (int k = 0; k < 18; k++)
-            {
-                float radius = 2.6f + 1.1f * Hash(k, 60), speed = (0.18f + 0.25f * Hash(k, 61)) * (k % 2 == 0 ? 1 : -1);
-                float a = t * speed + Hash(k, 62) * MathF.Tau;
-                var axis = Vector3.Normalize(new Vector3(Hash(k, 63) - 0.5f, 1, Hash(k, 64) - 0.5f));
-                var flat = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * radius * s;
-                var tilt = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, axis) + new Vector3(0.001f, 0, 0)), MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.UnitY, axis), -1, 1)));
-                var p = o + Vector3.Transform(flat, tilt);
-                float twinkle = strength * (0.35f + 0.65f * MathF.Max(0, MathF.Sin(t * (0.7f + Hash(k, 65)) + k * 1.9f)));
-                Raylib.DrawSphereEx(p, 0.045f, 5, 5, new Color(255, 246, 232, (int)(200 * twinkle)));
-                Raylib.DrawSphereEx(p, 0.16f, 6, 6, new Color(255, 232, 200, (int)(30 * twinkle)));
-            }
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
         }
@@ -1224,7 +1219,7 @@ namespace MindSim
                 }
                 Raylib.EndBlendMode();
                 Rlgl.EnableDepthMask();
-                if (selectedBall == i) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Color.White);
+                if (ballSelection[i]>0) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Alpha(Color.White,Smooth(ballSelection[i])));
             }
 
             // Interaction in flight: a light thread with a bright head. Missed attempts fade out behind the target.
@@ -1538,8 +1533,10 @@ namespace MindSim
                 }
             }
             // The card fades in and out (a little quicker than the windows); fading out it keeps its last content.
-            if (hoverCard != null) shownCard = hoverCard;
-            cardFade = Approach(cardFade, hoverCard != null, MathF.Min(Raylib.GetFrameTime(), .1f) / .3f);
+            bool swapping = hoverCard.HasValue && shownCard.HasValue && hoverCard.Value.Reality != shownCard.Value.Reality;
+            cardFade = Approach(cardFade, hoverCard != null && !swapping,
+                MathF.Min(Raylib.GetFrameTime(),.1f)/(swapping ? .13f : .23f));
+            if (hoverCard != null && (!swapping || cardFade==0)) shownCard=hoverCard;
             if (shownCard is var (ri, at)) Faded(Smooth(cardFade), () => DrawRealityCard(ri, at.X, at.Y));
             inputOff = under;
             // The help lies over the panels and fades in and out.
@@ -1566,7 +1563,7 @@ namespace MindSim
             Text("M I N D S I M   3 D", x + w - 116, y + 22, 12, Aqua);
             Text(Shorten(L("Das eigentliche Ich, das alle Realitäten rechnet.", "The actual being that computes all realities."), 14, inner), x + 16, y + 49, 14, Gray);
             string[] labels = { L("Aktiv", "Running"), L("Beendet", "Completed"), L("Erkenntnis", "Insight") };
-            string[] values = { $"{mind.Active.Count}", $"{mind.Results.Count}", $"{mind.TotalInsight:0.0}" };
+            string[] values = { $"{mind.Active.Count}", $"{mind.CompletedCount}", $"{mind.TotalInsight:0.0}" };
             for (int k = 0; k < 3; k++)
             {
                 float cx = x + 16 + (k + .5f) * inner / 3;
@@ -1631,8 +1628,10 @@ namespace MindSim
                 bool hovered = inside && !draggingScrollBar && Raylib.CheckCollisionPointRec(Mouse, field);
                 if (hovered) { pointerHand = true; hoverCard = (i, new Vector2(x + w + 8, MathF.Max(top, zy - 2))); }
                 float glow = Hover(i, hovered);
-                if (b == selected) Raylib.DrawRectangleRounded(field, 0.25f, 4, Faded(new Color(28, 68, 87, 220)));
-                else if (glow > 0) Raylib.DrawRectangleRounded(field, 0.25f, 4, Faded(Alpha(new Color(30, 50, 73, 255), 220 / 255f * glow)));
+                float focus=Smooth(b.Selection);
+                if (focus+glow>0)
+                    Raylib.DrawRectangleRounded(field, .25f, 4, Faded(Alpha(
+                        Mix(new Color(30,50,73,255),new Color(28,68,87,255),focus),220/255f*MathF.Max(glow,focus))));
                 if (inside && Clicked(field)) SelectReality(b);
 
                 // Dot in the color of the mindset, then name and state.

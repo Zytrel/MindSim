@@ -77,7 +77,11 @@ namespace MindSim
         void HookSounds()
         {
             mind.Started += i => audio.Play(Sfx.Birth, 0.8f, 0, i.IsThis ? 1 : StepOf(i));
-            mind.Completed += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Gather, b.Position, b); };
+            mind.Completed += i => { if (bubbles.TryGetValue(i, out var b))
+                {
+                    PlayAt(Sfx.Gather,b.Position,b,.52f);
+                    audio.Signature(i.Voice,Place(b.Position).Pan,false);
+                } };
             mind.Aborted += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Glitch, b.Position, b); };
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) PlayAt(Sfx.Sparkle, b.Position, b, 1, StepOf(rm.Sender)); };
             mind.Computed += i =>
@@ -389,18 +393,34 @@ namespace MindSim
             return !(t > 0 && t < 1);
         }
 
-        void DrawDetails2D()
+        // Keep the 2D strokes in logical pixels, but put their plane at the
+        // depth of the reality so the Mind can hide part of a ring or ripple.
+        void DrawLifeRings(Vector3 front)
         {
+            float opacity = Smooth(uiFade) * FarFade;
+            if (!IntroDone || proofFade >= 1 || opacity <= 0) return;
+            float focal = LogicalHeight / (2 * MathF.Tan(camera.FovY * MathF.PI / 360));
+            bool BeginRing(Bubble b, float minRadius, out float rs)
+            {
+                float depth = Vector3.Dot(camera.Position - b.Position, front);
+                rs = depth > .01f ? Bubble.Radius * b.Size * focal / depth : 0;
+                if (rs < minRadius) return false;
+                Rlgl.PushMatrix();
+                Rlgl.Translatef(b.Position.X, b.Position.Y, b.Position.Z);
+                Rlgl.Rotatef(yaw * 180 / MathF.PI, 0, 1, 0);
+                Rlgl.Rotatef(-pitch * 180 / MathF.PI, 1, 0, 0);
+                Rlgl.Scalef(depth / focal, -depth / focal, 0);
+                return true;
+            }
+            var m = Vector2.Zero;
             // The ring of life: how far each reality has come, with a mark for every phase.
             foreach (var b in bubbles.Values)
             {
-                if (b.Returning || b.Size < 0.5f || !InFront(b.Position)) continue;
-                var (m, rs) = ScreenCircle(b);
-                if (rs < 9) continue;
+                if (b.Returning || b.Size < 0.5f || !BeginRing(b, 9, out float rs)) continue;
                 var i = b.Reality;
                 bool close = b == selected || hoverCard?.Reality == i;
                 var color = i.IsThis ? Blue : PathColor(i.Course.Kind);
-                float a = (close ? 0.75f : 0.28f) * (0.45f + 0.55f * b.Light), r0 = rs * 1.17f;
+                float a = opacity * (close ? 0.75f : 0.28f) * (0.45f + 0.55f * b.Light), r0 = rs * 1.17f;
                 float progress = Math.Clamp((float)i.SubjectiveTime / i.Physics.Lifespan, 0, 1);
                 Raylib.DrawRing(m, r0, r0 + 1.2f, 0, 360, 64, Alpha(color, 0.1f * a));
                 if (progress > 0) Raylib.DrawRing(m, r0 - 0.3f, r0 + 1.6f, -90, -90 + 360 * progress, 64, Alpha(color, a));
@@ -414,20 +434,23 @@ namespace MindSim
                 // The head of the ring: a small point where life is right now.
                 float head = -MathF.PI / 2 + MathF.Tau * progress;
                 Raylib.DrawCircleV(m + new Vector2(MathF.Cos(head), MathF.Sin(head)) * (r0 + 0.6f), close ? 2.6f : 2f, Alpha(Brighten(color, 1.2f), a));
+                Rlgl.PopMatrix();
             }
 
             // Ripples of events.
             foreach (var p in ripples)
             {
-                if (!InFront(p.Bubble.Position)) continue;
-                var (m, rs) = ScreenCircle(p.Bubble);
-                if (rs < 4) continue;
+                if (!BeginRing(p.Bubble, 4, out float rs)) continue;
                 // A soft, widening halo instead of a sharp line.
-                float r = rs * (1 + 0.8f * Smooth(p.T)), fade = MathF.Sin(MathF.PI * MathF.Min(1, p.T * 1.15f));
+                float r = rs * (1 + 0.8f * Smooth(p.T)), fade = opacity * MathF.Sin(MathF.PI * MathF.Min(1, p.T * 1.15f));
                 Raylib.DrawRing(m, r - 3, r + 3, 0, 360, 48, Alpha(p.Color, 0.06f * fade));
                 Raylib.DrawRing(m, r - 0.5f, r + 0.5f, 0, 360, 48, Alpha(p.Color, 0.22f * fade));
+                Rlgl.PopMatrix();
             }
+        }
 
+        void DrawDetails2D()
+        {
             // Rising signs, words and new phases of life.
             var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
             foreach (var f in floaters)

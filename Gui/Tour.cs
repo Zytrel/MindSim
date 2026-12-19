@@ -31,7 +31,24 @@ partial class View
     }
 
     /// <summary>Where the current visit goes: a reality or a mind in the distance.</summary>
-    Vector3? VisitPoint() => visitBall > 0 ? BallPos(visitBall) : visitor?.Position;
+    Vector3? VisitPoint()
+    {
+        if (visitBall > 0) return BallPos(visitBall);
+        if (visitor is not { Returning: true } b) return visitor?.Position;
+        if (b.Bluescreen) return Vector3.Lerp(b.Position,wobble[0],Ramp((b.ReturnT-.65f)/.35f));
+        var arc = ReturnPath(b);
+        return arc.At(arc.Head);
+    }
+
+    // Only favour gestures still eligible when the seven-second approach ends.
+    static Moment? VisitMemory(Bubble b, float lead)
+    {
+        var life = b.Reality;
+        if (b.Returning || life.State != State.Awake || b.FigureAge+lead < 12) return null;
+        for (int j=life.Moments.Count-1; j>=Max(0,life.Moments.Count-3); j--)
+            if (life.Moments[j].Strength >= .73) return life.Moments[j];
+        return null;
+    }
     bool Touring => tourTime > 0;
     Bubble? ListeningTo => Touring ? visitor : focusBubble;
     float HomeProgress => (tourTime-Homeward)/9;
@@ -74,7 +91,7 @@ partial class View
         // Prefer a dream, an awake scene, then a different life across the system.
         float Score(Bubble b) => index switch {
             0 => b.Sleep + b.DreamLight,
-            1 => 1-b.Sleep + b.FigureFade + (b.Reality.Premonition != null ? 1 : 0),
+            1 => 1-b.Sleep + (VisitMemory(b,7) != null ? 1 : 0) + (b.Reality.Premonition != null ? 1 : 0),
             _ => Vector3.Distance(b.Position, initialTarget)
         };
         if (index == 0) NewRound();
@@ -117,12 +134,20 @@ partial class View
         tourTime += dt;
         if (visit < 2 && tourTime >= (visit+1)*VisitLength) BeginVisit(visit+1, TourTarget());
         float local = tourTime-visit*VisitLength;
+        if (visitor is { Returning: true } gone && gone.ReturnT >= 1) visitor = null;
+        if (visit == 1 && local >= 7 && local-dt < 7 && visitor is { } b && VisitMemory(b,0) is { } moment)
+        {
+            b.Figure = Picture(b.Reality.Alien,moment).Points;
+            b.FigureAge = 0;
+            b.FigureFade = 1;
+        }
         float sweep = Ramp(local/7);
         float orbit = Ramp((local-3)/8);
         // The turn may go either way; the height stays as designed, so the pitch never runs into its limit.
         float side = visit == 1 ? -1 : 1, direction = side * roundSpin;
         float home = Ramp(HomeProgress), wide = Ramp((tourTime-42)/15), back = Ramp((tourTime-64)/14);
         float near = visitBall > 0 ? 12 * roundNear : visitor == null ? 26 : (visit == 0 ? 10 : visit == 1 ? 8.6f : 11.5f) * roundNear;
+        if (visitor is { Returning: true } returning) near = float.Lerp(near,26,Ramp((returning.ReturnT-.4f)/.6f));
         float zoom = float.Lerp(Log(initialZoom),Log(near),sweep);
         if (initialZoom < 22) zoom += .81f*Sin(PI*sweep);
         zoom = float.Lerp(zoom,Log(31),home);

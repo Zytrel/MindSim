@@ -66,7 +66,11 @@ export class Details {
   hook(m) {
     const v = this.view, prev = { s: m.onStarted, c: m.onCompleted, a: m.onAborted, r: m.onReportedBack, k: m.onComputed };
     m.onStarted = (i) => { prev.s(i); this.audio.play(Sfx.Birth, 0.8, 0, i.isThis ? 1 : stepOf(i)); };
-    m.onCompleted = (i) => { const b = v.bubbles.get(i); if (b) this.playAt(Sfx.Gather, b.position, b); prev.c(i); };
+    m.onCompleted = (i) => { const b = v.bubbles.get(i); if (b) {
+      this.playAt(Sfx.Gather,b.position,b,.52);
+      this.audio.signature(i.voice,this.place(b.position).pan,false);
+    }
+    prev.c(i); };
     m.onAborted = (i) => { const b = v.bubbles.get(i); if (b) this.playAt(Sfx.Glitch, b.position, b); prev.a(i); };
     m.onReportedBack = (rm) => { prev.r(rm); const b = v.bubbles.get(rm.sender); if (b) this.playAt(Sfx.Sparkle, b.position, b, 1, stepOf(rm.sender)); };
     m.onComputed = (i) => {
