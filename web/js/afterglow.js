@@ -268,6 +268,7 @@ function glideMark(dt){
 }
 
 function moment(j,animate=true,switching=false){
+ clearTimeout(restTimer);restTimer=0;
  const finish=switching?null:beginChange(selected,j);
  const life=archive[selected];if(!life)return;
  const newQuote=opening || switching || eventIndex!==j;
@@ -342,8 +343,22 @@ seek.onpointermove=previewAt;
 seek.onpointerleave=seek.onpointercancel=hidePreview;
 seek.onpointerup=e=>{if(e.pointerType!=='mouse')hidePreview()};
 seek.onpointerdown=e=>{playMemories(false);previewAt(e)};
-$('seek').oninput=e=>{playMemories(false);moment(+e.target.value,false)};
-$('seek').onchange=()=>{age=0;note()};
+// While sliding, only the marker and the small preview follow at once. The text changes when the
+// pointer rests for a moment (or lets go), so quick slides never pile up letters.
+const REST=220;
+let restTimer=0;
+function settleSeek(){
+  clearTimeout(restTimer);restTimer=0;
+  const j=+seek.value;
+  if(j!==eventIndex)moment(j,false);
+}
+seek.oninput=()=>{
+  playMemories(false);
+  const life=archive[selected];if(!life)return;
+  markGoal=+seek.value/Math.max(1,life.events.length-1);
+  clearTimeout(restTimer);restTimer=setTimeout(settleSeek,REST);
+};
+seek.onchange=()=>{settleSeek();age=0;note()};
 $('playMemories').onclick=()=>{
  const life=archive[selected];if(!life)return;
  if(!playing && eventIndex===life.events.length-1)moment(0);

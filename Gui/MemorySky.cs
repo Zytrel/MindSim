@@ -108,7 +108,9 @@ partial class View
         peakGlow=Approach(peakGlow,momentIndex==Tracks[starIndex].Peak,dt/.22f);
     }
 
-    float MarkGoal => (float)shownMoment/Max(1,Tracks[shownStar].Events.Count-1);
+    int scrubTarget = -1;
+    float scrubRest;
+    float MarkGoal => (float)(scrubbing && scrubTarget >= 0 && starIndex == shownStar ? scrubTarget : shownMoment)/Max(1,Tracks[shownStar].Events.Count-1);
 
     float StarWeight(int index)
     {
@@ -167,14 +169,20 @@ partial class View
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             scrubbing = Tracks.Count > 0 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x-6, y-18, TrackWidth+12, 38));
+            scrubTarget = -1;
             spinning = !scrubbing && Mouse.Y > 78 && (Tracks.Count == 0 || Mouse.Y < y-96)
                 && !uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
         }
         if (scrubbing)
         {
+            // While sliding, only the marker and the small preview follow at once. The text changes when the
+            // mouse rests for a moment (or lets go), so quick slides never pile up letters.
             playingMemories = false;
             int end = Tracks[starIndex].Events.Count-1;
-            momentIndex = (int)Round(Math.Clamp((Mouse.X-x)/TrackWidth, 0, 1)*end);
+            int j = (int)Round(Math.Clamp((Mouse.X-x)/TrackWidth, 0, 1)*end);
+            if (j != scrubTarget) { scrubTarget = j; scrubRest = 0; }
+            scrubRest += Raylib.GetFrameTime();
+            if (scrubRest >= .22f) momentIndex = j;
         }
         if (spinning && Raylib.IsMouseButtonDown(MouseButton.Left))
         {
@@ -184,13 +192,14 @@ partial class View
         }
         if (Raylib.IsMouseButtonReleased(MouseButton.Left))
         {
-            if (scrubbing) Recall();
+            if (scrubbing && scrubTarget >= 0) { momentIndex = scrubTarget; Recall(); }
             else if (spinning && Vector2.Distance(Mouse, pressStart) < 6)
             {
                 int hit = NearStar();
                 if (hit >= 0) SelectStar(hit);
             }
             spinning = scrubbing = false;
+            scrubTarget = -1;
         }
     }
 
