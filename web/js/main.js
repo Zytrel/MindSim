@@ -528,6 +528,8 @@ export class View {
   // ---------------------------------------------------------------- input
 
   bindInput() {
+    // After a tap a button must not keep its focus glow (touch has no hover that could end it).
+    window.addEventListener('click', (e) => { if (e.pointerType && e.pointerType !== 'mouse') e.target.closest?.('button')?.blur(); }, true);
     const gl = document.getElementById('gl');
     const pts = new Map();
     let start = null, moved = 0, pinch = 0;

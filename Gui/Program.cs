@@ -1242,13 +1242,16 @@ namespace MindSim
             _ => i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
         };
 
-        void Panel(float x, float y, float w, float h)
+        // The panel of the selected reality (or mind) and the help let the scene shine through.
+        const float SeeThrough = .72f;
+
+        void Panel(float x, float y, float w, float h, float opacity = 239 / 255f)
         {
             var f = new Rectangle(x, y, w, h);
             uiAreasNew.Add(f);
             float round = Math.Min(1, 26 / MathF.Max(1, MathF.Min(w, h)));
-            Raylib.DrawRectangleRounded(new Rectangle(x, y + 4, w, h), round, 8, new Color(1, 5, 16, (int)(95 * drawFade)));
-            Raylib.DrawRectangleRounded(f, round, 8, new Color(10, 19, 37, (int)(239 * drawFade)));
+            Raylib.DrawRectangleRounded(new Rectangle(x, y + 4, w, h), round, 8, new Color(1, 5, 16, (int)(95 * opacity * drawFade)));
+            Raylib.DrawRectangleRounded(f, round, 8, new Color(10, 19, 37, (int)(255 * opacity * drawFade)));
             Raylib.DrawRectangleRoundedLinesEx(f, round, 8, 1, new Color(113, 166, 218, (int)(66 * drawFade)));
         }
 
@@ -1651,8 +1654,8 @@ namespace MindSim
             string? note = fontPath != null && GlyphSet.Error != null ? L($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}", $"Note: sharp font not available, {GlyphSet.Error}") : null;
             float h = 16 + 30 + layout.Sum(sct => 34 + sct.Rows.Sum(r => r.Item2.Count * 20 + 5)) + 14 + 20 + (note != null ? 22 : 0) + 12;
             float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
-            Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .64f * drawFade));
-            Panel(hx, hy, w, h);
+            Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .4f * drawFade));
+            Panel(hx, hy, w, h, SeeThrough);
             float ty = hy + 16;
             Text(L("So geht's", "How it works"), hx + pad, ty, 22, Ivory);
             ty += 30;
@@ -1777,7 +1780,7 @@ namespace MindSim
         {
             float w = RightWidth, inner = w - 28;
             h = MathF.Max(h, 1);
-            Panel(x, y, w, h);
+            Panel(x, y, w, h, SeeThrough);
             Text(i.Name, x + 16, y + 10, 25, i.IsThis ? Blue : Ivory);
             Rule(x + 16, y + 60, inner - 4, 1);
             if (i.IsThis) Text(L("Die Realität, die du gerade erlebst", "The reality you are experiencing right now"), x + 14, y + 40, 15, Gray);
@@ -1858,7 +1861,7 @@ namespace MindSim
         void DrawBallPanel(LightBall b, float x, float y)
         {
             float w = RightWidth, inner = w - 28;
-            Panel(x, y, w, 262);
+            Panel(x, y, w, 262, SeeThrough);
             Text(b.IsYou ? L("Dein Geist", "Your mind") : b.Name, x + 14, y + 10, 26, b.IsYou ? Gold : Ivory);
             Text(Shorten(b.IsYou ? L("Auch dein Geist ist einer der vielen.", "Your mind, too, is one of many.") : L("Ein Geist in der Ferne, als heller Lichtball", "A mind in the distance, as a bright ball of light"), 15, inner), x + 14, y + 40, 15, Gray);
             Text(L("Übung", "Practice"), x + 14, y + 70, 16, Ivory);
