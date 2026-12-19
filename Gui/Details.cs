@@ -48,6 +48,13 @@ namespace MindSim
             return (volume, pan);
         }
 
+        /// <summary>The first light point of a feedback stream reaches the mind: a soft piano note from the current background chord.</summary>
+        void FeedbackNote(Bubble b)
+        {
+            int[] roots = { 0, 5, 7 };
+            PlayAt(Sfx.Feedback, b.Position, b, 1, MathF.Pow(2, roots[Synth.ChordAt(Math.Max(0, phrase - 1))] / 12f));
+        }
+
         void PlayAt(Sfx s, Vector3 p, Bubble? b = null, float volume = 1, float pitch = 1)
         {
             var (v, pan) = Place(p, b);

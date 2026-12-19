@@ -4,14 +4,14 @@ using Raylib_cs;
 
 namespace MindSim;
 
-enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, Sparkle, Echo, Whoosh, Touch, Click, Pluck, Dim, Glimmer, Boom, Awaken, PadI, PadIMinor, PadIV, PadIVMinor, PadV, PadVMinor, Glass, Strings }
+enum Sfx { Chime, Knock, Birth, Gather, Arrive, Glitch, PowerOff, Sleep, Wake, Sparkle, Echo, Whoosh, Touch, Click, Pluck, Dim, Glimmer, Boom, Awaken, PadI, PadIMinor, PadIV, PadIVMinor, PadV, PadVMinor, Glass, Strings, Feedback }
 
 sealed unsafe class Audio
 {
     static readonly string[] Names = Enum.GetNames<Sfx>();
     static readonly float[] Volume = Names.Select(Synth.Gain).ToArray();
     static readonly double[] MinGap = Names.Select(Synth.Gap).ToArray();
-    static readonly int[] Order = { 16, 17, 18, 13, 25, 26, 10, 19, 2, 0, 1, 14, 12, 11, 3, 4, 9, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24 };
+    static readonly int[] Order = { 16, 17, 18, 13, 25, 26, 10, 19, 2, 0, 1, 14, 12, 11, 3, 4, 9, 15, 7, 8, 5, 6, 21, 23, 20, 22, 24, 27 };
     readonly double[] lastPlayed = new double[Names.Length];
     readonly float[]?[] sounds = new float[Names.Length][];
     double nextAccent;

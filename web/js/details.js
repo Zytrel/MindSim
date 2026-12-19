@@ -45,6 +45,9 @@ export class Details {
 
   playAt(s, p, b = null, volume = 1, pitch = 1) { if (!this.audio.ready) return; const pl = this.place(p, b); this.audio.play(s, pl.volume * volume, pl.pan, pitch); }
 
+  /** The first light point of a feedback stream reaches the mind: a soft piano note from the current background chord. */
+  feedbackNote(b) { this.playAt(Sfx.Feedback, b.position, b, 1, 2 ** ([0, 5, 7][chordAt(Math.max(0, this.phrase - 1))] / 12)); }
+
   toggleSound() {
     if (this.audio.level === 0) this.audio.setLevel(.5);
     this.audio.setMuted(!this.audio.muted);

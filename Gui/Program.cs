@@ -34,6 +34,7 @@ namespace MindSim
         public float Sleep;          // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
         public float StreamTimer;       // until the next light point of the feedback stream
         public float StreamRest;       // how long the short feedback stream keeps flowing (seconds)
+        public bool NotePending;       // the first light point of the stream still has to sound its piano note
         public float MarkTimer;     // until the next rising "z" during sleep
         public Vector3 Position;
         public Vector3[] Particles = new Vector3[36];
@@ -172,7 +173,7 @@ namespace MindSim
                 }
             };
             // Before falling asleep: the first light point of the feedback stream starts immediately.
-            mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; } };
+            mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; b.NotePending = true; } };
             HookSounds();
             foreach (var i in mind.Active) NewBubble(i);
         }
@@ -636,11 +637,19 @@ namespace MindSim
                 }
                 else quantum[k] = q;
             }
-            // Feedback stream: when a light point reaches the mind, it lights up very slightly.
+            // Feedback stream: when a light point reaches the mind, it lights up very slightly; the first point of each stream sounds a soft piano note.
             for (int k = returnFlows.Count - 1; k >= 0; k--)
             {
                 var f = returnFlows[k]; f.T += dt / f.Duration;
-                if (f.T >= 1 || !bubbles.ContainsKey(f.Sender.Reality)) { if (f.T >= 1) mindPulse = MathF.Max(mindPulse, 0.22f); returnFlows.RemoveAt(k); }
+                if (f.T >= 1 || !bubbles.ContainsKey(f.Sender.Reality))
+                {
+                    if (f.T >= 1)
+                    {
+                        mindPulse = MathF.Max(mindPulse, 0.22f);
+                        if (f.Sender.NotePending) { f.Sender.NotePending = false; FeedbackNote(f.Sender); }
+                    }
+                    returnFlows.RemoveAt(k);
+                }
                 else returnFlows[k] = f;
             }
             for (int k = sleepMarks.Count - 1; k >= 0; k--)
