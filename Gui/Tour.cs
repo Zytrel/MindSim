@@ -114,11 +114,19 @@ partial class View
 
     void UpdateTour(float dt)
     {
-        // Once a tour runs, hiding or showing the panels does not stop it.
-        bool panels = !cleanView && !manualTour && !Touring;
-        if (panels || (!manualTour && (!tourEnabled || paused)) || proof || theses || !IntroDone || draggingCamera)
+        // A running tour ends only by the user's own hand on the scene (press, drag, wheel) or the tour button.
+        // Panels, pause, the Auto switch or a reality picked in a panel leave it running.
+        if (!IntroDone || draggingCamera)
         {
             InterruptTour();
+            return;
+        }
+        // While the theses or the proof cover the scene, the tour waits and goes on afterwards.
+        if (proof || theses) return;
+        // The automatic start waits for hidden panels, a running sky and Auto switched on.
+        if (!Touring && !manualTour && (!cleanView || !tourEnabled || paused))
+        {
+            idle = 0;
             return;
         }
         idle += dt;

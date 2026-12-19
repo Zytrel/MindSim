@@ -13,6 +13,7 @@ import { returnPath } from './homecoming.js';
 import { updateDream, updateFigure, picture } from './dreams.js';
 import { createAfterglow } from './afterglow.js';
 import { Scene } from './scene.js';
+import { makeMoons } from './moons.js';
 import { emitSparks } from './sparks.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
@@ -93,14 +94,14 @@ export class View {
     this.ballPlace = Array.from({ length: n }, () => new THREE.Vector3());
     this.wobble = Array.from({ length: n }, () => new THREE.Vector3());
     this.wobbleVelocity = Array.from({ length: n }, () => new THREE.Vector3());
-    this.ballFlash = z(); this.ballSelection = z(); this.ballMoons = z(); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
+    this.ballFlash = z(); this.ballSelection = z(); this.ballMoons = Array.from({ length: n }, () => []); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
     this.ballArrival = z(); this.ballArrivalAt = z();
     for (let i = 1; i < n; i++) {
       this.ballArrivalAt[i] = this.AWAKEN_AT + 3 + (i - 1) * 5 + rand(0, 2.5);
       this.ballAngle[i] = (i * Math.PI * 2) / (n - 1) + 0.4;
       this.ballDistance[i] = rand(36, 50); this.ballHeight[i] = rand(-10, 10);
       this.ballDrift[i] = rand(0.012, 0.03) * (rnd() < 0.5 ? -1 : 1);
-      this.ballMoons[i] = 3 + Math.floor(rnd() * 6);
+      this.ballMoons[i] = makeMoons(rnd, this.community.balls[i].hue);
     }
     this.moveLightBalls(0);
 
@@ -190,10 +191,8 @@ export class View {
   }
   newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
   selectReality(b) {
-    if (b) {
-      this.interruptTour();
-      if(b!==this.selected)this.audio.signature(b.reality.voice,this.details.place(b.position).pan,true);
-    }
+    // A reality picked in a panel leaves a running tour alone (a touch on the scene has already ended it).
+    if (b && b !== this.selected) this.audio.signature(b.reality.voice, this.details.place(b.position).pan, true);
     this.selected = b; this.selectedBall = null;
     if (b) { this.focusBubble = b; this.focusBall = null; }
     if (b && this.zoomTarget >= 95) { this.zoomTarget = 26; this.zoomByHand = false; }
@@ -721,11 +720,17 @@ export class View {
   }
 
   updateTour(dt) {
-    // Once a tour runs, hiding or showing the panels does not stop it.
-    const panels = !document.body.classList.contains('ui-hidden') && !this.manualTour && !this.tourTime;
-    if ((!this.manualTour && (!this.tourEnabled || this.paused)) || !this.introDone || this.dragging ||
-        this.theses || this.proof || panels) {
+    // A running tour ends only by the user's own hand on the scene (press, drag, wheel, pinch) or the tour button.
+    // Panels, pause, the Auto switch or a reality picked in a panel leave it running.
+    if (!this.introDone || this.dragging) {
       this.interruptTour();
+      return;
+    }
+    // While the theses or the proof cover the scene, the tour waits and goes on afterwards.
+    if (this.theses || this.proof) return;
+    // The automatic start waits for hidden panels, a running sky and Auto switched on.
+    if (!this.tourTime && !this.manualTour && (!document.body.classList.contains('ui-hidden') || !this.tourEnabled || this.paused)) {
+      this.idle = 0;
       return;
     }
     this.idle += dt;

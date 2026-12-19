@@ -11,6 +11,7 @@ import { drawHomecoming } from './homecoming.js';
 import { drawInfinity } from './infinity.js';
 import { drawDream, drawParticles } from './dreams.js';
 import { Atmosphere } from './atmosphere.js';
+import { moonAt } from './moons.js';
 import { traceMindRays, RAY_COUNT, RAY_STEPS } from './thesisscenes.js';
 
 const R = 1.5; // Bubble.RADIUS
@@ -57,6 +58,7 @@ const FLOW = { direction: new THREE.Vector3(), target: new THREE.Vector3(), cros
 const RING = { q: new THREE.Quaternion(), turn: new THREE.Quaternion(), axis: new THREE.Vector3(), p: new THREE.Vector3(), o: new THREE.Vector3() };
 
 const brighten = ([r, g, b], f) => [Math.min(1, r * f), Math.min(1, g * f), Math.min(1, b * f)];
+const MOON = new THREE.Vector3();
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const c255 = (r, g, b) => [r / 255, g / 255, b / 255];
 const WHITE = [1, 1, 1];
@@ -420,17 +422,19 @@ export class Scene {
       if (flash > 0) sky.glow(sky.glass, pos, radius * 3.1 * (2.1 - flash), color, flash * .7);
       // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
       const settled = v.introTime - v.ballArrivalAt[i] - 7;
-      for (let m = 0; m < v.ballMoons[i] && arrived >= 1; m++) {
+      const moons = arrived >= 1 ? v.ballMoons[i] : [];
+      for (let m = 0; m < moons.length; m++) {
         const grow = smooth(clamp((settled - .5 - m * .7) / 2.6, 0, 1));
         if (grow <= 0) continue;
-        const angle = t * (.12 + m * .03) + m * 1.7 - 1.2 * (1 - grow), d = (3 + m * .6) * (.3 + .7 * grow);
-        let x = pos.x + Math.cos(angle) * d, y = pos.y + Math.sin(angle + i) * d * .38, z = pos.z + Math.sin(angle) * d;
-        this.dots.add(x, y, z, .22 * (.4 + .6 * grow), light[0], light[1], light[2], .95 * grow);
-        this.additiveDots.add(x, y, z, 1.12 * (.6 + .4 * grow), color[0], color[1], color[2], .7 * grow);
+        const moon = moons[m], way = Math.sign(moon.speed), c = moon.color, l = moon.light;
+        const angle = t * moon.speed + moon.phase - 1.2 * way * (1 - grow), d = moon.radius * (.3 + .7 * grow);
+        let { x, y, z } = moonAt(pos, moon, angle, d, MOON);
+        this.dots.add(x, y, z, .22 * moon.size * (.4 + .6 * grow), l[0], l[1], l[2], .95 * grow);
+        this.additiveDots.add(x, y, z, 1.12 * moon.size * (.6 + .4 * grow), c[0], c[1], c[2], .7 * grow);
         for (let k = 1; k <= 7; k++) {
-          const a = angle - k * .044, nx = pos.x + Math.cos(a) * d, ny = pos.y + Math.sin(a + i) * d * .38, nz = pos.z + Math.sin(a) * d;
-          this.additiveLines.add(x, y, z, nx, ny, nz, color[0], color[1], color[2], .38 * (1 - k / 8) * grow);
-          x = nx; y = ny; z = nz;
+          const n = moonAt(pos, moon, angle - way * k * .044, d, MOON);
+          this.additiveLines.add(x, y, z, n.x, n.y, n.z, c[0], c[1], c[2], .38 * (1 - k / 8) * grow);
+          x = n.x; y = n.y; z = n.z;
         }
       }
       if (v.ballSelection[i]>0) this.ring(this.lines, pos, 3.6, WHITE, smooth(v.ballSelection[i]));
