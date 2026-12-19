@@ -381,6 +381,8 @@ namespace MindSim
 
         void Input()
         {
+            if (Raylib.GetMouseDelta() != Vector2.Zero || Raylib.GetMouseWheelMove() != 0 || Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
+                lastActivity = Raylib.GetTime();
             // Hover delays auto-start but leaves an active camera path untouched.
             if (!Touring && !manualTour && Raylib.GetMouseDelta() != Vector2.Zero) idle = 0;
             if (inMemory) { MemoryInput(); return; }
@@ -971,7 +973,7 @@ namespace MindSim
                     if (uiFade > 0) DrawFadingInterface();
                     // "Show UI" appears softly when the mouse comes to the top right corner.
                     if (cleanView && showUiFade > 0)
-                        Faded(Smooth(showUiFade) * Smooth(1 - uiFade), CleanControls);
+                        Faded(showUiFade * Smooth(1 - uiFade), CleanControls);
                     inputOff = false;
                     if (proofFade > 0)
                     {

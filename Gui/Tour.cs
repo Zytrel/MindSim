@@ -112,6 +112,7 @@ partial class View
 
     const float TourBarWidth = 428;
     float autoKnob = 1;
+    double lastActivity;   // when the mouse last moved or clicked (for the faint bar while the panels are hidden)
 
     void CleanControls()
     {

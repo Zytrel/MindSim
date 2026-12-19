@@ -706,8 +706,16 @@ export class View {
   }
 
   bindInput() {
-    // Hover postpones auto-start but never interrupts an active shot.
+    // Any pointer activity wakes the faint bar at the top right (panels hidden) for 3 seconds.
     const passive = {capture:true, passive:true};
+    let sleepTimer = 0;
+    const wake = () => {
+      document.body.classList.add('ui-awake');
+      clearTimeout(sleepTimer);
+      sleepTimer = setTimeout(() => document.body.classList.remove('ui-awake'), 3000);
+    };
+    for (const type of ['pointermove', 'pointerdown', 'wheel']) window.addEventListener(type, wake, passive);
+    // Hover postpones auto-start but never interrupts an active shot.
     window.addEventListener('pointermove', () => {
       if (!this.tourTime && !this.manualTour) this.idle=0;
     }, passive);

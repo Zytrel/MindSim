@@ -41,9 +41,12 @@ p { margin: 0; }
 #tourBar { grid-area:1/1; display:flex; align-items:center; gap:4px; padding:5px;
   max-width:calc(100cqw - 28px); border:1px solid #5985a49a; border-radius:28px; background:#081224f0;
   box-shadow:0 6px 24px #01051044; opacity:0; visibility:hidden; transition:opacity .4s,visibility .4s; }
-body.ui-hidden #tourBar { visibility:visible; opacity:.92; pointer-events:auto; }
-body.ui-hidden.touring #tourBar { opacity:0; }
-body.ui-hidden #tourBar:hover,body.ui-hidden #tourBar:has(:focus-visible) { opacity:1; }
+/* With the panels hidden the bar stays faint (25 %) while the pointer is active, fades out softly after 3 s
+   without activity (class "ui-awake", see main.js) and shows fully under the pointer. */
+body.ui-hidden #tourBar { visibility:visible; opacity:0; pointer-events:auto; transition:opacity 1.2s,visibility 1.2s; }
+body.ui-hidden.ui-awake #tourBar { opacity:.25; transition:opacity .3s,visibility .3s; }
+body.ui-hidden #tourBar:has(:focus-visible),body.ui-hidden #tourBar:has(.pressed) { opacity:1; transition:opacity .3s,visibility .3s; }
+@media (hover:hover) { body.ui-hidden #tourBar:hover { opacity:1; transition:opacity .3s,visibility .3s; } }
 #tourBar .btn { display:flex; align-items:center; justify-content:center; gap:9px; height:38px; flex:none;
   font-size:14px; padding:0 14px; background:transparent; color:var(--ivory); border:0; border-radius:22px; }
 #tourBar #tourNow { --signal:var(--aqua); padding-left:9px; background:#70e1de1c; color:var(--signal); }
@@ -60,8 +63,9 @@ body.ui-hidden #tourBar:hover,body.ui-hidden #tourBar:has(:focus-visible) { opac
 #tourBar .btn:is(:hover,:focus-visible) { background:#70e1de18; color:white; }
 #tourBar #tourNow:is(:hover,:focus-visible) { background:#70e1de35; color:white; }
 #tourBar .btn:is(:active,.pressed) { transform:translateY(1px); }
+/* On touch screens a tap on the faded-out bar only wakes it, it does not press an invisible button. */
 @media (hover:none) {
-  body.ui-hidden.touring #tourBar, body.ui-hidden.touring #tourBar .btn { visibility:hidden; pointer-events:none; }
+  body.ui-hidden:not(.ui-awake) #tourBar, body.ui-hidden:not(.ui-awake) #tourBar .btn { pointer-events:none; }
 }
 @container (width < 490px) {
   #tourBar .btn { padding:0 10px; }

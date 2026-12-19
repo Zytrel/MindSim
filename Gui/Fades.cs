@@ -23,7 +23,13 @@ partial class View
         proofFade = Approach(proofFade, proof, step);
         helpFade = Approach(helpFade, help && !cleanView, step);
         uiFade = Approach(uiFade, !cleanView && IntroDone, step);
-        showUiFade = Approach(showUiFade, cleanView && IntroDone && Mouse.Y < 74 && Mouse.X > LogicalWidth - TourBarWidth - 32, dt / .35f);
+        // With the panels hidden the small bar at the top right stays faint (25 %) while the mouse is active,
+        // fades out softly after 3 s without activity and shows fully when the mouse comes to it.
+        float barGoal = !cleanView || !IntroDone ? 0
+            : Mouse.Y < 74 && Mouse.X > LogicalWidth - TourBarWidth - 32 ? 1
+            : Raylib.GetTime() - lastActivity < 3 ? .25f : 0;
+        float barStep = dt / (barGoal > showUiFade ? .3f : 1.2f);
+        showUiFade = showUiFade < barGoal ? MathF.Min(barGoal, showUiFade + barStep) : MathF.Max(barGoal, showUiFade - barStep);
         captionFade = Approach(captionFade, !IntroDone, step);
         pageFade = Math.Max(0, pageFade - step);
         StepPanelFades(dt);
