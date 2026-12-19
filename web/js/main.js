@@ -101,8 +101,10 @@ export class View {
   /** Optional address parameters: ?de or ?en (language), ?skip (no supernova), ?warmup=SECONDS (compute ahead). */
   applyUrl() {
     const q = new URLSearchParams(location.search);
-    // Language: ?de / ?en first, then a choice saved with the language button, then the browser's language.
-    let saved = null; try { saved = localStorage.getItem('mindsim-lang'); } catch (e) { /* storage may be blocked */ }
+    // Language: ?de / ?en first, then the website's language, then a choice saved with the language button, last the browser's language.
+    // The website stores its own language choice under "lang" (same origin), which comes before the app's own memory.
+    let saved = null;
+    try { const site = localStorage.getItem('lang'); saved = site === 'de' || site === 'en' ? site : localStorage.getItem('mindsim-lang'); } catch (e) { /* storage may be blocked */ }
     const browserDe = /^de\b/i.test(navigator.language || '');
     const german = q.has('de') ? true : q.has('en') ? false : saved ? saved === 'de' : browserDe;
     if (german) { lang.english = false; this.relabel(); }
