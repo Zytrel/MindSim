@@ -10,21 +10,38 @@ partial class View
     // One point map for both renderers. Only the image clock runs during sleep.
     sealed record Motif(string[] Words, int[][] Paths, int[] Points);
     static readonly Dictionary<string, Motif> motifs = ReadMotifs();
+    // Specific phrases win over individual words. Resolve each distinct caption only once.
+    static readonly (string Token, Motif Shape)[] cues = motifs.Values
+        .SelectMany(m => m.Words.Select(word => (Token: " " + word + " ", Shape: m)))
+        .OrderByDescending(c => c.Token.Length).ToArray();
+    static readonly Dictionary<string, Motif?> pictures = new();
+
     static Dictionary<string, Motif> ReadMotifs()
     {
         using var stream = typeof(View).Assembly.GetManifestResourceStream("dreams.json")!;
         using var data = JsonDocument.Parse(stream);
         return data.RootElement.EnumerateObject().ToDictionary(item => item.Name, item =>
-            new Motif(item.Value.GetProperty("words").EnumerateArray().Select(w => w.GetString()!).ToArray(),
+            new Motif(item.Value.GetProperty("words").EnumerateArray().Select(w => w.GetString()!)
+                .Concat(item.Value.TryGetProperty("glyphs", out var glyphs)
+                    ? glyphs.EnumerateArray().Select(w => Cryptic.Of(w.GetString()!))
+                    : Enumerable.Empty<string>()).ToArray(),
                 item.Value.GetProperty("paths").EnumerateArray().Select(p => p.EnumerateArray().Select(n => n.GetInt32()).ToArray()).ToArray(),
                 item.Value.GetProperty("points").EnumerateArray().Select(n => n.GetInt32()).ToArray()));
     }
 
-    static Motif Picture(Reality reality, Moment e)
+    static Motif Picture(bool alien, Moment e)
     {
-        if (reality.Alien) return motifs["alien"];
-        string text = e.Text.En.ToLowerInvariant();
-        return motifs.Values.FirstOrDefault(m => m.Words.Any(text.Contains)) ?? motifs[e.Good ? "bloom" : "moon"];
+        string text = e.Text.En;
+        if (!pictures.TryGetValue(text, out var shape))
+        {
+            // Only match the outcome, not the quoted premonition that follows it.
+            int end = text.IndexOf(" (", StringComparison.Ordinal);
+            string outcome = alien ? text : (end < 0 ? text : text[..end]).ToLowerInvariant();
+            string line = " " + outcome + " ";
+            shape = cues.FirstOrDefault(c => line.Contains(c.Token, StringComparison.Ordinal)).Shape;
+            pictures[text] = shape;
+        }
+        return shape ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"];
     }
 
     // One short gesture for a strong new event, even when several arrive in a single frame.
@@ -39,7 +56,7 @@ partial class View
             if (life.Moments[j].Strength > strongest.Strength) strongest = life.Moments[j];
         b.SeenMoments = life.Moments.Count;
         if (life.State != State.Awake || b.FigureAge < 12f || strongest.Strength < .73) return;
-        b.Figure = Picture(life, strongest).Points;
+        b.Figure = Picture(life.Alien, strongest).Points;
         b.FigureAge = 0;
         b.FigureFade = 1;
     }
@@ -130,7 +147,7 @@ partial class View
         var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
         var up = Vector3.Cross(right, forward);
         var center = b.Position + radius * (up * (.21f + .035f * Sin(t * 1.3f)) - forward * .24f);
-        var shape = Picture(b.Reality, e);
+        var shape = Picture(b.Reality.Alien, e);
         var tint=e.Good ? new Color(255,220,155,255) : new Color(155,205,255,255);
         float scale=.76f*radius*(.061f+.009f*(float)e.Strength)*(1+.045f*Sin(t+b.Phase));
         foreach(var path in shape.Paths)

@@ -7,7 +7,7 @@ namespace MindSim;
 
 partial class View
 {
-    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next }
+    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye }
 
     /// <summary>A round button (44 px like the web's), centered at (cx, cy). The hint shows below or above it on hover.</summary>
     bool RoundButton(float cx, float cy, Glyph glyph, string hint, bool hintBelow = true, float size = 44)
@@ -83,6 +83,35 @@ partial class View
                 break;
             case Glyph.Close:
                 L(5, 5, 19, 19); L(19, 5, 5, 19);
+                break;
+            case Glyph.First:
+                L(5,5,5,19,2); L(18,5,9,12); L(9,12,18,19); L(18,19,18,5);
+                break;
+            case Glyph.Last:
+                L(19,5,19,19,2); L(6,5,15,12); L(15,12,6,19); L(6,19,6,5);
+                break;
+            case Glyph.Peak:
+                L(12,2,15,9); L(15,9,22,12); L(22,12,15,15); L(15,15,12,22);
+                L(12,22,9,15); L(9,15,2,12); L(2,12,9,9); L(9,9,12,2);
+                break;
+            case Glyph.Eye:
+                for (int side=-1;side<=1;side+=2)
+                {
+                    var previous = P(1,12);
+                    for (int j=1;j<=16;j++)
+                    {
+                        float u=j/16f;
+                        var next=P(1+22*u,12+side*7*MathF.Sin(MathF.PI*u));
+                        Raylib.DrawLineEx(previous,next,1.6f*s,ink);
+                        previous=next;
+                    }
+                }
+                Raylib.DrawRing(c,2.2f*s,3.8f*s,0,360,24,ink);
+                break;
+            case Glyph.Camera:
+                L(2,5,15,5); L(15,5,15,19); L(15,19,2,19); L(2,19,2,5);
+                L(15,10,22,6); L(22,6,22,18); L(22,18,15,14);
+                L(7,9,11,12); L(11,12,7,15); L(7,15,7,9);
                 break;
             case Glyph.Previous:
                 L(14, 5, 7, 12); L(7, 12, 14, 19);

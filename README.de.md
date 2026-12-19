@@ -38,7 +38,9 @@ Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet all
 
 Mit **Ausblenden** siehst du die Szene ohne Bedienfelder und Beschriftungen. Bewege die Maus nach oben rechts und klicke auf **Anzeigen**, um sie zurückzuholen. Auf schmalen Bildschirmen öffnet der Knopf **Realitäten** die Liste im Browser.
 
-**Nachklang** öffnet die letzten 24 abgeschlossenen Leben dieser Sitzung. Zu Beginn siehst du den Geist und seine Ringe. Jedes abgeschlossene Leben fügt einen Stern hinzu. Wähle einen Stern oder nimm die Pfeilknöpfe und ziehe über die Zeitspur. Die Höhe jedes Strichs zeigt die Stärke des Erlebnisses, Gold markiert den prägendsten Moment. Die Simulation ruht, bis du mit dem Schließen-Knopf zurückkehrst.
+Das **Kamerasymbol** neben der Lautstärke startet die Kamerafahrt sofort. Sie besucht mehrere Realitäten und fliegt über den Geist hinaus in die Unendlichkeit. Bei ausgeblendeten Bedienfeldern startet sie nach 14 Sekunden Ruhe automatisch. Bewege die Maus nach oben rechts, um die Tourleiste einzublenden. Ein Klick oder Tippen in die Szene, Ziehen oder Zoomen unterbricht die Fahrt. Über **Auto** kannst du den automatischen Start ein- und ausschalten.
+
+**Nachklang** öffnet die letzten 24 abgeschlossenen Leben dieser Sitzung. Zu Beginn siehst du den Geist und seine Ringe. Jedes abgeschlossene Leben fügt einen Stern hinzu. Wähle einen Stern oder nimm die Pfeilknöpfe und ziehe über die Zeitspur. Die Höhe jedes Strichs zeigt die Stärke des Erlebnisses, Gold markiert den prägendsten Moment. Unten kannst du zum ersten, letzten oder prägendsten Moment springen und die Erinnerungen abspielen oder pausieren. Die Bewegung des Himmels steuerst du separat oben rechts. Die Simulation ruht, bis du mit dem Schließen-Knopf zurückkehrst.
 
 Im Wachzustand bilden die Kugeln bei besonders intensiven Erlebnissen kurz ein passendes Motiv. **Träume** erscheinen als Sternbilder in schlafenden Realitäten. Wähle eine schlafende Realität aus und zoome näher heran, um die Erinnerung zu sehen.
 

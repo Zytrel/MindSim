@@ -5,7 +5,7 @@
 //  - Surroundings: bars in prison, rain on the street, a crown of power, a swirl in addiction, a veil in seclusion,
 //    flashing lights in a criminal life, turning rings in alien realities. A circling thought circles as a turquoise point.
 //  - Every event sends a ripple and a small "+" or "−"; a new phase rises as a word; results make the Mind send a wave.
-import { THREE, clamp } from './gfx.js';
+import { THREE, clamp, smooth } from './gfx.js';
 import { both } from './lang.js';
 import { Kind, State } from './model.js';
 import { Audio, Sfx } from './audio.js';
@@ -17,7 +17,8 @@ export const thash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 
 
 /** Pentatonic steps: every reality has its own note, chosen by its color. */
 export const STEPS = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3];
-export const stepOf = (i) => STEPS[Math.floor((i.physics.hue / 360) * STEPS.length) % STEPS.length];
+export const hueStep = hue => STEPS[Math.floor((hue / 360) * STEPS.length) % STEPS.length];
+export const stepOf = (i) => hueStep(i.physics.hue);
 /** How many particles a reality shows in each phase of life: a baby has few, an adult all. */
 export const particlesFor = (i) => (!i.hasPhases ? 36 : [12, 22, 30][i.phase] ?? 36);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -108,8 +109,17 @@ export class Details {
     const night = i.nightMode > 0;
     if (night && !b.wasNight) this.playAt(Sfx.Dim, b.position, b);
     b.wasNight = night;
+    const v=this.view;
+    if (b.echoDelay>0 && (b.echoDelay-=dt)<=0 && !v.theses && !v.audio.muted)
+      v.quantumNote(b,b.echoStep,.45);
     if (i.premonition) b.hadThought = true;
-    else if (b.hadThought) { b.hadThought = false; b.thoughtFlash = 1; this.playAt(Sfx.Touch, b.position, b, 0.6, 1.5); }
+    else if (b.hadThought) {
+      b.hadThought=false; b.thoughtFlash=1;
+      if (!v.theses && !v.audio.muted && v.viewTime>=v.nextRecall) {
+        v.quantumNote(b,b.echoStep===1?1.5:1,.53);
+        b.echoDelay=.54; v.nextRecall=v.viewTime+3.2;
+      }
+    }
   }
 
   update(dt) {
@@ -127,7 +137,7 @@ export class Details {
       }
       return f.t < 1 && v.bubbles.has(f.b.reality) && !f.b.returning;
     });
-    this.mindWaves = this.mindWaves.filter((w, k, a) => (a[k] = w + dt / 2.4) < 1);
+    this.mindWaves = this.mindWaves.filter(w => (w.age += dt / 2.4) < 1);
     this.background();
   }
 
@@ -149,18 +159,21 @@ export class Details {
         this.nextBreath = t + 11.5 + 2 * Math.random();
       }
     }
+    const focus = v.tourTime ? v.visitor : v.focusBubble;
+    const close = !v.theses && focus && !focus.returning ? smooth(clamp((25-v.distance)/15,0,1)) : 0;
     const voices = [];
     for (const b of v.bubbles.values()) {
       if (b.returning) continue;
       const i = b.reality;
       let level = i.resting ? .00045 : i.nightMode > 0 ? .0004 : .0008 * b.light;
-      if (b === v.selected) level *= 3;
+      const normal=b === v.selected ? 3 : 1;
+      level *= b === focus ? THREE.MathUtils.lerp(normal,3.8,close) : normal*(1-.48*close);
       const { volume, pan } = this.place(b.position);
       level *= v.theses ? .14 : .65 + .55 * volume;
       voices.push({ key: b, hue: i.physics.hue, level: level * b.size * presence, pan });
     }
     const seaGain = .7079458; // -3 dB
-    a.setBackground((v.theses ? .008 : .014) * seaGain * presence, voices);
+    a.setBackground((v.theses ? .008 : .014) * seaGain * presence, voices, close*(focus?.sleep ?? 0));
   }
 
   /** Extra forces on the particles: the surroundings, being stuck, the calm of the evening of life. */

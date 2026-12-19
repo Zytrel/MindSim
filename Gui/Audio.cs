@@ -93,9 +93,9 @@ sealed unsafe class Audio
 
     public void Stop(Sfx s) => mixer.Release(s);
 
-    public void SetBackground(float sea, IEnumerable<(object Key, float Hue, float Level, float Pan)> realities)
+    public void SetBackground(float sea, IEnumerable<(object Key, float Hue, float Level, float Pan)> realities, float space)
     {
-        if (Ready) mixer.SetBackground(sea, realities);
+        if (Ready) mixer.SetBackground(sea, realities, space);
     }
 
     public void Update()
@@ -133,7 +133,8 @@ sealed class StereoMixer
     public volatile float Level = .4f;
     public volatile bool Reading;
     public volatile int Chapter;
-    volatile float oceanTarget;
+    volatile float oceanTarget, spaceTarget;
+    float dreamSpace;
     int oceanAt;
     float master, oceanGain;
     readonly Synth.Room room = new();
@@ -180,9 +181,10 @@ sealed class StereoMixer
     readonly Dictionary<object, Oscillator> live = new();
     volatile Oscillator[] oscillators = Array.Empty<Oscillator>();
 
-    public void SetBackground(float sea, IEnumerable<(object Key, float Hue, float Level, float Pan)> realities)
+    public void SetBackground(float sea, IEnumerable<(object Key, float Hue, float Level, float Pan)> realities, float space)
     {
         oceanTarget = sea;
+        spaceTarget = space;
         bool changed = false;
         foreach (var o in live.Values) o.Seen = false;
         foreach (var (key, hue, level, pan) in realities)
@@ -234,7 +236,8 @@ sealed class StereoMixer
         for (int n = 0; n < output.Length; n += 2)
         {
             float mid = output[n], side = output[n+1];
-            room.Run(mid);
+            dreamSpace += (spaceTarget - dreamSpace) * Move;
+            room.Run(mid * (1 + .38f*dreamSpace));
             oceanGain += (sea - oceanGain) * Move;
             output[n] = (mid - side) * .58f + room.L * .49f + Ocean[oceanAt++] * oceanGain;
             output[n+1] = (mid + side) * .58f + room.R * .49f + Ocean[oceanAt++] * oceanGain;

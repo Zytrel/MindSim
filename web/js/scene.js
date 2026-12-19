@@ -4,6 +4,8 @@ import { THREE, Dots, Segs, wireSphereGeometry, hsv, smooth, clamp } from './gfx
 import { lang } from './lang.js';
 import { thash } from './details.js';
 import { pathColor } from './ui.js';
+import { drawAccents } from './accents.js';
+import { drawHomecoming } from './homecoming.js';
 import { drawInfinity } from './infinity.js';
 import { drawDream, drawParticles } from './dreams.js';
 import { Atmosphere } from './atmosphere.js';
@@ -169,7 +171,7 @@ export class Scene {
       if (b.size <= 0.01) continue;
       const i = b.reality, P = b.position, hue = i.physics.hue;
       // Life thread: the mind computes this reality. Torn with a blue screen.
-      if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(0, 0, 0, P.x, P.y, P.z, c[0], c[1], c[2], 0.18 + b.light * 0.15); }
+      if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(0, 0, 0, P.x, P.y, P.z, c[0], c[1], c[2], (0.18 + b.light * 0.15)*(b.returning ? b.size : 1)); }
       // Particles: as many as the phase of life allows, colored by their surroundings (see details.js).
       drawParticles(this, b);
     }
@@ -188,19 +190,7 @@ export class Scene {
       dots.add(pos.x, pos.y, pos.z, 0.12, c[0], c[1], c[2], 0.65 * vis);
       ad.add(pos.x, pos.y, pos.z, 0.26, c[0], c[1], c[2], 0.5 * vis);
     }
-    // Returning results: a flash where the bubble was, then the ball of light on its way to the mind.
-    for (const b of v.bubbles.values()) {
-      if (!b.returning || b.bluescreen) continue;
-      const contracted = clamp(b.returnT / 0.4, 0, 1);
-      const flash = contracted < 1 ? contracted * contracted : Math.max(0, 1 - (b.returnT - 0.4) * 4);
-      const way = smooth(clamp((b.returnT - 0.35) / 0.65, 0, 1));
-      const pos = b.position.clone().multiplyScalar(1 - way);
-      const sphere = 0.1 + 0.25 * Math.min(1, contracted * 1.3);
-      this.solid.add(pos.x, pos.y, pos.z, sphere, WHITE, 1);
-      if (way > 0) ln.add(b.position.x, b.position.y, b.position.z, pos.x, pos.y, pos.z, 1, 1, 1, (120 / 255) * (1 - way));
-      this.glowSpheres.add(b.position.x, b.position.y, b.position.z, R * (0.4 + 0.9 * flash), c255(255, 235, 200), (90 / 255) * flash);
-      this.glowSpheres.add(pos.x, pos.y, pos.z, sphere * 3, c255(255, 240, 210), 50 / 255);
-    }
+    for (const b of v.bubbles.values()) if (b.returning && !b.bluescreen) drawHomecoming(this,b);
     // Quantum echoes: entangled wavy line between two realities ("possibly").
     for (const q of v.quantum) {
       // Plain numbers instead of a new vector for every piece of the wave (this runs 40 times per echo and frame).
@@ -216,8 +206,9 @@ export class Scene {
         ox = fx; oy = fy; oz = fz;
       }
     }
-    for (const f of v.sparks) dots.add(f.pos.x, f.pos.y, f.pos.z, 0.14, f.color[0], f.color[1], f.color[2], clamp(f.life, 0, 1));
+    for (const f of v.sparks) dots.add(f.pos.x, f.pos.y, f.pos.z, .122, f.color[0], f.color[1], f.color[2], .74*smooth(clamp(f.life, 0, 1)));
 
+    drawAccents(this);
     // Transparent shells.
     for (const b of v.bubbles.values()) {
       if (b.size <= 0.01) continue;
@@ -231,7 +222,7 @@ export class Scene {
       const breath = v.breath(b) * b.sleep;
       const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
       const aura = mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7);
-      this.shells.add(P.x, P.y, P.z, rad, brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), 0.10 + 0.10 * b.light);
+      this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
       this.shellWires.add(P.x, P.y, P.z, rad, aura, .05 + .12 * b.light);
       const tint = brighten(mix(aura, hsv(i.physics.hue, .48, 1), .35), 1.28);
       this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, .45 + .55 * b.light);
@@ -336,14 +327,6 @@ export class Scene {
         }
         default: break;
       }
-      // The circling thought.
-      if (i.premonition) {
-        for (let k = 0; k < 7; k++) {
-          const an = t * 2.2 - k * 0.12, r = R2 * 1.25;
-          this.dots.add(P.x + Math.cos(an) * r, P.y + Math.sin(t * 1.3 - k * 0.07) * 0.35 * r, P.z + Math.sin(an) * r,
-            2 * (k === 0 ? 0.07 : 0.05 * (1 - k / 8)) * s, 130 / 255, 220 / 255, 240 / 255, k === 0 ? 0.75 : 0.45 * (1 - k / 7));
-        }
-      }
       // A knot where the particles get stuck.
       if (i.fixation > 0.35) this.additiveDots.add(P.x + b.knot.x * s, P.y + b.knot.y * s, P.z + b.knot.z * s, 0.9 * s, 120 / 255, 110 / 255, 1, (0.45 * (i.fixation - 0.35)) / 0.65);
       if (b.thoughtFlash > 0) this.glowSpheres.add(P.x, P.y, P.z, R2 * (1.05 + 0.5 * (1 - b.thoughtFlash)), c255(130, 220, 240), (60 / 255) * b.thoughtFlash);
@@ -351,7 +334,11 @@ export class Scene {
     }
     // Waves from the Mind when a result has arrived.
     const o = v.wobble[0];
-    for (const w of v.details.mindWaves) this.glowSpheres.add(o.x, o.y, o.z, 2 * (1.1 + 3 * smooth(w)), c255(255, 238, 210), (30 * (1 - w) ** 2) / 255);
+    for (const {age:w,hue} of v.details.mindWaves) {
+      const fade=(1-w)**2, radius=2*(1.1+3*smooth(w)), tint=hsv(hue,.4,1);
+      this.atmosphere.glow(this.atmosphere.glass,o,radius*3.1,tint,.34*fade);
+      this.glowSpheres.add(o.x,o.y,o.z,radius,mix(tint,c255(255,225,190),.5),.085*fade);
+    }
   }
 
   flowPlace(f, t) {

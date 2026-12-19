@@ -111,8 +111,8 @@ partial class View
         if (RoundButton(w - 48, 42, Glyph.Close, L("Schließen", "Close"))) theses = false;
 
         float x = w / 2f, y = h - 70, first = x - (Chapters.Length - 1) * 29 / 2f;
-        if (Button(first - 30 - 122, y, 122, 36, L("‹  Zurück", "‹  Back"))) ShowThesis(thesis - 1);
-        if (Button(first + (Chapters.Length - 1) * 29 + 30, y, 122, 36, L("Weiter  ›", "Next  ›"))) ShowThesis(thesis + 1);
+        if (RoundButton(first - 55, y + 18, Glyph.Previous, L("Vorige These", "Previous thesis"), false)) ShowThesis(thesis - 1);
+        if (RoundButton(w - first + 55, y + 18, Glyph.Next, L("Nächste These", "Next thesis"), false)) ShowThesis(thesis + 1);
         for (int k = 0; k < Chapters.Length; k++)
         {
             var p = new Vector2(first + k * 29, y + 18);

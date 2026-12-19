@@ -3,6 +3,8 @@ import {L,str} from './lang.js';
 import {Atmosphere} from './atmosphere.js';
 import {traceMindRays} from './thesisscenes.js';
 import {Sfx} from './audio.js';
+import {picture} from './dreams.js';
+import {hueStep, thash} from './details.js';
 
 const TAU=Math.PI*2;
 const rand=Math.random, bell=()=>rand()+rand()+rand()+rand()-2;
@@ -113,8 +115,24 @@ addEventListener('resize',()=>{if(dialog.open)resize()});
 
 function note(){
  if(!audio||audio.muted)return;
- const pitch=[1,1.125,1.25,1.5,1.6667][(selected+eventIndex)%5];
- audio.play(Sfx.Echo,.83,clamp(nodes[selected].p.x/17,-.55,.55),pitch);
+ const life=archive[selected], pitch=hueStep(life.hue);
+ audio.play(Sfx.Echo,.56+.27*life.events[eventIndex].strength,clamp(nodes[selected].p.x/17,-.55,.55),pitch);
+}
+// Sky motion and timeline playback are independent.
+let playing=false, elapsed=0;
+function playMemories(on){
+ playing=on;
+ const key=$('playMemories'), label=playing?L('Wiedergabe pausieren','Pause memories'):L('Erinnerungen abspielen','Play memories');
+ key.title=label;key.setAttribute('aria-label',label);
+ key.querySelector('path').setAttribute('d',playing?'M7 5h3v14H7zM14 5h3v14h-3z':'M7 5L18 12 7 19Z');
+}
+function advance(dt){
+ if(!playing || $('guide').open || document.hidden)return;
+ elapsed+=dt;
+ if(elapsed<clamp(str(archive[selected].events[eventIndex].text).length*.068,4.8,9))return;
+ const end=archive[selected].events.length-1;
+ if(eventIndex<end)moment(eventIndex+1);
+ if(eventIndex===end)playMemories(false);
 }
 function moment(j,animate=true){
  const life=archive[selected];if(!life)return;eventIndex=j;
@@ -124,14 +142,17 @@ function moment(j,animate=true){
  words.classList.toggle('long',text.length>(w<680?42:66));
  if(animate&&!reduced)words.animate([{opacity:.15,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:380});
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
- $('strongest').textContent=j===life.peak?L('Prägendster Moment','Strongest memory'):L('Zum prägendsten Moment','Strongest memory ↗');
+ elapsed=0;
+ $('strongest').classList.toggle('current',j===life.peak);
  $('seek').value=j;$('seek').setAttribute('aria-valuetext',L('Zyklus ','Cycle ')+event.time+' · '+text);
  $('mark').style.left=100*j/Math.max(1,life.events.length-1)+'%';
  for(const [k,tick] of Array.from($('ticks').children).entries())tick.classList.toggle('now',k===j);
- if(animate) {age=0;note();}
+ age=animate?0:1;
+ if(animate)note();
 }
 function choose(index){
  if(!nodes.length)return;
+ playMemories(false);
  selected=(index+nodes.length)%nodes.length;
  const life=archive[selected];
  nodes.forEach(({btn},k)=>{btn.classList.toggle('chosen',k===selected);btn.setAttribute('aria-pressed',String(k===selected));});
@@ -146,9 +167,19 @@ function choose(index){
  });
  moment(life.peak);
 }
-$('seek').oninput=e=>moment(+e.target.value,false);
+$('seek').onpointerdown=()=>playMemories(false);
+$('seek').oninput=e=>{playMemories(false);moment(+e.target.value,false)};
 $('seek').onchange=()=>{age=0;note()};
-$('strongest').onclick=()=>{if(archive[selected])moment(archive[selected].peak)};
+$('playMemories').onclick=()=>{
+ const life=archive[selected];if(!life)return;
+ if(!playing && eventIndex===life.events.length-1)moment(0);
+ playMemories(!playing && life.events.length>1);
+};
+for(const id of ['first','last','strongest'])$(id).onclick=()=>{
+ const life=archive[selected];if(!life)return;
+ playMemories(false);
+ moment(id==='first'?0:id==='last'?life.events.length-1:life.peak);
+};
 $('prev').onclick=()=>choose(selected-1);$('next').onclick=()=>choose(selected+1);
 // Soft fades: the info window and Afterglow itself appear and leave gently, like everything else.
 const FADE=600,GUIDE_FADE=450;
@@ -169,6 +200,7 @@ $('guide').querySelector('form button').onclick=e=>{e.preventDefault();closeGuid
 $('guide').addEventListener('cancel',e=>e.preventDefault());
 $('guide').addEventListener('close',()=>$('guide').classList.remove('shown'));
 function hide(){
+ playMemories(false);
  if(!dialog.open||dialog.style.opacity==='0')return;
  dialog.style.opacity='0';clearTimeout(fadeTimer);
  fadeTimer=setTimeout(()=>{dialog.close();const g=$('guide');if(g.open){g.classList.remove('shown');g.close();}},reduced?0:FADE);
@@ -191,14 +223,16 @@ function labels(){
  L('Wähle einen Stern und folge seiner Spur.','Choose a star and follow its trail.');
  for(const [id,de,en] of [['gl','Sternenhimmel','Star field'],['stars','Realitäten','Realities'],['sound','Klang','Sound'],
  ['back','Zurück zur Simulation','Return to simulation'],['prev','Vorige Realität','Previous reality'],['next','Nächste Realität','Next reality'],
+ ['first','Erster Moment','First memory'],['last','Letzter Moment','Last memory'],['transport','Wiedergabe','Memory playback'],
  ['seek','Erlebnisse durchblättern','Explore memories'],['info','So funktioniert es','How it works'],['strongest','Prägendster Moment','Strongest memory']]){
    const el=$(id);el.setAttribute('aria-label',L(de,en));if(el.tagName==='BUTTON')el.title=L(de,en);
  }
+ $('strongest').querySelector('span').textContent=L('Prägendster Moment','Strongest memory');
  const guide=$('guide'),p=guide.querySelectorAll('p');
  guide.querySelector('h2').textContent=L('Was bleibt?','What remains?');
  p[0].textContent=L('Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.','Here you see up to 24 recently completed realities from this session.');
  p[1].textContent=L('Wähle einen Stern oder wechsle mit den Pfeilknöpfen die Realität. Ziehe am Himmel, um ihn zu drehen.','Choose a star or use the arrow buttons to change realities. Drag the sky to turn it.');
- p[2].textContent=L('Ziehe über die Spur, um Erlebnisse zu lesen. Hohe Striche stehen für tiefe Eindrücke. Gold markiert den stärksten.','Slide along the track to read each memory. Taller marks show stronger impressions. Gold marks the strongest.');
+ p[2].textContent=L('Ziehe über die Spur oder starte unten die Wiedergabe. Hohe Striche stehen für tiefe Eindrücke. Der goldene Stern führt zum prägendsten Moment.','Drag along the track or press play below it. Taller marks show stronger impressions. The gold star takes you to the strongest memory.');
  guide.querySelector('button').textContent=L('Zurück zu den Sternen','Back to the stars');
 }
 function updatePause(){
@@ -212,8 +246,34 @@ gl.onpointermove=e=>{if(!drag)return;spin+=(e.clientX-drag[0])*.005;tilt=clamp(t
 gl.onlostpointercapture=()=>{drag=null;gl.style.cursor='grab'};
 gl.style.cursor='grab';
 
+function recollection(n,life){
+ const elapsed=stopped?1:age;
+ if(elapsed>=4.8)return;
+ const shape=picture(life,life.events[eventIndex]),s=n.p;
+ const scale=clamp(unit*.078,1.5,4.4)/unit, color=blend(n.color,white,.47);
+ let x=s.x,y=s.y+Math.sign(s.y||1)*(25/unit+10*scale);
+ if(y>camera.top-95/unit-9*scale || y<camera.bottom+205/unit+9*scale){
+   x-=Math.sign(x||1)*(26/unit+11*scale);y=s.y;
+ }
+ const rise=smooth(Math.min(1,elapsed/.78)), fade=smooth(clamp((elapsed-2.6)/2.2,0,1)),a=rise*(1-fade);
+ let k=0;
+ for(const path of shape.paths){
+   let ox,oy;
+   for(let j=0;j<path.length;j+=2,k++){
+     const drift=scale*(3+9*thash(k,7))*(rise*(1-rise)+fade);
+     const px=s.x+(x+path[j]*scale-s.x)*rise+Math.cos(k*2.4)*drift;
+     const py=s.y+(y+path[j+1]*scale-s.y)*rise-Math.sin(k*2.4)*drift;
+     if(j)rays.add(ox,oy,0,px,py,0,...color,.57*a*(1-fade));
+     dots.add(px,py,0,5/unit,...color,a);
+     dots.add(px,py,0,12/unit,...color,.24*a);
+     ox=px;oy=py;
+   }
+ }
+}
+
 function drawThread(){
  const n=nodes[selected],s=n.p;
+ recollection(n,archive[selected]);
  const arc=u=>{
    const a=(1-u)*.74,r=Math.pow(u,.82);
    return new T.Vector3((s.x*Math.cos(a)-s.y*Math.sin(a))*r,(s.x*Math.sin(a)+s.y*Math.cos(a))*r,s.z*u);
@@ -245,6 +305,7 @@ function drawThread(){
 function frame(now){
  const dt=clamp((now-last)/1000,0,.09);last=now;
  if(!stopped&&!$('guide').open){t+=dt;age+=dt;}
+ advance(dt);
  sky.begin({introTime:10,IGNITE_AT:2.6,yaw:spin*.2+t*.008,pitch:Math.sin(t*.035)*.12});
  disk.rotation.order='ZXY';
  const portrait=w/h<.9;

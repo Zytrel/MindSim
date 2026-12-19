@@ -54,8 +54,11 @@ export class ThesesView {
   }
   relabel() {
     this.fittedSize = null;
-    document.getElementById('tBack').textContent = L('‹ Zurück', '‹ Back');
-    document.getElementById('tNext').textContent = L('Weiter ›', 'Next ›');
+    for (const [id,label] of [['tBack',L('Vorige These','Previous thesis')],['tNext',L('Nächste These','Next thesis')]]) {
+      const button = document.getElementById(id);
+      button.title = label;
+      button.setAttribute('aria-label',label);
+    }
     this.controlsKey = null; this.syncControls();
     [...this.dots.children].forEach((d, i) => {
       const c = this.chapters[i];

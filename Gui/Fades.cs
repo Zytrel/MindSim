@@ -23,7 +23,7 @@ partial class View
         proofFade = Approach(proofFade, proof, step);
         helpFade = Approach(helpFade, help && !cleanView, step);
         uiFade = Approach(uiFade, !cleanView && IntroDone, step);
-        showUiFade = Approach(showUiFade, cleanView && IntroDone && Mouse.Y < 74 && Mouse.X > LogicalWidth - 200, dt / .35f);
+        showUiFade = Approach(showUiFade, cleanView && IntroDone && Mouse.Y < 74 && Mouse.X > LogicalWidth - TourBarWidth - 32, dt / .35f);
         captionFade = Approach(captionFade, !IntroDone, step);
         pageFade = Math.Max(0, pageFade - step);
         StepPanelFades(dt);

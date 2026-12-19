@@ -21,14 +21,15 @@ namespace MindSim
         readonly Audio audio = new();
         readonly List<Ripple> ripples = new();
         readonly List<Floater> floaters = new();
-        readonly List<float> mindWaves = new();
+        readonly List<(float Age, Color Tint)> mindWaves = new();
         double lastBackgroundEvent;
         float nextBreath = 4;
         int phrase;
 
         /// <summary>Pentatonic steps: every reality has its own note, chosen by its color.</summary>
         static readonly float[] Steps = { 1f, 9 / 8f, 5 / 4f, 3 / 2f, 5 / 3f };
-        static float StepOf(Reality i) => Steps[(int)(i.Physics.Hue / 360f * Steps.Length) % Steps.Length];
+        static float StepOf(Reality i) => StepOf(i.Physics.Hue);
+        static float StepOf(float hue) => Steps[(int)(hue / 360f * Steps.Length) % Steps.Length];
 
         /// <summary>How many particles a reality shows in each phase of life: a baby has few, an adult all.</summary>
         static int ParticlesFor(Reality i) => !i.HasPhases ? 36 : i.Phase switch { 0 => 12, 1 => 22, 2 => 30, _ => 36 };
@@ -115,12 +116,19 @@ namespace MindSim
             bool night = i.NightMode > 0;
             if (night && !b.WasNight) PlayAt(Sfx.Dim, b.Position, b);
             b.WasNight = night;
+            if (b.EchoDelay > 0 && (b.EchoDelay -= dt) <= 0 && !theses && !audio.Muted)
+                QuantumNote(b,b.EchoStep,.45f);
             if (i.Premonition != null) b.HadThought = true;
             else if (b.HadThought)
             {
                 b.HadThought = false;
                 b.ThoughtFlash = 1;
-                PlayAt(Sfx.Touch, b.Position, b, 0.6f, 1.5f);
+                if (!theses && !audio.Muted && viewTime >= nextRecall)
+                {
+                    QuantumNote(b,b.EchoStep == 1 ? 1.5f : 1,.53f);
+                    b.EchoDelay = .54f;
+                    nextRecall = viewTime + 3.2f;
+                }
             }
         }
 
@@ -148,8 +156,10 @@ namespace MindSim
             }
             for (int k = mindWaves.Count - 1; k >= 0; k--)
             {
-                mindWaves[k] += dt / 2.4f;
-                if (mindWaves[k] >= 1) mindWaves.RemoveAt(k);
+                var wave=mindWaves[k];
+                wave.Age+=dt/2.4f;
+                if (wave.Age>=1) mindWaves.RemoveAt(k);
+                else mindWaves[k]=wave;
             }
             UpdateBackground();
             audio.Update();
@@ -176,17 +186,20 @@ namespace MindSim
                     nextBreath = t + Rnd(11.5f, 13.5f);
                 }
             }
+            var focus = ListeningTo;
+            float close = !theses && focus is { Returning: false } ? Smooth(Math.Clamp((25-distance)/15,0,1)) : 0;
             var voices = bubbles.Values.Where(b => !b.Returning).Select(b =>
             {
                 var i = b.Reality;
                 float level = i.Resting ? .00045f : i.NightMode > 0 ? .0004f : .0008f * b.Light;
-                if (b == selected) level *= 3f;
+                float normal = b == selected ? 3 : 1;
+                level *= b == focus ? float.Lerp(normal,3.8f,close) : normal*(1-.48f*close);
                 var (volume, pan) = Place(b.Position);
                 level *= theses ? .14f : .65f + .55f * volume;
                 return ((object)b, i.Physics.Hue, level * b.Size * presence, pan);
             });
             const float seaGain = .7079458f; // -3 dB
-            audio.SetBackground((theses ? .008f : .014f) * seaGain * presence, voices);
+            audio.SetBackground((theses ? .008f : .014f) * seaGain * presence, voices, close*(focus?.Sleep ?? 0));
         }
 
         // ---------------------------------------------------------------- particles
@@ -313,18 +326,6 @@ namespace MindSim
                         break;
                 }
 
-                // The circling thought.
-                if (i.Premonition != null)
-                {
-                    var thought = new Color(130, 220, 240, 255);
-                    for (int k = 0; k < 7; k++)
-                    {
-                        float a = t * 2.2f - k * 0.12f;
-                        var p0 = P + new Vector3(MathF.Cos(a), MathF.Sin(t * 1.3f - k * 0.07f) * 0.35f, MathF.Sin(a)) * R * 1.25f;
-                        Raylib.DrawSphereEx(p0, (k == 0 ? 0.07f : 0.05f * (1 - k / 8f)) * s, 6, 6, Alpha(thought, k == 0 ? 0.75f : 0.45f * (1 - k / 7f)));
-                    }
-                }
-
                 Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
                 SoftDot(P, seed * 7, Alpha(new Color(255, 225, 180, 255), 0.1f * b.Light * (1 - 0.6f * b.Sleep)));
                 // A knot where the particles get stuck.
@@ -341,8 +342,12 @@ namespace MindSim
             if (mindWaves.Count > 0)
             {
                 Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
-                foreach (var w in mindWaves)
-                    Raylib.DrawSphereEx(wobble[0], 2.0f * (1.1f + 3f * Smooth(w)), 24, 24, new Color(255, 238, 210, (int)(30 * MathF.Pow(1 - w, 2))));
+                foreach (var (w, tint) in mindWaves)
+                {
+                    float fade=(1-w)*(1-w), radius=2*(1.1f+3*Smooth(w));
+                    Radiance(glass,wobble[0],radius*3.1f,Alpha(tint,.34f*fade));
+                    Raylib.DrawSphereEx(wobble[0],radius,24,24,Alpha(Mix(tint,Gold,.5f),.085f*fade));
+                }
                 Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
             }
         }

@@ -37,7 +37,7 @@ record Physics(
 enum Kind { Good, Bad, Signal }
 
 record Moment(int Time, Txt Text, double Strength, bool Good);
-record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak);
+record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien);
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
@@ -57,6 +57,18 @@ class Reality
         "Eine unerwartete Gelegenheit taucht auf~An unexpected opportunity turns up",
         "Jemand meldet sich, an den man gerade gedacht hat~Someone you were just thinking of gets in touch",
         "Eine Tür geht auf, an die man nicht geklopft hat~A door opens that you never knocked on",
+        "Ein Fremder hält den letzten Bus auf~A stranger holds the last bus",
+        "Im alten Mantel steckt noch Geld~There is still money in an old coat",
+        "Jemand hat den verlorenen Schlüssel abgegeben~Someone has handed in the missing key",
+        "Ein Brief kommt mit Jahren Verspätung an~A letter arrives years late",
+        "Die ganze Straße riecht nach frischem Brot~The whole street smells of fresh bread",
+        "Im Wartezimmer beginnt eine Freundschaft~A friendship begins in a waiting room",
+        "Jemand hebt das letzte Stück Kuchen auf~Someone saves the last slice of cake",
+        "Zwei fangen gleichzeitig an, sich zu entschuldigen~Two people start apologising at the same time",
+        "Ein schiefer Ton bringt den ganzen Chor zum Lachen~One wrong note makes the whole choir laugh",
+        "In einer Mauerritze blüht eine Sonnenblume~A sunflower blooms in a crack in the wall",
+        "Jemand erinnert sich an ein kleines Versprechen~Someone remembers a small promise",
+        "Ein Umweg führt zu einer Wiese voller Glühwürmchen~A detour leads to a meadow full of fireflies",
     }.Select(Txt.Pair).ToArray();
 
     // "With a bad mindset, bad things come out of the blue."
@@ -67,6 +79,18 @@ class Reality
         "Ein Termin platzt ohne Vorwarnung~An appointment falls through without warning",
         "Etwas geht verloren, das eben noch da war~Something gets lost that was there a moment ago",
         "Ein Streit entsteht aus dem Nichts~An argument arises out of nowhere",
+        "Der letzte Zug fährt vor der Nase weg~The last train pulls away a second too soon",
+        "Ein Foto verblasst ausgerechnet an den Gesichtern~The faces are the first to fade in a photo",
+        "Der Schlüssel bricht im Schloss ab~The key snaps in the lock",
+        "Die Lieblingstasse zerspringt beim Abwasch~A favourite mug shatters in the sink",
+        "Der Regen wäscht die Kreidezeichnung fort~Rain washes away a chalk drawing",
+        "Ein vertrauter Laden ist über Nacht verschwunden~A familiar shop is gone overnight",
+        "Ein Scherz trifft einen wunden Punkt~A joke touches a nerve",
+        "Ein Geheimnis wird vor allen ausgeplaudert~A secret is blurted out in public",
+        "Mitten in der Nacht tropft es von der Decke~Water drips from the ceiling in the dead of night",
+        "Der Sturm fällt den alten Baum im Hof~A storm brings down the old tree in the yard",
+        "Eine Nachricht geht an die falsche Person~A message goes to the wrong person",
+        "Die Bühne bleibt leer, das Konzert fällt aus~The stage stays empty as the concert is called off",
     }.Select(Txt.Pair).ToArray();
 
     /// <summary>Chance per cycle that a reality aborts (rare: about one in twenty experiences it at some point).</summary>
@@ -258,11 +282,19 @@ record Premonition(Txt Thought, Txt Outcome, bool Good);
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
 class Mind
 {
-    // "On the way to school the thought 'I need a saw' kept circling in my head.
-    //  After school my bike was locked with a stranger's lock."
     public static readonly Premonition[] Echoes =
     {
-        new(new("Ich brauche eine Säge", "I need a saw"), new("Das Fahrrad ist mit einem fremden Schloss abgeschlossen", "The bike is locked with a stranger's lock"), false),
+        new(new("Ich stelle noch eine Tasse hin", "I’ll set out another cup"), new("Ein alter Freund steht vor der Tür", "An old friend is at the door"), true),
+        new(new("Woher kenne ich diese Melodie?", "How do I know this tune?"), new("Die Spieluhr aus der Kindheit taucht wieder auf", "A childhood music box turns up"), true),
+        new(new("Heute bleibe ich länger wach", "I’ll stay up late tonight"), new("Polarlichter über den Dächern", "Northern lights dance above the rooftops"), true),
+        new(new("Ich sollte das Buch noch einmal aufschlagen", "I should open that book again"), new("Zwischen den Seiten liegt ein Liebesbrief", "A love letter lies between the pages"), true),
+        new(new("Ich muss zur alten Brücke", "I need to go to the old bridge"), new("Dort wartet jemand mit zwei Angelruten", "Someone is waiting there with two fishing rods"), true),
+        new(new("Wo sind die Kerzen?", "Where are the candles?"), new("Im ganzen Viertel fällt der Strom aus", "The whole neighbourhood loses power"), false),
+        new(new("Heute lieber die Treppe", "I’ll take the stairs today"), new("Der Aufzug bleibt zwischen zwei Etagen stecken", "The lift gets stuck between floors"), false),
+        new(new("Habe ich das Fenster zugemacht?", "Did I close the window?"), new("Ein Windstoß fegt alle Noten vom Klavier", "A gust sweeps the sheet music off the piano"), false),
+        new(new("Ich sollte mir die Nummer aufschreiben", "I should write that number down"), new("Das Handy landet im Wasser", "The phone falls into the water"), false),
+        new(new("Es ist so still im Garten", "The garden is so quiet"), new("Das Nest liegt unter dem Apfelbaum", "The nest lies beneath the apple tree"), false),
+        new(new("Ich sollte den Koffer markieren", "I should mark my suitcase"), new("Ein Fremder nimmt den falschen Koffer mit", "A stranger walks off with the wrong suitcase"), false),
         new(new("Ich sollte mal wieder an ihn denken", "I should think of him again"), new("Ein alter Freund meldet sich nach Jahren spontan", "An old friend gets in touch out of the blue after years"), true),
         new(new("Heute nimm lieber einen Schirm mit", "Better take an umbrella today"), new("Ein Wolkenbruch aus heiterem Himmel", "A cloudburst out of a clear sky"), false),
         new(new("Heute wird etwas gut", "Something good will happen today"), new("Es läuft einfach alles", "Everything just works out"), true),
@@ -361,7 +393,7 @@ class Mind
                 Results.Add(i.Result());
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(Results[^1], i.Physics.Hue, i.Moments, i.Peak));
+                    Archive.Insert(0, new(Results[^1], i.Physics.Hue, i.Moments, i.Peak, i.Alien));
                     if (Archive.Count > 24) Archive.RemoveAt(24);
                 }
                 Completed?.Invoke(i);

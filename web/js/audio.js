@@ -39,7 +39,7 @@ export class Audio {
       this.sing.connect(this.bed);
       const echo = this.echo = ctx.createConvolver(); echo.normalize = false;   // its room arrives from the worker
       const wet = ctx.createGain(); wet.gain.value = WET;
-      this.sing.connect(echo); echo.connect(wet); wet.connect(this.master);
+      this.space = ctx.createGain(); this.sing.connect(this.space); this.space.connect(echo); echo.connect(wet); wet.connect(this.master);
       this.voiceWave = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .075, .012]), { disableNormalization: true });
       // The sea far below, over and over.
       this.sea = ctx.createGain(); this.sea.gain.value = 0; this.sea.connect(this.master);
@@ -163,10 +163,11 @@ export class Audio {
   }
 
   /** Sets the background: how loud the sea is, and which realities sing how loudly. */
-  setBackground(sea, realities) {
+  setBackground(sea, realities, space = 0) {
     if (!this.ready) return;
     const ctx = this.ctx, now = ctx.currentTime;
     this.sea.gain.setTargetAtTime(sea, now, GLIDE);
+    this.space.gain.setTargetAtTime(1+.38*space, now, GLIDE);
     const seen = new Set();
     for (const { key, hue, level, pan } of realities) {
       seen.add(key);

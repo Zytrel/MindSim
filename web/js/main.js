@@ -21,6 +21,7 @@ function glide(value, speed, goal, stiffness, dt) {
   return [goal + (away + push) * fade, (speed - stiffness * push) * fade];
 }
 
+const VISIT_LENGTH = 11, HOMEWARD = 3*VISIT_LENGTH;
 const R = 1.5;   // radius of a reality bubble
 const rnd = Math.random;
 
@@ -32,9 +33,10 @@ class Bubble {
     this.angle = this.phase;
     this.light = 1; this.size = 0; this.pulse = 0;
     this.seenMoments = 0; this.figureAge = 12; this.figureFade = 0; this.figure = [];
+    this.echoStep = 1; this.echoDelay = 0; this.rebirth = -1; this.shadow = 0;
     this.sleep = 0;           // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
     this.streamTimer = 0; this.streamRest = 0;
-    this.dissolved = false; this.markTimer = 0;
+    this.markTimer = 0;
     this.position = new THREE.Vector3();
     const N = 36;
     this.particles = new Float32Array(N * 3); this.velocity = new Float32Array(N * 3); this.restPlace = new Float32Array(N * 3);
@@ -66,6 +68,10 @@ export class View {
     this.selected = null; this.selectedBall = null;
     // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
     this.focusBubble = null; this.focusBall = null;
+    this.tourEnabled = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.visited = new Set();
+    this.idle = this.tourTime = 0;
+    this.duetStart = -14; this.nextRecall = 0;
     this.hoverFromList = null; this.hoverAt = { x: 0, y: 0 }; this.hoverScene = null; this.hoverScenePos = { x: 0, y: 0 };
     this.bubbles = new Map();
     this.sparks = []; this.pulses = []; this.quantum = []; this.nextQuantum = 0; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
@@ -146,13 +152,25 @@ export class View {
       this.returnFlows = this.returnFlows.filter((f) => f.sender !== b);
       if (this.selected === b) this.selected = null;
     };
-    m.onEcho = (s, t) => { const a = this.bubbles.get(s), b = this.bubbles.get(t); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0 }); };
+    m.onEcho = (s, t) => {
+      const a = this.bubbles.get(s), b = this.bubbles.get(t);
+      if (!a || !b) return;
+      b.echoStep = s.physics.hue < t.physics.hue ? 1.5 : 1;
+      this.quantum.push({ sender: a, target: b, t: 0, reply: 0 });
+    };
     // Before falling asleep: the first light point of the feedback stream starts immediately.
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; } };
     this.details.hook(m);
   }
 
-  newBubble(i) { const b = new Bubble(i); this.details.init(b); this.bubbles.set(i, b); }
+  newBubble(i) {
+    const b = new Bubble(i);
+    if (i.isThis) {
+      const past = [...this.bubbles.values()].find(x => x.reality.isThis && x.returning);
+      if (past) { b.rebirth = 0; b.inherited = past.reality.physics.hue; }
+    }
+    this.details.init(b); this.bubbles.set(i,b);
+  }
 
   // ---------------------------------------------------------------- state helpers used by the interface
 
@@ -313,6 +331,9 @@ export class View {
       f.t += dt / f.duration;
       if (f.t >= 1) {
         if (f.interaction.hit) {
+          if (this.viewTime >= this.duetStart+32 && Math.abs(f.interaction.strength-1)<.19) {
+            this.duetStart=this.viewTime; this.duet=[f.sender,f.target];
+          }
           // Hit: the light ball wobbles, gently or violently depending on the force, and lights up briefly.
           const dir = this.ballPlace[f.target].clone().sub(this.ballPlace[f.sender]).add(new THREE.Vector3(0.01, 0, 0)).normalize();
           this.wobbleVelocity[f.target].addScaledVector(dir, f.interaction.strength * 6);
@@ -338,6 +359,7 @@ export class View {
   update(dt) {
     this.viewTime += dt;
     this.updateIntro(dt);
+    this.updateTour(dt);
     if (this.introDone) {
       // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
       // Wheel and pinch zoom at once and slow down softly; the buttons glide in and out.
@@ -376,7 +398,7 @@ export class View {
     // A selected reality is the exact centre of rotation; a selected mind is only approached a little (wide screens).
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
     if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
-    const target = this.focusBubble ? this.focusBubble.position.clone()
+    const target = this.tourTime ? this.tourTarget : this.focusBubble ? this.focusBubble.position.clone()
       : this.focusBall != null ? this.ballPos(this.focusBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
     for (const axis of ['x', 'y', 'z']) [this.camTarget[axis], this.targetSpeed[axis]] = glide(this.camTarget[axis], this.targetSpeed[axis], target[axis], 3.2, dt);
     const cam = this.scene.camera;
@@ -424,11 +446,12 @@ export class View {
   happening(e) {
     const b = this.bubbles.get(e.source);
     if (!b || e.kind === Kind.Signal) return;
-    if (!b.returning) this.details.event(b, e);
+    if (b.returning) return;
+    this.details.event(b, e);
     const color = e.kind === Kind.Good ? [255 / 255, 205 / 255, 80 / 255] : [200 / 255, 40 / 255, 50 / 255];
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 11; k++) {
       const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-      this.sparks.push({ pos: b.position.clone().addScaledVector(d, R), velocity: d.multiplyScalar(rand(1.5, 4)), color, life: rand(0.6, 1.4) });
+      this.sparks.push({ pos: b.position.clone().addScaledVector(d, R), velocity: d.multiplyScalar(rand(1.35, 3.5)), color, life: rand(0.6, 1.25) });
     }
   }
 
@@ -458,16 +481,10 @@ export class View {
       b.size = 1 - smooth(contracted);
       const ang = dt * (1.5 + 8 * contracted), c = Math.cos(ang), s = Math.sin(ang), p = b.particles;
       for (let k = 0; k < 36; k++) { const x = p[k * 3], z = p[k * 3 + 2]; p[k * 3] = x * c + z * s; p[k * 3 + 2] = -x * s + z * c; }
-      if (contracted >= 1 && !b.dissolved) {
-        b.dissolved = true;
-        for (let k = 0; k < 26; k++) {
-          const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-          this.sparks.push({ pos: b.position.clone(), velocity: d.multiplyScalar(rand(1.5, 4.5)), color: [1, 240 / 255, 200 / 255], life: rand(0.6, 1.3) });
-        }
-      }
+      this.mindPulse=Math.max(this.mindPulse,1.2*smooth(clamp((b.returnT-.87)/.13,0,1)));
       if (b.returnT >= 1) {
         this.bubbles.delete(i); this.mindPulse = 1.2;
-        this.details.mindWaves.push(0);
+        this.details.mindWaves.push({age:0,hue:i.physics.hue});
         const st = stepOf(i);
         this.audio.play(Sfx.Arrive, 1, 0, i.isThis ? 1 : st >= 1.4 ? st / 2 : st);
       }
@@ -486,6 +503,15 @@ export class View {
     b.angle += (targetAngle - b.angle) * Math.min(1, dt * 1.5);
     b.position.set(Math.cos(b.angle) * b.orbitRadius, 0, Math.sin(b.angle) * b.orbitRadius)
       .applyAxisAngle(new THREE.Vector3(1, 0, 0), b.tilt).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.node);
+
+    // The new orbit grows from the returning light without delaying the simulation.
+    if (b.rebirth >= 0) {
+      b.rebirth+=dt;
+      const u=smooth(clamp((b.rebirth-3.1)/3,0,1));
+      b.position.lerp(this.wobble[0],1-u);
+      b.size=Math.min(b.size,.24+.76*u);
+      if (b.rebirth >= 7) b.rebirth=-1;
+    }
 
     // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it drops immediately.
     const targetLight = i.nightMode > 0 ? 0.12 : resting ? 0.3 + 0.07 * this.breath(b) : i.state === State.Reporting ? 0.7 : 1;
@@ -595,7 +621,101 @@ export class View {
     }, true);
   }
 
+  startTour() {
+    document.body.classList.remove('list-open');
+    document.body.classList.add('ui-hidden');
+    this.hoverFromList = null;
+    this.idle = 14;
+    this.manualTour = true;
+  }
+
+  interruptTour() {
+    if (this.tourTime) {
+      this.zoomTarget = this.distance;
+      this.zoomSpeed = this.yawSpeed = this.pitchSpeed = 0;
+      this.targetSpeed.setScalar(0);
+      this.focusBubble = this.tourTime < HOMEWARD+4 && !this.visitor?.returning ? this.visitor : null;
+      this.focusBall = null;
+      this.visited.clear();
+      document.body.classList.remove('touring');
+      this.panels.tourLabel();
+    }
+    this.idle = this.tourTime = 0;
+    this.visitor = null;
+    this.manualTour = false;
+  }
+
+  beginVisit(index) {
+    this.visit = index;
+    this.initialZoom = this.distance;
+    this.initialPitch = this.pitchGoal;
+    this.initialYaw = this.yawGoal;
+    this.initialTarget = this.camTarget.clone();
+    this.zoomSpeed = this.yawSpeed = this.pitchSpeed = 0;
+    this.zoomByHand = false;
+    // A dream, a waking scene and a third life across the system.
+    const score = b => index===0 ? b.sleep + (b.dreamLight||0)
+      : index===1 ? 1-b.sleep + b.figureFade + (b.reality.premonition ? 1 : 0)
+      : b.position.distanceTo(this.initialTarget);
+    const options = [...this.bubbles.values()].filter(b=>!b.returning && b.size>.8);
+    options.sort((a,b)=>(a===this.visitor)-(b===this.visitor) ||
+      this.visited.has(a)-this.visited.has(b) || score(b)-score(a));
+    this.visitor = options[0] ?? null;
+    if (this.visitor) this.visited.add(this.visitor);
+    const p = this.visitor?.position;
+    const delta = p ? Math.atan2(p.x,p.z)-this.initialYaw : .85;
+    this.turn = clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-2.4,2.4);
+  }
+
+  updateTour(dt) {
+    if ((!this.manualTour && (!this.tourEnabled || this.paused)) || !this.introDone || this.dragging ||
+        this.theses || this.proof || !document.body.classList.contains('ui-hidden')) {
+      this.interruptTour();
+      return;
+    }
+    this.idle += dt;
+    if (this.idle < 14 || dt<=0) return;
+    if (!this.tourTime || this.tourTime>=78) {
+      this.tourTime=0;
+      this.visited.clear();
+      this.beginVisit(0);
+      document.body.classList.add('touring');
+      this.panels.tourLabel();
+    }
+    this.tourTime+=dt;
+    if (this.visit<2 && this.tourTime>=(this.visit+1)*VISIT_LENGTH) this.beginVisit(this.visit+1);
+    const t=this.tourTime, local=t-this.visit*VISIT_LENGTH;
+    const ease=x=>smooth(clamp(x,0,1)), lerp=THREE.MathUtils.lerp;
+    const sweep=ease(local/7), orbit=ease((local-3)/8), direction=this.visit===1 ? -1 : 1;
+    this.homeProgress=(t-HOMEWARD)/9;
+    const home=ease(this.homeProgress), wide=ease((t-42)/15), back=ease((t-64)/14);
+    const near=this.visitor ? [10,8.6,11.5][this.visit] : 26;
+    let zoom=lerp(Math.log(this.initialZoom),Math.log(near),sweep);
+    if(this.initialZoom<22) zoom+=.81*Math.sin(Math.PI*sweep);
+    zoom=lerp(zoom,Math.log(31),home);
+    zoom=lerp(zoom,Math.log(390),wide);
+    this.zoomTarget=Math.exp(lerp(zoom,Math.log(32),back));
+    this.yawGoal=this.initialYaw+this.turn*sweep+direction*1.04*orbit+.8*home+2.2*ease((t-40)/34);
+    this.pitchGoal=lerp(this.initialPitch,this.visit===1 ? -.32 : .38,sweep)
+      +direction*.32*Math.sin(Math.PI*sweep)-.24*direction*orbit+.22*home+.62*wide-.67*back;
+    this.tourTarget=this.initialTarget.clone().lerp(this.visitor?.position ?? new THREE.Vector3(),sweep);
+    this.tourTarget.y+=(this.visit===1 ? 4 : -2)*Math.sin(Math.PI*sweep);
+    this.tourTarget.multiplyScalar(1-home);
+  }
+
   bindInput() {
+    // Hover postpones auto-start but never interrupts an active shot.
+    const passive = {capture:true, passive:true};
+    window.addEventListener('pointermove', () => {
+      if (!this.tourTime && !this.manualTour) this.idle=0;
+    }, passive);
+    window.addEventListener('pointerdown', e => {
+      if (!e.target.closest?.('#tourBar')) this.interruptTour();
+      else if (!this.tourTime) this.idle=0;
+    }, passive);
+    window.addEventListener('wheel', e => {
+      if (e.deltaY) this.interruptTour();
+    }, passive);
     // After a tap a button must not keep its focus glow (touch has no hover that could end it).
     window.addEventListener('click', (e) => { if (e.pointerType && e.pointerType !== 'mouse') e.target.closest?.('button')?.blur(); }, true);
     this.bindPress();

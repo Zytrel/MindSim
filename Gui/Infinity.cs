@@ -37,6 +37,68 @@ partial class View
         return result.ToArray();
     }
 
+    // A few tiny worlds orbit distant minds. None creates a live simulation.
+    void DistantLives(Vector3 right)
+    {
+        float fade = Ramp((distance-114)/136);
+        if (fade <= 0) return;
+        var up = Vector3.Cross(right,Vector3.Normalize(camera.Target-camera.Position));
+        var stars = cosmos.Value;
+        float t = viewTime;
+        if (t%300 > 286)
+            Radiance(corona,wobble[0],distance*.28f,Alpha(Aqua,.7f*fade*Sin(PI*(t%300-286)/14)));
+        for(int arm=0;arm<6;arm++)
+        {
+            var f=stars[arm*32+11+arm%3*3];
+            for(int j=0;j<3;j++)
+            {
+                float a=t*(.44f-.092f*j)+arm+j*2.1f, r=4+j*1.6f;
+                Vector3 At(float angle) => f.End + r*(right*Cos(angle)+up*(.46f*Sin(angle)+.35f*Cos(angle+arm)));
+                Raylib.DrawLine3D(At(a-.65f),At(a),Alpha(f.Tint,.38f*fade));
+                SoftDot(At(a),2.6f,Alpha(Ivory,.95f*fade));
+            }
+        }
+
+        // A birth, an exchange between two distant minds, then a travelling wave.
+        int epoch=(int)(t/54);
+        float age=t%54;
+        var seed=stars[epoch*37%192];
+        if(age<10)
+        {
+            float u=age/10, light=Ramp(age/1.6f)*Ramp((10-age)/7)*fade;
+            Radiance(corona,seed.End,14+32*u,Alpha(Gold,light),t*3);
+            for(int j=0;j<48;j++)
+            {
+                float a=j*Tau/48, r=(4+17*Pow(u,.68f))*(.9f+.2f*Hash(j,epoch));
+                SoftDot(seed.End+r*(right*Cos(a)+up*Sin(a)),1.9f,Alpha(seed.Tint,.8f*light));
+            }
+        }
+        if(age is > 12 and < 28)
+        {
+            var a=stars[(epoch*37+14)%192].End;
+            var z=stars[(epoch*37+21)%192].End;
+            float u=(age-12)/16, amount=Sin(PI*u)*fade;
+            var prev=a;
+            for(int j=1;j<=48;j++)
+            {
+                float step=j/48f;
+                var p=Vector3.Lerp(a,z,step)+up*(10*Sin(PI*step));
+                Raylib.DrawLine3D(prev,p,Alpha(Aqua,.46f*amount));
+                SoftDot(p,4,Alpha(Ivory,amount*Exp(-Pow((step-(.5f-.5f*Cos(Tau*u)))*15,2))));
+                prev=p;
+            }
+        }
+        if(age>30)
+        {
+            float head=(age-30)*1.5f-3;
+            for(int n=0;n<3;n++) for(int j=0;j<32;j++)
+            {
+                float light=Max(0,1-Abs(j-head+n*1.1f)/3);
+                if(light>0) SoftDot(stars[(epoch+n)%6*32+j].End,10,Alpha(Aqua,light*fade*.75f));
+            }
+        }
+    }
+
     void DrawInfinity()
     {
         if (distance <= 96) return;
@@ -60,6 +122,7 @@ partial class View
             Radiance(pearl,f.End,7.6f*f.Size,Alpha(Mix(f.Tint,Ivory,.63f),light));
             Raylib.DrawSphereEx(f.End,.74f*f.Size,4,6,Alpha(Ivory,light));
         }
+        DistantLives(right);
         Raylib.EndBlendMode();
         Rlgl.EnableDepthMask();
     }

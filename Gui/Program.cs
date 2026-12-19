@@ -34,13 +34,15 @@ namespace MindSim
         public float Sleep;          // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
         public float StreamTimer;       // until the next light point of the feedback stream
         public float StreamRest;       // how long the short feedback stream keeps flowing (seconds)
-        public bool Dissolved;         // on farewell: the bubble has contracted completely
         public float MarkTimer;     // until the next rising "z" during sleep
         public Vector3 Position;
         public Vector3[] Particles = new Vector3[36];
         public Vector3[] Velocity = new Vector3[36];
         public Vector3[] RestPlace = new Vector3[36];   // where the particles lie down during sleep
         public bool Returning; public float ReturnT;
+        public float EchoStep = 1, EchoDelay;
+        public float Rebirth = -1, Shadow;
+        public Color Inherited;
         public bool Bluescreen;       // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the mind.
         // Details of what is going on inside (see Details.cs).
         public float Grown;            // how many particles are visible: grows with the phase of life
@@ -161,7 +163,14 @@ namespace MindSim
                 returnFlows.RemoveAll(f => f.Sender == b);
                 if (selected == b) selected = null;
             };
-            mind.Echo += (sender, target, _) => { if (bubbles.TryGetValue(sender, out var a) && bubbles.TryGetValue(target, out var b)) quantum.Add(new(a, b, 0)); };
+            mind.Echo += (sender, target, _) =>
+            {
+                if (bubbles.TryGetValue(sender, out var a) && bubbles.TryGetValue(target, out var b))
+                {
+                    b.EchoStep = sender.Physics.Hue < target.Physics.Hue ? 1.5f : 1;
+                    quantum.Add(new(a, b, 0));
+                }
+            };
             // Before falling asleep: the first light point of the feedback stream starts immediately.
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; } };
             HookSounds();
@@ -180,6 +189,11 @@ namespace MindSim
                 Node = Rnd(0, MathF.Tau),
                 Phase = Rnd(0, MathF.Tau),
             };
+            if (i.IsThis && bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && b.Returning) is { } past)
+            {
+                b.Rebirth = 0;
+                b.Inherited = Raylib.ColorFromHSV(past.Reality.Physics.Hue,.57f,1);
+            }
             b.Angle = b.Phase;
             b.Grown = ParticlesFor(i);
             b.LastPhase = i.Phase;
@@ -238,7 +252,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-info") speed = 4;
+                if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
@@ -246,7 +260,7 @@ namespace MindSim
                 Bubble? FocusBubble() => focus switch
                 {
                     "feedback" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.State == State.Reporting && returnFlows.Count(f => f.Sender == b) >= 5),
-                    "farewell" => bubbles.Values.FirstOrDefault(b => b.Returning && !b.Bluescreen && b.ReturnT > 0.3f),
+                    "farewell" => bubbles.Values.FirstOrDefault(b => b.Returning && !b.Bluescreen && b.ReturnT is > .71f and < .75f),
                     "bluescreen" => bubbles.Values.FirstOrDefault(b => b.Bluescreen && b.ReturnT > 0.3f),
                     "alien" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Alien && b.Reality.Phase >= 1),
                     "evening" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.HasPhases && b.Reality.Phase == 4),
@@ -260,8 +274,9 @@ namespace MindSim
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
                 showCard = focus == "card";
-                cleanView = focus is "scene" or "infinity";
-                if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; }
+                cleanView = focus is "scene" or "infinity" or "tour" or "farewell";
+                if (focus == "tour") showUiFade = 1;
+                if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; echoAge = 1.15f; }
                 if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 help = focus == "help";
@@ -366,6 +381,9 @@ namespace MindSim
 
         void Input()
         {
+            // Hover delays auto-start but leaves an active camera path untouched.
+            if (!Touring && !manualTour && Raylib.GetMouseDelta() != Vector2.Zero) idle = 0;
+            if (Raylib.GetMouseWheelMove() != 0) InterruptTour();
             if (inMemory) { MemoryInput(); return; }
             if (memoryFade > 0) return;   // Afterglow is still fading out
             // Two quiet keys for the desktop: Esc closes what is open (or the app), Tab hides or shows the panels.
@@ -385,6 +403,8 @@ namespace MindSim
                 pressStart = Mouse;
                 pressOnUi = proof || theses || (help && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
                 draggingCamera = !pressOnUi;
+                if (draggingCamera) InterruptTour();
+                else if (!Touring) idle = 0;
                 proofOnPress = proof;
             }
             // End the gesture on release, including a click that skips the intro.
@@ -484,6 +504,8 @@ namespace MindSim
                 {
                     if (f.Interaction.Hit)
                     {
+                        if (viewTime >= duetStart + 32 && Math.Abs(f.Interaction.Strength - 1) < .19)
+                            (duetStart,duetA,duetB) = (viewTime,f.Sender,f.Target);
                         // Hit: the light ball wobbles, gently or violently depending on the force, and lights up briefly.
                         var direction = Vector3.Normalize(ballPlace[f.Target] - ballPlace[f.Sender] + new Vector3(0.01f, 0, 0));
                         wobbleVelocity[f.Target] += direction * (float)f.Interaction.Strength * 6f;
@@ -520,11 +542,13 @@ namespace MindSim
             if (inMemory || memoryFade > 0)
             {
                 if (!stillSky) { skyTime += dt; echoAge += dt; }
+                AdvanceMemories(dt);
                 audio.Update();
                 return;
             }
             viewTime += dt;
             UpdateIntro(dt);
+            UpdateTour(dt);
             if (IntroDone)
             {
                 // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
@@ -568,7 +592,7 @@ namespace MindSim
             UpdateLightBalls(dt);
             // A selected reality is the exact centre of rotation; a selected mind is only approached a little.
             if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
-            var target = focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
+            var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
             var focusPoint = camera.Target;
             Glide(ref focusPoint, ref targetSpeed, target, 3.2f, dt);
             camera.Target = focusPoint;
@@ -630,12 +654,13 @@ namespace MindSim
         void Happening(Entry e)
         {
             if (!bubbles.TryGetValue(e.Source, out var b) || e.Kind == Kind.Signal) return;
-            if (!b.Returning) EventDetails(b, e);
+            if (b.Returning) return;
+            EventDetails(b, e);
             var color = e.Kind == Kind.Good ? new Color(255, 205, 80, 255) : new Color(200, 40, 50, 255);
-            for (int k = 0; k < 14; k++)
+            for (int k = 0; k < 11; k++)
             {
                 var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
-                sparks.Add(new(b.Position + d * Bubble.Radius, d * Rnd(1.5f, 4f), color, Rnd(0.6f, 1.4f)));
+                sparks.Add(new(b.Position + d * Bubble.Radius, d * Rnd(1.35f, 3.5f), color, Rnd(0.6f, 1.25f)));
             }
         }
 
@@ -665,19 +690,11 @@ namespace MindSim
                 b.Size = 1 - Smooth(contracted);
                 var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, dt * (1.5f + 8 * contracted));
                 for (int k = 0; k < b.Particles.Length; k++) b.Particles[k] = Vector3.Transform(b.Particles[k], rotation);
-                if (contracted >= 1 && !b.Dissolved)
-                {
-                    b.Dissolved = true;
-                    for (int k = 0; k < 26; k++)
-                    {
-                        var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
-                        sparks.Add(new(b.Position, d * Rnd(1.5f, 4.5f), new Color(255, 240, 200, 255), Rnd(0.6f, 1.3f)));
-                    }
-                }
+                mindPulse = MathF.Max(mindPulse,1.2f*Ramp((b.ReturnT-.87f)/.13f));
                 if (b.ReturnT >= 1)
                 {
                     bubbles.Remove(i); mindPulse = 1.2f;
-                    mindWaves.Add(0);
+                    mindWaves.Add((0, Raylib.ColorFromHSV(i.Physics.Hue,.4f,1)));
                     audio.Play(Sfx.Arrive, 1, 0, i.IsThis ? 1 : StepOf(i) >= 1.4f ? StepOf(i) / 2 : StepOf(i));
                 }
                 return;
@@ -696,6 +713,15 @@ namespace MindSim
             var p = new Vector3(MathF.Cos(b.Angle) * b.OrbitRadius, 0, MathF.Sin(b.Angle) * b.OrbitRadius);
             p = Vector3.Transform(p, Quaternion.CreateFromAxisAngle(Vector3.UnitX, b.Tilt) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Node));
             b.Position = p;
+            // Presentation follows the returning light. The model keeps its own clock.
+            if (b.Rebirth >= 0)
+            {
+                b.Rebirth += dt;
+                float u = Smooth(Math.Clamp((b.Rebirth-3.1f)/3,0,1));
+                b.Position = Vector3.Lerp(wobble[0],p,u);
+                b.Size = MathF.Min(b.Size, .24f + .76f*u);
+                if (b.Rebirth >= 7) b.Rebirth = -1;
+            }
 
             // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it drops immediately.
             float targetLight = i.NightMode > 0 ? 0.12f
@@ -812,7 +838,7 @@ namespace MindSim
                 // Life thread: the mind computes this reality.
                 // With a blue screen it is torn.
                 if (!b.Bluescreen)
-                    Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), 0.18f + b.Light * 0.15f));
+                    Raylib.DrawLine3D(Vector3.Zero, b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), (0.18f + b.Light * 0.15f)*(b.Returning ? b.Size : 1)));
             }
 
             // The particles of all realities, gathered with one camera basis and drawn together.
@@ -847,23 +873,13 @@ namespace MindSim
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
 
-            // Returning results: first a flash where the bubble was, then the ball of light on its way to the mind.
-            foreach (var b in bubbles.Values.Where(b => b.Returning && !b.Bluescreen))
-            {
-                float contracted = Math.Clamp(b.ReturnT / 0.4f, 0, 1);
-                float flash = contracted < 1 ? contracted * contracted : MathF.Max(0, 1 - (b.ReturnT - 0.4f) * 4);
-                float way = Smooth(Math.Clamp((b.ReturnT - 0.35f) / 0.65f, 0, 1));
-                var pos = Vector3.Lerp(b.Position, Vector3.Zero, way);
-                float sphere = 0.1f + 0.25f * MathF.Min(1, contracted * 1.3f);
-                Raylib.DrawSphereEx(pos, sphere, 10, 10, Color.White);
-                if (way > 0) Raylib.DrawLine3D(b.Position, pos, new Color(255, 255, 255, (int)(120 * (1 - way))));
-                Rlgl.DisableDepthMask();
-                Raylib.BeginBlendMode(BlendMode.Additive);
-                Raylib.DrawSphereEx(b.Position, Bubble.Radius * (0.4f + 0.9f * flash), 14, 14, new Color(255, 235, 200, (int)(90 * flash)));
-                Raylib.DrawSphereEx(pos, sphere * 3, 10, 10, new Color(255, 240, 210, 50));
-                Raylib.EndBlendMode();
-                Rlgl.EnableDepthMask();
-            }
+            // Completed lives return along a colored arc. An abort has no result.
+            Rlgl.DisableDepthMask();
+            Raylib.BeginBlendMode(BlendMode.Additive);
+            foreach (var b in bubbles.Values)
+                if (b.Returning && !b.Bluescreen) DrawHomecoming(b);
+            Raylib.EndBlendMode();
+            Rlgl.EnableDepthMask();
 
             // Quantum echoes: entangled wavy line between two realities ("possibly").
             foreach (var q in quantum)
@@ -882,8 +898,9 @@ namespace MindSim
                 }
             }
 
-            foreach (var f in sparks) Raylib.DrawSphereEx(f.Pos, 0.07f, 4, 4, Alpha(f.Color, Math.Clamp(f.Life, 0, 1)));
+            foreach (var f in sparks) Raylib.DrawSphereEx(f.Pos, .061f, 4, 4, Alpha(f.Color, .74f*Ramp(f.Life)));
 
+            DrawAccents();
             // Transparent shells last.
             Rlgl.DisableDepthMask();
             foreach (var b in bubbles.Values.OrderByDescending(b => Vector3.Distance(camera.Position, b.Position)))
@@ -903,7 +920,7 @@ namespace MindSim
                 float breath = Breath(b) * b.Sleep;
                 float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
                 var aura = Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f);
-                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light), 0.10f + 0.10f * b.Light));
+                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
                 Raylib.DrawSphereWires(b.Position, rad, 8, 12, Alpha(aura, .05f + .12f * b.Light));
                 Raylib.BeginBlendMode(BlendMode.Additive);
                 var tint = Mix(aura, Raylib.ColorFromHSV(i.Physics.Hue, .48f, 1), .35f);
@@ -948,7 +965,7 @@ namespace MindSim
                     if (uiFade > 0) DrawFadingInterface();
                     // "Show UI" appears softly when the mouse comes to the top right corner.
                     if (cleanView && showUiFade > 0)
-                        Faded(Smooth(showUiFade) * Smooth(1 - uiFade), () => { if (Button(LogicalWidth - 158, 14, 144, 32, L("Anzeigen", "Show UI"))) cleanView = false; });
+                        Faded(Smooth(showUiFade) * Smooth(1 - uiFade), CleanControls);
                     inputOff = false;
                     if (proofFade > 0)
                     {
@@ -1738,36 +1755,37 @@ namespace MindSim
         void DrawButtonBar(float x, float y)
         {
             Panel(x, y, ButtonWidth, ButtonHeight);
-            // Row 1: pause/play, the speed slider (2/3), the multiplier behind it (a click sets 1×), then the volume (1/3).
+            // Playback, speed, volume and the manual camera tour.
             if (IconButton(x + 14, y + 4, paused ? Icon.Play : Icon.Pause, paused, paused ? L("Weiter", "Play") : "Pause")) paused = !paused;
-            SpeedSlider(x + 52, y + 12, 172);
-            if (ValueButton(x + 232, y + 4, 52, SpeedText, paused ? Gold : Aqua, L("Zurück auf 1×", "Back to 1×"))) { speed = SpeedDefault; paused = false; }
-            VolumeSlider(x + 330, y + 16, 88);
+            SpeedSlider(x + 52, y + 12, 140);
+            if (ValueButton(x + 208, y + 4, 52, SpeedText, paused ? Gold : Aqua, L("Zurück auf 1×", "Back to 1×"))) { speed = SpeedDefault; paused = false; }
+            VolumeSlider(x + 306, y + 16, 76);
+            if (IconButton(x + 393,y + 4,Icon.Camera,false,L("Kamerafahrt starten","Start camera tour"))) StartTour();
 
-            if (Button(x + 14, y + 38, 130, 28, L("Neue Realität", "New reality"))) NewReality();
+            if (DockButton("bNew", x + 14, y + 38, 130, L("Neue Realität", "New reality"))) NewReality();
             bool youActive = selected?.Reality.IsThis == true;
-            if (Button(x + 151, y + 38, 130, 28, L("Meine Realität", "My reality"), youActive))
+            if (DockButton("bMine", x + 151, y + 38, 130, L("Meine Realität", "My reality"), youActive))
             {
                 // A second click closes the panel again (the camera stays).
                 if (youActive) selected = null;
                 else SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
             }
-            if (Button(x + 288, y + 38, 130, 28, zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview")))
+            if (DockButton("bOverview", x + 288, y + 38, 130, zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview")))
                 Overview(zoomTarget == 95);
 
-            // The language button names the language you switch to.
-            if (Button(x + 14, y + 74, 110, 28, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (Button(x + 131, y + 74, 84, 28, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (Button(x + 222, y + 74, 84, 28, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (Button(x + 313, y + 74, 105, 28, L("Hilfe", "Help"), help)) help = !help;
+            if (DockButton("bTheses", x + 14, y + 74, 96, L("Die Thesen", "The theses"))) ToggleTheses();
+            if (DockButton("bProof", x + 117, y + 74, 96, L("Der Beweis", "The proof"))) proof = true;
+            if (DockButton("bMemory", x + 220, y + 74, 96, L("Nachklang", "Afterglow"))) OpenMemory();
+            if (DockButton("hideUi", x + 323, y + 74, 95, L("Ausblenden", "Hide UI"))) cleanView = true;
 
-            if (Button(x + 14, y + 110, 96, 28, L("Die Thesen", "The theses"))) ToggleTheses();
-            if (Button(x + 117, y + 110, 96, 28, L("Der Beweis", "The proof"))) proof = true;
-            if (Button(x + 220, y + 110, 96, 28, L("Nachklang", "Afterglow"))) OpenMemory();
-            if (Button(x + 323, y + 110, 95, 28, L("Ausblenden", "Hide UI"))) cleanView = true;
+            // The language button names the language you switch to.
+            if (DockButton("bLang", x + 14, y + 110, 110, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
+            if (DockButton("bFontMinus", x + 131, y + 110, 84, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (DockButton("bFontPlus", x + 222, y + 110, 84, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (DockButton("bHelp", x + 313, y + 110, 105, L("Hilfe", "Help"), help)) help = !help;
         }
 
-        enum Icon { Pause, Play }
+        enum Icon { Pause, Play, Camera }
 
         /// <summary>A text without a frame that can be clicked, like the multiplier behind the speed slider.</summary>
         bool ValueButton(float x, float y, float w, string text, Color color, string hint)
@@ -1787,7 +1805,7 @@ namespace MindSim
 
         void Hint(float cx, float y, string hint, float strength = 1)
         {
-            float w = TextWidth(hint, 14) + 22, hx = cx - w / 2, hy = y - 34;
+            float w = TextWidth(hint, 14) + 22, hx = Math.Clamp(cx - w / 2, 4, LogicalWidth - w - 4), hy = y - 34;
             float old = drawFade;
             drawFade = old * strength;
             Raylib.DrawRectangleRounded(new Rectangle(hx, hy, w, 26), .4f, 6, Faded(new Color(14, 17, 38, 245)));
@@ -1808,6 +1826,9 @@ namespace MindSim
             float cx = x + 13, cy = y + 12;
             switch (icon)
             {
+                case Icon.Camera:
+                    DrawGlyph(new(cx,cy),.83f,Glyph.Camera,c);
+                    break;
                 case Icon.Pause:
                     Raylib.DrawRectangleRec(new Rectangle(cx - 5, cy - 6, 3.5f, 12), c);
                     Raylib.DrawRectangleRec(new Rectangle(cx + 1.5f, cy - 6, 3.5f, 12), c);

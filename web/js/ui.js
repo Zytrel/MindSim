@@ -1,3 +1,4 @@
+import controls from '../controls.json' with { type: 'json' };
 // The interface: panels, list, buttons, hover card. Everything is plain HTML; the scene itself is drawn by main.js.
 import { L, str, lang, cryptic } from './lang.js';
 import { State, Kind } from './model.js';
@@ -78,6 +79,21 @@ export class UI {
     this.static();
   }
 
+  tourLabel() {
+    const key=$('tour'), auto=this.view.tourEnabled;
+    key.setAttribute('aria-pressed',String(auto));
+    key.title=L('Kamerafahrt nach 14 Sekunden Ruhe','Camera tour after 14 seconds of inactivity');
+    const start=L('Kamerafahrt starten','Start camera tour');
+    const action=document.body.classList.contains('touring') ? L('Kamerafahrt stoppen','Stop camera tour') : start;
+    $('tourNow').querySelector('span').textContent=action;
+    $('toggleUi').querySelector('span').textContent=L('Anzeigen','Show UI');
+    $('toggleUi').setAttribute('aria-label',L('Anzeigen','Show UI'));
+    for (const id of ['startTour','tourNow']) {
+      $(id).title=id==='startTour' ? start : action;
+      $(id).setAttribute('aria-label',$(id).title);
+    }
+  }
+
   wire() {
     const v = this.view, on = (id, f) => { $(id).onclick = f; };
     on('bPause', () => { v.paused = !v.paused; });
@@ -101,9 +117,22 @@ export class UI {
       v.audio.setLevel(slider.valueAsNumber / 100);
       v.audio.setMuted(slider.valueAsNumber === 0);
     };
+    // CSS masks keep the icons independent of the translated button labels.
+    for (const [id,paths] of Object.entries(controls)) {
+      const d = paths.map(p => 'M' + p.join(' ')).join(' ');
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="white" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" d="'+d+'"/></svg>';
+      $(id).style.setProperty('--icon','url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
+      $(id).classList.add('symbol');
+    }
     // Every button ticks softly.
     document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
+    $('startTour').onclick = () => v.startTour();
+    $('tourNow').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();
+    $('tour').onclick = () => {
+      v.tourEnabled = !v.tourEnabled;
+      this.tourLabel();
+    };
     $('toggleUi').onclick = $('hideUi').onclick = () => {
       document.body.classList.remove('list-open');
       document.body.classList.toggle('ui-hidden');
@@ -126,7 +155,7 @@ export class UI {
     $('hideUi').textContent = L('Ausblenden', 'Hide UI');
     $('speedValue').title = L('Zurück auf 1×', 'Back to 1×');
     $('speedSlider').setAttribute('aria-label', L('Geschwindigkeit', 'Speed'));
-    $('toggleUi').textContent = L('Anzeigen', 'Show UI');
+    this.tourLabel();
     $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
     $('bNew').textContent = L('Neue Realität', 'New reality');

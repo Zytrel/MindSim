@@ -29,6 +29,7 @@ export function drawInfinity(scene) {
   if (distance<=96) return;
   const sky=scene.atmosphere, dots=scene.additiveDots;
   scene.cosmos ??= buildCosmos();
+  distantLives(scene,t,smooth(clamp((distance-114)/136,0,1)));
   for (const [id,f] of scene.cosmos.entries()) {
     const fade=smooth(clamp((distance-70-f.r*.8)/106,0,1));
     if (fade<.01) continue;
@@ -41,5 +42,54 @@ export function drawInfinity(scene) {
     sky.glow(sky.corona,p,8.6*size,tint,light,(id*33+t)*Math.PI/180);
     dots.add(p.x,p.y,p.z,5.7*size,...tint,light);
     dots.add(p.x,p.y,p.z,2*size,1,.97,.94,light);
+  }
+}
+
+// One 54-second phrase in the distance. Use the existing dust and line batches.
+function distantLives(scene,t,fade) {
+  if(fade<=0)return;
+  const stars=scene.cosmos, sky=scene.atmosphere;
+  const right=new THREE.Vector3().setFromMatrixColumn(scene.camera.matrixWorld,0);
+  const up=new THREE.Vector3().setFromMatrixColumn(scene.camera.matrixWorld,1);
+  const dot=(p,size,c,a)=>scene.additiveDots.add(p.x,p.y,p.z,size,...c,fade*a);
+  const line=(p,q,c,a)=>scene.additiveLines.add(p.x,p.y,p.z,q.x,q.y,q.z,...c,fade*a);
+  const {sin,cos,PI}=Math, white=[.92,.92,.96], aqua=[.44,.88,.87];
+  if(t%300>286)sky.glow(sky.corona,scene.view.wobble[0],scene.view.distance*.28,aqua,.7*fade*sin(PI*(t%300-286)/14));
+  for(let arm=0;arm<6;arm++) {
+    const f=stars[arm*32+11+arm%3*3];
+    for(let j=0;j<3;j++) {
+      const a=t*(.44-.092*j)+arm+j*2.1, r=4+j*1.6;
+      const at=u=>f.p.clone().addScaledVector(right,r*cos(u)).addScaledVector(up,r*(.46*sin(u)+.35*cos(u+arm)));
+      const p=at(a);
+      line(at(a-.65),p,f.tint,.38);
+      dot(p,2.6,white,.95);
+    }
+  }
+  const epoch=Math.floor(t/54),age=t%54,seed=stars[epoch*37%192];
+  if(age<10) {
+    const u=age/10, light=smooth(clamp(age/1.6,0,1))*smooth(clamp((10-age)/7,0,1));
+    sky.glow(sky.corona,seed.p,14+32*u,[1,.88,.74],fade*light,t*PI/60);
+    for(let j=0;j<48;j++){
+      const a=j*PI/24,r=(4+17*u**.68)*(.9+.2*thash(j,epoch));
+      dot(seed.p.clone().addScaledVector(right,r*cos(a)).addScaledVector(up,r*sin(a)),1.9,seed.tint,.8*light);
+    }
+  }
+  if(age>12 && age<28) {
+    const a=stars[(epoch*37+14)%192].p, z=stars[(epoch*37+21)%192].p;
+    const u=(age-12)/16, amount=sin(PI*u);
+    let prev=a;
+    for(let j=1;j<=48;j++){
+      const step=j/48,p=a.clone().lerp(z,step).addScaledVector(up,10*sin(PI*step));
+      line(prev,p,aqua,.46*amount);
+      dot(p,4,white,amount*Math.exp(-(((step-(.5-.5*cos(2*PI*u)))*15)**2)));
+      prev=p;
+    }
+  }
+  if(age>30){
+    const head=(age-30)*1.5-3;
+    for(let n=0;n<3;n++)for(let j=0;j<32;j++) {
+      const light=1-Math.abs(j-head+n*1.1)/3;
+      if(light>0)dot(stars[(epoch+n)%6*32+j].p,10,aqua,.75*light);
+    }
   }
 }

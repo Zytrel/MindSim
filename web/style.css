@@ -33,12 +33,41 @@ h2 { font-size: 18px; margin: 0; color: var(--gold); font-weight: 600; }
 h3 { font-size: 18px; margin: 0 0 6px; color: var(--ivory); font-weight: 600; }
 p { margin: 0; }
 
-/* Both buttons up here lie on top of each other (only one is ever shown) and fade like everything else. */
+/* The list switch and the clean-view controls share the top right. */
 #topbar { position: absolute; right: 14px; top: 14px; z-index: 4; display: grid; justify-items: end; }
-#topbar .btn { grid-area: 1 / 1; padding: 0 15px; opacity: 0; visibility: hidden;
-  transition: opacity .6s ease, visibility .6s, background .3s ease, border-color .3s ease, color .3s ease; }
-body.ui-hidden #toggleUi { opacity: .55; visibility: visible; }
-@media (hover: hover) and (pointer: fine) { body.ui-hidden #toggleUi:hover { opacity: 1; } }
+#toggleList { grid-area:1/1; padding:0 15px; opacity:0; visibility:hidden; transition:opacity .5s,visibility .5s; }
+#startTour svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.55; stroke-linejoin:round; fill:none; }
+#tourBar { grid-area:1/1; display:flex; align-items:center; gap:4px; padding:5px;
+  max-width:calc(100cqw - 28px); border:1px solid #5985a49a; border-radius:28px; background:#081224f0;
+  box-shadow:0 6px 24px #01051044; opacity:0; visibility:hidden; transition:opacity .4s,visibility .4s; }
+body.ui-hidden #tourBar { visibility:visible; opacity:.92; pointer-events:auto; }
+body.ui-hidden.touring #tourBar { opacity:0; }
+body.ui-hidden #tourBar:hover,body.ui-hidden #tourBar:has(:focus-visible) { opacity:1; }
+#tourBar .btn { display:flex; align-items:center; justify-content:center; gap:9px; height:38px; flex:none;
+  font-size:14px; padding:0 14px; background:transparent; color:var(--ivory); border:0; border-radius:22px; }
+#tourBar #tourNow { --signal:var(--aqua); padding-left:9px; background:#70e1de1c; color:var(--signal); }
+#tourNow svg { width:24px; height:24px; border-radius:50%; background:var(--signal); fill:var(--ink); }
+#tourNow rect, .touring #tourNow path { display:none; }
+.touring #tourNow rect { display:block; }
+.touring #tourBar #tourNow { --signal:var(--gold); background:#ffe1be1c; }
+#tour i { width:30px; height:16px; border-radius:12px; background:var(--frame); position:relative; transition:background .2s; }
+#tour i::after { content:''; width:11px; height:11px; border-radius:50%; position:absolute; left:2.5px; top:2.5px;
+  background:var(--ivory); transition:transform .2s,background .2s; }
+#tour[aria-pressed=true] i { background:var(--aqua); }
+#tour[aria-pressed=true] i::after { transform:translateX(14px); background:var(--ink); }
+#toggleUi svg { width:20px; height:20px; stroke:var(--aqua); stroke-width:1.7; fill:none; }
+#tourBar .btn:is(:hover,:focus-visible) { background:#70e1de18; color:white; }
+#tourBar #tourNow:is(:hover,:focus-visible) { background:#70e1de35; color:white; }
+#tourBar .btn:is(:active,.pressed) { transform:translateY(1px); }
+@media (hover:none) {
+  body.ui-hidden.touring #tourBar, body.ui-hidden.touring #tourBar .btn { visibility:hidden; pointer-events:none; }
+}
+@container (width < 490px) {
+  #tourBar .btn { padding:0 10px; }
+  #tourBar #tourNow { padding:0 7px; }
+  #tourNow span { display:none; }
+}
+@container (width < 300px) { #toggleUi span { display:none; } }
 .column { position: absolute; top: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
 .column > .panel { position: static; }
 #left { left: 14px; width: 330px; }
@@ -151,6 +180,23 @@ body.ui-hidden #toggleUi { opacity: .55; visibility: visible; }
 
 #buttons { position: static; height: var(--dock-height); padding: 8px 14px 12px; flex: none; }
 #buttons .row { display: flex; gap: 7px; margin-top: 8px; align-items: center; }
+#buttons .row:not(.speed) .btn {
+  --accent: #a6c0e9; --base: #142037; --border: #30425f;
+  border-radius: 9px; font-size: 14px; padding: 0 2px;
+  background: linear-gradient(180deg,#ffffff06,transparent),var(--base); border-color: var(--border);
+}
+#buttons .row:nth-child(2) .btn { --accent: var(--aqua); --base: #132b3e; --border: #31576c; }
+#buttons .row.settings .btn { --base: #0e1a2d; --border: transparent; color: #becde4; }
+#buttons .row.destinations .btn { font-size:13px; }
+#buttons #bMemory { --accent: var(--gold); }
+#buttons .symbol::before { content:''; display:inline-block; width:1em; height:1em; margin-right:5px;
+  vertical-align:-.15em; mask:var(--icon) center / contain no-repeat; background:var(--accent); }
+#buttons .row .btn.active { --base:#154351; --border:var(--aqua); color:var(--aqua); }
+#buttons .row .btn:focus-visible { outline:2px solid var(--aqua); outline-offset:2px; }
+@media (hover:hover) and (pointer:fine) {
+  #buttons .row .btn:hover { background:#234561; border-color:var(--accent); color:white; }
+}
+#buttons .row .btn:is(:active,.pressed) { background:#2a4e65; color:white; transform:translateY(1px); }
 #buttons .row.speed { margin-top: 0; gap: 6px; }
 /* The multiplier behind the slider is also the button back to 1×. */
 #speedValue { width: 58px; flex: none; text-align: center; white-space: nowrap; padding: 0; font: inherit; font-size: 14px; color: var(--aqua); }
@@ -247,7 +293,10 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 .sound-icon:focus-visible { outline: 2px solid var(--aqua); }
 #bSound { margin-left: 4px; }
 #buttons input.volume[type=range] { flex: 1 1 0; max-width: none; }
-#speedSlider { flex: 2 1 0; }
+#speedSlider { flex: 2 1 0; margin-right: 4px; }
+#speedSlider:focus { outline: none; }
+#speedSlider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 6px 2px #70e1de99; }
+#speedSlider:focus-visible::-moz-range-thumb { box-shadow: 0 0 6px 2px #70e1de99; }
 /* Pause/play and the multiplier as buttons without a frame, like the sound bars. */
 .icon-btn { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--aqua); cursor: pointer; transition: background .3s ease, color .3s ease; }
@@ -259,7 +308,6 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .icon-btn.pause.play:hover { color: white; } }
 .icon-btn.pause.play::before { width: 0; height: 0; background: none; border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent currentColor; margin-left: 3px; }
 #thesesNav { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; }
-#thesesNav .btn { width: 112px; height: 36px; flex: none; }
 #dots { display: flex; }
 #dots button { border: none; background: transparent; width: 27px; padding: 0; height: 32px; position: relative; cursor: pointer; }
 #dots button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; transform: translate(-50%,-50%); border-radius: 50%; background: var(--gray); }
@@ -281,7 +329,8 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #mindPanel header span, #clockNote, #mindSub { display: none; }
   #right { width: 370px; }
   .bar { width: 170px; } .bar input { width: 186px; }
-  #buttons .btn { font-size: 13px; padding: 0 4px; }
+  #buttons .row:not(.speed) .btn { font-size: 13px; padding: 0 2px; }
+  #buttons .destinations .symbol::before { display:none; }
 }
 @container (width < 940px) or (height < 500px) {
   /* The list of realities and the right column swap places with a crossfade. */
@@ -302,6 +351,16 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 @container (width < 940px) {
   #right { right: 0; left: 0; margin-inline: auto; }
 }
+@container (width < 400px) {
+  #buttons .symbol::before { display:none; }
+  #buttons .settings :is(#bFontMinus,#bFontPlus) { font-size:0; flex:.65; }
+  #buttons .settings :is(#bFontMinus,#bFontPlus)::before { display:inline-block; font-size:18px; margin:0; vertical-align:middle; }
+  #buttons .row.destinations .btn { padding:0 1px; }
+  #buttons #hideUi { flex:1.12; }
+}
+@container (width < 365px) {
+  #buttons .row.destinations .btn { font-size:12px; }
+}
 @container (height < 560px) {
   #mindPanel { display: none; }
   #side { max-height: 100cqh; }
@@ -312,13 +371,11 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #chapterCount { font-size: 13px; white-space: normal; }
   .round-nav { gap: 6px; }
   .round { width: 36px; height: 36px; }
-  #thesesNav { width: 96%; gap: 6px; justify-content: center; bottom: 15px; flex-wrap: wrap; }
-  #thesesNav .btn { font-size: 13px; width: 90px; padding: 0; }
-  #dots { flex: 1 0 100%; order: -1; justify-content: center; }
-  #dots button { flex: 1; max-width: 30px; }
+  #thesesNav { width: 96%; gap: 6px; justify-content: center; bottom: 15px; }
+  #dots { flex: 1; min-width: 0; justify-content: center; }
+  #dots button { flex: 1; min-width: 0; max-width: 30px; }
   #thesisProgress { transform: translateX(-50%); bottom: 6px; }
 }
 @media (max-height: 570px) {
-  #thesesNav .btn { height: 29px; }
   #dots button { height: 23px; }
 }

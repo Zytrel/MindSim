@@ -10,6 +10,31 @@ partial class View
     float skyTime, echoAge, spin, inclination = .43f;
     float memoryFade, guideFade;   // Afterglow and its info window fade in and out softly (0.6 s and 0.45 s)
     int starIndex, momentIndex;
+    bool playingMemories;
+    float memoryElapsed;
+
+    // Reading the timeline and rotating the sky have independent pause controls.
+    void AdvanceMemories(float dt)
+    {
+        if (!playingMemories || !inMemory || guideOpen || guideFade > 0 || scrubbing || Tracks.Count == 0) return;
+        var life = Tracks[starIndex];
+        memoryElapsed += dt;
+        float duration = Math.Clamp(life.Events[momentIndex].Text.ToString().Length * .068f, 4.8f, 9);
+        if (memoryElapsed < duration) return;
+        if (momentIndex + 1 < life.Events.Count)
+        {
+            momentIndex++;
+            Recall();
+        }
+        if (momentIndex == life.Events.Count - 1) playingMemories = false;
+    }
+
+    void SeekMemory(int index)
+    {
+        playingMemories = false;
+        momentIndex = index;
+        Recall();
+    }
     List<MemoryStar> Tracks => mind.Archive;
     readonly Vector2[] starPoints = new Vector2[24];
     readonly Color[] starTints = new Color[24];
@@ -34,19 +59,18 @@ partial class View
     void SelectStar(int index)
     {
         starIndex = (index + Tracks.Count) % Tracks.Count;
-        momentIndex = Tracks[starIndex].Peak;
-        Recall();
+        SeekMemory(Tracks[starIndex].Peak);
     }
 
     void Recall()
     {
-        echoAge = 0;
+        memoryElapsed = echoAge = 0;
         float pan = starPoints[starIndex] == Vector2.Zero ? 0 : starPoints[starIndex].X / LogicalWidth - .5f;
-        ReadOnlySpan<float> notes = [1, 1.125f, 1.25f, 1.5f, 1.6667f];
-        audio.Play(Sfx.Echo, .83f, pan, notes[(starIndex + momentIndex) % notes.Length]);
+        var life = Tracks[starIndex];
+        audio.Play(Sfx.Echo, .56f + .27f*(float)life.Events[momentIndex].Strength, pan, StepOf(life.Hue));
     }
 
-    void CloseMemory() { inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
+    void CloseMemory() { playingMemories = false; inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
 
     void MemoryInput()
     {
@@ -72,6 +96,7 @@ partial class View
         }
         if (scrubbing)
         {
+            playingMemories = false;
             int end = Tracks[starIndex].Events.Count-1;
             momentIndex = (int)Round(Math.Clamp((Mouse.X-x)/TrackWidth, 0, 1)*end);
         }
@@ -176,7 +201,7 @@ partial class View
         {
             L("Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.", "Here you see up to 24 recently completed realities from this session."),
             L("Wähle einen Stern oder wechsle mit den Pfeilknöpfen die Realität. Ziehe am Himmel, um ihn zu drehen.", "Choose a star or use the arrow buttons to change realities. Drag the sky to turn it."),
-            L("Ziehe über die Spur, um Erlebnisse zu lesen. Hohe Striche stehen für tiefe Eindrücke. Gold markiert den stärksten.", "Slide along the track to read each memory. Taller marks show stronger impressions. Gold marks the strongest."),
+            L("Ziehe über die Spur oder starte unten die Wiedergabe. Hohe Striche stehen für tiefe Eindrücke. Der goldene Stern führt zum prägendsten Moment.", "Drag along the track or press play below it. Taller marks show stronger impressions. The gold star takes you to the strongest memory."),
         };
         var lines = paragraphs.Select(p => Wrap(p, 16, inner)).ToList();
         float ph = 30 + 54 + lines.Sum(l => l.Count * 25.6f + 10) + 13 + 40 + 30;
@@ -238,7 +263,11 @@ partial class View
             }
         }
         EndAdditive();
-        if (Tracks.Count > 0) DrawMemoryThread(center);
+        if (Tracks.Count > 0)
+        {
+            DrawMemoryThread(center);
+            DrawRecollection(center,unit);
+        }
         float pulse = Tracks.Count > 0 ? .45f*Exp(-Pow((echoAge-1.68f)*2.65f,2)) : 0;
         SceneMind(center,unit*.91f,1,.17f+pulse,t);
 
@@ -262,6 +291,40 @@ partial class View
         {
             pointerHand=true;
             Centered(Tracks[hover].Life.LifePath,Math.Clamp(starPoints[hover].X,135,w-135),starPoints[hover].Y-48,15,Ivory);
+        }
+    }
+
+    // The same shape as the living gesture, now sketched in loose stardust.
+    void DrawRecollection(Vector2 center, float unit)
+    {
+        float age = stillSky || scrubbing ? 1 : echoAge;
+        if (age >= 4.8f) return;
+        var life = Tracks[starIndex];
+        var e = life.Events[momentIndex];
+        var shape = Picture(life.Alien,e);
+        var star = starPoints[starIndex];
+        float scale = Math.Clamp(unit*.078f,2.1f,4.4f);
+        float side = star.Y < center.Y ? -1 : 1;
+        var origin = new Vector2(star.X,star.Y + side*(25+10*scale));
+        if (origin.Y < 112+9*scale || origin.Y > LogicalHeight-215-9*scale)
+            origin = star + new Vector2((star.X < center.X ? 1 : -1)*(26+11*scale),0);
+        float rise = Smooth(Min(1,age/.78f)), fade = Smooth(Math.Clamp((age-2.6f)/2.2f,0,1));
+        var color = Mix(starTints[starIndex],Ivory,.47f);
+        int k = 0;
+        foreach (var path in shape.Paths)
+        {
+            Vector2 previous = default;
+            for (int j=0;j<path.Length;j+=2,k++)
+            {
+                var point = origin + scale*new Vector2(path[j],-path[j+1]);
+                var dust = new Vector2(Cos(k*2.4f),Sin(k*2.4f)) * scale * (3+9*Hash(k,7));
+                var p = Vector2.Lerp(star,point,rise) + dust*(rise*(1-rise)+fade);
+                float alpha = rise*(1-fade);
+                if (j>0) Line(previous,p,1,Alpha(color,.57f*alpha*(1-fade)));
+                Dot(p,1.35f,Alpha(color,alpha));
+                Glow(p,6,color,.45f*alpha);
+                previous=p;
+            }
         }
     }
 
@@ -327,10 +390,50 @@ partial class View
         Dot(new(X(momentIndex),y),4,Ivory);
         Ring(new(X(momentIndex),y),8,1,Ivory);
         string cycle=L($"Zyklus {e.Time} von {life.Life.SubjectiveTime}",$"Cycle {e.Time} of {life.Life.SubjectiveTime}");
-        Centered(cycle,mid-100,y+29,15,Gray);
-        if(Button(mid+2,y+24,197,30,L("Prägendster Moment","Strongest memory"),momentIndex==life.Peak))
+        Centered(cycle,mid-151,y+32,15,Gray);
+        DrawTransport(mid-62,y+25,life);
+    }
+
+    void DrawTransport(float x,float y,MemoryStar life)
+    {
+        const float h=38, cell=42, peakWidth=184;
+        var bar=new Rectangle(x,y,cell*3+peakWidth+10,h);
+        Raylib.DrawRectangleRounded(bar,1,12,FadedUi(new Color(10,21,40,222)));
+        Raylib.DrawRectangleRoundedLinesEx(bar,1,12,1,FadedUi(new Color(135,180,212,105)));
+
+        bool Key(int slot,Glyph icon,string hint,bool current=false)
         {
-            momentIndex=life.Peak; Recall();
+            float left=x+5+cell*slot, width=slot==3 ? peakWidth : cell;
+            var area=new Rectangle(left,y,width,h);
+            uiAreasNew.Add(area);
+            bool over=Raylib.CheckCollisionPointRec(Mouse,area);
+            if(over) pointerHand=true;
+            float hover=Hover(("transport",slot),over);
+            float cx=left+width/2, cy=y+h/2;
+            var tint=slot==3 ? Mix(Gold,Color.White,.78f*hover) : slot==1 ? Aqua : Mix(Ivory,Aqua,hover);
+            if(slot==1)
+                Raylib.DrawCircleV(new(cx,cy),15,FadedUi(Mix(Aqua,Ivory,hover*.55f)));
+            else if (current)
+                Raylib.DrawRectangleRounded(new Rectangle(left+2,y+4,width-4,h-8),1,10,
+                    FadedUi(Alpha(tint,.13f)));
+            float titleWidth=slot==3 ? TextWidth(hint,14)+6 : 0;
+            DrawGlyph(new(cx-titleWidth/2,cy),.78f,icon,FadedUi(slot==1 ? Ink : tint));
+            if(slot==3) Text(hint,cx-titleWidth/2+13,cy-9,14,tint);
+            else if(hover>0) Hint(cx,y,hint,hover);
+            if(!Clicked(area)) return false;
+            audio.Play(Sfx.Click);
+            return true;
         }
+
+        int last=life.Events.Count-1;
+        if(Key(0,Glyph.First,L("Erster Moment","First memory"))) SeekMemory(0);
+        if(Key(1,playingMemories ? Glyph.Pause : Glyph.Play,
+            playingMemories ? L("Wiedergabe pausieren","Pause memories") : L("Erinnerungen abspielen","Play memories")))
+        {
+            if(!playingMemories && momentIndex==last) SeekMemory(0);
+            playingMemories=last>0 && !playingMemories;
+        }
+        if(Key(2,Glyph.Last,L("Letzter Moment","Last memory"))) SeekMemory(last);
+        if(Key(3,Glyph.Peak,L("Prägendster Moment","Strongest memory"),momentIndex==life.Peak)) SeekMemory(life.Peak);
     }
 }

@@ -1,13 +1,25 @@
 import motifs from '../dreams.json' with { type: 'json' };
 import { THREE, clamp, smooth } from './gfx.js';
 import { State } from './model.js';
+import { cryptic } from './lang.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-function picture(reality, event) {
-  if (reality.alien) return motifs.alien;
-  const text = event.text.en.toLowerCase();
-  return Object.values(motifs).find(m => m.words.some(word => text.includes(word))) ?? (event.good ? motifs.bloom : motifs.moon);
+// Use the same language-independent source in both renderers. More specific
+// phrases win, e.g. "love letter" before "letter". The echo is not the event.
+const cues = Object.values(motifs).flatMap(shape => [
+  ...shape.words, ...(shape.glyphs ?? []).map(cryptic)
+].map(word => ({ token: ' ' + word + ' ', shape }))).sort((a, b) => b.token.length - a.token.length);
+const pictures = new Map();
+
+export function picture(reality, event) {
+  const text = event.text.en;
+  if (!pictures.has(text)) {
+    const outcome = reality.alien ? text : text.split(' (', 1)[0].toLowerCase();
+    const line = ' ' + outcome + ' ';
+    pictures.set(text, cues.find(cue => line.includes(cue.token))?.shape);
+  }
+  return pictures.get(text) ?? (reality.alien ? motifs.alien : event.good ? motifs.bloom : motifs.moon);
 }
 
 // One short gesture for a strong new event, even when several arrive in a single frame.

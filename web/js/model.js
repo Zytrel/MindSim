@@ -27,6 +27,18 @@ const GOOD_EVENTS = [
   'Eine unerwartete Gelegenheit taucht auf~An unexpected opportunity turns up',
   'Jemand meldet sich, an den man gerade gedacht hat~Someone you were just thinking of gets in touch',
   'Eine Tür geht auf, an die man nicht geklopft hat~A door opens that you never knocked on',
+  'Ein Fremder hält den letzten Bus auf~A stranger holds the last bus',
+  'Im alten Mantel steckt noch Geld~There is still money in an old coat',
+  'Jemand hat den verlorenen Schlüssel abgegeben~Someone has handed in the missing key',
+  'Ein Brief kommt mit Jahren Verspätung an~A letter arrives years late',
+  'Die ganze Straße riecht nach frischem Brot~The whole street smells of fresh bread',
+  'Im Wartezimmer beginnt eine Freundschaft~A friendship begins in a waiting room',
+  'Jemand hebt das letzte Stück Kuchen auf~Someone saves the last slice of cake',
+  'Zwei fangen gleichzeitig an, sich zu entschuldigen~Two people start apologising at the same time',
+  'Ein schiefer Ton bringt den ganzen Chor zum Lachen~One wrong note makes the whole choir laugh',
+  'In einer Mauerritze blüht eine Sonnenblume~A sunflower blooms in a crack in the wall',
+  'Jemand erinnert sich an ein kleines Versprechen~Someone remembers a small promise',
+  'Ein Umweg führt zu einer Wiese voller Glühwürmchen~A detour leads to a meadow full of fireflies',
 ].map(pair);
 
 const BAD_EVENTS = [
@@ -35,6 +47,18 @@ const BAD_EVENTS = [
   'Ein Termin platzt ohne Vorwarnung~An appointment falls through without warning',
   'Etwas geht verloren, das eben noch da war~Something gets lost that was there a moment ago',
   'Ein Streit entsteht aus dem Nichts~An argument arises out of nowhere',
+  'Der letzte Zug fährt vor der Nase weg~The last train pulls away a second too soon',
+  'Ein Foto verblasst ausgerechnet an den Gesichtern~The faces are the first to fade in a photo',
+  'Der Schlüssel bricht im Schloss ab~The key snaps in the lock',
+  'Die Lieblingstasse zerspringt beim Abwasch~A favourite mug shatters in the sink',
+  'Der Regen wäscht die Kreidezeichnung fort~Rain washes away a chalk drawing',
+  'Ein vertrauter Laden ist über Nacht verschwunden~A familiar shop is gone overnight',
+  'Ein Scherz trifft einen wunden Punkt~A joke touches a nerve',
+  'Ein Geheimnis wird vor allen ausgeplaudert~A secret is blurted out in public',
+  'Mitten in der Nacht tropft es von der Decke~Water drips from the ceiling in the dead of night',
+  'Der Sturm fällt den alten Baum im Hof~A storm brings down the old tree in the yard',
+  'Eine Nachricht geht an die falsche Person~A message goes to the wrong person',
+  'Die Bühne bleibt leer, das Konzert fällt aus~The stage stays empty as the concert is called off',
 ].map(pair);
 
 export const config = { abortChance: 0.001 };
@@ -139,8 +163,9 @@ export class Reality {
     const chanceGood = clamp(0.5 + this.mindset * p.mindsetCoupling + (rnd() - 0.5) * p.noise, 0, 1);
     const good = rnd() < chanceGood;
     const strength = 0.2 + rnd() * 0.8;
+    const general = good ? GOOD_EVENTS : BAD_EVENTS;
     let text = (this.hasPhases ? this.course.eventText(this.phase, this.ending, good, rnd) : null)
-      ?? (good ? GOOD_EVENTS : BAD_EVENTS)[randInt(0, 5)];
+      ?? general[randInt(0, general.length)];
 
     // A premonition (perhaps via the quantum channel of another reality) comes true.
     if (this.premonition && this.premonition.good === good) {
@@ -177,7 +202,17 @@ export class Reality {
 
 /** "My waking reality is only a simulation of a larger whole": the mind (der Geist). */
 export const ECHOES = [
-  { thought: txt('Ich brauche eine Säge', 'I need a saw'), outcome: txt('Das Fahrrad ist mit einem fremden Schloss abgeschlossen', 'The bike is locked with a stranger\'s lock'), good: false },
+  { thought: txt('Ich stelle noch eine Tasse hin', 'I’ll set out another cup'), outcome: txt('Ein alter Freund steht vor der Tür', 'An old friend is at the door'), good: true },
+  { thought: txt('Woher kenne ich diese Melodie?', 'How do I know this tune?'), outcome: txt('Die Spieluhr aus der Kindheit taucht wieder auf', 'A childhood music box turns up'), good: true },
+  { thought: txt('Heute bleibe ich länger wach', 'I’ll stay up late tonight'), outcome: txt('Polarlichter über den Dächern', 'Northern lights dance above the rooftops'), good: true },
+  { thought: txt('Ich sollte das Buch noch einmal aufschlagen', 'I should open that book again'), outcome: txt('Zwischen den Seiten liegt ein Liebesbrief', 'A love letter lies between the pages'), good: true },
+  { thought: txt('Ich muss zur alten Brücke', 'I need to go to the old bridge'), outcome: txt('Dort wartet jemand mit zwei Angelruten', 'Someone is waiting there with two fishing rods'), good: true },
+  { thought: txt('Wo sind die Kerzen?', 'Where are the candles?'), outcome: txt('Im ganzen Viertel fällt der Strom aus', 'The whole neighbourhood loses power'), good: false },
+  { thought: txt('Heute lieber die Treppe', 'I’ll take the stairs today'), outcome: txt('Der Aufzug bleibt zwischen zwei Etagen stecken', 'The lift gets stuck between floors'), good: false },
+  { thought: txt('Habe ich das Fenster zugemacht?', 'Did I close the window?'), outcome: txt('Ein Windstoß fegt alle Noten vom Klavier', 'A gust sweeps the sheet music off the piano'), good: false },
+  { thought: txt('Ich sollte mir die Nummer aufschreiben', 'I should write that number down'), outcome: txt('Das Handy landet im Wasser', 'The phone falls into the water'), good: false },
+  { thought: txt('Es ist so still im Garten', 'The garden is so quiet'), outcome: txt('Das Nest liegt unter dem Apfelbaum', 'The nest lies beneath the apple tree'), good: false },
+  { thought: txt('Ich sollte den Koffer markieren', 'I should mark my suitcase'), outcome: txt('Ein Fremder nimmt den falschen Koffer mit', 'A stranger walks off with the wrong suitcase'), good: false },
   { thought: txt('Ich sollte mal wieder an ihn denken', 'I should think of him again'), outcome: txt('Ein alter Freund meldet sich nach Jahren spontan', 'An old friend gets in touch out of the blue after years'), good: true },
   { thought: txt('Heute nimm lieber einen Schirm mit', 'Better take an umbrella today'), outcome: txt('Ein Wolkenbruch aus heiterem Himmel', 'A cloudburst out of a clear sky'), good: false },
   { thought: txt('Heute wird etwas gut', 'Something good will happen today'), outcome: txt('Es läuft einfach alles', 'Everything just works out'), good: true },
@@ -248,7 +283,7 @@ export class Mind {
         this.results.push(life);
         // Keep only the most recent complete tracks, without retaining any live realities.
         if (i.moments.length) {
-          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak });
+          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien });
           if (this.archive.length > 24) this.archive.pop();
         }
         this.onCompleted?.(i);
