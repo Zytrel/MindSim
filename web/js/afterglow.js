@@ -128,20 +128,26 @@ function note(){
  audio.play(Sfx.Echo,.56+.27*life.events[eventIndex].strength,clamp(nodes[selected].p.x/17,-.55,.55),pitch);
 }
 // Sky motion and timeline playback are independent.
-let playing=false, elapsed=0;
-function playMemories(on){
+let playing=false, elapsed=0, playbackStory=null;
+function playMemories(on,parts=null){
  playing=on;
- const key=$('playMemories'), label=playing?L('Wiedergabe pausieren','Pause memories'):L('Erinnerungen abspielen','Play memories');
+ playbackStory=parts; // Retain the list only for an explicit pause of the story.
+ const timeline=on && !parts;
+ const key=$('playMemories'), label=timeline?L('Wiedergabe pausieren','Pause memories'):L('Erinnerungen abspielen','Play memories');
  key.title=label;key.setAttribute('aria-label',label);
- key.querySelector('path').setAttribute('d',playing?'M7 5h3v14H7zM14 5h3v14h-3z':'M7 5L18 12 7 19Z');
+ key.querySelector('path').setAttribute('d',timeline?'M7 5h3v14H7zM14 5h3v14h-3z':'M7 5L18 12 7 19Z');
+ syncStoryButton();
 }
 function advance(dt){
  if(!playing || $('guide').open || document.hidden)return;
  elapsed+=dt;
  if(elapsed<clamp(str(archive[selected].events[eventIndex].text).length*.068,4.8,9))return;
- const end=archive[selected].events.length-1;
- if(eventIndex<end)moment(eventIndex+1);
- if(eventIndex===end)playMemories(false);
+ const last=playbackStory ? playbackStory.at(-1) : archive[selected].events.length-1;
+ if(eventIndex<last){
+   const next=playbackStory ? playbackStory[playbackStory.indexOf(eventIndex)+1] : eventIndex+1;
+   moment(next);
+ }
+ if(eventIndex===last)playMemories(false);
 }
 // The incoming selection is interactive immediately. Only the outgoing
 // caption and ticks are copied, never controls or their event handlers.
@@ -158,6 +164,7 @@ function fadeAway(id,el,ms,moveRun){
   const copy=el.cloneNode(!moveRun);
   if(moveRun)copy.append(...el.childNodes);
   copy.removeAttribute('id');copy.removeAttribute('aria-live');copy.setAttribute('aria-hidden','true');
+  copy.inert=true;
   copy.classList.add('past-'+id);
   Object.assign(copy.style,{position:'absolute',margin:'0',left:el.offsetLeft+'px',top:el.offsetTop+'px',
     width:el.offsetWidth+'px',height:el.offsetHeight+'px',pointerEvents:'none'});
@@ -176,7 +183,7 @@ function beginChange(star,j){
     mix=0;
   }
   if(previous.star===star && previous.index===j){previous=null;mix=1}
-  const keys=changing?['who','words','ticks','mark','cycle']:['words','cycle'];
+  const keys=changing?['who','words','ticks','stories','mark','cycle']:['words','cycle'];
   for(const id of keys)fadeAway(id,$(id),id==='words'?QUOTE_FADE:duration*1000,id==='words');
   return ()=>{
     for(const id of keys){
@@ -274,6 +281,70 @@ function glideMark(dt){
   $('mark').style.left=100*markAt+'%';
 }
 
+// Each fulfilled part points to the preceding one on this track.
+const storyArcs=[];
+let hoveredStory=null;
+function buildStories(events){
+  const layer=$('stories');
+  layer.replaceChildren();
+  storyArcs.length=0;
+  events.forEach(({storyStart:start},end)=>{
+    if(!(start>=0 && start<end))return;
+    const arc=document.createElement('button'), step=100/(events.length-1);
+    const width=(end-start)*step;
+    arc.className='story';
+    arc.type='button';
+    // Half a tick of extra room on either side keeps adjacent targets separate.
+    arc.style.setProperty('--pad','max(-5px,'+(-step/2)+'cqw)');
+    arc.style.left=start*step+'%';
+    arc.style.width=width+'%';
+    arc.style.height='clamp(3px,'+width*.22+'cqw,8px)';
+    arc.innerHTML='<span class="hit"></span><svg aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M0 10 Q50 -10 100 10" vector-effect="non-scaling-stroke"/></svg>';
+    const previous=storyArcs.at(-1);
+    const joined=previous?.end===start;
+    const parts=joined ? previous.parts : [start];
+    if(joined){
+      previous.arc.classList.add('continues');
+      arc.classList.add('joined');
+    }
+    parts.push(end);
+    const target=()=>eventIndex===start ? end : start;
+    let down=null;
+    arc.onpointerenter=e=>{
+      if(e.pointerType!=='mouse')return;
+      hoveredStory=arc;
+      showPreview(target());
+    };
+    arc.onpointerleave=e=>{if(e.pointerType==='mouse'){down=null;hidePreview()}};
+    arc.onpointercancel=()=>{down=null;hidePreview()};
+    arc.onpointerdown=e=>{
+      if(e.button!==0)return;
+      playMemories(false);
+      down={x:e.clientX,y:e.clientY};
+    };
+    arc.onpointermove=arc.onpointerup=e=>{
+      if(down && Math.hypot(e.clientX-down.x,e.clientY-down.y)>=6)down=null;
+    };
+    arc.onclick=e=>{
+      if(e.detail && !down)return;
+      down=null;
+      playMemories(false);
+      moment(target());
+    };
+    layer.append(arc);
+    storyArcs.push({start,end,arc,target,parts});
+  });
+}
+function lightStories(){
+  const hovered=hoveredStory && storyArcs.find(p=>p.arc===hoveredStory);
+  for(const {start,end,arc,parts} of storyArcs){
+    const lit=hovered?.parts===parts ? arc===hoveredStory
+      : eventIndex===start||eventIndex===end||previewIndex===start||previewIndex===end;
+    arc.classList.toggle('lit',lit);
+    arc.classList.toggle('related',!lit && (parts.includes(eventIndex)||parts.includes(previewIndex)));
+  }
+}
+
 function moment(j,animate=true,switching=false){
  clearTimeout(restTimer);restTimer=0;
  const finish=switching?null:beginChange(selected,j);
@@ -288,7 +359,22 @@ function moment(j,animate=true,switching=false){
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
  const echo=links.some(l=>connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
-  $('seek').value=j;$('seek').setAttribute('aria-valuetext',L('Zyklus ','Cycle ')+event.time+' · '+text+echo);
+ lightStories();
+ syncStoryButton();
+ let story='';
+ for(const {arc,target,parts} of storyArcs){
+   const dest=target();
+   const partLabel=i=>L('Teil ','Part ')+(parts.indexOf(i)+1)+L(' von ',' of ')+parts.length;
+   arc.setAttribute('aria-label',partLabel(dest)+L(', Zyklus ',', cycle ')+life.events[dest].time);
+   if(arc===hoveredStory)showPreview(dest);
+   if(!story && parts.includes(j)){
+     const i=parts.indexOf(j);
+     story=' · '+partLabel(j);
+     if(i>0)story+=L(' · Zurück zu Zyklus ',' · Back to cycle ')+life.events[parts[i-1]].time;
+     if(i+1<parts.length)story+=L(' · Weiter zu Zyklus ',' · Next in cycle ')+life.events[parts[i+1]].time;
+   }
+ }
+ $('seek').value=j;$('seek').setAttribute('aria-valuetext',L('Zyklus ','Cycle ')+event.time+' · '+text+echo+story);
  markGoal=j/Math.max(1,life.events.length-1);
  if(switching||opening||reduced){markAt=markGoal;markVelocity=0;glideMark(0)}
  for(const [k,tick] of Array.from($('ticks').children).entries())tick.classList.toggle('now',k===j);
@@ -318,6 +404,7 @@ function choose(index,at=null){
   if(links.some(l=>connects(l,selected,j)))tick.classList.add('echo');
   $('ticks').append(tick);
  });
+ buildStories(life.events);
  // The cycle counter keeps the width of its longest value, so the buttons beside it stand still.
  const cycle=$('cycle');cycle.style.minWidth='';
  cycle.textContent=L('Zyklus ','Cycle ')+life.subjectiveTime+L(' von ',' of ')+life.subjectiveTime;
@@ -337,6 +424,7 @@ function setPreview(j){
   const ticks=$('ticks').children;
   ticks[previewIndex]?.classList.remove('lit');
   previewIndex=j;
+  lightStories();
   if(ticks[j]?.classList.contains('echo'))ticks[j].classList.add('lit');
   for(const n of nodes)n.btn.classList.remove('echo-preview');
   if(j>=0)for(const l of links){
@@ -344,6 +432,7 @@ function setPreview(j){
   }
 }
 function hidePreview(){
+  hoveredStory=null;
   footer.classList.remove('preview');
   if(reduced)constellation.visible=false;
   setPreview(-1);
@@ -355,8 +444,11 @@ function previewAt(e){
   const life=archive[selected];
   if(!life)return;
   const rect=$('track').getBoundingClientRect(), end=life.events.length-1;
-  const j=Math.round(clamp((e.clientX-rect.left)/rect.width,0,1)*end);
+  showPreview(Math.round(clamp((e.clientX-rect.left)/rect.width,0,1)*end));
+}
+function showPreview(j){
   if(j===previewIndex)return;
+  const life=archive[selected],end=life.events.length-1;
   setPreview(j);
   constellation.target(picture(life,life.events[j]),j/Math.max(1,end),css(blend(nodes[selected].color,white,.43)));
   footer.classList.add('preview');
@@ -393,10 +485,38 @@ seek.oninput=()=>{
   clearTimeout(restTimer);restTimer=setTimeout(settleSeek,REST);
 };
 seek.onchange=()=>{settleSeek();age=0;note()};
+function selectedStory(){
+ return storyArcs.find(p=>p.start===eventIndex || p.end===eventIndex)?.parts;
+}
+function syncStoryButton(){
+ const key=$('playStory'),parts=selectedStory();
+ key.disabled=!parts;
+ if(!parts)return;
+ const active=playing && !!playbackStory;
+ const label=active ? L('Geschichte pausieren','Pause story')
+   : playbackStory ? L('Geschichte fortsetzen','Resume story') : L('Geschichte abspielen','Play story');
+ key.title=label;
+ key.setAttribute('aria-label',label+' · '+L('Teil ','Part ')+(parts.indexOf(eventIndex)+1)+L(' von ',' of ')+parts.length);
+ key.classList.toggle('running',active);
+ key.querySelector('path').setAttribute('d',active?'M7 5h3v14H7zM14 5h3v14h-3z':'M7 5L18 12 7 19Z');
+ const dots=key.querySelector('span');
+ if(dots.childElementCount!==parts.length)
+   dots.replaceChildren(...parts.map(()=>document.createElement('i')));
+ parts.forEach((j,i)=>dots.children[i].classList.toggle('current',j===eventIndex));
+}
+$('playStory').onclick=()=>{
+ const parts=selectedStory();
+ if(!parts)return;
+ if(playbackStory===parts){playMemories(!playing,parts);return}
+ moment(parts[0]);
+ playMemories(true,parts);
+};
 $('playMemories').onclick=()=>{
  const life=archive[selected];if(!life)return;
- if(!playing && eventIndex===life.events.length-1)moment(0);
- playMemories(!playing && life.events.length>1);
+ const start=(!playing || !!playbackStory) && life.events.length>1;
+ if(playbackStory)elapsed=0;
+ if(start && eventIndex===life.events.length-1)moment(0);
+ playMemories(start);
 };
 for(const id of ['first','last','strongest'])$(id).onclick=()=>{
  const life=archive[selected];if(!life)return;
@@ -456,8 +576,8 @@ function labels(){
  const guide=$('guide'),p=guide.querySelectorAll('p');
  guide.querySelector('h2').textContent=L('Was bleibt?','What remains?');
  p[0].textContent=L('Die letzten 24 abgeschlossenen Leben erscheinen als Sterne. Eine goldene Umlaufbahn kennzeichnet deine eigenen. Ziehe am Himmel, um ihn zu drehen.','Stars show up to 24 completed lives. A gold orbit marks each of yours. Drag the sky to turn it.');
- p[1].textContent=L('Wähle einen Stern und ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten.','Choose a star and drag along its track or press play. Brighter marks show stronger moments. Gold marks the strongest.');
- p[2].textContent=L('Türkise Bögen verbinden den Stern mit anderen Leben. Der Bogen zum aktuellen Moment leuchtet auf. Tippe auf einen Bogen, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen.','Teal arcs link the star to other lives. The current moment’s arc lights up. Tap an arc to follow it. The network button shows all connections.');
+ p[1].textContent=L('Ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten. Lila Bögen verbinden die Teile einer Geschichte. Tippe auf einen Bogen zum Springen oder auf die lila Play-Taste für die ganze Geschichte.','Drag along the track or press play. Brighter marks show stronger moments. Gold marks the strongest. Lilac arcs link parts of a story. Tap an arc to jump between parts or the lilac play button to watch the whole story.');
+ p[2].textContent=L('Türkise Bögen führen zu anderen Leben. Der aktuelle Bogen leuchtet auf. Tippe darauf, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen oder nur die des gewählten Sterns.','Teal arcs lead to other lives. The current arc lights up. Tap it to follow it. The network button shows all connections or just those of the selected star.');
  guide.querySelector('button').textContent=L('Zurück zu den Sternen','Back to the stars');
 }
 function updatePause(){
@@ -467,7 +587,9 @@ function updatePause(){
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
 const links=[],teal=[.45,.89,.87],steps=40;
-let allEchoes=false,networkFade=0,arcs=null;
+const networkKey='mindsim-afterglow-network';
+let allEchoes=true,networkFade=0,arcs=null;
+try { allEchoes=localStorage.getItem(networkKey)!=='false'; } catch { /* Storage may be blocked. */ }
 function setNetwork(on){
  allEchoes=on;
  const button=$('network');
@@ -475,7 +597,10 @@ function setNetwork(on){
  button.setAttribute('aria-label',L('Alle Verbindungen','All connections'));
  button.title=on?L('Nur Verbindungen der Auswahl','Selected reality’s connections only'):L('Alle Verbindungen anzeigen','Show all connections');
 }
-$('network').onclick=()=>setNetwork(!allEchoes);
+$('network').onclick=()=>{
+  setNetwork(!allEchoes);
+  try { localStorage.setItem(networkKey,String(allEchoes)); } catch { /* Keep the in-session choice. */ }
+};
 const memoryLight=strength=>.36+.51*smooth(clamp((strength-.2)/.8,0,1));
 function indexEchoes(){
  links.length=0;
@@ -712,7 +837,7 @@ return {
  get open(){return dialog.open},
  show(){
    archive=view.mind.archive;
-   setNetwork(false);networkFade=0;
+   setNetwork(allEchoes);networkFade=Number(allEchoes);
    indexEchoes();
    for(const node of nodes){world.remove(node.glow);node.glow.material.dispose();}
    $('stars').replaceChildren();

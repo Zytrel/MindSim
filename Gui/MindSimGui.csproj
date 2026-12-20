@@ -18,6 +18,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../web/atmosphere.glsl" LogicalName="atmosphere.glsl" />
     <EmbeddedResource Include="../web/controls.json" LogicalName="controls.json" />
+    <EmbeddedResource Include="../web/stories.json" LogicalName="stories.json" />
     <EmbeddedResource Include="../web/dreams.json" LogicalName="dreams.json" />
     <EmbeddedResource Include="../web/chapters.json" LogicalName="chapters.json" />
     <EmbeddedResource Include="../web/soundbank.json" LogicalName="soundbank.json" />

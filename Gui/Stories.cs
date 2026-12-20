@@ -1,0 +1,90 @@
+using System.Text.Json;
+
+namespace MindSim;
+
+// Shared with web/js/stories.js. The catalogue is immutable. Only the order belongs to a Mind.
+sealed class Stories
+{
+    internal sealed record Scene(Txt Text, Scene? Later);
+    static readonly Dictionary<string,Scene[]> scenes = new();
+    public static readonly Premonition[] Echoes;
+    static readonly string[] phases = { "Baby", "Child", "Youth", "Adult", "Later" };
+
+    static Stories()
+    {
+        using var stream = typeof(Stories).Assembly.GetManifestResourceStream("stories.json")!;
+        using var data = JsonDocument.Parse(stream);
+        var echoes = new List<Premonition>();
+        foreach (var group in data.RootElement.EnumerateObject())
+        {
+            // Rows: motif, German, English. Further triples continue the same story.
+            // Alien captions use the same encoded script in both languages.
+            var entries = new List<Scene>();
+            foreach (var row in group.Value.EnumerateArray())
+            {
+                string Field(int n) => row[n].GetString()!;
+                Txt Caption(int start, int motif) => (group.Name.StartsWith("Alien", StringComparison.Ordinal)
+                    ? Cryptic.Txt(Field(start)) : new Txt(Field(start), Field(start+1))) with { Motif = Field(motif) };
+                if (group.Name.StartsWith("Echo", StringComparison.Ordinal))
+                    echoes.Add(new(new(Field(1),Field(2)), Caption(3,0), group.Name.EndsWith('+')));
+                else
+                {
+                    Scene? later=null;
+                    for (int i=row.GetArrayLength()-3; i>=3; i-=3)
+                        later=new Scene(Caption(i+1,i),later);
+                    entries.Add(new(Caption(1,0),later));
+                }
+            }
+            if (entries.Count>0) scenes.Add(group.Name,entries.ToArray());
+        }
+        Echoes = echoes.ToArray();
+    }
+
+    // Shuffle once per Mind. On later draws favour the oldest fifth of the queue.
+    // If this life knows that scene already, look a little farther without a retry loop.
+    sealed class Order(int length)
+    {
+        readonly int[] queue = Enumerable.Range(0,length).ToArray();
+        int fresh = length;
+        public int Take<T>(T[] pool, Random random, HashSet<T>? seen)
+        {
+            int length = queue.Length;
+            int index = random.Next(fresh>0 ? fresh : Math.Max(1,length/5));
+            if (seen != null && seen.Contains(pool[queue[index]]))
+            {
+                for (int i=0; i<length/2; i++)
+                    if (!seen.Contains(pool[queue[i]])) { index=i; break; }
+            }
+            int value = queue[index];
+            Array.Copy(queue,index+1,queue,index,length-index-1);
+            queue[^1] = value;
+            if (fresh>0) fresh--;
+            return value;
+        }
+    }
+
+    readonly Dictionary<Array,Order> orders = new();
+
+    public T Draw<T>(T[] pool, Random random, HashSet<T>? seen = null)
+    {
+        if (!orders.TryGetValue(pool,out var order))
+            orders[pool] = order = new Order(pool.Length);
+        return pool[order.Take(pool,random,seen)];
+    }
+
+    public Txt Signal(string name, Random random) => Draw(scenes[name],random).Text;
+
+    public Scene Event(Setting setting, int phase, bool good, Random random, HashSet<Scene> seen)
+    {
+        string group = setting != Setting.Settled ? setting.ToString()
+            : phase<0 || (phase>0 && random.NextDouble()>=.55) ? "Everyday" : phases[phase];
+        string sign = good ? "+" : "-";
+        var scene = Draw(scenes[group+sign],random,seen);
+        // Keep specialist settings coherent. A quiet sensory moment can happen
+        // anywhere, but infants and alien lives always stay in their own pools.
+        if (phase!=0 && setting!=Setting.Alien && seen.Contains(scene))
+            scene = Draw(scenes["Quiet"+sign],random,seen);
+        seen.Add(scene);
+        return scene;
+    }
+}

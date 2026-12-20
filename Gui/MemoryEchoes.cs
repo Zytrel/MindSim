@@ -18,7 +18,33 @@ partial class View
         public (int star,int moment) Other(int star) => star == B ? Source : Target;
     }
 
-    bool allEchoes;
+    bool allEchoes = LoadNetworkChoice();
+    static string NetworkPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindSim", "afterglow-network.txt");
+
+    static bool LoadNetworkChoice()
+    {
+        try
+        {
+            return !File.Exists(NetworkPath) || !bool.TryParse(File.ReadAllText(NetworkPath), out bool on) || on;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    void ToggleNetwork()
+    {
+        allEchoes = !allEchoes;
+        try
+        {
+            string path = NetworkPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, allEchoes.ToString());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The view still remembers the choice for this session.
+        }
+    }
+
     float networkFade;
     readonly List<MemoryLink> memoryLinks = new();
     // Several links may meet at one event. Give each tick a single fade.

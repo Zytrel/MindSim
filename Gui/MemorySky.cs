@@ -12,6 +12,35 @@ partial class View
     int starIndex, momentIndex;
     bool playingMemories;
     float memoryElapsed;
+    List<int>? playbackStory; // Kept during a pause, cleared on manual navigation.
+    bool PlayingTimeline => playingMemories && playbackStory==null;
+
+    void StopMemories()
+    {
+        playingMemories=false;
+        playbackStory=null;
+    }
+
+    void ToggleStory(List<int> parts)
+    {
+        if (playbackStory==parts)
+        {
+            playingMemories=!playingMemories;
+            return;
+        }
+        SeekMemory(parts[0]);
+        playbackStory=parts;
+        playingMemories=true;
+    }
+
+    void ToggleTimeline(int last)
+    {
+        bool start=!PlayingTimeline && last>0;
+        if (playbackStory!=null) memoryElapsed=0;
+        StopMemories();
+        if (start && momentIndex==last) SeekMemory(0);
+        playingMemories=start;
+    }
 
     // Reading the timeline and rotating the sky have independent pause controls.
     void AdvanceMemories(float dt)
@@ -21,17 +50,25 @@ partial class View
         memoryElapsed += dt;
         float duration = Math.Clamp(life.Events[momentIndex].Text.ToString().Length * .068f, 4.8f, 9);
         if (memoryElapsed < duration) return;
-        if (momentIndex + 1 < life.Events.Count)
+        if (playbackStory is { } parts)
         {
-            momentIndex++;
-            Recall();
+            int i=parts.IndexOf(momentIndex);
+            if (i<0 || i+1>=parts.Count) { StopMemories(); return; }
+            momentIndex=parts[i+1];
+            if (momentIndex==parts[^1]) StopMemories();
         }
-        if (momentIndex == life.Events.Count - 1) playingMemories = false;
+        else
+        {
+            if (momentIndex+1>=life.Events.Count) { StopMemories(); return; }
+            momentIndex++;
+            if (momentIndex==life.Events.Count-1) StopMemories();
+        }
+        Recall();
     }
 
     void SeekMemory(int index)
     {
-        playingMemories = false;
+        StopMemories();
         momentIndex = index;
         Recall();
     }
@@ -130,9 +167,25 @@ partial class View
         preview.Clear();
         memoryMix=peakGlow=1;
         Array.Clear(starHover);
-        allEchoes=false;
-        networkFade=0;
+        pressedStory=null;
+        storyButtonFade=0;
+        networkFade=allEchoes ? 1 : 0;
         IndexEchoes();
+        storyArcs = Tracks.Select(track => {
+            var arcs = new List<StoryArc>();
+            for (int end=0; end<track.Events.Count; end++)
+            {
+                int start=track.Events[end].StoryStart;
+                if (start<0 || start>=end) continue;
+                // Stories never overlap. Adjacent arcs share one list of actual moments.
+                var previous=arcs.Count>0 && arcs[^1].End==start ? arcs[^1] : null;
+                if (previous!=null) previous.Continues=true;
+                var arc=new StoryArc(start,end,previous?.Parts);
+                arc.Parts.Add(end);
+                arcs.Add(arc);
+            }
+            return arcs;
+        }).ToArray();
         if (Tracks.Count > 0) SelectStar(0);
     }
 
@@ -151,7 +204,7 @@ partial class View
         audio.Play(Sfx.Echo, .56f + .27f*(float)life.Events[momentIndex].Strength, pan, StepOf(life.Hue));
     }
 
-    void CloseMemory() { playingMemories = false; inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
+    void CloseMemory() { StopMemories(); inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
 
     void MemoryInput()
     {
@@ -171,17 +224,21 @@ partial class View
         float x = (LogicalWidth - TrackWidth)/2, y = LogicalHeight - 78;
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
-            scrubbing = Tracks.Count > 0 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x-6, y-18, TrackWidth+12, 38));
+            pressedStory = StoryAt(Mouse);
+            if (pressedStory!=null) StopMemories();
+            scrubbing = pressedStory==null && Tracks.Count > 0 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x-6, y-18, TrackWidth+12, 38));
             scrubTarget = -1;
             draggedSky = false;
             spinning = !scrubbing && Mouse.Y > 78 && (Tracks.Count == 0 || Mouse.Y < y-96)
                 && !uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
         }
+        if (pressedStory!=null && Vector2.DistanceSquared(Mouse,pressStart)>=36)
+            pressedStory=null;
         if (scrubbing)
         {
             // While sliding, only the marker and the small preview follow at once. The text changes when the
             // mouse rests for a moment (or lets go), so quick slides never pile up letters.
-            playingMemories = false;
+            StopMemories();
             int end = Tracks[starIndex].Events.Count-1;
             int j = (int)Round(Math.Clamp((Mouse.X-x)/TrackWidth, 0, 1)*end);
             if (j != scrubTarget) { scrubTarget = j; scrubRest = 0; }
@@ -197,7 +254,9 @@ partial class View
         }
         if (Raylib.IsMouseButtonReleased(MouseButton.Left))
         {
-            if (scrubbing && scrubTarget >= 0) { momentIndex = scrubTarget; Recall(); }
+            if (pressedStory is { } story && StoryAt(Mouse)==story)
+                SeekMemory(story.Target(momentIndex));
+            else if (scrubbing && scrubTarget >= 0) { momentIndex = scrubTarget; Recall(); }
             else if (spinning && !draggedSky && Vector2.Distance(Mouse, pressStart) < 6)
             {
                 int hit = NearStar();
@@ -208,6 +267,7 @@ partial class View
                 }
                 else if (hit >= 0) SelectStar(hit);
             }
+            pressedStory=null;
             spinning = scrubbing = false;
             scrubTarget = -1;
         }
@@ -299,8 +359,8 @@ partial class View
         string[] paragraphs =
         {
             L("Die letzten 24 abgeschlossenen Leben erscheinen als Sterne. Eine goldene Umlaufbahn kennzeichnet deine eigenen. Ziehe am Himmel, um ihn zu drehen.", "Stars show up to 24 completed lives. A gold orbit marks each of yours. Drag the sky to turn it."),
-            L("Wähle einen Stern und ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten.", "Choose a star and drag along its track or press play. Brighter marks show stronger moments. Gold marks the strongest."),
-            L("Türkise Bögen verbinden den Stern mit anderen Leben. Der Bogen zum aktuellen Moment leuchtet auf. Tippe auf einen Bogen, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen.", "Teal arcs link the star to other lives. The current moment’s arc lights up. Tap an arc to follow it. The network button shows all connections."),
+            L("Ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten. Lila Bögen verbinden die Teile einer Geschichte. Tippe auf einen Bogen zum Springen oder auf die lila Play-Taste für die ganze Geschichte.", "Drag along the track or press play. Brighter marks show stronger moments. Gold marks the strongest. Lilac arcs link parts of a story. Tap an arc to jump between parts or the lilac play button to watch the whole story."),
+            L("Türkise Bögen führen zu anderen Leben. Der aktuelle Bogen leuchtet auf. Tippe darauf, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen oder nur die des gewählten Sterns.", "Teal arcs lead to other lives. The current arc lights up. Tap it to follow it. The network button shows all connections or just those of the selected star."),
         };
         var lines = paragraphs.Select(p => Wrap(p, 16, inner)).ToList();
         float ph = 30 + 54 + lines.Sum(l => l.Count * 25.6f + 10) + 13 + 40 + 30;
@@ -529,10 +589,81 @@ partial class View
         }
     }
 
-    // The constellation and the echo always preview exactly the same event.
+    // Above the ticks, leaving the space below for quantum echoes.
+    sealed class StoryArc(int start, int end, List<int>? parts=null)
+    {
+        public readonly int Start=start, End=end;
+        public readonly List<int> Parts=parts ?? [start];
+        public bool Continues;
+        public float Light;
+        public bool Touches(int i) => i==Start || i==End;
+        public int Target(int current) => current==Start ? End : Start;
+    }
+    List<StoryArc>[] storyArcs = [];
+    StoryArc? pressedStory, hoveredStory;
+
+    // Reserve the centre of the timeline for scrubbing. In the small gap
+    // between adjacent arcs the nearest endpoint wins.
+    StoryArc? StoryAt(Vector2 p)
+    {
+        float above=LogicalHeight-78-p.Y;
+        if (Tracks.Count==0 || above<11 || above>32) return null;
+        float offset=p.X-(LogicalWidth-TrackWidth)/2;
+        float step=TrackWidth/Max(1,Tracks[starIndex].Events.Count-1);
+        StoryArc? closest=null;
+        float best=5;
+        foreach (var arc in storyArcs[starIndex])
+        {
+            float distance=Abs(offset-Math.Clamp(offset,step*arc.Start,step*arc.End));
+            if (distance<best) { best=distance; closest=arc; }
+        }
+        return closest;
+    }
+
+    void DrawStoryArc(StoryArc arc,float x0,float x1,float y,float opacity)
+    {
+        float focus=Smooth(arc.Light);
+        var lilac=new Color(194,168,255,255);
+        var ink=Mix(lilac,Ivory,.74f*focus);
+        var line=Alpha(ink,opacity*(.48f+.43f*focus));
+        float rise=Math.Clamp((x1-x0)*.22f,3,8);
+        var a=new Vector2(x0,y);
+        var last=a;
+        int steps=Math.Clamp((int)((x1-x0)/3),8,24);
+        for (int k=1;k<=steps;k++)
+        {
+            float t=(float)k/steps;
+            var point=new Vector2(float.Lerp(x0,x1,t),y-4*rise*t*(1-t));
+            Line(last,point,1+.3f*focus,line);
+            last=point;
+        }
+        void Endpoint(Vector2 p)
+        {
+            if (focus>0) Glow(p,9,lilac,.58f*focus*opacity);
+            Dot(p,1.4f+.75f*focus,Alpha(ink,opacity*(.78f+.22f*focus)));
+        }
+        // Draw the shared moment once. The diamond is the join, never an extra target.
+        if (arc.Start==arc.Parts[0]) Endpoint(a);
+        else
+        {
+            float side=3.3f+focus;
+            if (focus>0) Glow(a,10,lilac,.48f*focus*opacity);
+            Raylib.DrawRectanglePro(new Rectangle(a.X,a.Y,side,side),new Vector2(side/2),45,
+                FadedUi(Alpha(ink,opacity*(.9f+.1f*focus))));
+        }
+        if (!arc.Continues) Endpoint(last);
+    }
+
+    // The constellation, story and echo always preview exactly the same event.
     int TrackPreview()
     {
+        hoveredStory=null;
         if (Tracks.Count==0 || inputOff || spinning) return -1;
+        if (!scrubbing && StoryAt(Mouse) is { } arc)
+        {
+            hoveredStory=arc;
+            return arc.Target(momentIndex);
+        }
         float offset=Mouse.X-LogicalWidth/2;
         if (!scrubbing && (Abs(Mouse.Y-(LogicalHeight-78))>20 || Abs(offset)>TrackWidth/2+6)) return -1;
         return (int)Round(Math.Clamp(offset/TrackWidth+.5f,0,1)*(Tracks[starIndex].Events.Count-1));
@@ -560,7 +691,7 @@ partial class View
         if (RoundButton(rx,46,Glyph.Network,allEchoes
             ? L("Nur Verbindungen der Auswahl","Selected reality’s connections only")
             : L("Alle Verbindungen anzeigen","Show all connections"),active:Smooth(networkFade)))
-            allEchoes=!allEchoes;
+            ToggleNetwork();
         if (Tracks.Count == 0) return;
         bool hoverTrack=previewMoment>=0;
         float dt=Min(.05f,Raylib.GetFrameTime());
@@ -608,7 +739,7 @@ partial class View
         }
         // Keep the outgoing motif and its position, even on a shorter new track.
         if (previewAlpha>0 && previewShape!=null)
-            preview.Draw(previewShape,new(previewX,y-38),previewTint,Ramp((previewAlpha-.16f)/.84f),dt);
+            preview.Draw(previewShape,new(previewX,y-44),previewTint,Ramp((previewAlpha-.16f)/.84f),dt);
         else if (previewShape!=null)
         {
             preview.Clear();
@@ -634,6 +765,15 @@ partial class View
                     if (lit>0) Glow(point,9,Bands[2],.54f*lit*opacity);
                     Dot(point,1.8f+.85f*lit,Alpha(Mix(Bands[2],Ivory,.76f*lit),opacity));
                 }
+            }
+            foreach (var arc in storyArcs[index])
+            {
+                int preview=index==starIndex ? previewMoment : -1;
+                bool lit=hoveredStory?.Parts==arc.Parts ? arc==hoveredStory
+                    : arc.Touches(moment) || arc.Touches(preview);
+                float goal=lit ? 1 : arc.Parts.Contains(moment) || arc.Parts.Contains(preview) ? .56f : 0;
+                arc.Light+=Math.Clamp(goal-arc.Light,-dt/.44f,dt/.28f);
+                DrawStoryArc(arc,At(arc.Start),At(arc.End),y-16,opacity);
             }
             float marker=index==shownStar ? left+TrackWidth*markAt : At(moment);
             Dot(new(marker,y),4,Alpha(Ivory,opacity));
@@ -677,13 +817,62 @@ partial class View
 
         int last=life.Events.Count-1;
         if(Key(0,Glyph.First,L("Erster Moment","First memory"))) SeekMemory(0);
-        if(Key(1,playingMemories ? Glyph.Pause : Glyph.Play,
-            playingMemories ? L("Wiedergabe pausieren","Pause memories") : L("Erinnerungen abspielen","Play memories")))
-        {
-            if(!playingMemories && momentIndex==last) SeekMemory(0);
-            playingMemories=last>0 && !playingMemories;
-        }
+        if(Key(1,PlayingTimeline ? Glyph.Pause : Glyph.Play,
+            PlayingTimeline ? L("Wiedergabe pausieren","Pause memories") : L("Erinnerungen abspielen","Play memories")))
+            ToggleTimeline(last);
         if(Key(2,Glyph.Last,L("Letzter Moment","Last memory"))) SeekMemory(last);
         if(Key(3,Glyph.Peak,L("Prägendster Moment","Strongest memory"))) SeekMemory(life.Peak);
+        DrawStoryButton(bar.X+bar.Width+8,y,h);
+    }
+
+    float storyButtonFade, storyButtonActive;
+    int storyButtonCount, storyButtonPart;
+
+    void DrawStoryButton(float x,float y,float h)
+    {
+        List<int>? parts=null;
+        foreach (var arc in storyArcs[starIndex])
+            if (arc.Touches(momentIndex)) { parts=arc.Parts; break; }
+        float dt=Min(.05f,Raylib.GetFrameTime());
+        bool active=playingMemories && playbackStory!=null;
+        storyButtonFade=settled ? (parts!=null ? 1 : 0) : Approach(storyButtonFade,parts!=null,dt/.28f);
+        storyButtonActive=Approach(storyButtonActive,active,dt/.24f);
+        float fade=Smooth(storyButtonFade);
+        if (fade<=0) return;
+        if (parts!=null)
+        {
+            storyButtonCount=parts.Count;
+            storyButtonPart=parts.IndexOf(momentIndex);
+        }
+        // Keep the main controls fixed while the story key fades in or out.
+        var area=new Rectangle(x,y,64,h);
+        bool over=parts!=null && Raylib.CheckCollisionPointRec(Mouse,area);
+        if (parts!=null) uiAreasNew.Add(area);
+        if (over) pointerHand=true;
+        float hover=Hover(("transport",4),over);
+        var lilac=new Color(202,180,255,255);
+        var ink=Mix(lilac,Ivory,hover*.8f);
+        Color Tint(Color c,float a=1) => FadedUi(Alpha(c,fade*a));
+        float energy=Smooth(storyButtonActive);
+        Raylib.DrawRectangleRounded(area,1,12,Tint(Mix(new Color(24,22,49,255),new Color(65,49,97,255),.65f*energy+.35f*hover),.94f));
+        Raylib.DrawRectangleRoundedLinesEx(area,1,12,1,Tint(ink,.4f+.32f*hover+.22f*energy));
+        float cy=y+h/2;
+        DrawGlyph(new(x+17,cy),.78f,active ? Glyph.Pause : Glyph.Play,Tint(ink));
+        for (int i=0;i<storyButtonCount;i++)
+        {
+            var p=new Vector2(x+42+(i-(storyButtonCount-1)*.5f)*7,cy);
+            bool current=i==storyButtonPart;
+            if (current) Glow(p,7,lilac,.48f*fade);
+            Raylib.DrawCircleV(p,current ? 2.25f : 1.55f,Tint(current ? Ivory : lilac,current ? 1 : .58f));
+        }
+        if (parts==null) return;
+        if (hover>0) Hint(x+32,y,active ? L("Geschichte pausieren","Pause story")
+            : playbackStory!=null ? L("Geschichte fortsetzen","Resume story")
+            : L("Geschichte abspielen","Play story"),hover*fade);
+        if (Clicked(area))
+        {
+            audio.Play(Sfx.Click);
+            ToggleStory(parts);
+        }
     }
 }

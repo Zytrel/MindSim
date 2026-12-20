@@ -39,7 +39,7 @@ enum Kind { Good, Bad, Signal }
 // Keep only the identity and time of the sending life, never a reference
 // back to a reality that may already have left the archive.
 readonly record struct EchoOrigin(int LifeId, int Cycle);
-record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null);
+record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null, int StoryStart = -1);
 record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis);
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
@@ -52,49 +52,11 @@ record Feedback(Reality Sender, int GoodCount, int BadCount, double Insight);
 
 class Reality
 {
-    // "With a good mindset, many good things often happen that I actually have no influence on."
-    static readonly Txt[] GoodEvents = new[]
-    {
-        "Ein alter Freund meldet sich nach Jahren spontan~An old friend gets in touch out of the blue after years",
-        "Es läuft einfach alles~Everything just works out",
-        "Eine unerwartete Gelegenheit taucht auf~An unexpected opportunity turns up",
-        "Jemand meldet sich, an den man gerade gedacht hat~Someone you were just thinking of gets in touch",
-        "Eine Tür geht auf, an die man nicht geklopft hat~A door opens that you never knocked on",
-        "Ein Fremder hält den letzten Bus auf~A stranger holds the last bus",
-        "Im alten Mantel steckt noch Geld~There is still money in an old coat",
-        "Jemand hat den verlorenen Schlüssel abgegeben~Someone has handed in the missing key",
-        "Ein Brief kommt mit Jahren Verspätung an~A letter arrives years late",
-        "Die ganze Straße riecht nach frischem Brot~The whole street smells of fresh bread",
-        "Im Wartezimmer beginnt eine Freundschaft~A friendship begins in a waiting room",
-        "Jemand hebt das letzte Stück Kuchen auf~Someone saves the last slice of cake",
-        "Zwei fangen gleichzeitig an, sich zu entschuldigen~Two people start apologising at the same time",
-        "Ein schiefer Ton bringt den ganzen Chor zum Lachen~One wrong note makes the whole choir laugh",
-        "In einer Mauerritze blüht eine Sonnenblume~A sunflower blooms in a crack in the wall",
-        "Jemand erinnert sich an ein kleines Versprechen~Someone remembers a small promise",
-        "Ein Umweg führt zu einer Wiese voller Glühwürmchen~A detour leads to a meadow full of fireflies",
-    }.Select(Txt.Pair).ToArray();
-
-    // "With a bad mindset, bad things come out of the blue."
-    static readonly Txt[] BadEvents = new[]
-    {
-        "Etwas geht aus heiterem Himmel kaputt~Something breaks out of the blue",
-        "Ein Plan zerfällt ohne erkennbaren Grund~A plan falls apart for no apparent reason",
-        "Ein Termin platzt ohne Vorwarnung~An appointment falls through without warning",
-        "Etwas geht verloren, das eben noch da war~Something gets lost that was there a moment ago",
-        "Ein Streit entsteht aus dem Nichts~An argument arises out of nowhere",
-        "Der letzte Zug fährt vor der Nase weg~The last train pulls away a second too soon",
-        "Ein Foto verblasst ausgerechnet an den Gesichtern~The faces are the first to fade in a photo",
-        "Der Schlüssel bricht im Schloss ab~The key snaps in the lock",
-        "Die Lieblingstasse zerspringt beim Abwasch~A favourite mug shatters in the sink",
-        "Der Regen wäscht die Kreidezeichnung fort~Rain washes away a chalk drawing",
-        "Ein vertrauter Laden ist über Nacht verschwunden~A familiar shop is gone overnight",
-        "Ein Scherz trifft einen wunden Punkt~A joke touches a nerve",
-        "Ein Geheimnis wird vor allen ausgeplaudert~A secret is blurted out in public",
-        "Mitten in der Nacht tropft es von der Decke~Water drips from the ceiling in the dead of night",
-        "Der Sturm fällt den alten Baum im Hof~A storm brings down the old tree in the yard",
-        "Eine Nachricht geht an die falsche Person~A message goes to the wrong person",
-        "Die Bühne bleibt leer, das Konzert fällt aus~The stage stays empty as the concert is called off",
-    }.Select(Txt.Pair).ToArray();
+    readonly Stories stories;
+    readonly HashSet<Stories.Scene> seen = new(ReferenceEqualityComparer.Instance);
+    // Even a mishap can have a happy ending. Wait for a naturally positive event.
+    // Use a moment index, since a single cycle may contain several events.
+    (Stories.Scene Scene, int Due, int Start)? sequel;
 
     /// <summary>Chance per cycle that a reality aborts (rare: about one in twenty experiences it at some point).</summary>
     public static double AbortChance = 0.001;
@@ -142,18 +104,19 @@ class Reality
     public bool Resting => State == State.Sleeping;
     readonly Action<Entry> report;
 
-    public Reality(Txt name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, int ending = 0)
+    public Reality(Txt name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, Stories stories, int ending = 0)
     {
         Name = name; Physics = physics; Course = course; Mindset = mindset; IsThis = isThis; this.report = report;
+        this.stories = stories;
         Ending = ending;
     }
 
     /// <summary>A new reality with random physics and a random life path. The mindset starts at the path's basic mood.</summary>
-    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, double practice = 0)
+    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, Stories stories, double practice = 0)
     {
-        var course = LifeCourse.Pick(r, practice);
+        var course = LifeCourse.Pick(r, stories, practice);
         double mindset = Math.Round(Math.Clamp(course.Mood[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
-        return new(name, Physics.Randomized(r), course, mindset, false, report, r.Next(course.Endings.Length));
+        return new(name, Physics.Randomized(r), course, mindset, false, report, stories, r.Next(course.Endings.Length));
     }
 
     /// <summary>
@@ -168,7 +131,7 @@ class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, new("wacht auf, die Realität läuft weiter", "wakes up, the reality continues")); }
+            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, stories.Signal("Wake",r)); }
             return false;
         }
 
@@ -180,7 +143,7 @@ class Reality
                 State = State.Sleeping;
                 sleepRest = r.Next(2, 5);
                 LastFeedback = null;
-                Report(Kind.Signal, new("schläft ein, ruht und pausiert", "falls asleep, rests and pauses"));
+                Report(Kind.Signal, stories.Signal("Sleep",r));
             }
             return false;
         }
@@ -205,7 +168,7 @@ class Reality
         {
             NightMode = 3;
             Fixation = 0;
-            Report(Kind.Signal, new("Zu lange festgehangen: Die Lichtsteuerung springt direkt in den Nachtmodus", "Stuck for too long: the light control jumps straight into night mode"));
+            Report(Kind.Signal, stories.Signal("Night",r));
         }
 
         // "Suicide is a blue screen": rarely, a reality aborts before it has found its result.
@@ -233,8 +196,9 @@ class Reality
             awakeSinceSleep = 0;
             LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
             int good = goodSinceSleep, bad = badSinceSleep;
-            Report(Kind.Signal, Txt.Both(en => en ? $"sends feedback to the Mind before sleeping: {good}× good, {bad}× bad"
-                                                  : $"schickt vor dem Schlafen eine Rückmeldung an den Geist: {good}-mal Gutes, {bad}-mal Schlechtes"));
+            var feedback = stories.Signal("Feedback",r);
+            Report(Kind.Signal, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
+                                    $"{feedback.En}: {good}× good, {bad}× bad"));
             goodSinceSleep = badSinceSleep = 0;
             insightSinceSleep = 0;
         }
@@ -247,16 +211,32 @@ class Reality
         double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
         bool good = r.NextDouble() < chanceGood;
         double strength = 0.2 + r.NextDouble() * 0.8;
-        Txt text = (HasPhases ? Course.EventText(Phase, Ending, good, r) : null) ?? (good ? GoodEvents[r.Next(GoodEvents.Length)] : BadEvents[r.Next(BadEvents.Length)]);
+        Txt text;
 
         // A premonition (perhaps via the quantum channel of another reality) comes true.
         EchoOrigin? origin = null;
+        int storyStart = -1;
         if (Premonition != null && Premonition.Good == good)
         {
             var p = Premonition;
             origin = p.Origin;
-            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")");
+            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif };
             Premonition = null;
+        }
+        else
+        {
+            Stories.Scene scene;
+            if (good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
+            {
+                scene = next.Scene;
+                storyStart = next.Start;
+                sequel = null;
+            }
+            else scene = stories.Event(Setting,HasPhases ? Phase : -1,good,r,seen);
+            // Each arc starts at the preceding part, even in a four-part story.
+            text = scene.Text;
+            if (sequel == null && scene.Later != null)
+                sequel = (scene.Later,SubjectiveTime+r.Next(3,8),Moments.Count);
         }
 
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }
@@ -266,7 +246,7 @@ class Reality
         Insight += strength;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
-        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin));
+        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart));
         Report(good ? Kind.Good : Kind.Bad, text);
     }
 
@@ -289,23 +269,8 @@ record Premonition(Txt Thought, Txt Outcome, bool Good, EchoOrigin? Origin = nul
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
 class Mind
 {
-    public static readonly Premonition[] Echoes =
-    {
-        new(new("Ich stelle noch eine Tasse hin", "I’ll set out another cup"), new("Ein alter Freund steht vor der Tür", "An old friend is at the door"), true),
-        new(new("Woher kenne ich diese Melodie?", "How do I know this tune?"), new("Die Spieluhr aus der Kindheit taucht wieder auf", "A childhood music box turns up"), true),
-        new(new("Heute bleibe ich länger wach", "I’ll stay up late tonight"), new("Polarlichter über den Dächern", "Northern lights dance above the rooftops"), true),
-        new(new("Ich sollte das Buch noch einmal aufschlagen", "I should open that book again"), new("Zwischen den Seiten liegt ein Liebesbrief", "A love letter lies between the pages"), true),
-        new(new("Ich muss zur alten Brücke", "I need to go to the old bridge"), new("Dort wartet jemand mit zwei Angelruten", "Someone is waiting there with two fishing rods"), true),
-        new(new("Wo sind die Kerzen?", "Where are the candles?"), new("Im ganzen Viertel fällt der Strom aus", "The whole neighbourhood loses power"), false),
-        new(new("Heute lieber die Treppe", "I’ll take the stairs today"), new("Der Aufzug bleibt zwischen zwei Etagen stecken", "The lift gets stuck between floors"), false),
-        new(new("Habe ich das Fenster zugemacht?", "Did I close the window?"), new("Ein Windstoß fegt alle Noten vom Klavier", "A gust sweeps the sheet music off the piano"), false),
-        new(new("Ich sollte mir die Nummer aufschreiben", "I should write that number down"), new("Das Handy landet im Wasser", "The phone falls into the water"), false),
-        new(new("Es ist so still im Garten", "The garden is so quiet"), new("Das Nest liegt unter dem Apfelbaum", "The nest lies beneath the apple tree"), false),
-        new(new("Ich sollte den Koffer markieren", "I should mark my suitcase"), new("Ein Fremder nimmt den falschen Koffer mit", "A stranger walks off with the wrong suitcase"), false),
-        new(new("Ich sollte mal wieder an ihn denken", "I should think of him again"), new("Ein alter Freund meldet sich nach Jahren spontan", "An old friend gets in touch out of the blue after years"), true),
-        new(new("Heute nimm lieber einen Schirm mit", "Better take an umbrella today"), new("Ein Wolkenbruch aus heiterem Himmel", "A cloudburst out of a clear sky"), false),
-        new(new("Heute wird etwas gut", "Something good will happen today"), new("Es läuft einfach alles", "Everything just works out"), true),
-    };
+    readonly Stories stories = new();
+    public static readonly Premonition[] Echoes = Stories.Echoes;
 
     readonly Random r;
     readonly Dictionary<Reality, double> clock = new();   // every reality gets computation time at its own rhythm
@@ -351,7 +316,7 @@ class Mind
 
     /// <summary>Your own reality: our physics, 80 to 100 cycles long.</summary>
     void StartThis(double mindset) =>
-        Start(new Reality(new("Diese Realität", "This reality"), Physics.Ours with { Lifespan = r.Next(80, 101) }, LifeCourse.You, mindset, true, AddToLog));
+        Start(new Reality(new("Diese Realität", "This reality"), Physics.Ours with { Lifespan = r.Next(80, 101) }, LifeCourse.You, mindset, true, AddToLog, stories));
 
     /// <summary>Average practice of the minds (0 to 1): the more, the fewer dark life paths.</summary>
     public double Practice;
@@ -359,7 +324,7 @@ class Mind
     public void StartRandom()
     {
         int n = ++number;
-        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, Practice));
+        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, Practice));
     }
 
     int nextVoice, nextLifeId;
@@ -452,7 +417,7 @@ class Mind
         var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Alien).ToList();
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
-        var v = Echoes[r.Next(Echoes.Length)] with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
+        var v = stories.Draw(Echoes,r) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,

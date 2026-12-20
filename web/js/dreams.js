@@ -13,6 +13,7 @@ const cues = Object.values(motifs).flatMap(shape => [
 const pictures = new Map();
 
 export function picture(reality, event) {
+  if (event.text.motif && motifs[event.text.motif]) return motifs[event.text.motif];
   const text = event.text.en;
   if (!pictures.has(text)) {
     const outcome = reality.alien ? text : text.split(' (', 1)[0].toLowerCase();

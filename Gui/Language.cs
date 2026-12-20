@@ -17,6 +17,7 @@ static class Lang
 /// <summary>A text in German and English. Shown in whichever language is active.</summary>
 record Txt(string De, string En)
 {
+    public string? Motif { get; init; }
     public override string ToString() => Lang.English ? En : De;
 
     public static implicit operator string(Txt t) => t.ToString();

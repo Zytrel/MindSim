@@ -2,7 +2,7 @@
 // Some paths are bright, many are dark, some turn along the way, and about every tenth reality
 // is completely alien: there are neither babies nor life evenings, only phases for which we lack the words.
 // The data itself lives in data.js (generated from the desktop app).
-import { PATHS, GOOD_BY_PHASE, BAD_BY_PHASE, SETTING_EVENTS } from './data.js';
+import { PATHS } from './data.js';
 import { txt, pair, both, EMPTY, crypticTxt } from './lang.js';
 
 export const Setting = { Settled: 'Settled', Street: 'Street', Criminal: 'Criminal', Prison: 'Prison', Addiction: 'Addiction', Power: 'Power', Seclusion: 'Seclusion', Alien: 'Alien' };
@@ -54,27 +54,6 @@ export class LifeCourse {
   settingAt(p, ending) {
     return this.alien ? Setting.Alien : p < 2 ? Setting.Settled : p < 4 ? this.settings[p - 2] : this.endings[ending].setting;
   }
-
-  /** Chooses the text of an event matching path, life phase and setting; null means a general event fits. */
-  eventText(phase, ending, good, rnd) {
-    const setting = this.settingAt(phase, ending);
-    if (setting !== Setting.Settled) {
-      const pool = SETTING_EVENTS_TXT[setting];
-      return choose(good ? pool.good : pool.bad, rnd);
-    }
-    if (phase === 0 || rnd() < 0.55) return choose(good ? GOOD_PHASE[phase] : BAD_PHASE[phase], rnd);
-    return null;
-  }
-}
-
-const choose = (a, rnd) => a[Math.floor(rnd() * a.length)];
-const GOOD_PHASE = GOOD_BY_PHASE.map((a) => a.map(pair));
-const BAD_PHASE = BAD_BY_PHASE.map((a) => a.map(pair));
-const SETTING_EVENTS_TXT = {};
-for (const [k, v] of Object.entries(SETTING_EVENTS)) {
-  SETTING_EVENTS_TXT[k] = k === 'Alien'
-    ? { good: v.good.map(crypticTxt), bad: v.bad.map(crypticTxt) }
-    : { good: v.good.map(pair), bad: v.bad.map(pair) };
 }
 
 function make(def, kind) {
@@ -94,10 +73,10 @@ const ALIEN = PATHS.alien.map((d) => make(d, 'alien'));
 export const darkShare = (practice) => 0.01 + 0.39 * (1 - Math.min(1, Math.max(0, practice))) ** 2;
 
 /** Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark (less with practice), the rest bright. */
-export function pickCourse(rnd, practice = 0) {
+export function pickCourse(rnd, practice, stories) {
   const w = rnd();
   const pool = w < 0.10 ? ALIEN : w < 0.25 ? TURN : w < 0.25 + darkShare(practice) ? DARK : LIGHT;
-  return pool[Math.floor(rnd() * pool.length)];
+  return stories.draw(pool,rnd);
 }
 
 /** Your own reality has no predetermined path and no life phases. */

@@ -31,6 +31,7 @@ partial class View
 
     static Motif Picture(bool alien, Moment e)
     {
+        if (e.Text.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
         string text = e.Text.En;
         if (!pictures.TryGetValue(text, out var shape))
         {

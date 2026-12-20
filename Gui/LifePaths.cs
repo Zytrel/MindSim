@@ -210,108 +210,15 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
     public static double DarkShare(double practice) => 0.01 + 0.39 * Math.Pow(1 - Math.Clamp(practice, 0, 1), 2);
 
     /// <summary>Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark (less with practice), the rest bright.</summary>
-    public static LifeCourse Pick(Random r, double practice = 0)
+    public static LifeCourse Pick(Random r, Stories stories, double practice = 0)
     {
         double w = r.NextDouble();
         var pool = w < 0.10 ? AlienPaths : w < 0.25 ? TurnPaths : w < 0.25 + DarkShare(practice) ? DarkPaths : LightPaths;
-        return pool[r.Next(pool.Length)];
+        return stories.Draw(pool,r);
     }
 
     /// <summary>Your own reality has no predetermined path and no life phases.</summary>
     public static readonly LifeCourse You = new(new("dein Leben", "your life"), PathKind.Light, new[] { Txt.Empty, Txt.Empty, Txt.Empty, Txt.Empty },
         new[] { new LifeEnding(Txt.Empty, Txt.Empty, Setting.Settled) }, new double[] { 0, 0, 0, 0, 0 }, new[] { Setting.Settled, Setting.Settled });
 
-    // ------------------------------------------------------------ events per life phase
-
-    static Txt[] P(params string[] s) => s.Select(Txt.Pair).ToArray();
-
-    static readonly Txt[][] GoodEventsByPhase =
-    {
-        P("Lernt laufen~Learns to walk", "Sagt das erste Wort~Says the first word", "Schläft endlich durch~Finally sleeps through the night", "Lacht zum ersten Mal laut~Laughs out loud for the first time",
-            "Greift zum ersten Mal nach einer Hand~Reaches for a hand for the first time", "Entdeckt die eigenen Zehen~Discovers those tiny toes", "Schläft beim Klang einer vertrauten Stimme ein~Falls asleep to a familiar voice"),
-        P("Findet einen besten Freund~Finds a best friend", "Bekommt ein Haustier~Gets a pet", "Gewinnt das Sportfest~Wins sports day", "Ein Sommer, der nie aufhören soll~A summer that should never end",
-            "Baut eine Höhle aus allen Decken im Haus~Builds a den with every blanket in the house", "Liest heimlich unter der Bettdecke weiter~Sneaks in another chapter under the covers", "Der erste Drachen steigt über die Bäume~A first kite soars above the trees"),
-        P("Verliebt sich zum ersten Mal~Falls in love for the first time", "Besteht die Prüfung knapp~Just passes the exam", "Findet Freunde, die wirklich passen~Finds friends who really fit", "Darf zum ersten Mal allein verreisen~May travel alone for the first time",
-            "Spielt vor zwölf Leuten die erste Zugabe~Plays a first encore to a crowd of twelve", "Fährt zum ersten Mal allein ans Meer~Travels to the sea alone for the first time", "Findet auf dem Schulhof die eigene Band~Finds bandmates in the schoolyard"),
-        P("Bekommt die Stelle, auf die niemand gewettet hat~Gets the job nobody bet on", "Ein Kind wird geboren~A child is born", "Ein Fremder hilft ohne Grund~A stranger helps for no reason",
-            "Bekommt einen zweiten Haustürschlüssel geschenkt~Someone gives them a spare key to their home", "Der erste eigene Laden öffnet~Opens a shop of their own", "Eine alte Freundschaft übersteht die erste ehrliche Aussprache~An old friendship survives its first honest talk"),
-        P("Besuch von jemandem, den man lange nicht gesehen hat~A visit from someone not seen for a long time", "Ein ruhiger Morgen auf der Bank~A quiet morning on the bench", "Ein alter Brief taucht wieder auf~An old letter turns up again",
-            "Lernt mit grauen Haaren noch schwimmen~Learns to swim late in life", "Eine frühere Schülerin schreibt Danke~A former pupil writes to say thank you", "Beim alten Lied sind plötzlich alle Strophen wieder da~An old song brings every verse back"),
-    };
-
-    static readonly Txt[][] BadEventsByPhase =
-    {
-        P("Bekommt hohes Fieber~Gets a high fever", "Zahnt die ganze Nacht~Teethes all night", "Die Eltern streiten laut~The parents argue loudly", "Fällt vom Sofa~Falls off the sofa",
-            "Schreckt beim ersten Donner auf~Startles at the first clap of thunder", "Der Schnuller verschwindet im Dunkeln~The dummy vanishes in the dark", "Bauchweh bis zum Morgengrauen~A tummy ache lasts until dawn"),
-        P("Wird in der Schule gehänselt~Is teased at school", "Bricht sich den Arm~Breaks an arm", "Der Hund läuft weg~The dog runs away", "Die Eltern trennen sich~The parents separate",
-            "Wird beim Mannschaftswählen zuletzt aufgerufen~Is picked last for the team", "Das Baumhaus muss weg~The tree house has to come down", "Das Kuscheltier bleibt im Zug zurück~A beloved stuffed toy is left on the train"),
-        P("Liebeskummer~Heartbreak", "Fliegt von der Schule~Is expelled from school", "Ein Gerücht macht die Runde~A rumour goes around", "Bekommt wochenlang Hausarrest~Is grounded for weeks",
-            "Ein Tagebucheintrag macht die Runde~A diary entry gets passed around", "Beim Vorspielen sind alle Töne weg~Every note slips away at the audition", "Die beste Freundin zieht ans andere Ende der Welt~A best friend moves halfway across the world"),
-        P("Verliert die Arbeit~Loses the job", "Eine Beziehung zerbricht~A relationship breaks up", "Die Miete steigt schon wieder~The rent goes up again",
-            "Der Umzugskarton mit den Fotos fehlt~The box of photos goes missing in the move", "Nach der Trennung bleiben zwei Namen am Klingelschild~Two names remain on the doorbell after the breakup", "Ein Jahr Arbeit verschwindet in einer Schublade~A year’s work ends up in a drawer"),
-        P("Das Knie streikt~The knee gives out", "Ein alter Weggefährte geht~An old companion passes away", "Die Brille ist schon wieder weg~The glasses are gone again",
-            "Die vertraute Stimme am Telefon fehlt~A familiar voice is missing from the other end of the line", "Die Stufen zur Wohnung werden zum Hindernis~The stairs home become an obstacle", "Das Elternhaus wird abgerissen~The old family home is torn down"),
-    };
-
-    // Events per setting. Only the settled setting uses the general events ("A door opens …").
-    static readonly Dictionary<Setting, (Txt[] Good, Txt[] Bad)> SettingEvents = new()
-    {
-        [Setting.Street] = (
-            P("Jemand schenkt einen warmen Kaffee~Someone gives a warm coffee", "Findet einen trockenen Schlafplatz~Finds a dry place to sleep", "Ein Hund weicht nicht mehr von der Seite~A dog won't leave their side",
-              "Die Suppenküche hat heute Nachschlag~The soup kitchen has seconds today", "Ein Passant bleibt stehen und hört zu~A passer-by stops and listens", "Findet einen Schlafsack in der Kleiderkammer~Finds a sleeping bag at the clothing bank",
-            "In der Bibliothek kennt jemand den Namen~Someone at the library remembers their name"),
-            P("Wird vom Bahnhof verscheucht~Is chased away from the station", "Der Schlafsack wird gestohlen~The sleeping bag is stolen", "Eine eiskalte Nacht~An ice-cold night", "Die Notunterkunft ist voll~The emergency shelter is full",
-              "Wird angepöbelt~Is harassed", "Die Ausweispapiere gehen verloren~The ID papers get lost",
-            "Die Bank unter dem Vordach ist weg~The bench under the awning is gone")),
-        [Setting.Criminal] = (
-            P("Kommt knapp davon~Narrowly gets away", "Ein Ding läuft glatt~A job goes smoothly", "Die Polizei sucht an der falschen Stelle~The police search in the wrong place", "Ein Komplize hält dicht~An accomplice keeps quiet", "Ein großer Fang~A big haul",
-            "Schlägt einen gefährlichen Auftrag aus~Turns down a dangerous job"),
-            P("Die Polizei steht vor der Tür~The police are at the door", "Ein Komplize packt aus~An accomplice talks", "Eine Nacht in der Zelle~A night in the cell", "Schulden bei den falschen Leuten~Debts with the wrong people", "Die Beute ist wertlos~The loot is worthless",
-            "Jemand erkennt die Stimme wieder~Someone recognises the voice")),
-        [Setting.Prison] = (
-            P("Ein Brief von draußen~A letter from outside", "Darf in die Werkstatt~Is allowed into the workshop", "Hofgang in der Sonne~Yard time in the sun", "Ein Mithäftling wird zum Freund~A fellow inmate becomes a friend", "Lernt in der Zelle ein Instrument~Learns an instrument in the cell",
-            "Eine Tomate im Gefängnishof wird rot~A tomato ripens in the prison yard"),
-            P("Wird verlegt~Is transferred", "Die vorzeitige Entlassung wird abgelehnt~Early release is denied", "Streit beim Essen~A fight at mealtime", "Niemand kommt zur Besuchszeit~Nobody comes at visiting time", "Tage in Einzelhaft~Days in solitary confinement",
-            "Die Besuchszeit endet mitten im Satz~Visiting hours end mid-sentence")),
-        [Setting.Addiction] = (
-            P("Ein klarer Morgen~A clear morning", "Jemand streckt die Hand aus~Someone reaches out a hand", "Eine Woche durchgehalten~Held out for a week", "Ein alter Freund ruft an~An old friend calls",
-            "Geht zum ersten Mal mit zur Gruppe~Joins a support group for the first time"),
-            P("Rückfall~Relapse", "Das Geld ist schon wieder weg~The money is gone again", "Wacht auf und weiß nicht, wo~Wakes up not knowing where", "Die Familie geht nicht mehr ans Telefon~The family no longer answers the phone", "Mahnung im Briefkasten~A reminder notice in the letterbox",
-            "Ein vertrauter Geruch weckt das alte Verlangen~A familiar smell brings the craving back")),
-        [Setting.Power] = (
-            P("Die Gefolgschaft wächst~The following grows", "Ein Rivale verschwindet von der Bühne~A rival disappears from the stage", "Ein Plan geht auf~A plan works out", "Eine Rede reißt alle mit~A speech carries everyone away",
-            "Eine zerstrittene Runde findet einen Kompromiss~Bitter rivals reach a compromise"),
-            P("Ein Vertrauter verrät alles~A confidant betrays everything", "Die Presse gräbt nach~The press starts digging", "Proteste auf der Straße~Protests in the streets", "Ein Gerücht über Verrat macht die Runde~A rumour of betrayal goes around",
-            "Der Applaus verstummt beim Betreten des Saals~The applause dies as they enter the hall")),
-        [Setting.Seclusion] = (
-            P("Ein stiller Morgen~A quiet morning", "Ein Brief aus der alten Welt~A letter from the old world", "Der Garten trägt Früchte~The garden bears fruit", "Ein Vogel kommt jeden Tag wieder~A bird comes back every day",
-            "Ein Fuchs schläft auf der Veranda~A fox sleeps on the porch"),
-            P("Ein langer, einsamer Winter~A long, lonely winter", "Die Vergangenheit holt einen ein~The past catches up", "Niemand schreibt mehr~Nobody writes any more", "Das Dach ist undicht~The roof leaks",
-            "Hochwasser reißt den einzigen Steg fort~Floodwater sweeps away the only footbridge")),
-        [Setting.Alien] = (
-            new[] { "Drei Monde stehen kurz in einer Linie", "Ein Gedanke kehrt als Farbe zurück", "Die Schwerkraft summt in Dur",
-                    "Eine fremde Frequenz antwortet", "Ein Kristall wächst in die Vergangenheit",
-                    "Zwei Schatten teilen sich eine Erinnerung", "Ein ganzer Sommer passt durch einen Spalt" }.Select(Cryptic.Txt).ToArray(),
-            new[] { "Ein Ton verliert seine Farbe", "Die Zeit läuft kurz quer", "Eine Spiegelung kommt nicht zurück",
-                    "Ein Gedanke zerfällt in Primzahlen", "Das Licht vergisst eine Richtung",
-                    "Das Echo kommt vor dem Ruf und verstummt", "Eine Entfernung wird unendlich groß" }.Select(Cryptic.Txt).ToArray()),
-    };
-
-    /// <summary>
-    /// Chooses the text of an event matching path, life phase and setting. Returns null if a general
-    /// event fits (the general events live in the reality and belong to the settled setting).
-    /// </summary>
-    public Txt? EventText(int phase, int ending, bool good, Random r)
-    {
-        var settings = SettingAt(phase, ending);
-        if (settings != Setting.Settled)
-        {
-            var (g, s) = SettingEvents[settings];
-            return Choose(good ? g : s, r);
-        }
-        if (phase == 0 || r.NextDouble() < 0.55) return Choose(good ? GoodEventsByPhase[phase] : BadEventsByPhase[phase], r);
-        return null;
-    }
-
-    static Txt Choose(Txt[] a, Random r) => a[r.Next(a.Length)];
 }

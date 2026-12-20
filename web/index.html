@@ -176,13 +176,39 @@ footer{position:fixed;left:50%;bottom:clamp(22px,4.5vh,64px);transform:translate
 #next{right:0}#prev{left:0}
 #track{height:34px;position:relative;max-width:560px;margin:0 auto;pointer-events:auto}
 #track:before{content:"";display:block;width:100%;height:1px;position:absolute;top:50%;background:linear-gradient(90deg,#ffffff22,var(--accent),#ffffff22);opacity:.45}
-#preview{position:absolute;top:50%;width:48px;height:48px;transform:translate(-50%,-100%) translateY(-14px);pointer-events:none;opacity:0}
+#preview{position:absolute;top:50%;width:48px;height:48px;transform:translate(-50%,-100%) translateY(-20px);pointer-events:none;opacity:0}
 footer.preview #preview{opacity:1}
 footer.preview :is(#words,#who,#prev,#next,.past-words,.past-who){translate:0 -36px}
 @media(prefers-reduced-motion:no-preference){
  #preview{transition:opacity .37s ease-in-out}
  footer.preview #preview{transition:opacity .33s ease-in-out .06s}
  footer :is(#words,#who,#prev,#next,.past-words,.past-who){transition:translate .31s ease-in-out}
+}
+/* Align the two ends with the centres of the 2px ticks, even on narrow screens. */
+:is(#stories,.past-stories){position:absolute;inset:0 1px;pointer-events:none;container-type:inline-size}
+#stories{z-index:1}
+.story{display:block;position:absolute;bottom:calc(50% + 14px);color:#c2a8ff;opacity:.76}
+#stories .story{pointer-events:auto}
+.story .hit{position:absolute;bottom:-4px;height:21px;left:var(--pad);right:var(--pad)}
+.story:focus-visible{outline:none}
+.story:focus-visible svg{opacity:1;stroke:#fff;stroke-width:2.4;filter:drop-shadow(0 0 3px #be9bff)}
+.story svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:currentColor;opacity:.63}
+.story:before,.story:after{content:"";position:absolute;top:100%;left:0;width:3px;height:3px;border-radius:50%;background:currentColor;transform:translate(-50%,-50%)}
+.story:after{left:100%}
+.story.related{opacity:.93;color:#d4beff}
+.story.related svg{opacity:.78}
+.story.lit{opacity:1;color:#f2e7ff}
+.story.lit svg{opacity:.94}
+.story.lit:before,.story.lit:after{transform:translate(-50%,-50%) scale(1.35);box-shadow:0 0 6px 1px #b397ffcc}
+/* At a shared moment the two hit areas meet without overlapping. */
+.story.continues .hit{right:0}
+.story.joined .hit{left:0}
+.story.continues:after{display:none}
+.story.joined:before{width:3.5px;height:3.5px;border-radius:.5px;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none}
+.story.joined.lit:before{transform:translate(-50%,-50%) rotate(45deg) scale(1.22)}
+@media(prefers-reduced-motion:no-preference){
+ .story,.story svg{transition:opacity .36s ease,color .36s ease}
+ .story:before,.story:after{transition:transform .36s ease,box-shadow .36s ease}
 }
 :is(#ticks,.past-ticks){position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center}
 :is(#ticks,.past-ticks) i{display:block;position:relative;width:2px}
@@ -194,7 +220,7 @@ footer.preview :is(#words,#who,#prev,#next,.past-words,.past-who){translate:0 -3
 :is(#mark,.past-mark){position:absolute;top:50%;width:13px;height:13px;border-radius:100%;border:1px solid var(--accent);box-shadow:0 0 10px var(--accent);background:#091327;transform:translate(-50%,-50%);pointer-events:none}
 #when{font-size:13px;letter-spacing:.6px;color:#bccce3;font-variant-numeric:tabular-nums}
 :is(#cycle,.past-cycle){text-align:center;white-space:nowrap}
-#when{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:8px}
+#when{position:relative;width:max-content;margin:8px auto 0;display:flex;align-items:center;justify-content:center;gap:18px}
 #transport{display:flex;align-items:center;pointer-events:auto;padding:3px 5px;background:#0a1528dd;
  border:1px solid #87b4d469;border-radius:28px;gap:3px}
 #transport button{width:37px;height:34px;border-radius:20px;transition:background .22s,color .22s}
@@ -205,10 +231,24 @@ footer.preview :is(#words,#who,#prev,#next,.past-words,.past-who){translate:0 -3
 #transport #strongest.current{background:#ffdfaa20}
 #transport #strongest:hover{color:#fff8e9}
 #transport svg{width:19px;height:19px}
-@media(max-width:530px){#when{flex-direction:column;gap:6px;margin-top:3px}#transport #strongest{font-size:13px;padding:0 8px}}
+/* Anchor beside the group so selecting a story never shifts the other keys. */
+#transport #playStory{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);
+ width:64px;height:42px;border-radius:22px;border:1px solid #c9abff66;color:#ceb6ff;background:#181631ed;
+ display:flex;align-items:center;justify-content:center;gap:3px}
+#playStory span{display:flex;width:27px;align-items:center;justify-content:center;gap:4px}
+#playStory i{width:3px;height:3px;background:currentColor;border-radius:50%;opacity:.6}
+#playStory i.current{color:white;opacity:1;transform:scale(1.48);box-shadow:0 0 5px 1px #bc98ff88}
+#transport #playStory.running{background:#33284c;border-color:#cdb6ffa8}
+@media(hover:hover){#transport #playStory:enabled:hover{color:white;background:#443462;border-color:#e0d1ffcc}}
+#transport #playStory:disabled{opacity:0;pointer-events:none;visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ #transport #playStory{transition:opacity .28s,visibility .28s,background .22s,border-color .22s,color .22s}
+ #playStory i{transition:opacity .28s,transform .28s,box-shadow .28s}
+}
+@media(max-width:530px){#when{flex-direction:column;gap:6px;margin-top:6px}#transport #strongest{font-size:13px;padding:0 8px}}
 @media(max-width:350px),(max-height:490px) and (max-width:530px){#strongest span{display:none}#when{flex-direction:row}#transport button{width:32px}}
-@media(max-height:560px){#when{margin-top:10px}#transport{padding:1px 4px}#transport button{height:30px}#transport #playMemories{width:30px}}
-input{position:absolute;left:-8px;width:calc(100% + 16px);height:40px;top:-3px;margin:0;opacity:0;cursor:ew-resize}
+@media(max-height:560px){#when{margin-top:12px}#transport{padding:1px 4px}#transport button{height:30px}#transport #playMemories{width:30px}}
+input{position:absolute;left:-8px;width:calc(100% + 16px);height:40px;top:calc(50% - 20px);margin:0;opacity:0;cursor:ew-resize}
 #track:has(input:focus-visible){outline:1px solid #fff6;outline-offset:3px}
 dialog{background:#0b1528f7;color:#e4edff;border:1px solid #a0ddff44;box-shadow:0 18px 90px #000b;border-radius:18px;padding:30px;width:min(440px,90vw);font:16px/1.6 "Segoe UI",sans-serif}
 dialog::backdrop{background:#03091999;backdrop-filter:blur(8px);opacity:0;transition:opacity .45s ease}
@@ -226,7 +266,17 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
 :is(#words,.past-words){margin:12px 37px;font-size:21px}:is(#words,.past-words).long{font-size:17px}
 #when{font-size:12px}#prev,#next{top:26px}#track{width:92%}.star{width:28px;height:28px;left:-14px;top:-14px}.star span{display:none}
 }
-@media(max-height:560px){header{inset:14px 20px auto}header p,.brand{display:none}h1{font-size:25px}footer{bottom:10px;width:90vw}:is(#words,.past-words),:is(#words,.past-words).long{margin:5px 48px;font-size:17px}#track{height:23px;width:70%}#when,:is(#who,.past-who){font-size:10px}.circle{height:33px;width:33px}}
+@media(max-height:560px){header{inset:14px 20px auto}header p,.brand{display:none}h1{font-size:25px}footer{bottom:10px;width:90vw}:is(#words,.past-words),:is(#words,.past-words).long{margin:5px 48px;font-size:17px}#track{height:23px;width:70%;margin-top:14px}#when,:is(#who,.past-who){font-size:10px}.circle{height:33px;width:33px}}
+@media(max-width:600px){
+ #when{flex-direction:column;gap:5px}
+ #transport #playStory{top:auto;bottom:0;transform:none}
+}
+@media(max-width:460px){
+ #when{gap:4px}
+ :is(#cycle,.past-cycle){line-height:28px}
+ #transport #playStory{top:0;bottom:auto;left:calc(50% + 62px);width:58px;height:28px}
+}
+@media(max-height:560px) and (min-width:461px){#transport #playStory{height:34px}}
 @media(max-width:420px){header{inset:14px 12px auto}nav{gap:4px}.circle{width:32px;height:32px}h1{font-size:27px}}
 :host([empty]) footer{display:none}
 :host([empty]) #subtitle{display:block;position:fixed;left:50%;top:81%;transform:translate(-50%,-50%);
@@ -260,13 +310,14 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
 <button id="prev" class="circle" title="Vorige Realität" aria-label="Vorige Realität"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
 <div id="who"></div><div id="words" aria-live="polite"></div>
 <button id="next" class="circle" title="Nächste Realität" aria-label="Nächste Realität"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
-<div id="track"><canvas id="preview" width="144" height="144" aria-hidden="true"></canvas><div id="ticks"></div><i id="mark"></i><input id="seek" type="range" min="0" aria-label="Erlebnisse durchblättern"></div>
+<div id="track"><canvas id="preview" width="144" height="144" aria-hidden="true"></canvas><div id="ticks"></div><div id="stories"></div><i id="mark"></i><input id="seek" type="range" min="0" aria-label="Erlebnisse durchblättern"></div>
 <div id="when"><span id="cycle"></span>
  <div id="transport" role="group">
   <button id="first"><svg viewBox="0 0 24 24"><path d="M5 5v14M18 5l-9 7 9 7Z"/></svg></button>
   <button id="playMemories"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 5L18 12 7 19Z"/></svg></button>
   <button id="last"><svg viewBox="0 0 24 24"><path d="M19 5v14M6 5l9 7-9 7Z"/></svg></button>
   <button id="strongest"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></svg><span></span></button>
+  <button id="playStory" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5L18 12 7 19Z"/></svg><span aria-hidden="true"></span></button>
  </div>
 </div>
 </footer>
