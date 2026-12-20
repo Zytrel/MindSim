@@ -390,10 +390,12 @@ export class Community {
     // ... and can hardly dose the force: sometimes too gentle, sometimes too hard.
     const strength = Math.max(0.15, 1 + (rnd() * 2 - 1) * (1 - sender.skill) * 0.9);
     if (hit) { sender.hit++; target.received++; }
-    // Every attempt is practice. Whoever is addressed also learns how it feels. Your own mind learns a little more slowly.
+    // Only a hit is progress: the sender learns, and whoever is addressed learns how it feels. Your own mind learns a little more slowly.
     const pace = (b) => (b.isYou ? 0.6 : 1);
-    sender.skill = Math.min(1, sender.skill + (1 - sender.skill) * (hit ? 0.05 : 0.025) * pace(sender));
-    if (hit) target.skill = Math.min(1, target.skill + (1 - target.skill) * 0.015 * pace(target));
+    if (hit) {
+      sender.skill = Math.min(1, sender.skill + (1 - sender.skill) * 0.05 * pace(sender));
+      target.skill = Math.min(1, target.skill + (1 - target.skill) * 0.015 * pace(target));
+    }
     const s = new Interaction(sender, target, hit, strength);
     this.history.push(s);
     if (this.history.length > 50) this.history.shift();

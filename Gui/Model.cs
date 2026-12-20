@@ -521,10 +521,13 @@ class Community
         double strength = Math.Max(0.15, 1 + (r.NextDouble() * 2 - 1) * (1 - sender.Skill) * 0.9);
         if (hit) { sender.Hit++; target.Received++; }
 
-        // Every attempt is practice. Whoever is addressed also learns how it feels. Your own mind learns a little more slowly.
+        // Only a hit is progress: the sender learns, and whoever is addressed learns how it feels. Your own mind learns a little more slowly.
         static double Pace(LightBall b) => b.IsYou ? 0.6 : 1;
-        sender.Skill = Math.Min(1, sender.Skill + (1 - sender.Skill) * (hit ? 0.05 : 0.025) * Pace(sender));
-        if (hit) target.Skill = Math.Min(1, target.Skill + (1 - target.Skill) * 0.015 * Pace(target));
+        if (hit)
+        {
+            sender.Skill = Math.Min(1, sender.Skill + (1 - sender.Skill) * 0.05 * Pace(sender));
+            target.Skill = Math.Min(1, target.Skill + (1 - target.Skill) * 0.015 * Pace(target));
+        }
 
         var s = new Interaction(sender, target, hit, strength);
         History.Add(s);
