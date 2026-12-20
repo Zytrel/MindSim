@@ -596,14 +596,14 @@ export class View {
 
   pick(x, y) {
     // A click into the void only closes the panel: the camera keeps turning around the last focus.
-    // A second click on the selected reality closes its panel the same way.
-    const hit = this.bubbleAt(x, y);
+    // A second click on the selected reality or mind closes its panel the same way.
+    const hit = this.bubbleAt(x, y), before = this.selectedBall;
     if (hit && hit === this.selected) { this.selected = null; return; }
     this.selectReality(hit);
     if (this.selected) return;
     const ray = this.rayAt(x, y);
     for (let i = 0; i < this.ballPlace.length; i++)
-      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { this.selectedBall = this.focusBall = i; this.focusBubble = null; break; }
+      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { if (i !== before) { this.selectedBall = this.focusBall = i; this.focusBubble = null; } break; }
   }
 
   // ---------------------------------------------------------------- input
