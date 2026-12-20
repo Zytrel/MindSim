@@ -67,8 +67,10 @@ partial class View
             zoomTarget = distance;
             zoomSpeed = yawSpeed = pitchSpeed = 0;
             targetSpeed = Vector3.Zero;
-            focusBubble = tourTime < Homeward + 4 && visitor is { Returning: false } ? visitor : null;
-            focusBall = null;
+            // The camera stays with what the tour was just visiting: a reality or a mind in the distance.
+            bool visiting = tourTime < Homeward + 4;
+            focusBubble = visiting && visitor is { Returning: false } ? visitor : null;
+            focusBall = visiting && visitBall > 0 ? visitBall : null;
             visited.Clear();
         }
         idle = tourTime = 0;

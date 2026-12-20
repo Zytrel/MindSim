@@ -28,6 +28,9 @@ function glide(value, speed, goal, stiffness, dt) {
 const VISIT_LENGTH = 11, HOMEWARD = 3*VISIT_LENGTH;
 const R = 1.5;   // radius of a reality bubble
 const rnd = Math.random;
+// Reused for picking (hover asks every frame) and for the orbits of the realities.
+const PICK = { ndc: new THREE.Vector2(), caster: new THREE.Raycaster(), sphere: new THREE.Sphere(), point: new THREE.Vector3(), center: new THREE.Vector3() };
+const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 class Bubble {
   constructor(reality) {
@@ -203,6 +206,8 @@ export class View {
   }
   /** A click on a mind centres the camera on it, so dragging turns around it; from far away the camera comes closer. */
   selectMind(i) {
+    // The panel shows one thing at a time: a reality that was selected makes way for the mind.
+    this.selected = null;
     this.selectedBall = this.focusBall = i; this.focusBubble = null;
     if (i > 0 && this.zoomTarget >= 95) { this.zoomTarget = 30; this.zoomByHand = false; }
   }
@@ -532,7 +537,7 @@ export class View {
     const targetAngle = b.phase + i.subjectiveTime * 0.09;
     b.angle += (targetAngle - b.angle) * Math.min(1, dt * 1.5);
     b.position.set(Math.cos(b.angle) * b.orbitRadius, 0, Math.sin(b.angle) * b.orbitRadius)
-      .applyAxisAngle(new THREE.Vector3(1, 0, 0), b.tilt).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.node);
+      .applyAxisAngle(X_AXIS, b.tilt).applyAxisAngle(Y_AXIS, b.node);
 
     // The new orbit grows from the returning light without delaying the simulation.
     if (b.rebirth >= 0) {
@@ -598,9 +603,9 @@ export class View {
   // ---------------------------------------------------------------- picking
 
   rayAt(clientX, clientY) {
-    const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
-    const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, this.scene.camera);
-    return rc.ray;
+    PICK.ndc.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+    PICK.caster.setFromCamera(PICK.ndc, this.scene.camera);
+    return PICK.caster.ray;
   }
 
   get mainRadius() {
@@ -609,7 +614,7 @@ export class View {
 
   // Compare surface hits, not centre distances. Hover uses the same ray as a click.
   pickAt(x, y) {
-    const ray = this.rayAt(x, y), sphere = new THREE.Sphere(), point = new THREE.Vector3();
+    const ray = this.rayAt(x, y), { sphere, point, center: place } = PICK;
     let bubble = null, ball = null, nearest = Infinity;
     const nearer = (center, radius) => {
       if (!ray.intersectSphere(sphere.set(center, radius), point)) return false;
@@ -621,7 +626,7 @@ export class View {
     for (const b of this.bubbles.values())
       if (!b.returning && b.size > .01 && nearer(b.position, R * b.size)) bubble = b;
     for (let i = 0; i < this.ballPlace.length; i++) {
-      if (this.community.balls[i].present && nearer(this.ballPos(i), i === 0 ? this.mainRadius : 2.6)) {
+      if (this.community.balls[i].present && nearer(place.copy(this.ballPlace[i]).add(this.wobble[i]), i === 0 ? this.mainRadius : 2.6)) {
         ball = i;
         bubble = null;
       }
@@ -680,8 +685,10 @@ export class View {
       this.zoomTarget = this.distance;
       this.zoomSpeed = this.yawSpeed = this.pitchSpeed = 0;
       this.targetSpeed.setScalar(0);
-      this.focusBubble = this.tourTime < HOMEWARD+4 && !this.visitor?.returning ? this.visitor : null;
-      this.focusBall = null;
+      // The camera stays with what the tour was just visiting: a reality or a mind in the distance.
+      const visiting = this.tourTime < HOMEWARD+4;
+      this.focusBubble = visiting && !this.visitor?.returning ? this.visitor : null;
+      this.focusBall = visiting && this.visitBall > 0 ? this.visitBall : null;
       this.visited.clear();
       document.body.classList.remove('touring');
       this.panels.tourLabel();
@@ -848,10 +855,11 @@ export class View {
     this.updateSceneHover = () => {
       if (!mouse || pts.size) return;
       const { x, y } = mouse;
-      const b = this.introDone && !this.proof && !this.theses && !this.help ? this.pickAt(x, y).bubble : null;
+      const hit = this.introDone && !this.proof && !this.theses && !this.help ? this.pickAt(x, y) : null, b = hit?.bubble ?? null;
       this.hoverScene = b?.reality ?? null;
       if (b) this.hoverScenePos = { x: x / this.ui + 18, y: y / this.ui + 14 };
-      gl.style.cursor = b ? 'pointer' : '';
+      // A mind can be clicked just like a reality, so the pointer shows it too.
+      gl.style.cursor = b || hit?.ball != null ? 'pointer' : '';
     };
     gl.addEventListener('pointerenter', remember);
     gl.addEventListener('pointerdown', (e) => {

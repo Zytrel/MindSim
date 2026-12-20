@@ -477,6 +477,8 @@ namespace MindSim
         /// <summary>A click on a mind centres the camera on it, so dragging turns around it; from far away the camera comes closer.</summary>
         void SelectMind(int i)
         {
+            // The panel shows one thing at a time: a reality that was selected makes way for the mind.
+            selected = null;
             selectedBall = focusBall = i; focusBubble = null;
             if (i > 0 && zoomTarget >= 95) { zoomTarget = 30; zoomByHand = false; }
         }
@@ -1217,6 +1219,8 @@ namespace MindSim
             Rlgl.EnableDepthMask();
         }
 
+        static readonly List<Moon> NoMoons = new();
+
         /// <summary>The other minds as bright light balls, each with its own small realities.</summary>
         void DrawLightBalls()
         {
@@ -1241,7 +1245,7 @@ namespace MindSim
                 Radiance(glass, pos, radius * 3.1f, Alpha(light, .42f * seen), -phase * 17);
                 if (flash > 0) Radiance(glass, pos, radius * 3.1f * (2.1f - flash), Alpha(color, flash * .7f));
                 // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
-                var moons = arrived >= 1 ? ballMoons[i].Moons : new List<Moon>();
+                var moons = arrived >= 1 ? ballMoons[i].Moons : NoMoons;
                 float way = MathF.Sign(ballMoons[i].Speed);
                 foreach (var moon in moons)
                 {
@@ -1563,11 +1567,14 @@ namespace MindSim
             else if (hoverCard == null && !draggingCamera && !draggingScrollBar && !uiAreasNew.Any(f => Raylib.CheckCollisionPointRec(Mouse, f)))
             {
                 var ray = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera);
-                if (PickAt(ray).Bubble is { } b)
+                var hit = PickAt(ray);
+                if (hit.Bubble is { } b)
                 {
                     pointerHand = true;
                     hoverCard = (b.Reality, Mouse + new Vector2(18, 14));
                 }
+                // A mind can be clicked just like a reality, so the pointer shows it too.
+                else if (hit.Mind != null) pointerHand = true;
             }
             // The card fades in and out (a little quicker than the windows); fading out it keeps its last content.
             bool swapping = hoverCard.HasValue && shownCard.HasValue && hoverCard.Value.Reality != shownCard.Value.Reality;

@@ -162,8 +162,10 @@ export class MoonSystem {
     }
     this.turn += this.speed * dt;
     const follow = 1 - Math.exp(-.45 * dt), o = smooth(this.order);
+    let gone = false;
     for (const moon of this.moons) {
       if (this.clock > moon.delay) moon.grow = clamp(moon.grow + (moon.dying ? -dt : dt) / 2.6, 0, 1);
+      if (moon.dying && moon.grow <= 0) gone = true;
       const s = this.ordered ? moon.slot : null;
       moon.frame.slerp(s ? s.frame : moon.wildFrame, follow);
       moon.radius += ((s ? s.radius : moon.wildRadius) - moon.radius) * follow;
@@ -177,7 +179,7 @@ export class MoonSystem {
       moon.angle += pace * dt;
       this.basis(moon);
     }
-    this.moons = this.moons.filter((m) => !(m.dying && m.grow <= 0));
+    if (gone) this.moons = this.moons.filter((m) => !(m.dying && m.grow <= 0));
   }
 }
 

@@ -46,6 +46,14 @@ export function setGlow(sprite, radius, [r, g, b], opacity) {
   sprite.visible = opacity > 0.002 && radius > 0;
 }
 
+/** Marks the first `count` items of a dynamic attribute for upload: only what was filled this frame travels to the graphics card, not the whole pool. */
+function upload(attribute, count) {
+  attribute.clearUpdateRanges();
+  // A range of length 0 would mean "everything", so at least one item is sent.
+  attribute.addUpdateRange(0, Math.max(1, count) * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 const DOT_VS = `
 attribute float size; attribute vec4 col; varying vec4 vCol; uniform float scale;
 void main() { vCol = col; vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -84,7 +92,7 @@ export class Dots {
   }
   end() {
     const a = this.geometry.attributes;
-    a.position.needsUpdate = a.size.needsUpdate = a.col.needsUpdate = true;
+    upload(a.position, this.n); upload(a.size, this.n); upload(a.col, this.n);
     this.geometry.setDrawRange(0, this.n);
   }
 }
@@ -112,7 +120,7 @@ export class Segs {
   }
   end() {
     const a = this.geometry.attributes;
-    a.position.needsUpdate = a.color.needsUpdate = true;
+    upload(a.position, this.n * 2); upload(a.color, this.n * 2);
     this.geometry.setDrawRange(0, this.n * 2);
   }
 }
