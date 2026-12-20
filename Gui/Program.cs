@@ -83,7 +83,7 @@ namespace MindSim
         readonly List<SleepMark> sleepMarks = new();
         Vector3[] ballPlace = Array.Empty<Vector3>(), wobble = Array.Empty<Vector3>(), wobbleVelocity = Array.Empty<Vector3>();
         float[] ballFlash = Array.Empty<float>(), ballSelection = Array.Empty<float>();
-        Moon[][] ballMoons = Array.Empty<Moon[]>();
+        MoonSystem[] ballMoons = Array.Empty<MoonSystem>();
         float[] ballAngle = Array.Empty<float>(), ballDistance = Array.Empty<float>(), ballHeight = Array.Empty<float>(), ballDrift = Array.Empty<float>();
         int? selectedBall;
         // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
@@ -138,7 +138,7 @@ namespace MindSim
             // After the supernova they join one by one from far away (see Intro.cs).
             community = new Community(r, 6);
             int n = community.Balls.Count;
-            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballSelection = new float[n]; ballMoons = new Moon[n][];
+            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballSelection = new float[n]; ballMoons = new MoonSystem[n];
             ballAngle = new float[n]; ballDistance = new float[n]; ballHeight = new float[n]; ballDrift = new float[n];
             ballArrival = new float[n]; ballArrivalAt = new float[n];
             for (int i = 1; i < n; i++)
@@ -148,7 +148,7 @@ namespace MindSim
                 ballDistance[i] = Rnd(36, 50);
                 ballHeight[i] = Rnd(-10, 10);
                 ballDrift[i] = Rnd(0.012f, 0.03f) * (r.Next(2) == 0 ? -1 : 1);
-                ballMoons[i] = Moon.Make(() => (float)r.NextDouble(), community.Balls[i].Hue);
+                ballMoons[i] = new MoonSystem(() => (float)r.NextDouble(), community.Balls[i].Hue, community.Balls[i].Skill);
             }
             MoveLightBalls(0);
         }
@@ -471,6 +471,13 @@ namespace MindSim
             if (bubble != null && zoomTarget >= 95) { zoomTarget = 26; zoomByHand = false; }
         }
 
+        /// <summary>A click on a mind centres the camera on it, so dragging turns around it; from far away the camera comes closer.</summary>
+        void SelectMind(int i)
+        {
+            selectedBall = focusBall = i; focusBubble = null;
+            if (i > 0 && zoomTarget >= 95) { zoomTarget = 30; zoomByHand = false; }
+        }
+
         Bubble? RealityAt(Ray ray) =>
             bubbles.Values
                 .Where(b => !b.Returning && Raylib.GetRayCollisionSphere(ray, b.Position, Bubble.Radius * b.Size).Hit)
@@ -488,7 +495,7 @@ namespace MindSim
             SelectReality(hit);
             if (selected != null) return;
             for (int i = 0; i < ballPlace.Length; i++)
-                if (community.Balls[i].Present && Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { if (i != before) { selectedBall = focusBall = i; focusBubble = null; } break; }
+                if (community.Balls[i].Present && Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { if (i != before) SelectMind(i); break; }
         }
 
         Vector3 BallPos(int i) => ballPlace[i] + wobble[i];
@@ -518,6 +525,8 @@ namespace MindSim
                 // Before and during its arrival the mind comes in from far away along its direction.
                 float far = 1 + 4.5f * MathF.Pow(1 - ballArrival[i], 2);
                 ballPlace[i] = place * far;
+                // Its realities come out a few seconds after the arrival.
+                ballMoons[i].Update(dt, community.Balls[i].Skill, ballArrival[i] >= 1 && introTime - ballArrivalAt[i] > 7);
             }
         }
 
@@ -635,9 +644,9 @@ namespace MindSim
             foreach (var b in bubbles.Values.ToList()) UpdateBubble(b, dt);
 
             // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
-            // A selected reality is the exact centre of rotation; a selected mind is only approached a little.
+            // A selected reality or mind is the exact centre of rotation.
             if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
-            var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) * .72f : Vector3.Zero);
+            var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) : Vector3.Zero);
             var focusPoint = camera.Target;
             Glide(ref focusPoint, ref targetSpeed, target, 3.2f, dt);
             camera.Target = focusPoint;
@@ -1206,15 +1215,13 @@ namespace MindSim
                 Radiance(glass, pos, radius * 3.1f, Alpha(light, .42f * seen), -phase * 17);
                 if (flash > 0) Radiance(glass, pos, radius * 3.1f * (2.1f - flash), Alpha(color, flash * .7f));
                 // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
-                float settled = introTime - ballArrivalAt[i] - 7;
-                var moons = arrived >= 1 ? ballMoons[i] : Array.Empty<Moon>();
-                for (int m = 0; m < moons.Length; m++)
+                var moons = arrived >= 1 ? ballMoons[i].Moons : new List<Moon>();
+                float way = MathF.Sign(ballMoons[i].Speed);
+                foreach (var moon in moons)
                 {
-                    float grow = Smooth(Math.Clamp((settled - .5f - m * .7f) / 2.6f, 0, 1));
+                    float grow = Smooth(moon.Grow);
                     if (grow <= 0) continue;
-                    var moon = moons[m];
-                    float way = MathF.Sign(moon.Speed);
-                    float angle = viewTime * moon.Speed + moon.Phase - 1.2f * way * (1 - grow), d = moon.Radius * (.3f + .7f * grow);
+                    float angle = moon.Angle - 1.2f * way * (1 - grow), d = moon.Radius * (.3f + .7f * grow);
                     var mp = moon.At(pos, angle, d);
                     for (int k = 1; k <= 7; k++)
                         Raylib.DrawLine3D(moon.At(pos, angle - way * (k - 1) * .044f, d), moon.At(pos, angle - way * k * .044f, d), Alpha(moon.Color, .38f * (1 - k / 8f) * grow));

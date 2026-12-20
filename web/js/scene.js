@@ -421,13 +421,12 @@ export class Scene {
       sky.glow(sky.glass, pos, radius * 3.1, light, .42 * seen, -spin * 17);
       if (flash > 0) sky.glow(sky.glass, pos, radius * 3.1 * (2.1 - flash), color, flash * .7);
       // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
-      const settled = v.introTime - v.ballArrivalAt[i] - 7;
-      const moons = arrived >= 1 ? v.ballMoons[i] : [];
+      const system = v.ballMoons[i], moons = arrived >= 1 ? system.moons : [], way = Math.sign(system.speed);
       for (let m = 0; m < moons.length; m++) {
-        const grow = smooth(clamp((settled - .5 - m * .7) / 2.6, 0, 1));
+        const moon = moons[m], grow = smooth(moon.grow);
         if (grow <= 0) continue;
-        const moon = moons[m], way = Math.sign(moon.speed), c = moon.color, l = moon.light;
-        const angle = t * moon.speed + moon.phase - 1.2 * way * (1 - grow), d = moon.radius * (.3 + .7 * grow);
+        const c = moon.color, l = moon.light;
+        const angle = moon.angle - 1.2 * way * (1 - grow), d = moon.radius * (.3 + .7 * grow);
         let { x, y, z } = moonAt(pos, moon, angle, d, MOON);
         this.dots.add(x, y, z, .22 * moon.size * (.4 + .6 * grow), l[0], l[1], l[2], .95 * grow);
         this.additiveDots.add(x, y, z, 1.12 * moon.size * (.6 + .4 * grow), c[0], c[1], c[2], .7 * grow);

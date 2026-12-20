@@ -13,7 +13,7 @@ import { returnPath } from './homecoming.js';
 import { updateDream, updateFigure, picture } from './dreams.js';
 import { createAfterglow } from './afterglow.js';
 import { Scene } from './scene.js';
-import { makeMoons } from './moons.js';
+import { MoonSystem } from './moons.js';
 import { emitSparks } from './sparks.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
@@ -94,14 +94,14 @@ export class View {
     this.ballPlace = Array.from({ length: n }, () => new THREE.Vector3());
     this.wobble = Array.from({ length: n }, () => new THREE.Vector3());
     this.wobbleVelocity = Array.from({ length: n }, () => new THREE.Vector3());
-    this.ballFlash = z(); this.ballSelection = z(); this.ballMoons = Array.from({ length: n }, () => []); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
+    this.ballFlash = z(); this.ballSelection = z(); this.ballMoons = Array.from({ length: n }, () => null); this.ballAngle = z(); this.ballDistance = z(); this.ballHeight = z(); this.ballDrift = z();
     this.ballArrival = z(); this.ballArrivalAt = z();
     for (let i = 1; i < n; i++) {
       this.ballArrivalAt[i] = this.AWAKEN_AT + 3 + (i - 1) * 5 + rand(0, 2.5);
       this.ballAngle[i] = (i * Math.PI * 2) / (n - 1) + 0.4;
       this.ballDistance[i] = rand(36, 50); this.ballHeight[i] = rand(-10, 10);
       this.ballDrift[i] = rand(0.012, 0.03) * (rnd() < 0.5 ? -1 : 1);
-      this.ballMoons[i] = makeMoons(rnd, this.community.balls[i].hue);
+      this.ballMoons[i] = new MoonSystem(rnd, this.community.balls[i].hue, this.community.balls[i].skill);
     }
     this.moveLightBalls(0);
 
@@ -196,6 +196,11 @@ export class View {
     this.selected = b; this.selectedBall = null;
     if (b) { this.focusBubble = b; this.focusBall = null; }
     if (b && this.zoomTarget >= 95) { this.zoomTarget = 26; this.zoomByHand = false; }
+  }
+  /** A click on a mind centres the camera on it, so dragging turns around it; from far away the camera comes closer. */
+  selectMind(i) {
+    this.selectedBall = this.focusBall = i; this.focusBubble = null;
+    if (i > 0 && this.zoomTarget >= 95) { this.zoomTarget = 30; this.zoomByHand = false; }
   }
   selectMine() { this.selectReality([...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null); }
   /** The "My reality" button: a second click closes the panel again (the camera stays). */
@@ -314,6 +319,8 @@ export class View {
       // Before and during its arrival the mind comes in from far away along its direction.
       const far = 1 + 4.5 * (1 - this.ballArrival[i]) ** 2;
       this.ballPlace[i].set((Math.cos(this.ballAngle[i]) * d + lx) * far, (y + ly) * far, (Math.sin(this.ballAngle[i]) * d + lz) * far);
+      // Its realities come out a few seconds after the arrival.
+      this.ballMoons[i].update(dt, this.community.balls[i].skill, this.ballArrival[i] >= 1 && this.introTime - this.ballArrivalAt[i] > 7);
     }
   }
 
@@ -414,11 +421,11 @@ export class View {
     for (const b of [...this.bubbles.values()]) this.updateBubble(b, dt);
 
     // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
-    // A selected reality is the exact centre of rotation; a selected mind is only approached a little (wide screens).
+    // A selected reality or mind is the exact centre of rotation.
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
     if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
     const target = this.tourTime ? this.tourGoal() : this.focusBubble ? this.focusBubble.position.clone()
-      : this.focusBall != null ? this.ballPos(this.focusBall).clone().multiplyScalar(narrow ? 1 : .72) : new THREE.Vector3();
+      : this.focusBall != null ? this.ballPos(this.focusBall) : new THREE.Vector3();
     for (const axis of ['x', 'y', 'z']) [this.camTarget[axis], this.targetSpeed[axis]] = glide(this.camTarget[axis], this.targetSpeed[axis], target[axis], 3.2, dt);
     const cam = this.scene.camera;
     // Keep the focus in the visible area above the bottom controls on phones.
@@ -604,7 +611,7 @@ export class View {
     if (this.selected) return;
     const ray = this.rayAt(x, y);
     for (let i = 0; i < this.ballPlace.length; i++)
-      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { if (i !== before) { this.selectedBall = this.focusBall = i; this.focusBubble = null; } break; }
+      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { if (i !== before) this.selectMind(i); break; }
   }
 
   // ---------------------------------------------------------------- input
