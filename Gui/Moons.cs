@@ -28,6 +28,7 @@ record Slot(Quaternion Frame, float Radius, float Phase);
 // They take turns: for a while they drift loosely on crossing orbits, then they softly gather into a regular
 // figure (one ring, two staggered rings, a spiral, a turning bar or an atom), which keeps its shape while it turns.
 // Their number follows the mind's practice: few at the start, up to nine with full practice, now and then one more or less.
+// Practice also brings order: the loose times grow rarer and shorter, with full practice only the figures change.
 // Keep in step with web/js/moons.js.
 class MoonSystem
 {
@@ -37,8 +38,8 @@ class MoonSystem
     readonly float hue, palette, size, baseRadius;
     public readonly float Speed;
     public List<Moon> Moons = new();
-    float turn, order, phaseLeft, clock, changeIn, tilt, twist;
-    int drift, figure, arms;
+    float turn, order, phaseLeft, clock, changeIn, tilt, twist, skill;
+    int drift, figure = -1, arms;
     bool ordered;
     Quaternion figureFrame;
 
@@ -48,11 +49,11 @@ class MoonSystem
     /// <summary>The realities of one mind in the distance with the colour <paramref name="hue"/>; <paramref name="rnd"/> returns numbers in [0, 1).</summary>
     public MoonSystem(Func<float> rnd, float hue, double skill)
     {
-        this.rnd = rnd; this.hue = hue;
+        this.rnd = rnd; this.hue = hue; this.skill = (float)Math.Clamp(skill, 0, 1);
         palette = rnd(); size = .8f + rnd() * .4f; baseRadius = 2.3f + rnd() * 1.2f;
         Speed = (.07f + rnd() * .08f) * (rnd() < .5f ? -1 : 1);
         turn = rnd() * Tau;
-        ordered = rnd() < .6f; order = ordered ? 1 : 0;
+        ordered = rnd() < .6f + .4f * this.skill; order = ordered ? 1 : 0;
         phaseLeft = ordered ? 20 + rnd() * 40 : 10 + rnd() * 20;
         changeIn = 30 + rnd() * 40;
         PickFigure();
@@ -67,7 +68,8 @@ class MoonSystem
 
     void PickFigure()
     {
-        figure = (int)(rnd() * Figures);
+        int before = figure;
+        do figure = (int)(rnd() * Figures); while (figure == before);
         figureFrame = Frame(Tilted(Vector3.UnitY, .15f + rnd() * .85f, rnd() * Tau), rnd() * Tau);
         tilt = .9f + rnd() * .5f; arms = rnd() < .5f ? 1 : 2; twist = .55f + rnd() * .4f;
     }
@@ -93,7 +95,8 @@ class MoonSystem
     /// <summary>A loose orbit of its own: any tilt, any distance, a little faster near the mind.</summary>
     void Scatter(Moon moon)
     {
-        moon.WildFrame = Frame(Tilted(Vector3.UnitY, rnd() * 1.5f, rnd() * Tau), rnd() * Tau);
+        // The more practice, the tidier even the loose orbits: they tilt less against each other.
+        moon.WildFrame = Frame(Tilted(Vector3.UnitY, rnd() * 1.5f * (1 - .6f * skill), rnd() * Tau), rnd() * Tau);
         moon.WildRadius = baseRadius + rnd() * (Outer - baseRadius);
         moon.WildFlat = .55f + rnd() * .45f;
         moon.WildSpeed = Pow(baseRadius / moon.WildRadius, 1.2f) * (.75f + rnd() * .5f);
@@ -163,12 +166,14 @@ class MoonSystem
         if (!awake || dt <= 0) return;
         float way = Sign(Speed);
         clock += dt;
-        // Loose and ordered take turns; every new order is a new figure.
+        // Loose and ordered take turns; every new order is a new figure. The more practice, the rarer and shorter
+        // the loose times: with full practice the figures only change into one another.
+        this.skill = (float)Math.Clamp(skill, 0, 1);
         phaseLeft -= dt;
         if (phaseLeft <= 0)
         {
-            ordered = !ordered;
-            phaseLeft = ordered ? 40 + rnd() * 40 : 20 + rnd() * 25;
+            ordered = !ordered || rnd() < this.skill;
+            phaseLeft = ordered ? (40 + rnd() * 40) * (1 + .5f * this.skill) : (20 + rnd() * 25) * (1 - .7f * this.skill);
             if (ordered) { PickFigure(); Layout(); } else foreach (var moon in Moons) Scatter(moon);
         }
         order = Math.Clamp(order + (ordered ? dt : -dt) / 7, 0, 1);

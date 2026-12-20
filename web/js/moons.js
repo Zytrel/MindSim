@@ -2,6 +2,7 @@
 // They take turns: for a while they drift loosely on crossing orbits, then they softly gather into a regular
 // figure (one ring, two staggered rings, a spiral, a turning bar or an atom), which keeps its shape while it turns.
 // Their number follows the mind's practice: few at the start, up to nine with full practice, now and then one more or less.
+// Practice also brings order: the loose times grow rarer and shorter, with full practice only the figures change.
 // Keep in step with Gui/Moons.cs.
 import { THREE, hsv, clamp, smooth } from './gfx.js';
 
@@ -27,11 +28,11 @@ export const realitiesFor = (skill) => 2 + Math.round(clamp(skill, 0, 1) * 7);
 /** The realities of one mind in the distance with the colour `hue`; `rnd` returns numbers in [0, 1). */
 export class MoonSystem {
   constructor(rnd, hue, skill) {
-    this.rnd = rnd; this.hue = hue;
+    this.rnd = rnd; this.hue = hue; this.skill = clamp(skill, 0, 1);
     this.palette = rnd(); this.size = .8 + rnd() * .4; this.base = 2.3 + rnd() * 1.2;
     this.speed = (.07 + rnd() * .08) * (rnd() < .5 ? -1 : 1);
     this.turn = rnd() * T;   // how far the figure has turned
-    this.ordered = rnd() < .6; this.order = this.ordered ? 1 : 0;
+    this.ordered = rnd() < .6 + .4 * this.skill; this.order = this.ordered ? 1 : 0;
     this.phaseLeft = this.ordered ? 20 + rnd() * 40 : 10 + rnd() * 20;
     this.clock = 0; this.changeIn = 30 + rnd() * 40; this.drift = 0;
     this.moons = [];
@@ -47,7 +48,8 @@ export class MoonSystem {
 
   pickFigure() {
     const r = this.rnd;
-    this.figure = Math.floor(r() * FIGURES);
+    const before = this.figure;
+    do this.figure = Math.floor(r() * FIGURES); while (this.figure === before);
     this.figureFrame = frame(tilted(UP, .15 + r() * .85, r() * T), r() * T);
     this.tilt = .9 + r() * .5; this.arms = r() < .5 ? 1 : 2; this.twist = .55 + r() * .4;
   }
@@ -75,7 +77,8 @@ export class MoonSystem {
   /** A loose orbit of its own: any tilt, any distance, a little faster near the mind. */
   scatter(moon) {
     const r = this.rnd;
-    moon.wildFrame = frame(tilted(UP, r() * 1.5, r() * T), r() * T);
+    // The more practice, the tidier even the loose orbits: they tilt less against each other.
+    moon.wildFrame = frame(tilted(UP, r() * 1.5 * (1 - .6 * this.skill), r() * T), r() * T);
     moon.wildRadius = this.base + r() * (OUTER - this.base);
     moon.wildFlat = .55 + r() * .45;
     moon.wildSpeed = (this.base / moon.wildRadius) ** 1.2 * (.75 + r() * .5);
@@ -130,11 +133,13 @@ export class MoonSystem {
     if (!awake || dt <= 0) return;
     const r = this.rnd, way = Math.sign(this.speed);
     this.clock += dt;
-    // Loose and ordered take turns; every new order is a new figure.
+    // Loose and ordered take turns; every new order is a new figure. The more practice, the rarer and shorter
+    // the loose times: with full practice the figures only change into one another.
+    this.skill = clamp(skill, 0, 1);
     this.phaseLeft -= dt;
     if (this.phaseLeft <= 0) {
-      this.ordered = !this.ordered;
-      this.phaseLeft = this.ordered ? 40 + r() * 40 : 20 + r() * 25;
+      this.ordered = !this.ordered || r() < this.skill;
+      this.phaseLeft = this.ordered ? (40 + r() * 40) * (1 + .5 * this.skill) : (20 + r() * 25) * (1 - .7 * this.skill);
       if (this.ordered) { this.pickFigure(); this.layout(); } else for (const moon of this.moons) this.scatter(moon);
     }
     this.order = clamp(this.order + (this.ordered ? dt : -dt) / 7, 0, 1);
