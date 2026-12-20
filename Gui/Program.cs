@@ -278,11 +278,12 @@ namespace MindSim
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
                 showCard = focus == "card";
-                cleanView = focus is "scene" or "infinity" or "tour" or "farewell";
+                cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind";
                 if (focus == "tour") showUiFade = 1;
                 if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; echoAge = 1.15f; }
                 if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
+                if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
                 help = focus == "help";
                 if (help || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
