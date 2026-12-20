@@ -332,6 +332,7 @@ export class View {
   updateLightBalls(dt) {
     this.updateArrivals(dt);
     this.moveLightBalls(dt);
+    this.mind.practice = this.community.averageSkill;
     const fresh = this.community.practise(this.rate * dt * 1.8);
     if (fresh) this.startFlight(fresh);
     for (let k = this.flights.length - 1; k >= 0; k--) {

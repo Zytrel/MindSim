@@ -145,9 +145,9 @@ class Reality
     }
 
     /// <summary>A new reality with random physics and a random life path. The mindset starts at the path's basic mood.</summary>
-    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report)
+    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, double practice = 0)
     {
-        var course = LifeCourse.Pick(r);
+        var course = LifeCourse.Pick(r, practice);
         double mindset = Math.Round(Math.Clamp(course.Mood[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
         return new(name, Physics.Randomized(r), course, mindset, false, report, r.Next(course.Endings.Length));
     }
@@ -347,10 +347,13 @@ class Mind
     void StartThis(double mindset) =>
         Start(new Reality(new("Diese Realität", "This reality"), Physics.Ours with { Lifespan = r.Next(80, 101) }, LifeCourse.You, mindset, true, AddToLog));
 
+    /// <summary>Average practice of the minds (0 to 1): the more, the fewer dark life paths.</summary>
+    public double Practice;
+
     public void StartRandom()
     {
         int n = ++number;
-        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog));
+        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, Practice));
     }
 
     int nextVoice;
