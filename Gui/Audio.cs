@@ -96,10 +96,21 @@ sealed unsafe class Audio
     static readonly int[] Scale = { -5, -3, -1, 2, 4 };
     int voice, note = 3;
     float delay, quiet, balance;
+    int answer = -1;
+    float answerPan;
+
+    // Two three-note signatures answer each other during the shared breath.
+    public void Duet(int a, float panA, int b, float panB)
+    {
+        if (!Ready || Muted || Reading || !Loaded(Sfx.Signature) || note < 3 || answer >= 0) return;
+        voice=a; balance=panA; answer=b; answerPan=panB;
+        note=0; delay=.4f; quiet=4.8f;
+    }
 
     public void Signature(int id, float pan, bool selected)
     {
         if (!Ready || Muted || Reading || !Loaded(Sfx.Signature) || (!selected && quiet > 0)) return;
+        answer=-1;
         voice=id;
         balance=pan;
         note=0;
@@ -110,13 +121,20 @@ sealed unsafe class Audio
     public void StepSignature(float dt)
     {
         quiet-=dt;
-        if (Muted || Reading) note=3;
-        if (note>=3 || (delay-=dt)>0) return;
-        int key=voice%5;
-        if (note>0) key=(key+1+voice/5%4)%5;
-        if (note>1) key=(key+1+voice/20)%5;
-        Play(Sfx.Signature, 1-.16f*note, balance*(1-.35f*note), MathF.Pow(2,Scale[key]/12f));
-        delay=note++ == 0 ? .49f : .67f;
+        if (Muted || Reading) { note=3; answer=-1; }
+        bool duet=answer>=0;
+        if (note>=(duet ? 6 : 3) || (delay-=dt)>0) return;
+        bool reply=duet && note%2==1;
+        int id=reply ? answer : voice, step=duet ? note/2 : note;
+        int key=id%5;
+        if (step>0) key=(key+1+id/5%4)%5;
+        if (step>1) key=(key+1+id/20)%5;
+        float pan=reply ? answerPan : balance;
+        Play(Sfx.Signature, duet ? .47f-.06f*step : 1-.16f*step,
+             pan*(duet ? .75f : 1-.35f*step), MathF.Pow(2,Scale[key]/12f));
+        delay=duet ? (reply ? .88f : .63f) : note==0 ? .49f : .67f;
+        note++;
+        if (note==6) answer=-1;
     }
 
     public void Stop(Sfx s) => mixer.Release(s);

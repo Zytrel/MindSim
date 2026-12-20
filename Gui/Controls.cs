@@ -7,10 +7,10 @@ namespace MindSim;
 
 partial class View
 {
-    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye }
+    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye, Network }
 
     /// <summary>A round button (44 px like the web's), centered at (cx, cy). The hint shows below or above it on hover.</summary>
-    bool RoundButton(float cx, float cy, Glyph glyph, string hint, bool hintBelow = true, float size = 44)
+    bool RoundButton(float cx, float cy, Glyph glyph, string hint, bool hintBelow = true, float size = 44, float active = 0)
     {
         float r = size / 2;
         var f = new Rectangle(cx - r, cy - r, size, size);
@@ -21,9 +21,10 @@ partial class View
         if (hovered) pointerHand = true;
         float glow = Hover(("round", cx, cy), hovered);
         // Web: background #070e2177, border #bfd4ff42; hover background #90dee71c, border #96d6e794.
-        Raylib.DrawCircleV(center, r, FadedUi(pressed ? new Color(144, 222, 231, 52) : Mix(new Color(7, 14, 33, 119), new Color(144, 222, 231, 28), glow)));
-        Raylib.DrawRing(center, r - 1, r, 0, 360, 48, FadedUi(Mix(new Color(191, 212, 255, 66), new Color(150, 214, 231, 148), glow)));
-        DrawGlyph(center, size * 21f / 44 / 24, glyph, FadedUi(Mix(Ivory, Color.White, glow)));
+        float highlight = MathF.Max(glow,active);
+        Raylib.DrawCircleV(center, r, FadedUi(pressed ? new Color(144, 222, 231, 52) : Mix(new Color(7, 14, 33, 119), new Color(144, 222, 231, 28), highlight)));
+        Raylib.DrawRing(center, r - 1, r, 0, 360, 48, FadedUi(Mix(new Color(191, 212, 255, 66), new Color(150, 214, 231, 148), highlight)));
+        DrawGlyph(center, size * 21f / 44 / 24, glyph, FadedUi(Mix(Mix(Ivory, Color.White, glow),Aqua,active)));
         if (glow > 0)
         {
             float w = TextWidth(hint, 14) + 22;
@@ -70,6 +71,13 @@ partial class View
             case Glyph.Sound or Glyph.Muted:
                 L(4, 10, 4, 14); L(8, 6, 8, 18); L(12, 3, 12, 21); L(16, 6, 16, 18); L(20, 10, 20, 14);
                 if (glyph == Glyph.Muted) L(2, 2, 22, 22, 2.5f);
+                break;
+            case Glyph.Network:
+                L(4,15,10,5); L(10,5,20,10); L(20,10,14,20); L(14,20,4,15); L(4,15,20,10);
+                Raylib.DrawCircleV(P(4,15),2.3f*s,ink);
+                Raylib.DrawCircleV(P(10,5),2.3f*s,ink);
+                Raylib.DrawCircleV(P(20,10),2.3f*s,ink);
+                Raylib.DrawCircleV(P(14,20),2.3f*s,ink);
                 break;
             case Glyph.Pause:
                 L(8, 5, 8, 19, 3); L(16, 5, 16, 19, 3);

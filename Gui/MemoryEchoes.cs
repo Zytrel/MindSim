@@ -1,0 +1,144 @@
+using System.Numerics;
+using static System.MathF;
+
+namespace MindSim;
+
+partial class View
+{
+    // One link per fulfilled premonition. A rebirth has a new LifeId, even if its name is unchanged.
+    sealed class MemoryLink(int source, int sent, int target, int received)
+    {
+        public readonly int A = source, B = target;
+        public float Fade, Hover, Local, Bend=.63f;
+        public bool Touches(int star) => star==A || star==B;
+        public bool Active(int star, int moment) =>
+            (star == A && moment == sent) || (star == B && moment == received);
+        public (int star,int moment) Source => (A,sent);
+        public (int star,int moment) Target => (B,received);
+        public (int star,int moment) Other(int star) => star == B ? Source : Target;
+    }
+
+    bool allEchoes;
+    float networkFade;
+    readonly List<MemoryLink> memoryLinks = new();
+    // Several links may meet at one event. Give each tick a single fade.
+    sealed class EchoTick { public float Light; }
+    readonly Dictionary<(int star,int moment),EchoTick> linkedTicks = new();
+    static float MemoryLight(double strength) => .36f + .51f * Ramp(((float)strength-.2f)/.8f);
+
+    void IndexEchoes()
+    {
+        memoryLinks.Clear();
+        linkedTicks.Clear();
+        for (int b=0;b<Tracks.Count;b++)
+        for (int j=0;j<Tracks[b].Events.Count;j++)
+        {
+            if (Tracks[b].Events[j].Origin is not { } origin) continue;
+            int a=Tracks.FindIndex(track=>track.LifeId==origin.LifeId);
+            if (a<0 || a==b) continue;
+            // Sending can happen between recorded moments.
+            var events=Tracks[a].Events;
+            int i=0;
+            for (int k=1;k<events.Count;k++)
+                if (Abs(events[k].Time-origin.Cycle)<=Abs(events[i].Time-origin.Cycle)) i=k;
+            memoryLinks.Add(new(a,i,b,j));
+            linkedTicks.TryAdd((a,i),new());
+            linkedTicks.TryAdd((b,j),new());
+        }
+        // Separate repeated echoes; the reverse direction naturally curves to the other side.
+        foreach (var group in memoryLinks.GroupBy(l=>(l.A,l.B)))
+        {
+            int n=group.Count(), index=0;
+            if (n<2) continue;
+            float spacing=Min(.36f,.84f/(n-1));
+            foreach (var link in group) link.Bend+=spacing*(index++-(n-1)*.5f);
+        }
+    }
+
+    const int LinkSteps=40;
+    Vector2 LinkPoint(MemoryLink link,float u)
+    {
+        var a=starPoints[link.A];
+        var v=starPoints[link.B]-a;
+        return a+v*u+new Vector2(-v.Y,v.X)*(link.Bend*u*(1-u));
+    }
+
+    MemoryLink? NearLink(int hit)
+    {
+        MemoryLink? closest=null;
+        float limit=9*9;
+        foreach (var link in memoryLinks)
+        {
+            if (hit>=0)
+            {
+                if (link.Fade>=.15f && link.Active(starIndex,momentIndex) && link.Other(starIndex).star==hit) return link;
+                continue;
+            }
+            if (link.Touches(starIndex) ? link.Local<.15f : !allEchoes || networkFade<.15f) continue;
+            var p=starPoints[link.A];
+            for (int k=1;k<=LinkSteps;k++)
+            {
+                var q=LinkPoint(link,k/(float)LinkSteps);
+                var v=q-p;
+                float u=Math.Clamp(Vector2.Dot(Mouse-p,v)/Max(.001f,v.LengthSquared()),0,1);
+                float d=Vector2.DistanceSquared(Mouse,p+v*u);
+                if (d<limit) { closest=link; limit=d; }
+                p=q;
+            }
+        }
+        return closest;
+    }
+
+    void DrawEchoes(int previewMoment)
+    {
+        float dt=Min(.09f,Raylib_cs.Raylib.GetFrameTime());
+        var hover=spinning || guideOpen ? null : NearLink(NearStar());
+        if (hover!=null && !guideOpen) pointerHand=true;
+        foreach (var (key,tick) in linkedTicks)
+        {
+            bool lit=key==(starIndex,previewMoment);
+            tick.Light=Approach(tick.Light,lit,dt/(lit?.28f:.42f));
+        }
+        foreach (var link in memoryLinks)
+        {
+            bool active=link.Active(starIndex,momentIndex);
+            bool preview=link.Active(starIndex,previewMoment);
+            // Keep the underlying network independent of the bright moving echo.
+            link.Local=Approach(link.Local,link.Touches(starIndex),dt/.5f);
+            link.Fade=Approach(link.Fade,active||preview,dt/(preview?.31f:.46f));
+            link.Hover=Approach(link.Hover,link==hover,dt/.21f);
+            float focus=Smooth(link.Fade), local=Smooth(link.Local), over=Smooth(link.Hover);
+            float field=Smooth(networkFade);
+            if (local+field+focus+over<=0) continue;
+            float send=Smooth(linkedTicks[link.Source].Light), receive=Smooth(linkedTicks[link.Target].Light);
+            float baseLight=float.Lerp(.19f*field,.39f,local);
+            var tint=Mix(Bands[1],Bands[2],Max(local,Max(over,focus)));
+            float width=1+.22f*local+.46f*focus+.48f*over;
+            void Highlight(int star,float amount)
+            {
+                if (amount<=0) return;
+                var point=starPoints[star];
+                Glow(point,31,Bands[2],.42f*amount);
+                Ring(point,13+3*amount,1.15f,Alpha(Bands[2],.81f*amount));
+            }
+            Highlight(link.B,send);
+            Highlight(link.A,receive);
+            var p=starPoints[link.A];
+            float phase=(skyTime*.23f)%1;
+            for (int k=1;k<=LinkSteps;k++)
+            {
+                float u=k/(float)LinkSteps;
+                var q=LinkPoint(link,u);
+                float pulse=focus>0 ? .27f*Exp(-Pow((u-phase)*10,2)) : 0;
+                float light=float.Lerp(baseLight,.78f+.13f*Max(send,receive)+pulse,focus);
+                Line(p,q,width,Alpha(tint,Min(1,light+.27f*over)));
+                p=q;
+            }
+            if (focus<=0) continue;
+            var bead=LinkPoint(link,phase);
+            float glow=focus*Sin(PI*phase);
+            Dot(bead,5,Alpha(Bands[2],.22f*glow));
+            Dot(bead,2,Alpha(Ivory,glow));
+        }
+    }
+}

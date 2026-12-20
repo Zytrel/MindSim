@@ -45,8 +45,12 @@ export function drawParticles(scene, b) {
   const i = b.reality, P = b.position, age = b.figureAge;
   const dot = i.hasPhases && i.phase === 0 ? .09 : .12;
   const active = age < 4.4 && b.figureFade > 0;
-  const last = b.returning && !b.bluescreen && i.moments.length ? picture(i,i.moments[i.peak]) : null;
-  const gather = last ? smooth(clamp(b.returnT/.17,0,1)) : 0;
+  // Briefly reprise the departing life’s silhouette as the new orbit clears the Mind.
+  const inherited = !b.returning && b.heirloom && b.rebirth > 4 && !reduced.matches;
+  const last = inherited ? picture(i,b.heirloom) :
+    b.returning && !b.bluescreen && i.moments.length ? picture(i,i.moments[i.peak]) : null;
+  const gather = inherited ? smooth(clamp((b.rebirth-4)/.94,0,1))*smooth(clamp((7-b.rebirth)/1.28,0,1)) :
+    last ? smooth(clamp(b.returnT/.17,0,1)) : 0;
   if (last && gather>.5) {
     const at=(p,x,y)=>p.set(.118*x,.118*y,.34).applyQuaternion(scene.camera.quaternion).multiplyScalar(b.size).add(P);
     for(const path of last.paths) {
@@ -90,18 +94,18 @@ export function drawParticles(scene, b) {
     }
     if(scale<=.02)continue;
     point.multiplyScalar(b.size).add(P);
-    drawParticle(scene, b, k, point, dot * b.size * scale, tint, active && k * 2 < b.figure.length);
+    drawParticle(scene, b, k, point, dot * b.size * scale, tint, active && k * 2 < b.figure.length, gather);
   }
 }
 
 // Each particle looks like the ones in the thesis pictures: a pale, bright core, a soft glow in its own color,
 // and a short fading trail behind it along its way (no trail while it sleeps or forms a picture).
 const pale = [0, 0, 0];
-function drawParticle(scene, b, k, p, d, tint, inFigure) {
+function drawParticle(scene, b, k, p, d, tint, inFigure, gather) {
   const light = b.light, v = b.velocity, s = b.size;
   for (let c = 0; c < 3; c++) pale[c] = tint[c] + (Math.max(tint[0], tint[1], tint[2]) - tint[c]) * .62;
   scene.additiveDots.add(p.x, p.y, p.z, d * 5.5, tint[0], tint[1], tint[2], .3 * (.45 + .55 * light));
-  const trail = inFigure || b.returning ? 0 : 1 - b.sleep;
+  const trail = inFigure || b.returning ? 0 : (1 - b.sleep)*(1-gather);
   if (trail > .05) {
     const vx = v[k * 3], vy = v[k * 3 + 1], vz = v[k * 3 + 2];
     for (let j = 7; j >= 1; j--) {

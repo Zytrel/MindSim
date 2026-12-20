@@ -78,6 +78,7 @@ export class View {
     this.idle = this.tourTime = 0;
     this.duetStart = -14; this.nextRecall = 0;
     this.hoverFromList = null; this.hoverAt = { x: 0, y: 0 }; this.hoverScene = null; this.hoverScenePos = { x: 0, y: 0 };
+    this.wideBlend = this.lookBack = 0;
     this.bubbles = new Map();
     this.sparks = []; this.pulses = []; this.quantum = []; this.nextQuantum = 0; this.flights = []; this.returnFlows = []; this.sleepMarks = [];
     this.novaDust = []; this.nebula = []; this.shellPoints = [];
@@ -101,7 +102,7 @@ export class View {
       this.ballAngle[i] = (i * Math.PI * 2) / (n - 1) + 0.4;
       this.ballDistance[i] = rand(36, 50); this.ballHeight[i] = rand(-10, 10);
       this.ballDrift[i] = rand(0.012, 0.03) * (rnd() < 0.5 ? -1 : 1);
-      this.ballMoons[i] = new MoonSystem(rnd, this.community.balls[i].hue, this.community.balls[i].skill);
+      this.ballMoons[i] = new MoonSystem(rnd, this.community.balls[i].hue, this.community.balls[i].skill, i - 1);
     }
     this.moveLightBalls(0);
 
@@ -172,7 +173,10 @@ export class View {
     const b = new Bubble(i);
     if (i.isThis) {
       const past = [...this.bubbles.values()].find(x => x.reality.isThis && x.returning);
-      if (past) { b.rebirth = 0; b.inherited = past.reality.physics.hue; }
+      if (past) {
+        b.rebirth = 0; b.inherited = past.reality.physics.hue;
+        if (!past.bluescreen) b.heirloom = past.reality.moments[past.reality.peak];
+      }
     }
     this.details.init(b); this.bubbles.set(i,b);
   }
@@ -339,16 +343,19 @@ export class View {
   updateLightBalls(dt) {
     this.updateArrivals(dt);
     this.moveLightBalls(dt);
-    this.mind.practice = this.community.averageSkill;
     const fresh = this.community.practise(this.rate * dt * 1.8);
     if (fresh) this.startFlight(fresh);
     for (let k = this.flights.length - 1; k >= 0; k--) {
       const f = this.flights[k];
       f.t += dt / f.duration;
       if (f.t >= 1) {
+        this.community.arrive(f.interaction);
         if (f.interaction.hit) {
           if (this.viewTime >= this.duetStart+32 && Math.abs(f.interaction.strength-1)<.19) {
             this.duetStart=this.viewTime; this.duet=[f.sender,f.target];
+            const voice = i => i === 0 ? 42 : this.ballMoons[i].favourite + 5*i;
+            this.audio.duet(voice(f.sender), this.details.place(this.ballPos(f.sender)).pan,
+                            voice(f.target), this.details.place(this.ballPos(f.target)).pan);
           }
           // Hit: the light ball wobbles, gently or violently depending on the force, and lights up briefly.
           const dir = this.ballPlace[f.target].clone().sub(this.ballPlace[f.sender]).add(new THREE.Vector3(0.01, 0, 0)).normalize();
@@ -361,6 +368,7 @@ export class View {
         this.flights.splice(k, 1);
       }
     }
+    this.mind.practice = this.community.averageSkill;
     for (let i = 0; i < this.wobble.length; i++) {
       // Damped spring: after the interaction the light ball swings back to its place.
       const w = this.wobble[i], v = this.wobbleVelocity[i];
@@ -376,6 +384,9 @@ export class View {
     this.viewTime += dt;
     this.updateIntro(dt);
     this.updateTour(dt);
+    const wideView=smooth(clamp((this.tourTime-48)/6,0,1))*smooth(clamp((68-this.tourTime)/5,0,1));
+    this.wideBlend+=(wideView-this.wideBlend)*(1-Math.exp(-3*dt));
+    this.lookBack=this.wideBlend*smooth(clamp((this.distance-96)/42,0,1));
     if (this.introDone) {
       // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
       // Wheel and pinch zoom at once and slow down softly; the buttons glide in and out.
@@ -529,7 +540,7 @@ export class View {
       const u=smooth(clamp((b.rebirth-3.1)/3,0,1));
       b.position.lerp(this.wobble[0],1-u);
       b.size=Math.min(b.size,.24+.76*u);
-      if (b.rebirth >= 7) b.rebirth=-1;
+      if (b.rebirth >= 7) { b.rebirth=-1; b.heirloom=null; }
     }
 
     // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it dims quickly but softly.
@@ -592,26 +603,36 @@ export class View {
     return rc.ray;
   }
 
-  bubbleAt(x, y) {
-    const ray = this.rayAt(x, y), cam = this.scene.camera.position;
-    let best = null, bd = Infinity;
-    for (const b of this.bubbles.values()) {
-      if (b.returning) continue;
-      if (ray.intersectsSphere(new THREE.Sphere(b.position, R * b.size))) { const d = cam.distanceTo(b.position); if (d < bd) { bd = d; best = b; } }
+  get mainRadius() {
+    return this.mindScale * (2 + Math.sin(this.viewTime * 1.3) * .08 + this.mindPulse * .35);
+  }
+
+  // Compare surface hits, not centre distances. Hover uses the same ray as a click.
+  pickAt(x, y) {
+    const ray = this.rayAt(x, y), sphere = new THREE.Sphere(), point = new THREE.Vector3();
+    let bubble = null, ball = null, nearest = Infinity;
+    const nearer = (center, radius) => {
+      if (!ray.intersectSphere(sphere.set(center, radius), point)) return false;
+      const d = ray.origin.distanceToSquared(point);
+      if (d >= nearest) return false;
+      nearest = d;
+      return true;
+    };
+    for (const b of this.bubbles.values())
+      if (!b.returning && b.size > .01 && nearer(b.position, R * b.size)) bubble = b;
+    for (let i = 0; i < this.ballPlace.length; i++) {
+      if (this.community.balls[i].present && nearer(this.ballPos(i), i === 0 ? this.mainRadius : 2.6)) {
+        ball = i;
+        bubble = null;
+      }
     }
-    return best;
+    return {bubble, ball};
   }
 
   pick(x, y) {
-    // A click into the void only closes the panel: the camera keeps turning around the last focus.
-    // A second click on the selected reality or mind closes its panel the same way.
-    const hit = this.bubbleAt(x, y), before = this.selectedBall;
-    if (hit && hit === this.selected) { this.selected = null; return; }
-    this.selectReality(hit);
-    if (this.selected) return;
-    const ray = this.rayAt(x, y);
-    for (let i = 0; i < this.ballPlace.length; i++)
-      if (this.community.balls[i].present && ray.intersectsSphere(new THREE.Sphere(this.ballPos(i), i === 0 ? 2.2 : 2.6))) { if (i !== before) this.selectMind(i); break; }
+    const {bubble, ball} = this.pickAt(x, y);
+    if (ball != null && ball !== this.selectedBall) this.selectMind(ball);
+    else this.selectReality(bubble === this.selected ? null : bubble);
   }
 
   // ---------------------------------------------------------------- input
@@ -827,7 +848,7 @@ export class View {
     this.updateSceneHover = () => {
       if (!mouse || pts.size) return;
       const { x, y } = mouse;
-      const b = this.introDone && !this.proof && !this.theses && !this.help ? this.bubbleAt(x, y) : null;
+      const b = this.introDone && !this.proof && !this.theses && !this.help ? this.pickAt(x, y).bubble : null;
       this.hoverScene = b?.reality ?? null;
       if (b) this.hoverScenePos = { x: x / this.ui + 18, y: y / this.ui + 14 };
       gl.style.cursor = b ? 'pointer' : '';

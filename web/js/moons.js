@@ -27,8 +27,9 @@ export const realitiesFor = (skill) => 2 + Math.round(clamp(skill, 0, 1) * 7);
 
 /** The realities of one mind in the distance with the colour `hue`; `rnd` returns numbers in [0, 1). */
 export class MoonSystem {
-  constructor(rnd, hue, skill) {
+  constructor(rnd, hue, skill, identity) {
     this.rnd = rnd; this.hue = hue; this.skill = clamp(skill, 0, 1);
+    this.favourite = identity % FIGURES;
     this.palette = rnd(); this.size = .8 + rnd() * .4; this.base = 2.3 + rnd() * 1.2;
     this.speed = (.07 + rnd() * .08) * (rnd() < .5 ? -1 : 1);
     this.turn = rnd() * T;   // how far the figure has turned
@@ -49,7 +50,11 @@ export class MoonSystem {
   pickFigure() {
     const r = this.rnd;
     const before = this.figure;
-    do this.figure = Math.floor(r() * FIGURES); while (this.figure === before);
+    if (before !== this.favourite && r() < .72 * this.skill ** 2) this.figure = this.favourite;
+    else {
+      this.figure = Math.floor(r() * (before == null ? FIGURES : FIGURES - 1));
+      if (before != null && this.figure >= before) this.figure++;
+    }
     this.figureFrame = frame(tilted(UP, .15 + r() * .85, r() * T), r() * T);
     this.tilt = .9 + r() * .5; this.arms = r() < .5 ? 1 : 2; this.twist = .55 + r() * .4;
   }
@@ -140,7 +145,11 @@ export class MoonSystem {
     if (this.phaseLeft <= 0) {
       this.ordered = !this.ordered || r() < this.skill;
       this.phaseLeft = this.ordered ? (40 + r() * 40) * (1 + .5 * this.skill) : (20 + r() * 25) * (1 - .7 * this.skill);
-      if (this.ordered) { this.pickFigure(); this.layout(); } else for (const moon of this.moons) this.scatter(moon);
+      if (this.ordered) {
+        this.pickFigure();
+        if (this.figure === this.favourite) this.phaseLeft *= 1 + .26 * this.skill;
+        this.layout();
+      } else for (const moon of this.moons) this.scatter(moon);
     }
     this.order = clamp(this.order + (this.ordered ? dt : -dt) / 7, 0, 1);
     // Now and then a reality is added or one returns home, following the practice.

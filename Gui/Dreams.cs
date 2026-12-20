@@ -82,11 +82,17 @@ partial class View
         float dot = b.Reality.HasPhases && b.Reality.Phase == 0 ? .045f : .06f;
         float age = b.FigureAge;
         bool active = age < 4.4f && b.FigureFade > 0;
-        // Gather the actual particles into the strongest memory before contraction.
+        // The same points that closed the previous life briefly gather
+        // once more as its successor clears the Mind. Physics runs throughout.
         var life = b.Reality;
         var last = b.Returning && !b.Bluescreen && life.Moments.Count > 0
             ? Picture(life.Alien, life.Moments[life.Peak]) : null;
         float gather = last == null ? 0 : Ramp(b.ReturnT/.17f);
+        if (!b.Returning && b.Heirloom is { } memory && b.Rebirth > 4)
+        {
+            last = Picture(false, memory);
+            gather = Ramp((b.Rebirth-4)/.94f) * Ramp((7-b.Rebirth)/1.28f);
+        }
         if (last != null && gather > .5f)
         {
             var ink = Alpha(Ivory,.48f * (2*gather-1) * b.Size);
@@ -136,7 +142,7 @@ partial class View
             // Like the particles in the thesis pictures: a pale, bright core, a soft glow in its own color and a short
             // fading trail behind it along its way (no trail while it sleeps or forms a picture).
             particleGlows.Add((center, diameter * 5.5f, Alpha(tint, .3f * (.45f + .55f * b.Light))));
-            float trail = (active && k * 2 < b.Figure.Length) || b.Returning ? 0 : 1 - b.Sleep;
+            float trail = (active && k * 2 < b.Figure.Length) || b.Returning ? 0 : (1 - b.Sleep)*(1-gather);
             if (trail > .05f)
                 for (int j = 7; j >= 1; j--)
                     particleDots.Add((center - b.Velocity[k] * (j * .022f * b.Size), diameter * (1 - j * .09f), Alpha(tint, trail * (.35f - j * .04f))));

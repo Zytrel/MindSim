@@ -34,7 +34,7 @@ const phone=matchMedia('(pointer: coarse)').matches;
 const zero=new T.Vector3(),core=new T.Mesh(new T.SphereGeometry(1,80,56),new T.MeshBasicMaterial({color:0xfff4db}));
 world.add(core);
 const halo=glowSprite();world.add(halo);
-const dots=new Dots(1500,{additive:true,soft:true}),rays=new Segs(1250,{additive:true});
+const dots=new Dots(1500,{additive:true,soft:true}),rays=new Segs(1800,{additive:true});
 world.add(dots.points,rays.lines);
 const fields=[dots],lanes=[],fogs=[];
 // The soft haze along the orbits is large and blurry: it is drawn into a small picture (a quarter of the resolution)
@@ -93,7 +93,14 @@ function makeNode(life,i){
  const pos=lanes[lane].path(angle), p=new T.Vector3(), btn=document.createElement('button');
  btn.className='star';btn.style.setProperty('--c',css(color));btn.setAttribute('aria-label',str(life.reality)+' · '+str(life.lifePath));
  const tip=document.createElement('span');tip.textContent=str(life.lifePath);btn.append(tip);$('stars').append(btn);
- btn.onclick=()=>choose(i);
+ if(life.isThis){
+   const orbit=document.createElement('i');orbit.className='own-orbit';orbit.setAttribute('aria-hidden','true');
+   btn.append(orbit);
+ }
+ btn.onclick=()=>{
+   const link=links.find(l=>l.fade>=.15 && connects(l,selected,eventIndex) && (selected===l.a?l.b:l.a)===i);
+   if(link)follow(link);else choose(i);
+ };
  const glow=glowSprite();world.add(glow);
  return {lane,pos,p,btn,glow,color,size:.12+.08*clamp(life.insight/42,0,1)};
 }
@@ -280,7 +287,8 @@ function moment(j,animate=true,switching=false){
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
- $('seek').value=j;$('seek').setAttribute('aria-valuetext',L('Zyklus ','Cycle ')+event.time+' · '+text);
+ const echo=links.some(l=>connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
+  $('seek').value=j;$('seek').setAttribute('aria-valuetext',L('Zyklus ','Cycle ')+event.time+' · '+text+echo);
  markGoal=j/Math.max(1,life.events.length-1);
  if(switching||opening||reduced){markAt=markGoal;markVelocity=0;glideMark(0)}
  for(const [k,tick] of Array.from($('ticks').children).entries())tick.classList.toggle('now',k===j);
@@ -288,31 +296,33 @@ function moment(j,animate=true,switching=false){
  finish?.();
  if(animate)note();
 }
-function choose(index){
+function choose(index,at=null){
  hidePreview();
  if(!nodes.length)return;
  playMemories(false);
  const destination=(index+nodes.length)%nodes.length;
  const switching=destination!==selected;
- const finish=switching?beginChange(destination,archive[destination].peak):null;
+ const finish=switching?beginChange(destination,at??archive[destination].peak):null;
  $('track').classList.add('switching');
  selected=destination;
  const life=archive[selected];
  nodes.forEach(({btn},k)=>{btn.classList.toggle('chosen',k===selected);btn.setAttribute('aria-pressed',String(k===selected));});
- host.style.setProperty('--accent',css(blend(nodes[selected].color,white,.33)));
+ host.style.setProperty('--accent',life.isThis?'#ffdfaa':css(blend(nodes[selected].color,white,.33)));
  $('who').textContent=str(life.reality)+'  ·  '+str(life.lifePath);
  $('ticks').replaceChildren();$('seek').max=life.events.length-1;
  life.events.forEach((e,j)=>{
   const tick=document.createElement('i');
   tick.style.height=(j===life.peak?23:2+15*e.strength)+'px';
+  tick.style.setProperty('--ink',memoryLight(e.strength));
   if(j===life.peak)tick.className='peak';
+  if(links.some(l=>connects(l,selected,j)))tick.classList.add('echo');
   $('ticks').append(tick);
  });
  // The cycle counter keeps the width of its longest value, so the buttons beside it stand still.
  const cycle=$('cycle');cycle.style.minWidth='';
  cycle.textContent=L('Zyklus ','Cycle ')+life.subjectiveTime+L(' von ',' of ')+life.subjectiveTime;
  cycle.style.minWidth=Math.ceil(cycle.getBoundingClientRect().width+1)+'px';
- moment(life.peak,true,switching);
+ moment(at??life.peak,true,switching);
  finish?.();
  $('track').classList.remove('switching');
  audio.signature(life.voice,0,true);
@@ -321,10 +331,22 @@ function choose(index){
 const preview=$('preview'), footer=preview.closest('footer'), seek=$('seek');
 const constellation=new Constellation(preview,reduced);
 let previewIndex=-1;
+// The same index drives the constellation and the echo, without seeking or playing a note.
+function setPreview(j){
+  if(j===previewIndex)return;
+  const ticks=$('ticks').children;
+  ticks[previewIndex]?.classList.remove('lit');
+  previewIndex=j;
+  if(ticks[j]?.classList.contains('echo'))ticks[j].classList.add('lit');
+  for(const n of nodes)n.btn.classList.remove('echo-preview');
+  if(j>=0)for(const l of links){
+    if(connects(l,selected,j))nodes[selected===l.a?l.b:l.a].btn.classList.add('echo-preview');
+  }
+}
 function hidePreview(){
   footer.classList.remove('preview');
   if(reduced)constellation.visible=false;
-  previewIndex=-1;
+  setPreview(-1);
 }
 preview.ontransitionend=e=>{
   if(e.propertyName==='opacity' && previewIndex<0)constellation.visible=false;
@@ -335,12 +357,13 @@ function previewAt(e){
   const rect=$('track').getBoundingClientRect(), end=life.events.length-1;
   const j=Math.round(clamp((e.clientX-rect.left)/rect.width,0,1)*end);
   if(j===previewIndex)return;
-  previewIndex=j;
+  setPreview(j);
   constellation.target(picture(life,life.events[j]),j/Math.max(1,end),css(blend(nodes[selected].color,white,.43)));
   footer.classList.add('preview');
 }
 // A finger shows the preview (and lifts the caption) only once it slides: a tap moves nothing.
 let touchFrom=null;
+seek.onpointerenter=e=>{if(e.pointerType==='mouse')previewAt(e)};
 seek.onpointermove=e=>{
   if(e.pointerType==='mouse'){previewAt(e);return}
   if(touchFrom===null)return;
@@ -432,9 +455,9 @@ function labels(){
  $('strongest').querySelector('span').textContent=L('Prägendster Moment','Strongest memory');
  const guide=$('guide'),p=guide.querySelectorAll('p');
  guide.querySelector('h2').textContent=L('Was bleibt?','What remains?');
- p[0].textContent=L('Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.','Here you see up to 24 recently completed realities from this session.');
- p[1].textContent=L('Wähle einen Stern oder wechsle mit den Pfeilknöpfen die Realität. Ziehe am Himmel, um ihn zu drehen.','Choose a star or use the arrow buttons to change realities. Drag the sky to turn it.');
- p[2].textContent=L('Ziehe über die Spur oder starte unten die Wiedergabe. Hohe Striche stehen für tiefe Eindrücke. Der goldene Stern führt zum prägendsten Moment.','Drag along the track or press play below it. Taller marks show stronger impressions. The gold star takes you to the strongest memory.');
+ p[0].textContent=L('Die letzten 24 abgeschlossenen Leben erscheinen als Sterne. Eine goldene Umlaufbahn kennzeichnet deine eigenen. Ziehe am Himmel, um ihn zu drehen.','Stars show up to 24 completed lives. A gold orbit marks each of yours. Drag the sky to turn it.');
+ p[1].textContent=L('Wähle einen Stern und ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten.','Choose a star and drag along its track or press play. Brighter marks show stronger moments. Gold marks the strongest.');
+ p[2].textContent=L('Türkise Bögen verbinden den Stern mit anderen Leben. Der Bogen zum aktuellen Moment leuchtet auf. Tippe auf einen Bogen, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen.','Teal arcs link the star to other lives. The current moment’s arc lights up. Tap an arc to follow it. The network button shows all connections.');
  guide.querySelector('button').textContent=L('Zurück zu den Sternen','Back to the stars');
 }
 function updatePause(){
@@ -443,9 +466,129 @@ function updatePause(){
  $('pause').querySelector('path').setAttribute('d',stopped?'M7 5L18 12 7 19Z':'M8 5V19M16 5V19');
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
-gl.onpointerdown=e=>{drag=[e.clientX,e.clientY];gl.setPointerCapture(e.pointerId);gl.style.cursor='grabbing';};
-gl.onpointermove=e=>{if(!drag)return;spin+=(e.clientX-drag[0])*.005;tilt=clamp(tilt+(e.clientY-drag[1])*.0016,-.17,.23);drag=[e.clientX,e.clientY];};
-gl.onlostpointercapture=()=>{drag=null;gl.style.cursor='grab'};
+const links=[],teal=[.45,.89,.87],steps=40;
+let allEchoes=false,networkFade=0,arcs=null;
+function setNetwork(on){
+ allEchoes=on;
+ const button=$('network');
+ button.setAttribute('aria-pressed',String(on));
+ button.setAttribute('aria-label',L('Alle Verbindungen','All connections'));
+ button.title=on?L('Nur Verbindungen der Auswahl','Selected reality’s connections only'):L('Alle Verbindungen anzeigen','Show all connections');
+}
+$('network').onclick=()=>setNetwork(!allEchoes);
+const memoryLight=strength=>.36+.51*smooth(clamp((strength-.2)/.8,0,1));
+function indexEchoes(){
+ links.length=0;
+ const pairs=new Map();
+ const lives=new Map(archive.map((life,i)=>[life.lifeId,i]));
+ archive.forEach((life,b)=>life.events.forEach(({origin},j)=>{
+   if(!origin)return;
+   const a=lives.get(origin.lifeId);
+   if(a==null || a===b)return;
+   // Sending can happen between recorded moments.
+   const events=archive[a].events;
+   let i=0;
+   for(let k=1;k<events.length;k++)
+     if(Math.abs(events[k].time-origin.cycle)<=Math.abs(events[i].time-origin.cycle))i=k;
+   const link={a,i,b,j,fade:0,hover:0,preview:0,local:0,bend:.63};
+   links.push(link);
+   const key=a*archive.length+b;
+   if(!pairs.has(key))pairs.set(key,[]);
+   pairs.get(key).push(link);
+ }));
+ for(const group of pairs.values()){
+   if(group.length<2)continue;
+   const spacing=Math.min(.36,.84/(group.length-1));
+   group.forEach((l,k)=>l.bend+=spacing*(k-(group.length-1)*.5));
+ }
+ // A dedicated batch sized for this archive keeps the life thread and rays intact.
+ const capacity=Math.max(1,links.length)*steps;
+ if(!arcs || arcs.capacity<capacity){
+   if(arcs){world.remove(arcs.lines);arcs.geometry.dispose();arcs.material.dispose()}
+   arcs=new Segs(capacity,{additive:true});world.add(arcs.lines);
+ }
+ arcs.begin();arcs.end();
+}
+function connects(l,s,k){return (s===l.a && k===l.i)||(s===l.b && k===l.j)}
+function follow(link){
+ if(selected===link.b)choose(link.a,link.i);
+ else choose(link.b,link.j);
+}
+// Orthographic projection. Keep the same side of the chord as the disk turns.
+function nearLink(x,y){
+ let closest=null,limit=phone?15:9;
+ for(const l of links){
+   if((l.a===selected||l.b===selected) ? l.local<.15 : !allEchoes||networkFade<.15)continue;
+   const a=nodes[l.a],b=nodes[l.b],dx=b.x-a.x,dy=b.y-a.y;
+   let px=a.x,py=a.y;
+   for(let k=1;k<=steps;k++){
+     const u=k/steps,f=l.bend*u*(1-u),qx=a.x+dx*u-dy*f,qy=a.y+dy*u+dx*f;
+     const vx=qx-px,vy=qy-py;
+     const s=clamp(((x-px)*vx+(y-py)*vy)/Math.max(.001,vx*vx+vy*vy),0,1);
+     const d=Math.hypot(x-px-s*vx,y-py-s*vy);
+     if(d<limit){closest=l;limit=d}
+     px=qx;py=qy;
+   }
+ }
+ return closest;
+}
+let pointer=null,tap=null;
+function drawEchoes(dt){
+ arcs.begin();
+ networkFade=reduced?Number(allEchoes):clamp(networkFade+(allEchoes?dt:-dt)/.55,0,1);
+ const field=smooth(networkFade),phase=t*.23%1;
+ const hover=pointer&&!drag&&!$('guide').open?nearLink(...pointer):null;
+ if(!drag)gl.style.cursor=hover?'pointer':'grab';
+ for(const l of links){
+   const peek=connects(l,selected,previewIndex);
+   const visible=peek||connects(l,selected,eventIndex);
+   // One envelope carries the preview into the selection without a dip on click.
+   l.fade=reduced?Number(visible):clamp(l.fade+(visible?dt:-dt)/(peek?.31:.46),0,1);
+   l.preview=reduced?Number(peek):clamp(l.preview+(peek?dt/.28:-dt/.42),0,1);
+   l.hover=reduced?Number(l===hover):T.MathUtils.lerp(l.hover,Number(l===hover),1-Math.exp(-13*dt));
+   const related=l.a===selected||l.b===selected;
+   l.local=reduced?Number(related):clamp(l.local+(related?dt:-dt)/.5,0,1);
+   if(!l.fade&&!l.local&&!field&&l.hover<.005)continue;
+   const a=nodes[l.a].p,b=nodes[l.b].p,dx=b.x-a.x,dy=b.y-a.y;
+   const weight=smooth(l.fade),local=smooth(l.local);
+   const base=T.MathUtils.lerp(.2*field,.4,local);
+   const tint=blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
+   const light=T.MathUtils.lerp(base,.81+.13*smooth(l.preview),weight)+.29*l.hover;
+   let px=a.x,py=a.y;
+   for(let k=1;k<=steps;k++){
+     const u=k/steps,f=l.bend*u*(1-u),qx=a.x+dx*u+dy*f,qy=a.y+dy*u-dx*f;
+     const pulse=weight>0?.29*weight*Math.exp(-100*(u-phase)**2):0;
+     arcs.add(px,py,0,qx,qy,0,...tint,light+pulse);
+     px=qx;py=qy;
+   }
+   if(!weight)continue;
+   const f=l.bend*phase*(1-phase),x=a.x+dx*phase+dy*f,y=a.y+dy*phase-dx*f;
+   const glow=weight*Math.sin(Math.PI*phase);
+   dots.add(x,y,0,13/unit,...teal,.35*glow);
+   dots.add(x,y,0,5/unit,...white,glow);
+ }
+ arcs.end();
+}
+gl.onpointerdown=e=>{
+ if(!e.isPrimary || e.button!==0)return;
+ tap=drag=[e.clientX,e.clientY];gl.setPointerCapture(e.pointerId);gl.style.cursor='grabbing';
+};
+gl.onpointermove=e=>{
+ if(!e.isPrimary)return;
+ pointer=[e.clientX,e.clientY];
+ if(!drag)return;
+ if(tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])>=6)tap=null;
+ spin+=(e.clientX-drag[0])*.005;
+ tilt=clamp(tilt+(e.clientY-drag[1])*.0016,-.17,.23);
+ drag=pointer;
+};
+gl.onpointerleave=()=>{pointer=null};
+gl.onpointerup=e=>{
+ if(!tap || !e.isPrimary || Math.hypot(e.clientX-tap[0],e.clientY-tap[1])>=6)return;
+ const link=nearLink(e.clientX,e.clientY);
+ if(link)follow(link);
+};
+gl.onlostpointercapture=()=>{tap=drag=null;gl.style.cursor='grab'};
 gl.style.cursor='grab';
 
 function recollection(n,life,index,elapsed,weight){
@@ -486,7 +629,7 @@ function drawThread(star,index,clock,weight){
    const p=arc(u), c=blend(n.color,gold,event.strength*.64);
    let v=j===index?1:0;
    if(previous?.star===selected)v=T.MathUtils.lerp(j===previous.index?1:0,v,smooth(mix));
-   dots.add(p.x,p.y,p.z,.046+.074*event.strength+v*.19,...c,weight*(.68+.28*v));
+   dots.add(p.x,p.y,p.z,.046+.074*event.strength+v*.19,...c,weight*T.MathUtils.lerp(memoryLight(event.strength),1,v));
  }
  let before=zero;
  for(let j=1;j<=116;j++){
@@ -532,6 +675,7 @@ function frame(now){
  for(const [i,n] of nodes.entries()){
    const p=n.p.copy(n.pos).applyMatrix4(lanes[n.lane].group.matrixWorld);
    const screen=p.clone().project(camera),x=(screen.x+1)*w*.5,y=(1-screen.y)*h*.5;
+   n.x=x;n.y=y;
    n.btn.firstElementChild.style.left= x < 128 ? '2px' : '';
    n.btn.firstElementChild.style.right= x > w-128 ? '2px' : '';
    n.btn.style.transform='translate('+x+'px,'+y+'px)';
@@ -551,6 +695,7 @@ function frame(now){
    }
  }
  if(nodes.length){
+   drawEchoes(dt);
    if(previous){
      const {star,index,age:clock}=previous;
      if(switching)drawThread(star,index,clock,1-blendIn);
@@ -567,6 +712,8 @@ return {
  get open(){return dialog.open},
  show(){
    archive=view.mind.archive;
+   setNetwork(false);networkFade=0;
+   indexEchoes();
    for(const node of nodes){world.remove(node.glow);node.glow.material.dispose();}
    $('stars').replaceChildren();
    nodes=archive.map(makeNode);

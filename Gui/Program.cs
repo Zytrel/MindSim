@@ -34,7 +34,7 @@ namespace MindSim
         public int[] Figure = Array.Empty<int>();
         public float FigureAge = 12, FigureFade;
         public float DreamTime, DreamLight;
-        public Moment? Dream;
+        public Moment? Dream, Heirloom;
         public float Sleep;          // 0 = awake, 1 = fully at rest (soft transition for the resting animation)
         public float StreamTimer;       // until the next light point of the feedback stream
         public float StreamRest;       // how long the short feedback stream keeps flowing (seconds)
@@ -148,7 +148,7 @@ namespace MindSim
                 ballDistance[i] = Rnd(36, 50);
                 ballHeight[i] = Rnd(-10, 10);
                 ballDrift[i] = Rnd(0.012f, 0.03f) * (r.Next(2) == 0 ? -1 : 1);
-                ballMoons[i] = new MoonSystem(() => (float)r.NextDouble(), community.Balls[i].Hue, community.Balls[i].Skill);
+                ballMoons[i] = new MoonSystem(() => (float)r.NextDouble(), community.Balls[i].Hue, community.Balls[i].Skill, i - 1);
             }
             MoveLightBalls(0);
         }
@@ -196,6 +196,8 @@ namespace MindSim
             if (i.IsThis && bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && b.Returning) is { } past)
             {
                 b.Rebirth = 0;
+                if (!past.Bluescreen && past.Reality.Moments.Count > 0)
+                    b.Heirloom = past.Reality.Moments[past.Reality.Peak];
                 b.Inherited = Raylib.ColorFromHSV(past.Reality.Physics.Hue,.57f,1);
             }
             b.Angle = b.Phase;
@@ -479,24 +481,39 @@ namespace MindSim
             if (i > 0 && zoomTarget >= 95) { zoomTarget = 30; zoomByHand = false; }
         }
 
-        Bubble? RealityAt(Ray ray) =>
-            bubbles.Values
-                .Where(b => !b.Returning && Raylib.GetRayCollisionSphere(ray, b.Position, Bubble.Radius * b.Size).Hit)
-                .OrderBy(b => Vector3.Distance(camera.Position, b.Position))
-                .FirstOrDefault();
+        float MainRadius => MindScale * (2 + MathF.Sin(viewTime * 1.3f) * .08f + mindPulse * .35f);
+
+        // A single depth comparison for hover and click, including the Mind.
+        (Bubble? Bubble, int? Mind) PickAt(Ray ray)
+        {
+            float nearest = float.PositiveInfinity;
+            Bubble? bubble = null;
+            int? mindIndex = null;
+            foreach (var b in bubbles.Values)
+            {
+                if (b.Returning || b.Size <= .01f) continue;
+                var hit = Raylib.GetRayCollisionSphere(ray, b.Position, Bubble.Radius * b.Size);
+                if (!hit.Hit || hit.Distance >= nearest) continue;
+                nearest = hit.Distance;
+                bubble = b;
+            }
+            for (int i = 0; i < ballPlace.Length; i++)
+            {
+                if (!community.Balls[i].Present) continue;
+                var hit = Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? MainRadius : 2.6f);
+                if (!hit.Hit || hit.Distance >= nearest) continue;
+                nearest = hit.Distance;
+                bubble = null;
+                mindIndex = i;
+            }
+            return (bubble, mindIndex);
+        }
 
         void Pick()
         {
-            var ray = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera);
-            // A click into the void only closes the panel: the camera keeps turning around the last focus.
-            // A second click on the selected reality or mind closes its panel the same way.
-            var hit = RealityAt(ray);
-            int? before = selectedBall;
-            if (hit != null && hit == selected) { selected = null; return; }
-            SelectReality(hit);
-            if (selected != null) return;
-            for (int i = 0; i < ballPlace.Length; i++)
-                if (community.Balls[i].Present && Raylib.GetRayCollisionSphere(ray, BallPos(i), i == 0 ? 2.2f : 2.6f).Hit) { if (i != before) SelectMind(i); break; }
+            var (bubble, ball) = PickAt(Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera));
+            if (ball is int i && i != selectedBall) SelectMind(i);
+            else SelectReality(bubble == selected ? null : bubble);
         }
 
         Vector3 BallPos(int i) => ballPlace[i] + wobble[i];
@@ -535,7 +552,6 @@ namespace MindSim
         {
             UpdateArrivals(dt);
             MoveLightBalls(dt);
-            mind.Practice = community.AverageSkill;
             var fresh = community.Practise(Rate * dt * 1.8);
             if (fresh != null) StartFlight(fresh);
 
@@ -545,10 +561,16 @@ namespace MindSim
                 f.T += dt / f.Duration;
                 if (f.T >= 1)
                 {
+                    community.Arrive(f.Interaction);
                     if (f.Interaction.Hit)
                     {
                         if (viewTime >= duetStart + 32 && Math.Abs(f.Interaction.Strength - 1) < .19)
+                        {
                             (duetStart,duetA,duetB) = (viewTime,f.Sender,f.Target);
+                            int Voice(int i) => i == 0 ? 42 : ballMoons[i].Favourite + 5 * i;
+                            audio.Duet(Voice(duetA), Place(BallPos(duetA)).Pan,
+                                       Voice(duetB), Place(BallPos(duetB)).Pan);
+                        }
                         // Hit: the light ball wobbles, gently or violently depending on the force, and lights up briefly.
                         var direction = Vector3.Normalize(ballPlace[f.Target] - ballPlace[f.Sender] + new Vector3(0.01f, 0, 0));
                         wobbleVelocity[f.Target] += direction * (float)f.Interaction.Strength * 6f;
@@ -562,6 +584,7 @@ namespace MindSim
                 else flights[k] = f;
             }
 
+            mind.Practice = community.AverageSkill;
             for (int i = 0; i < wobble.Length; i++)
             {
                 // Damped spring: after the interaction the light ball swings back to its place.
@@ -593,6 +616,9 @@ namespace MindSim
             viewTime += dt;
             UpdateIntro(dt);
             UpdateTour(dt);
+            float wideView=Ramp((tourTime-48)/6)*Ramp((68-tourTime)/5);
+            wideBlend=float.Lerp(wideBlend,wideView,1-MathF.Exp(-3*dt));
+            LookBack=wideBlend*Ramp((distance-96)/42);
             if (IntroDone)
             {
                 // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
@@ -767,7 +793,7 @@ namespace MindSim
                 float u = Smooth(Math.Clamp((b.Rebirth-3.1f)/3,0,1));
                 b.Position = Vector3.Lerp(wobble[0],p,u);
                 b.Size = MathF.Min(b.Size, .24f + .76f*u);
-                if (b.Rebirth >= 7) b.Rebirth = -1;
+                if (b.Rebirth >= 7) { b.Rebirth = -1; b.Heirloom = null; }
             }
 
             // Light: when falling asleep it slowly sinks, during sleep it breathes calmly. In night mode it dims quickly but softly.
@@ -892,7 +918,7 @@ namespace MindSim
                 // Life thread: the mind computes this reality.
                 // With a blue screen it is torn.
                 if (!b.Bluescreen)
-                    Raylib.DrawLine3D(wobble[0], b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), (0.18f + b.Light * 0.15f + .34f*heartbeat)*(b.Returning ? b.Size : 1)));
+                    Raylib.DrawLine3D(wobble[0], b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), (0.18f + b.Light * 0.15f + .34f*heartbeat)*(b.Returning ? b.Size : 1)*(1-.83f*LookBack)));
             }
 
             // The particles of all realities, gathered with one camera basis and drawn together.
@@ -980,10 +1006,10 @@ namespace MindSim
                 float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
                 var aura = Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f);
                 Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
-                Raylib.DrawSphereWires(b.Position, rad, 8, 12, Alpha(aura, .05f + .12f * b.Light));
+                Raylib.DrawSphereWires(b.Position, rad, 8, 12, Alpha(aura, (.05f + .12f * b.Light)*(1-LookBack)));
                 Raylib.BeginBlendMode(BlendMode.Additive);
                 var tint = Mix(aura, Raylib.ColorFromHSV(i.Physics.Hue, .48f, 1), .35f);
-                Radiance(glass, b.Position, rad * 3.1f, Alpha(Brighten(tint, 1.28f), .45f + .55f * b.Light));
+                Radiance(glass, b.Position, rad * 3.1f, Alpha(Brighten(tint, 1.28f), (.45f + .55f * b.Light)*(1-.82f*LookBack)));
                 DrawDream(b, rad);
                 // Night-blue shimmer of rest, swelling and fading with the breath.
                 if (b.Sleep > 0.01f)
@@ -1147,17 +1173,16 @@ namespace MindSim
             // During the supernova the mind first shines as a tiny point, then condenses to its full size.
             float s = MindScale;
             if (s <= 0.001f) return;
-            float p = (MathF.Sin(viewTime * 1.3f) * 0.08f + mindPulse * 0.35f) * s;
+            float radius = MainRadius;
             var o = wobble[0];
-            Raylib.DrawSphereEx(o, 2.0f * s + p, 40, 48, new Color(255, 243, 220, 255));
+            Raylib.DrawSphereEx(o, radius, 40, 48, new Color(255, 243, 220, 255));
             // Draw the core now, while it still writes depth: switching the depth mask does not flush raylib's batch,
             // so without this the core landed in the depth buffer only by chance and realities behind it showed through.
             Rlgl.DrawRenderBatchActive();
             Rlgl.DisableDepthMask();
             Raylib.BeginBlendMode(BlendMode.Additive);
-            float radius = 2 * s + p;
-            Radiance(corona, o, radius * 8, Color.White, viewTime * 2);
-            float strength = Smooth(Math.Clamp((s - .65f) / .35f, 0, 1));
+            Radiance(corona, o, radius * 8, Alpha(Color.White,1-.75f*LookBack), viewTime * 2);
+            float strength = Smooth(Math.Clamp((s - .65f) / .35f, 0, 1))*(1-.88f*LookBack);
             if (strength > 0) WorldMindRays(o, radius, strength);
             Raylib.EndBlendMode();
             Rlgl.EnableDepthMask();
@@ -1166,7 +1191,7 @@ namespace MindSim
             {
                 Rlgl.PushMatrix();
                 Rlgl.Rotatef(viewTime * (8 + k * 5), k == 1 ? 1 : 0, 1, k == 2 ? 1 : 0);
-                Raylib.DrawCircle3D(o, (3.2f + k * 0.5f) * s, Vector3.UnitX, 90, new Color(255, 238, 210, (int)(110 * rings)));
+                Raylib.DrawCircle3D(o, (3.2f + k * 0.5f) * s, Vector3.UnitX, 90, new Color(255, 238, 210, (int)(110 * rings*(1-LookBack))));
                 Rlgl.PopMatrix();
             }
             if (strength > 0) DrawMindAura(o, s, strength);
@@ -1538,7 +1563,7 @@ namespace MindSim
             else if (hoverCard == null && !draggingCamera && !draggingScrollBar && !uiAreasNew.Any(f => Raylib.CheckCollisionPointRec(Mouse, f)))
             {
                 var ray = Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera);
-                if (RealityAt(ray) is { } b)
+                if (PickAt(ray).Bubble is { } b)
                 {
                     pointerHand = true;
                     hoverCard = (b.Reality, Mouse + new Vector2(18, 14));
@@ -1743,8 +1768,7 @@ namespace MindSim
             float w = MathF.Min(500, right - left);
             if (w < 220) return;
             float mx = Math.Clamp(viewWidth / 2f - w / 2, left, right - w);
-            // An interaction only appears in the list once it has arrived (or flown past).
-            var interactions = community.History.Where(v => !flights.Any(f => ReferenceEquals(f.Interaction, v))).TakeLast(3).Reverse().ToList();
+            var interactions = community.History.TakeLast(3).Reverse().ToList();
             Panel(mx, Margin, w, 52 + interactions.Count * 18);
             Text(L("Die Geister spielen", "The minds play"), mx + 14, 22, 18, Gold);
             string cut = w < 350 ? $"{community.AverageSkill:P0}" : L($"Übung im Schnitt: {community.AverageSkill:P0}", $"Average practice: {community.AverageSkill:P0}");

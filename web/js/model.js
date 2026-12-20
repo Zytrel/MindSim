@@ -168,8 +168,10 @@ export class Reality {
       ?? general[randInt(0, general.length)];
 
     // A premonition (perhaps via the quantum channel of another reality) comes true.
+    let origin = null;
     if (this.premonition && this.premonition.good === good) {
       const pm = this.premonition;
+      origin = pm.origin;
       text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
       this.premonition = null;
     }
@@ -181,7 +183,7 @@ export class Reality {
     this.insight += strength;
     this.fixation = clamp(this.fixation + (good ? -0.25 : 0.2) + (this.mindset < -0.3 ? 0.1 : 0), 0, 1);
     if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; this.peak = this.moments.length; }
-    this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good });
+    this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good, origin });
     this.say(good ? Kind.Good : Kind.Bad, text);
   }
 
@@ -221,7 +223,7 @@ export const ECHOES = [
 export class Mind {
   constructor() {
     this.clock = new Map(); this.account = new Map();   // every reality gets computation time at its own rhythm
-    this.number = 1; this.newRealityIn = 0;
+    this.number = 1; this.newRealityIn = 0; this.nextLifeId = 0;
     this.active = []; this.completedCount = this.totalInsight = this.nextVoice = 0; this.archive = []; this.log = [];
     this.feedbackCount = 0; this.aborts = 0;
     this.practice = 0;   // average practice of the minds (0 to 1): the more, the fewer dark life paths
@@ -251,6 +253,7 @@ export class Mind {
   }
 
   start(i) {
+    i.lifeId = ++this.nextLifeId;
     i.voice = this.nextVoice;
     this.nextVoice = (this.nextVoice+29)%80;
     this.active.push(i);
@@ -287,7 +290,7 @@ export class Mind {
         this.totalInsight += life.insight;
         // Keep only the most recent complete tracks, without retaining any live realities.
         if (i.moments.length) {
-          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice });
+          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice, lifeId: i.lifeId, isThis: i.isThis });
           if (this.archive.length > 24) this.archive.pop();
         }
         this.onCompleted?.(i);
@@ -324,7 +327,7 @@ export class Mind {
     const targets = this.active.filter((a) => a !== sender && a.state === State.Awake && !a.premonition && !a.alien);
     if (targets.length === 0) return;
     const target = targets[randInt(0, targets.length)];
-    const v = ECHOES[randInt(0, ECHOES.length)];
+    const v = { ...ECHOES[randInt(0, ECHOES.length)], origin: {lifeId: sender.lifeId, cycle: sender.subjectiveTime} };
     target.premonition = v;
     const from = sender.name;
     this.addToLog({ source: target, section: target.subjectiveTime, kind: Kind.Signal,
@@ -389,6 +392,11 @@ export class Community {
     const hit = rnd() < 0.2 + 0.75 * sender.skill;
     // ... and can hardly dose the force: sometimes too gentle, sometimes too hard.
     const strength = Math.max(0.15, 1 + (rnd() * 2 - 1) * (1 - sender.skill) * 0.9);
+    return new Interaction(sender, target, hit, strength);
+  }
+
+  arrive(s) {
+    const {sender, target, hit} = s;
     if (hit) { sender.hit++; target.received++; }
     // Only a hit is progress: the sender learns, and whoever is addressed learns how it feels. Your own mind learns a little more slowly.
     const pace = (b) => (b.isYou ? 0.6 : 1);
@@ -396,10 +404,8 @@ export class Community {
       sender.skill = Math.min(1, sender.skill + (1 - sender.skill) * 0.05 * pace(sender));
       target.skill = Math.min(1, target.skill + (1 - target.skill) * 0.015 * pace(target));
     }
-    const s = new Interaction(sender, target, hit, strength);
     this.history.push(s);
     if (this.history.length > 50) this.history.shift();
-    return s;
   }
 }
 

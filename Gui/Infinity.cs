@@ -99,6 +99,32 @@ partial class View
         }
     }
 
+    float wideBlend, LookBack;
+
+    // On the wide leg of the tour our own realities take on the neighbours' moon trails.
+    // Follow the actual orbital planes, including a stationary moon while it sleeps.
+    void DrawLookBack()
+    {
+        if (LookBack<.002f) return;
+        Radiance(pearl,wobble[0],11,Alpha(Gold,.82f*LookBack),viewTime*2);
+        foreach (var b in bubbles.Values)
+        {
+            if (b.Returning || b.Size<=.01f) continue;
+            float amount=LookBack*b.Size*Ramp((b.Position.Length()-3)/3);
+            var tint=Hsv(b.Reality.Physics.Hue,.46f,1,1);
+            var orbit=Quaternion.CreateFromAxisAngle(Vector3.UnitX,b.Tilt)*Quaternion.CreateFromAxisAngle(Vector3.UnitY,b.Node);
+            var step=Quaternion.CreateFromAxisAngle(Vector3.Transform(Vector3.UnitY,orbit),.044f);
+            var p=b.Position;
+            Radiance(pearl,p,3.8f*b.Size,Alpha(tint,.79f*amount));
+            for (int k=1;k<=7;k++)
+            {
+                var q=Vector3.Transform(p,step);
+                Raylib.DrawLine3D(p,q,Alpha(tint,.42f*(1-k/8f)*amount));
+                p=q;
+            }
+        }
+    }
+
     void DrawInfinity()
     {
         if (distance <= 96) return;
@@ -123,6 +149,7 @@ partial class View
             Raylib.DrawSphereEx(f.End,.74f*f.Size,4,6,Alpha(Ivory,light));
         }
         DistantLives(right);
+        DrawLookBack();
         Raylib.EndBlendMode();
         Rlgl.EnableDepthMask();
     }

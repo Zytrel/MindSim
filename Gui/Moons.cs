@@ -37,6 +37,7 @@ class MoonSystem
     readonly Func<float> rnd;
     readonly float hue, palette, size, baseRadius;
     public readonly float Speed;
+    public readonly int Favourite;
     public List<Moon> Moons = new();
     float turn, order, phaseLeft, clock, changeIn, tilt, twist, skill;
     int drift, figure = -1, arms;
@@ -47,9 +48,10 @@ class MoonSystem
     public static int RealitiesFor(double skill) => 2 + (int)Math.Round(Math.Clamp(skill, 0, 1) * 7);
 
     /// <summary>The realities of one mind in the distance with the colour <paramref name="hue"/>; <paramref name="rnd"/> returns numbers in [0, 1).</summary>
-    public MoonSystem(Func<float> rnd, float hue, double skill)
+    public MoonSystem(Func<float> rnd, float hue, double skill, int identity)
     {
         this.rnd = rnd; this.hue = hue; this.skill = (float)Math.Clamp(skill, 0, 1);
+        Favourite = identity % Figures;
         palette = rnd(); size = .8f + rnd() * .4f; baseRadius = 2.3f + rnd() * 1.2f;
         Speed = (.07f + rnd() * .08f) * (rnd() < .5f ? -1 : 1);
         turn = rnd() * Tau;
@@ -68,8 +70,16 @@ class MoonSystem
 
     void PickFigure()
     {
+        // Keep the transitions varied. With practice the same silhouette
+        // returns more often and stays a little longer.
         int before = figure;
-        do figure = (int)(rnd() * Figures); while (figure == before);
+        if (before != Favourite && rnd() < .72f * skill * skill)
+            figure = Favourite;
+        else
+        {
+            figure = (int)(rnd() * (before < 0 ? Figures : Figures - 1));
+            if (before >= 0 && figure >= before) figure++;
+        }
         figureFrame = Frame(Tilted(Vector3.UnitY, .15f + rnd() * .85f, rnd() * Tau), rnd() * Tau);
         tilt = .9f + rnd() * .5f; arms = rnd() < .5f ? 1 : 2; twist = .55f + rnd() * .4f;
     }
@@ -174,7 +184,13 @@ class MoonSystem
         {
             ordered = !ordered || rnd() < this.skill;
             phaseLeft = ordered ? (40 + rnd() * 40) * (1 + .5f * this.skill) : (20 + rnd() * 25) * (1 - .7f * this.skill);
-            if (ordered) { PickFigure(); Layout(); } else foreach (var moon in Moons) Scatter(moon);
+            if (ordered)
+            {
+                PickFigure();
+                if (figure == Favourite) phaseLeft *= 1 + .26f * this.skill;
+                Layout();
+            }
+            else foreach (var moon in Moons) Scatter(moon);
         }
         order = Math.Clamp(order + (ordered ? dt : -dt) / 7, 0, 1);
         // Now and then a reality is added or one returns home, following the practice.

@@ -175,7 +175,7 @@ export class Scene {
       if (b.size <= 0.01) continue;
       const i = b.reality, P = b.position, hue = i.physics.hue;
       // Life thread: the mind computes this reality. Torn with a blue screen.
-      if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(v.wobble[0].x, v.wobble[0].y, v.wobble[0].z, P.x, P.y, P.z, c[0], c[1], c[2], (0.18 + b.light * 0.15 + .34*v.heartbeat)*(b.returning ? b.size : 1)); }
+      if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(v.wobble[0].x, v.wobble[0].y, v.wobble[0].z, P.x, P.y, P.z, c[0], c[1], c[2], (0.18 + b.light * 0.15 + .34*v.heartbeat)*(b.returning ? b.size : 1)*(1-.83*v.lookBack)); }
       // Particles: as many as the phase of life allows, colored by their surroundings (see details.js).
       drawParticles(this, b);
     }
@@ -229,9 +229,9 @@ export class Scene {
       const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
       const aura = mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7);
       this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
-      this.shellWires.add(P.x, P.y, P.z, rad, aura, .05 + .12 * b.light);
+      this.shellWires.add(P.x, P.y, P.z, rad, aura, (.05 + .12 * b.light)*(1-v.lookBack));
       const tint = brighten(mix(aura, hsv(i.physics.hue, .48, 1), .35), 1.28);
-      this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, .45 + .55 * b.light);
+      this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, (.45 + .55 * b.light)*(1-.82*v.lookBack));
       drawDream(this, b, rad);
       if (b.sleep > 0.01) this.shellGlow.add(P.x, P.y, P.z, rad * 1.2, c255(110, 130, 255), (0.09 + 0.08 * (v.breath(b) + 1) / 2) * b.sleep);
       if (b.selection>0) this.ring(ln, P, rad * 1.45, WHITE, smooth(b.selection));
@@ -381,16 +381,16 @@ export class Scene {
 
   drawMind() {
     const v = this.view, s = v.mindScale;
-    const strength = smooth(clamp((s - .65) / .35, 0, 1));
+    const strength = smooth(clamp((s - .65) / .35, 0, 1))*(1-.88*v.lookBack);
     this.rays.visible = strength > 0;
     if (s <= 0.001) return;
-    const t = v.viewTime, p = (Math.sin(t * 1.3) * 0.08 + v.mindPulse * 0.35) * s, o = v.wobble[0];
-    this.solid.add(o.x, o.y, o.z, 2 * s + p, c255(255, 243, 220), 1);
-    this.atmosphere.glow(this.atmosphere.corona, o, (2 * s + p) * 8, WHITE, 1, t * Math.PI / 90);
-    if (this.rays.visible) this.drawMindRays(o, 2 * s + p, strength);
+    const t = v.viewTime, radius = v.mainRadius, o = v.wobble[0];
+    this.solid.add(o.x, o.y, o.z, radius, c255(255, 243, 220), 1);
+    this.atmosphere.glow(this.atmosphere.corona, o, radius * 8, WHITE, 1-.75*v.lookBack, t * Math.PI / 90);
+    if (this.rays.visible) this.drawMindRays(o, radius, strength);
     const rings = clamp((v.introTime - v.AWAKEN_AT + 1.5) / 1.5, 0, 1);
     for (let k = 0; k < 3 && rings > 0; k++)
-      this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 238, 210), (110 / 255) * rings, new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
+      this.ring(this.additiveLines, o, (3.2 + k * 0.5) * s, c255(255, 238, 210), (110 / 255) * rings*(1-v.lookBack), new THREE.Vector3(k === 1 ? 1 : 0, 1, k === 2 ? 1 : 0), t * (8 + k * 5));
     if (strength > 0) this.drawMindAura(o, s, strength);
     if (v.ballFlash[0] > 0 || v.ballSelection[0]>0) this.ring(this.lines, o, 4.8 + v.ballFlash[0], WHITE, Math.max(80/255*smooth(v.ballSelection[0]),v.ballFlash[0]));
   }

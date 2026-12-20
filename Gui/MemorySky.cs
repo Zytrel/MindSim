@@ -6,7 +6,7 @@ namespace MindSim;
 
 partial class View
 {
-    bool inMemory, stillSky, scrubbing, spinning, guideOpen;
+    bool inMemory, stillSky, scrubbing, spinning, guideOpen, draggedSky;
     float skyTime, echoAge, spin, inclination = .43f;
     float memoryFade, guideFade;   // Afterglow and its info window fade in and out softly (0.6 s and 0.45 s)
     int starIndex, momentIndex;
@@ -130,13 +130,16 @@ partial class View
         preview.Clear();
         memoryMix=peakGlow=1;
         Array.Clear(starHover);
+        allEchoes=false;
+        networkFade=0;
+        IndexEchoes();
         if (Tracks.Count > 0) SelectStar(0);
     }
 
-    void SelectStar(int index)
+    void SelectStar(int index, int? moment=null)
     {
         starIndex = (index + Tracks.Count) % Tracks.Count;
-        SeekMemory(Tracks[starIndex].Peak);
+        SeekMemory(moment ?? Tracks[starIndex].Peak);
         audio.Signature(Tracks[starIndex].Voice,0,true);
     }
 
@@ -170,6 +173,7 @@ partial class View
         {
             scrubbing = Tracks.Count > 0 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x-6, y-18, TrackWidth+12, 38));
             scrubTarget = -1;
+            draggedSky = false;
             spinning = !scrubbing && Mouse.Y > 78 && (Tracks.Count == 0 || Mouse.Y < y-96)
                 && !uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
         }
@@ -186,6 +190,7 @@ partial class View
         }
         if (spinning && Raylib.IsMouseButtonDown(MouseButton.Left))
         {
+            draggedSky |= Vector2.DistanceSquared(Mouse,pressStart)>=36;
             var d = Raylib.GetMouseDelta();
             spin += d.X*.005f;
             inclination = Math.Clamp(inclination + d.Y*.0005f, .32f, .51f);
@@ -193,10 +198,15 @@ partial class View
         if (Raylib.IsMouseButtonReleased(MouseButton.Left))
         {
             if (scrubbing && scrubTarget >= 0) { momentIndex = scrubTarget; Recall(); }
-            else if (spinning && Vector2.Distance(Mouse, pressStart) < 6)
+            else if (spinning && !draggedSky && Vector2.Distance(Mouse, pressStart) < 6)
             {
                 int hit = NearStar();
-                if (hit >= 0) SelectStar(hit);
+                if (NearLink(hit) is { } link)
+                {
+                    var other=link.Other(starIndex);
+                    SelectStar(other.star,other.moment);
+                }
+                else if (hit >= 0) SelectStar(hit);
             }
             spinning = scrubbing = false;
             scrubTarget = -1;
@@ -252,7 +262,9 @@ partial class View
     /// <summary>Afterglow over whatever lies below. While it fades, the frozen world shows through.</summary>
     void DrawMemory()
     {
-        StepSelection(Min(.08f, Raylib.GetFrameTime()));
+        float frameTime=Min(.08f, Raylib.GetFrameTime());
+        StepSelection(frameTime);
+        networkFade=Approach(networkFade,allEchoes,frameTime/.55f);
         float alpha = Smooth(memoryFade);
         if (alpha < 1)
         {
@@ -268,8 +280,9 @@ partial class View
         Rlgl.PushMatrix(); Rlgl.Scalef(ui,ui,1);
         Faded(alpha, () =>
         {
-            DrawMemoryOrbits(LogicalWidth, LogicalHeight);
-            DrawTrack(LogicalWidth, LogicalHeight);
+            int previewMoment=TrackPreview();
+            DrawMemoryOrbits(LogicalWidth, LogicalHeight, previewMoment);
+            DrawTrack(LogicalWidth, LogicalHeight, previewMoment);
         });
         inputOff = !inMemory;
         if (guideFade > 0) Faded(Smooth(guideFade) * alpha, () => DrawGuide(LogicalWidth, LogicalHeight));
@@ -285,9 +298,9 @@ partial class View
         float pw = MathF.Min(440, w * .9f), inner = pw - 60;
         string[] paragraphs =
         {
-            L("Hier leuchten die letzten abgeschlossenen Realitäten dieser Sitzung, bis zu 24.", "Here you see up to 24 recently completed realities from this session."),
-            L("Wähle einen Stern oder wechsle mit den Pfeilknöpfen die Realität. Ziehe am Himmel, um ihn zu drehen.", "Choose a star or use the arrow buttons to change realities. Drag the sky to turn it."),
-            L("Ziehe über die Spur oder starte unten die Wiedergabe. Hohe Striche stehen für tiefe Eindrücke. Der goldene Stern führt zum prägendsten Moment.", "Drag along the track or press play below it. Taller marks show stronger impressions. The gold star takes you to the strongest memory."),
+            L("Die letzten 24 abgeschlossenen Leben erscheinen als Sterne. Eine goldene Umlaufbahn kennzeichnet deine eigenen. Ziehe am Himmel, um ihn zu drehen.", "Stars show up to 24 completed lives. A gold orbit marks each of yours. Drag the sky to turn it."),
+            L("Wähle einen Stern und ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten.", "Choose a star and drag along its track or press play. Brighter marks show stronger moments. Gold marks the strongest."),
+            L("Türkise Bögen verbinden den Stern mit anderen Leben. Der Bogen zum aktuellen Moment leuchtet auf. Tippe auf einen Bogen, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen.", "Teal arcs link the star to other lives. The current moment’s arc lights up. Tap an arc to follow it. The network button shows all connections."),
         };
         var lines = paragraphs.Select(p => Wrap(p, 16, inner)).ToList();
         float ph = 30 + 54 + lines.Sum(l => l.Count * 25.6f + 10) + 13 + 40 + 30;
@@ -320,7 +333,7 @@ partial class View
         }
     }
 
-    void DrawMemoryOrbits(float w, float h)
+    void DrawMemoryOrbits(float w, float h, int previewMoment)
     {
         float unit=Min(w/24.2f,(h-152)/14.6f), t=skyTime;
         var center = new Vector2(w/2, (h-145)*.51f);
@@ -351,6 +364,7 @@ partial class View
         EndAdditive();
         if (Tracks.Count > 0)
         {
+            DrawEchoes(previewMoment);
             float mix=Smooth(memoryMix);
             if (priorStar>=0)
             {
@@ -375,6 +389,7 @@ partial class View
                 Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(tint,.65f));
             }
             Dot(p,r*.86f,tint); Dot(p,r*.62f,Ivory);
+            if (Tracks[i].IsThis) DrawOwnOrbit(p);
             starHover[i]=Approach(starHover[i],i==hover,Min(.06f,Raylib.GetFrameTime())/.22f);
             float focus=StarWeight(i), over=Smooth(starHover[i]);
             if (focus+over>0) Ring(p,15+2*Max(over,focus),1.2f,Alpha(Mix(tint,Ivory,focus),Max(over,focus)));
@@ -383,6 +398,26 @@ partial class View
             if(over>0) Centered(Tracks[i].Life.LifePath,Math.Clamp(p.X,135,w-135),p.Y-48,15,Alpha(Ivory,over));
         }
         if(hover>=0) pointerHand=true;
+    }
+
+    // The inclined gold orbit stays distinct from the round selection and echo rings.
+    void DrawOwnOrbit(Vector2 p)
+    {
+        Vector2 At(float a)
+        {
+            float x=26*Cos(a), y=9*Sin(a);
+            return p+new Vector2(.927f*x+.375f*y,-.375f*x+.927f*y);
+        }
+        var previous=At(0);
+        for (int k=1;k<=48;k++)
+        {
+            float a=Tau*k/48;
+            var next=At(a);
+            Line(previous,next,1.35f,Alpha(Gold,.80f+.15f*Sin(a)));
+            previous=next;
+        }
+        Glow(At(0),9,Gold,.8f);
+        Dot(At(0),2.45f,Gold);
     }
 
     // The same shape as the living gesture, now sketched in loose stardust.
@@ -439,7 +474,7 @@ partial class View
             float focus=j==moment ? 1 : 0;
             if (priorStar==shownStar) focus=float.Lerp(j==priorMoment?1:0,focus,Smooth(memoryMix));
             Dot(PathAt(1-(j+.5f)/life.Events.Count),float.Lerp(.6f+(float)e.Strength,3,focus),
-                Alpha(Mix(color,gold,(float)e.Strength),.85f*weight));
+                Alpha(Mix(color,gold,(float)e.Strength),weight*float.Lerp(MemoryLight(e.Strength),1,focus)));
         }
         if(head>0) { Glow(PathAt(head),17,color,.88f*weight); Dot(PathAt(head),3,Alpha(Ivory,weight)); }
     }
@@ -494,7 +529,16 @@ partial class View
         }
     }
 
-    void DrawTrack(float w,float h)
+    // The constellation and the echo always preview exactly the same event.
+    int TrackPreview()
+    {
+        if (Tracks.Count==0 || inputOff || spinning) return -1;
+        float offset=Mouse.X-LogicalWidth/2;
+        if (!scrubbing && (Abs(Mouse.Y-(LogicalHeight-78))>20 || Abs(offset)>TrackWidth/2+6)) return -1;
+        return (int)Round(Math.Clamp(offset/TrackWidth+.5f,0,1)*(Tracks[starIndex].Events.Count-1));
+    }
+
+    void DrawTrack(float w,float h,int previewMoment)
     {
         float mid=w/2, y=h-78, left=mid-TrackWidth/2;
         Text("M I N D S I M",36,24,13,Bands[0]);
@@ -512,9 +556,13 @@ partial class View
         if (RoundButton(rx, 46, stillSky ? Glyph.Play : Glyph.Pause, stillSky ? L("Bewegung fortsetzen", "Resume motion") : L("Bewegung anhalten", "Pause motion"))) stillSky = !stillSky;
         rx -= 54;
         if (RoundButton(rx, 46, audio.Muted ? Glyph.Muted : Glyph.Sound, audio.Muted ? L("Klang einschalten", "Unmute") : L("Klang ausschalten", "Mute"))) ToggleSound();
+        rx -= 54;
+        if (RoundButton(rx,46,Glyph.Network,allEchoes
+            ? L("Nur Verbindungen der Auswahl","Selected reality’s connections only")
+            : L("Alle Verbindungen anzeigen","Show all connections"),active:Smooth(networkFade)))
+            allEchoes=!allEchoes;
         if (Tracks.Count == 0) return;
-        bool hoverTrack = !guideOpen && !spinning && (scrubbing ||
-            (Abs(Mouse.Y-y)<19 && Abs(Mouse.X-mid)<TrackWidth/2+6));
+        bool hoverTrack=previewMoment>=0;
         float dt=Min(.05f,Raylib.GetFrameTime());
         previewAlpha=Approach(previewAlpha,hoverTrack,dt/(hoverTrack?.39f:.44f));
         float lift = Ramp(previewAlpha/.78f)*29;
@@ -531,7 +579,7 @@ partial class View
             int size=TextWidth(quote,26)>TrackWidth ? 19 : 26;
             var lines=Wrap(quote,size,TrackWidth,3);
             if (title>0)
-                Centered($"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(Mix(starTints[index],Ivory,.48f),title));
+                Centered($"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(track.IsThis ? Gold : Mix(starTints[index],Ivory,.48f),title));
             int glyph=0;
             for(int j=0;j<lines.Count;j++)
             {
@@ -554,9 +602,8 @@ partial class View
         if (hoverTrack)
         {
             pointerHand=true;
-            int j=(int)Round(Math.Clamp((Mouse.X-left)/TrackWidth,0,1)*(life.Events.Count-1));
-            previewShape=Picture(life.Alien,life.Events[j]);
-            previewX=X(j);
+            previewShape=Picture(life.Alien,life.Events[previewMoment]);
+            previewX=X(previewMoment);
             previewTint=Mix(color,Ivory,.43f);
         }
         // Keep the outgoing motif and its position, even on a shorter new track.
@@ -576,7 +623,17 @@ partial class View
             {
                 float peak=track.Peak==j?14:2+9*(float)track.Events[j].Strength;
                 var shade=track.Peak==j ? Bands[0] : starTints[index];
-                Line(new(At(j),y-peak),new(At(j),y+peak),2,Alpha(shade,opacity*(track.Peak==j || j==moment ? 1 : .6f)));
+                float light=track.Peak==j ? 1 : MemoryLight(track.Events[j].Strength);
+                float focus=j==moment?1:0;
+                if (priorStar==shownStar) focus=float.Lerp(j==priorMoment?1:0,focus,mix);
+                Line(new(At(j),y-peak),new(At(j),y+peak),2,Alpha(shade,opacity*float.Lerp(light,1,focus)));
+                if (linkedTicks.TryGetValue((index,j),out var tick))
+                {
+                    float lit=Smooth(tick.Light);
+                    var point=new Vector2(At(j),y+17);
+                    if (lit>0) Glow(point,9,Bands[2],.54f*lit*opacity);
+                    Dot(point,1.8f+.85f*lit,Alpha(Mix(Bands[2],Ivory,.76f*lit),opacity));
+                }
             }
             float marker=index==shownStar ? left+TrackWidth*markAt : At(moment);
             Dot(new(marker,y),4,Alpha(Ivory,opacity));

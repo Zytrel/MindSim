@@ -159,17 +159,27 @@ export class Audio {
     this.quiet=3.2;
   }
 
+  duet(id,pan,answer,answerPan) {
+    if (!this.ready || this.muted || this.reading || !this.buffers?.[Sfx.Signature] || this.phrase) return;
+    this.phrase={id,pan,answer,answerPan,note:0,delay:.4};
+    this.quiet=4.8;
+  }
+
   stepSignature(dt) {
     if (this.quiet>0) this.quiet-=dt;
     if (this.muted || this.reading) this.phrase=null;
     const p=this.phrase;
     if (!p || (p.delay-=dt)>0) return;
-    let key=p.id%5;
-    if(p.note>0)key=(key+1+Math.floor(p.id/5)%4)%5;
-    if(p.note>1)key=(key+1+Math.floor(p.id/20))%5;
-    this.play(Sfx.Signature,1-.16*p.note,p.pan*(1-.35*p.note),2**([-5,-3,-1,2,4][key]/12));
-    p.delay=p.note++===0 ? .49 : .67;
-    if(p.note>=3)this.phrase=null;
+    const duet=p.answer!=null, reply=duet && p.note%2===1;
+    const id=reply?p.answer:p.id, step=duet?Math.floor(p.note/2):p.note;
+    let key=id%5;
+    if(step>0)key=(key+1+Math.floor(id/5)%4)%5;
+    if(step>1)key=(key+1+Math.floor(id/20))%5;
+    const pan=reply?p.answerPan:p.pan;
+    this.play(Sfx.Signature,duet ? .47-.06*step : 1-.16*step,
+      pan*(duet ? .75 : 1-.35*step),2**([-5,-3,-1,2,4][key]/12));
+    p.delay=duet ? (reply ? .88 : .63) : p.note===0 ? .49 : .67;
+    if(++p.note>=(duet?6:3))this.phrase=null;
   }
 
   stop(s) {

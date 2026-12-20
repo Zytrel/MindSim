@@ -1,4 +1,4 @@
-import { THREE, clamp, smooth } from './gfx.js';
+import { THREE, clamp, smooth, hsv } from './gfx.js';
 import { thash } from './details.js';
 
 // Same geometry as Gui/Infinity.cs. The outer lights are scenery, independent of the model.
@@ -29,6 +29,7 @@ export function drawInfinity(scene) {
   if (distance<=96) return;
   const sky=scene.atmosphere, dots=scene.additiveDots;
   scene.cosmos ??= buildCosmos();
+  if(scene.view.lookBack>.002)drawLookBack(scene);
   distantLives(scene,t,smooth(clamp((distance-114)/136,0,1)));
   for (const [id,f] of scene.cosmos.entries()) {
     const fade=smooth(clamp((distance-70-f.r*.8)/106,0,1));
@@ -42,6 +43,27 @@ export function drawInfinity(scene) {
     sky.glow(sky.corona,p,8.6*size,tint,light,(id*33+t)*Math.PI/180);
     dots.add(p.x,p.y,p.z,5.7*size,...tint,light);
     dots.add(p.x,p.y,p.z,2*size,1,.97,.94,light);
+  }
+}
+
+// Reuse the real orbital planes. Rotate the last point back a little for each segment.
+const axis=new THREE.Vector3(),step=new THREE.Quaternion(),point=new THREE.Vector3();
+function drawLookBack(scene){
+  const {wobble,bubbles,lookBack,viewTime}=scene.view,sky=scene.atmosphere;
+  sky.glow(sky.pearl,wobble[0],11,[1,.79,.53],.82*lookBack,viewTime*Math.PI/90);
+  for(const b of bubbles.values()){
+    if(b.returning || b.size<=.01)continue;
+    const amount=lookBack*b.size*smooth(clamp((b.position.length()-3)/3,0,1));
+    const tint=hsv(b.reality.physics.hue,.46,1),s=Math.sin(b.tilt);
+    axis.set(s*Math.sin(b.node),Math.cos(b.tilt),s*Math.cos(b.node));
+    step.setFromAxisAngle(axis,.044);
+    point.copy(b.position);
+    sky.glow(sky.pearl,b.position,3.8*b.size,tint,.79*amount);
+    for(let k=1;k<=7;k++){
+      const {x,y,z}=point;
+      point.applyQuaternion(step);
+      scene.additiveLines.add(x,y,z,point.x,point.y,point.z,...tint,.42*(1-k/8)*amount);
+    }
   }
 }
 

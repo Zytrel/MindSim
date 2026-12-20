@@ -291,9 +291,7 @@ export class UI {
     const c = this.view.community, box = $('skillLines');
     $('skillAvg').textContent = L(`Übung im Schnitt: ${pct(c.averageSkill)}`, `Average practice: ${pct(c.averageSkill)}`);
     box.style.setProperty('--practice', (c.averageSkill * 100) + '%');
-    // An interaction only appears in the list once it has arrived (or flown past).
-    const flying = new Set(this.view.flights.map((f) => f.interaction));
-    const rows = c.history.filter((s) => !flying.has(s)).slice(-3).reverse();
+    const rows = c.history.slice(-3).reverse();
     // The lines are rebuilt only when something changed (a new interaction arrived, the language changed).
     if (this.skillRows && this.skillRows.length === rows.length && this.skillRows.every((r, k) => r === rows[k]) && this.skillLang === lang.english) return;
     this.skillRows = rows; this.skillLang = lang.english;

@@ -36,8 +36,11 @@ record Physics(
 
 enum Kind { Good, Bad, Signal }
 
-record Moment(int Time, Txt Text, double Strength, bool Good);
-record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice);
+// Keep only the identity and time of the sending life, never a reference
+// back to a reality that may already have left the archive.
+readonly record struct EchoOrigin(int LifeId, int Cycle);
+record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null);
+record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis);
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
@@ -97,6 +100,7 @@ class Reality
     public static double AbortChance = 0.001;
 
     public Txt Name { get; }
+    public int LifeId { get; set; }
     public int Voice { get; set; }
     public LifeCourse Course { get; }
     public Txt LifePath => Course.Name;
@@ -246,9 +250,11 @@ class Reality
         Txt text = (HasPhases ? Course.EventText(Phase, Ending, good, r) : null) ?? (good ? GoodEvents[r.Next(GoodEvents.Length)] : BadEvents[r.Next(BadEvents.Length)]);
 
         // A premonition (perhaps via the quantum channel of another reality) comes true.
+        EchoOrigin? origin = null;
         if (Premonition != null && Premonition.Good == good)
         {
             var p = Premonition;
+            origin = p.Origin;
             text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")");
             Premonition = null;
         }
@@ -260,7 +266,7 @@ class Reality
         Insight += strength;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
-        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good));
+        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin));
         Report(good ? Kind.Good : Kind.Bad, text);
     }
 
@@ -278,7 +284,7 @@ class Reality
         new(Name, LifePath, SubjectiveTime, Math.Round(Insight, 1), Math.Round(Mindset, 2), GoodCount, BadCount, coreExperience);
 }
 
-record Premonition(Txt Thought, Txt Outcome, bool Good);
+record Premonition(Txt Thought, Txt Outcome, bool Good, EchoOrigin? Origin = null);
 
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
 class Mind
@@ -356,10 +362,11 @@ class Mind
         Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, Practice));
     }
 
-    int nextVoice;
+    int nextVoice, nextLifeId;
 
     void Start(Reality i)
     {
+        i.LifeId = ++nextLifeId;
         i.Voice = nextVoice;
         nextVoice = (nextVoice+29)%80;
         Active.Add(i);
@@ -403,7 +410,7 @@ class Mind
                 TotalInsight += life.Insight;
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice));
+                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis));
                     if (Archive.Count > 24) Archive.RemoveAt(24);
                 }
                 Completed?.Invoke(i);
@@ -445,7 +452,7 @@ class Mind
         var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Alien).ToList();
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
-        var v = Echoes[r.Next(Echoes.Length)];
+        var v = Echoes[r.Next(Echoes.Length)] with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
@@ -519,6 +526,13 @@ class Community
         bool hit = r.NextDouble() < 0.2 + 0.75 * sender.Skill;
         // ... and can hardly dose the force: sometimes too gentle, sometimes too hard.
         double strength = Math.Max(0.15, 1 + (r.NextDouble() * 2 - 1) * (1 - sender.Skill) * 0.9);
+        return new Interaction(sender, target, hit, strength);
+    }
+
+    // The flight owns the pending result. Only arrival publishes it.
+    public void Arrive(Interaction s)
+    {
+        var (sender, target, hit, _) = s;
         if (hit) { sender.Hit++; target.Received++; }
 
         // Only a hit is progress: the sender learns, and whoever is addressed learns how it feels. Your own mind learns a little more slowly.
@@ -529,9 +543,7 @@ class Community
             target.Skill = Math.Min(1, target.Skill + (1 - target.Skill) * 0.015 * Pace(target));
         }
 
-        var s = new Interaction(sender, target, hit, strength);
         History.Add(s);
         if (History.Count > 50) History.RemoveAt(0);
-        return s;
     }
 }
