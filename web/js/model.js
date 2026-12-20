@@ -86,8 +86,8 @@ export class Reality {
   get resting() { return this.state === State.Sleeping; }
 
   /** A new reality with random physics and a random life path. The mindset starts at the path's basic mood. */
-  static createRandom(name, report) {
-    const course = pickCourse(rnd);
+  static createRandom(name, report, practice = 0) {
+    const course = pickCourse(rnd, practice);
     const mindset = round(clamp(course.mood[0] + rnd() * 0.8 - 0.4, -1, 1), 2);
     return new Reality(name, randomPhysics(), course, mindset, false, report, randInt(0, course.endings.length));
   }
@@ -224,6 +224,7 @@ export class Mind {
     this.number = 1; this.newRealityIn = 0;
     this.active = []; this.completedCount = this.totalInsight = this.nextVoice = 0; this.archive = []; this.log = [];
     this.feedbackCount = 0; this.aborts = 0;
+    this.practice = 0;   // average practice of the minds (0 to 1): the more, the fewer dark life paths
     this.maxActive = 14;
     this.equilibrium = 10;   // around this many realities the mind settles
     this.awake = false;
@@ -246,7 +247,7 @@ export class Mind {
 
   startRandom() {
     const n = ++this.number;
-    this.start(Reality.createRandom(txt(`Realität ${n}`, `Reality ${n}`), this.addToLog));
+    this.start(Reality.createRandom(txt(`Realität ${n}`, `Reality ${n}`), this.addToLog, this.practice));
   }
 
   start(i) {

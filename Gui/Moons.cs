@@ -42,9 +42,19 @@ record struct Moon(Vector3 U, Vector3 W, float Radius, float Speed, float Phase,
             else { h += (rnd() * 2 - 1) * 20; s = .18f + rnd() * .12f; }
             var color = Raylib.ColorFromHSV((h % 360 + 360) % 360, s, 1);
             var light = new Color((byte)(color.R + (255 - color.R) * .78f), (byte)(color.G + (255 - color.G) * .78f), (byte)(color.B + (255 - color.B) * .78f), (byte)255);
-            moons[m] = new Moon(u, w, radius, speed * Pow(baseRadius / radius, 1.2f), rnd() * Tau, size * (.75f + rnd() * .5f), color, light);
+            moons[m] = new Moon(u, w, radius, speed, FigurePhase(m, count, disc, shell, rnd()), size * (.75f + rnd() * .5f), color, light);
         }
         return moons;
+    }
+
+    /// <summary>The realities stand in regular figures: all turn together at one speed, so the figure keeps its shape.
+    /// A disc becomes a spiral with 1 to 3 arms, a shell is spread evenly around, two rings are staggered like an antiprism.</summary>
+    static float FigurePhase(int m, int count, bool disc, bool shell, float unused)
+    {
+        if (disc) return m * Tau * (1 + count % 3) / count;
+        if (shell) return m * Tau / count;
+        int n = (count + 1) / 2;
+        return (m >> 1) * Tau / n + (m % 2) * Tau / n / 2;
     }
 
     /// <summary>The direction <paramref name="axis"/> tilted by <paramref name="angle"/> towards the compass direction <paramref name="around"/>.</summary>

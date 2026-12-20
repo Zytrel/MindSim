@@ -206,11 +206,14 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
           "Schließung|schließt sich lautlos|F", "Öffnung|wird zur Tür für etwas Neues|F"),
     };
 
-    /// <summary>Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark, the rest bright.</summary>
-    public static LifeCourse Pick(Random r)
+    /// <summary>Share of dark paths: 40 % without practice, ever fewer with more practice, about 1 % at 100 %.</summary>
+    public static double DarkShare(double practice) => 0.01 + 0.39 * Math.Pow(1 - Math.Clamp(practice, 0, 1), 2);
+
+    /// <summary>Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark (less with practice), the rest bright.</summary>
+    public static LifeCourse Pick(Random r, double practice = 0)
     {
         double w = r.NextDouble();
-        var pool = w < 0.10 ? AlienPaths : w < 0.25 ? TurnPaths : w < 0.65 ? DarkPaths : LightPaths;
+        var pool = w < 0.10 ? AlienPaths : w < 0.25 ? TurnPaths : w < 0.25 + DarkShare(practice) ? DarkPaths : LightPaths;
         return pool[r.Next(pool.Length)];
     }
 

@@ -13,6 +13,16 @@ function tilted(axis, angle, around) {
   return axis.clone().multiplyScalar(Math.cos(angle)).addScaledVector(lean, Math.sin(angle)).normalize();
 }
 
+/** The realities stand in regular figures: all turn together at one speed, so the figure keeps its shape.
+ *  A disc becomes a spiral with 1 to 3 arms, a shell is spread evenly around, two rings are staggered like an antiprism. */
+function figurePhase(m, count, disc, shell, _unused) {
+  const T = Math.PI * 2;
+  if (disc) return m * T * (1 + count % 3) / count;
+  if (shell) return m * T / count;
+  const n = Math.ceil(count / 2);
+  return (m >> 1) * T / n + (m % 2) * T / n / 2;
+}
+
 /** The realities of one mind with the colour `hue`; `rnd` returns numbers in [0, 1). */
 export function makeMoons(rnd, hue) {
   const count = 2 + Math.floor(rnd() * 8);
@@ -41,7 +51,7 @@ export function makeMoons(rnd, hue) {
     const color = hsv(h, s, 1);
     moons.push({
       u, w, radius, color, light: color.map((c) => c + (1 - c) * .78),
-      speed: speed * (base / radius) ** 1.2, phase: rnd() * Math.PI * 2, size: size * (.75 + rnd() * .5),
+      speed, phase: figurePhase(m, count, disc, shell, rnd()), size: size * (.75 + rnd() * .5),
     });
   }
   return moons;

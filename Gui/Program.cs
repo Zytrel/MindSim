@@ -525,6 +525,7 @@ namespace MindSim
         {
             UpdateArrivals(dt);
             MoveLightBalls(dt);
+            mind.Practice = community.AverageSkill;
             var fresh = community.Practise(Rate * dt * 1.8);
             if (fresh != null) StartFlight(fresh);
 

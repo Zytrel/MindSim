@@ -90,10 +90,13 @@ const DARK = PATHS.dark.map((d) => make(d, 'dark'));
 const TURN = PATHS.turn.map((d) => make(d, 'turn'));
 const ALIEN = PATHS.alien.map((d) => make(d, 'alien'));
 
-/** Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark, the rest bright. */
-export function pickCourse(rnd) {
+/** Share of dark paths: 40 % without practice, ever fewer with more practice, about 1 % at 100 %. */
+export const darkShare = (practice) => 0.01 + 0.39 * (1 - Math.min(1, Math.max(0, practice))) ** 2;
+
+/** Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark (less with practice), the rest bright. */
+export function pickCourse(rnd, practice = 0) {
   const w = rnd();
-  const pool = w < 0.10 ? ALIEN : w < 0.25 ? TURN : w < 0.65 ? DARK : LIGHT;
+  const pool = w < 0.10 ? ALIEN : w < 0.25 ? TURN : w < 0.25 + darkShare(practice) ? DARK : LIGHT;
   return pool[Math.floor(rnd() * pool.length)];
 }
 
