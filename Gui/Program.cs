@@ -12,10 +12,14 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-log" or "german" for preview images
     }
 
+// Windows only: "--ai-test [seconds] [fetch]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
+if (args.Contains("--ai-test") || args.Contains("--ai-filters")) return LocalAi.SelfTest(args);
+
 new View().Run(screenshot, warmup, focus);
+return 0;
 
 namespace MindSim
 {
@@ -94,7 +98,7 @@ namespace MindSim
         readonly Dictionary<int, GlyphSet?> glyphSets = new();
         readonly Dictionary<int, Font> fonts = new();   // fallback if FreeType is missing
         string? fontPath;
-        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat(("äöüÄÖÜß„“”‘’…·–−×←→↑↓≈∞%‹›²³⁰¹⁴⁵⁶⁷⁸⁹⁻α" + Cryptic.Glyphs).Select(c => (int)c)).Distinct().ToArray();
+        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat(("äöüÄÖÜßéèêáàâíóôúûçñ„“”‘’…·–−×←→↑↓≈∞%‹›²³⁰¹⁴⁵⁶⁷⁸⁹⁻α" + Cryptic.Glyphs).Select(c => (int)c)).Distinct().ToArray();
         float ui = 1;   // scale of the interface (follows the Windows display scaling, adjustable with font −/+)
         const float FontStep = 0.1f;
 
@@ -248,6 +252,8 @@ namespace MindSim
             BakeAtmosphere();
             camera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
             if (screenshot == null) audio.Init();
+            // The local AI starts again by itself if it was switched on the last time (never for preview images).
+            if (screenshot == null) LocalAi.Start();
 
             if (screenshot != null)
             {
@@ -260,6 +266,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
+                if (focus is "ai-live" or "ai-log") LocalAi.Preview(focus == "ai-log");   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -287,7 +294,8 @@ namespace MindSim
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
                 help = focus == "help";
-                if (help || focus is "theses" or "theses-de") selected = null;
+                ai = focus is "ai" or "ai-live";
+                if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
                 // "thesis7" or "thesis7@5.5": thesis 7 at 5.5 seconds (for checking the pictures of the theses).
@@ -340,6 +348,7 @@ namespace MindSim
                     Raylib.SetWindowOpacity(Smooth(windowFade));
                 }
             }
+            LocalAi.Close();
             audio.Close();
             CloseAtmosphere();
             Raylib.CloseWindow();
@@ -421,6 +430,7 @@ namespace MindSim
                 if (theses) theses = false;
                 else if (proof) proof = false;
                 else if (help) help = false;
+                else if (ai) ai = false;
                 else if (cleanView) cleanView = false;
                 else exitRequested = true;
                 return;
@@ -430,7 +440,7 @@ namespace MindSim
             {
                 clickStart = Raylib.GetMousePosition();
                 pressStart = Mouse;
-                pressOnUi = proof || theses || (help && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
+                pressOnUi = proof || theses || ((help || ai) && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
                 draggingCamera = !pressOnUi;
                 if (draggingCamera) InterruptTour();
                 else if (!Touring) idle = 0;
@@ -446,7 +456,7 @@ namespace MindSim
                 pitchGoal = Math.Clamp(pitchGoal + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
-            float wheel = help && !cleanView ? 0 : Raylib.GetMouseWheelMove();
+            float wheel = (help || ai) && !cleanView ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
             else if (!proof && !theses && wheel != 0) { InterruptTour(); zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
@@ -1540,7 +1550,7 @@ namespace MindSim
             int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
             hoverCard = null;
             bool under = inputOff;
-            inputOff = under || help;
+            inputOff = under || help || ai;
             float belowMind = DrawMindPanel(Margin, Margin, LeftWidth);
             DrawStatus(Margin, belowMind + Gap, LeftWidth, viewHeight - Margin - (belowMind + Gap));
 
@@ -1588,6 +1598,13 @@ namespace MindSim
             {
                 drawFade = Smooth(helpFade); inputOff = under || !help;
                 DrawHelp(viewWidth);
+                drawFade = 1; inputOff = under;
+            }
+            // So does the window of the local AI.
+            if (aiFade > 0)
+            {
+                drawFade = Smooth(aiFade); inputOff = under || !ai;
+                DrawAi(viewWidth);
                 drawFade = 1; inputOff = under;
             }
         }
@@ -1800,14 +1817,14 @@ namespace MindSim
             if (w < 220) return;
             const int maxLines = 6;
             const float zh = 21;
-            var lines = new List<(string Text, Color Color, bool Next, float Fade)>();
+            var lines = new List<(string Text, Entry Entry, bool Next, float Fade)>();
             for (int k = Math.Min(readCount, mind.Log.Count) - 1; k >= 0 && lines.Count < maxLines; k--)
             {
                 var e = mind.Log[k];
                 var parts = Wrap($"{e.Source.Name}, {L("Zyklus", "cycle")} {e.Section}: {e.Text}", 15, w - 24 - 14, 3);
                 if (lines.Count + parts.Count > maxLines) break;
                 float fresh = Fresh(e);
-                lines.InsertRange(0, parts.Select((t, j) => (t, EntryColor(e.Kind), j > 0, fresh)));
+                lines.InsertRange(0, parts.Select((t, j) => (t, e, j > 0, fresh)));
             }
             if (lines.Count == 0) return;
             Panel(left, py, w, ButtonHeight);
@@ -1817,14 +1834,14 @@ namespace MindSim
                 // A new entry fades in.
                 float old = drawFade;
                 drawFade = old * z.Fade;
-                if (!z.Next) Raylib.DrawCircleV(new Vector2(left + 15, ty + 10), 2.8f, Faded(z.Color));
+                if (!z.Next) EntryMark(z.Entry, new Vector2(left + 15, ty + 10), 2.8f);
                 Text(z.Text, left + 27, ty, 15, z == lines[^1] ? Ivory : Gray);
                 drawFade = old;
                 ty += zh;
             }
         }
 
-        /// <summary>The help: [title, rows], each row (what, what it means). The same as HELP in web/js/ui.js.</summary>
+        /// <summary>The help: [title, rows], each row (what, what it means). The same as HELP in web/js/ui.js, except for the local AI (Windows only).</summary>
         static readonly (Txt Title, (Txt Key, Txt Text)[] Rows)[] HelpSections =
         {
             (new("Bedienen", "Controls"), new (Txt, Txt)[]
@@ -1833,6 +1850,7 @@ namespace MindSim
                 (new("Klick", "Click"), new("Realität oder Geist auswählen · ins Leere: Fenster zu", "Choose a reality or a mind · into the void: close the panel")),
                 (new("„1.0×“", "“1.0×”"), new("Zurück zum normalen Tempo", "Back to normal speed")),
                 (new("Übersicht", "Overview"), new("Zweiter Klick: Unendlichkeit", "Second click: infinity")),
+                (new("Lokale KI", "Local AI"), new("Ein Sprachmodell auf diesem Rechner schreibt zusätzliche Ereignisse", "A language model on this computer writes additional events")),
             }),
             (new("Was du siehst", "What you see"), new (Txt, Txt)[]
             {
@@ -1914,10 +1932,12 @@ namespace MindSim
             if (DockButton("hideUi", x + 323, y + 74, 95, L("Ausblenden", "Hide UI"))) cleanView = true;
 
             // The language button names the language you switch to.
-            if (DockButton("bLang", x + 14, y + 110, 110, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (DockButton("bFontMinus", x + 131, y + 110, 84, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (DockButton("bFontPlus", x + 222, y + 110, 84, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bHelp", x + 313, y + 110, 105, L("Hilfe", "Help"), help)) help = !help;
+            if (DockButton("bLang", x + 14, y + 110, 88, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
+            if (DockButton("bFontMinus", x + 109, y + 110, 70, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (DockButton("bFontPlus", x + 186, y + 110, 70, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (DockButton("bHelp", x + 263, y + 110, 62, L("Hilfe", "Help"), help)) { help = !help; ai = false; }
+            // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
+            if (DockButton("bAi", x + 332, y + 110, 86, L("Lokale KI", "Local AI"), ai)) ToggleAi();
         }
 
         enum Icon { Pause, Play, Camera }
@@ -2063,7 +2083,7 @@ namespace MindSim
             foreach (var e in i.History.TakeLast(space).Reverse())
             {
                 RightText($"{e.Section}", x + 36, ly, 14, Dim);
-                Raylib.DrawCircleV(new Vector2(x + 49, ly + 10), 2.6f, EntryColor(e.Kind));
+                EntryMark(e, new Vector2(x + 49, ly + 10), 2.6f);
                 Text(Shorten(e.Text, 14, inner - 46), x + 60, ly, 14, Gray);
                 ly += 21;
             }

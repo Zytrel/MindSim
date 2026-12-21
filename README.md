@@ -27,7 +27,7 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 
 ## Platforms and download
 
-MindSim runs on two platforms, with the same content and controls:
+MindSim runs on two platforms, with the same content and controls (the only exception is the [local AI](#local-ai-windows-only) of the Windows version):
 
 - **Windows:** the installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.0.0-Alpha5**.
 - **Web (browser):** [`web/MindSim.html`](web/MindSim.html) is a single file that runs in any current browser on Windows, macOS, Linux, tablets and phones. Download it and open it with a double-click, no installation, server or internet needed (see [Web version](#web-version)).
@@ -47,6 +47,10 @@ The **camera icon** beside the volume slider starts a tour immediately. It visit
 In waking realities, particles briefly form a picture in response to a strong impression. **Dreams** appear as constellations inside sleeping realities. Select a sleeping reality and zoom in to see the memory.
 
 To see **Infinity**, zoom out past the overview or click **Overview** followed by **Infinity**. Click it again to switch between the two views. The outer lights are scenery. You can still interact with the nearby minds.
+
+## Local AI (Windows only)
+
+The Windows version can let a small language model on your own computer write additional events for the realities, on the fly. The button **Local AI** at the bottom right opens its window. Nothing is downloaded before you click **Download and switch on** there (about 3.1 GB for the default model), and nothing the model writes ever leaves the computer. Every line has to pass a set of filters before it appears, and the built-in catalogue always remains the base. Details are in [`Gui/README.md`](Gui/README.md#local-ai).
 
 ## License
 

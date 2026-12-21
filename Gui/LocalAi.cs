@@ -1,0 +1,642 @@
+// Local AI (Windows version only): a small language model on this computer writes additional events
+// for the realities, on the fly. The web version does not have it.
+//
+// The model runs in a process of its own (the server of llama.cpp), started with a low priority and few
+// threads, so the picture never stutters. The app talks to it on this computer only (127.0.0.1, with a key
+// made up at every start). Nothing is downloaded before the window "Local AI" is told to, and nothing that
+// is written ever leaves the computer.
+//
+// Small models repeat themselves and do not keep reliably to the tone of the theory. So every line has to
+// pass the filters below before it may appear, and the catalogue (web/stories.json) always remains the base:
+// without a model, or while it is still writing, everything comes from there.
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace MindSim;
+
+static partial class LocalAi
+{
+    /// <summary>A model that can be chosen in the window. The file is fetched from Hugging Face and checked against its SHA-256.</summary>
+    public sealed record ModelInfo(string Id, string Name, string File, string Url, long Bytes, string Sha256, string License, Txt Note);
+
+    public static readonly ModelInfo[] Models =
+    {
+        new("gemma-4-e2b", "Gemma 4 E2B", "gemma-4-E2B-it-Q4_K_M.gguf",
+            "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
+            3106738272, "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8", "Apache 2.0",
+            new("das schnellere", "the faster one")),
+        new("gemma-4-e4b", "Gemma 4 E4B", "gemma-4-E4B-it-Q4_K_M.gguf",
+            "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+            4977171584, "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87", "Apache 2.0",
+            new("bessere Texte, langsamer", "better texts, slower")),
+    };
+
+    public static readonly Txt ModelsNote = new("Beide Modelle stammen von Google und stehen unter der Lizenz Apache 2.0.",
+                                                "Both models are made by Google and come under the Apache 2.0 licence.");
+
+    // The engine: llama.cpp's own Windows build (MIT licence), pinned to one release and checked against its SHA-256.
+    public const string EngineTag = "b11840";
+    const string EngineUrl = "https://github.com/ggml-org/llama.cpp/releases/download/" + EngineTag + "/llama-" + EngineTag + "-bin-win-cpu-x64.zip";
+    const long EngineBytes = 24156518;
+    const string EngineSha256 = "f805935dec8a6f527bf3d587419865c1cf486ba6a430dc0381ca97aedf0da034";
+
+    // ---------------------------------------------------------------- Settings (kept between starts)
+
+    public static bool Enabled { get; private set; }
+    public static int Model { get; private set; }
+    /// <summary>What the model writes: events of a life, and premonitions with their outcome (for the quantum echoes).</summary>
+    public static bool Events { get; private set; } = true;
+    public static bool Echoes { get; private set; } = true;
+    /// <summary>How many of the events come from the model instead of the catalogue (0 to 1).</summary>
+    public static double Share { get; private set; } = .35;
+    /// <summary>Gentle: fewer threads and a rest after every batch. Otherwise half of the processor.</summary>
+    public static bool Gentle { get; private set; } = true;
+    /// <summary>Lines of the model carry a small star in the log, so they can be told apart.</summary>
+    public static bool Mark { get; private set; } = true;
+
+    public static ModelInfo Chosen => Models[Model];
+
+    // ---------------------------------------------------------------- State (for the window)
+
+    public enum Step { Off, Missing, Loading, Checking, Starting, Idle, Writing, Failed }
+    public static volatile Step State = Step.Off;
+    static long loaded, total;
+    public static long Loaded => Interlocked.Read(ref loaded);
+    public static long Total => Interlocked.Read(ref total);
+    /// <summary>What went wrong last, in both languages (null if nothing).</summary>
+    public static volatile Txt? Error;
+    static int written, dropped;
+    /// <summary>Lines accepted and lines dropped by the filters since the app started.</summary>
+    public static int Written => written;
+    public static int Dropped => dropped;
+    /// <summary>Words per second of the last batch (0 until the first one is done).</summary>
+    public static volatile float Pace;
+
+    static readonly object gate = new();
+    static readonly List<Txt> recent = new();
+    static readonly List<string> drops = new();
+
+    /// <summary>The latest accepted lines, newest first.</summary>
+    public static Txt[] Recent(int count) { lock (gate) return recent.Take(count).ToArray(); }
+    public static string[] Drops() { lock (gate) return drops.ToArray(); }
+
+    /// <summary>Lines waiting that nobody has seen yet, and all lines kept on this computer.</summary>
+    public static (int Fresh, int Kept) Stock()
+    {
+        lock (gate) return (pools.Values.Sum(p => p.Fresh.Count) + echoPools.Sum(p => p.Fresh.Count),
+                            pools.Values.Sum(p => p.Fresh.Count + p.Old.Count) + echoPools.Sum(p => p.Fresh.Count + p.Old.Count));
+    }
+
+    // ---------------------------------------------------------------- Files
+
+    /// <summary>Everything lives in one folder below the user's local application data.</summary>
+    public static readonly string Home = Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } home ? home
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindSim", "LocalAI");
+    static string SettingsFile => Path.Combine(Home, "settings.json");
+    static string LibraryFile => Path.Combine(Home, "written.json");
+    static string EngineFolder => Path.Combine(Home, "engine", EngineTag);
+    static readonly string ServerName = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
+
+    public static string ModelPath(ModelInfo m) =>
+        Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } file ? file : Path.Combine(Home, "models", m.File);
+
+    static string? EnginePath()
+    {
+        if (Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE") is { Length: > 0 } file) return File.Exists(file) ? file : null;
+        return Directory.Exists(EngineFolder) ? Directory.EnumerateFiles(EngineFolder, ServerName, SearchOption.AllDirectories).FirstOrDefault() : null;
+    }
+
+    public static bool Installed(ModelInfo m) => File.Exists(ModelPath(m)) && EnginePath() != null;
+    /// <summary>What still has to be fetched for this model, in bytes (the engine counts once).</summary>
+    public static long Missing(ModelInfo m) => (File.Exists(ModelPath(m)) ? 0 : m.Bytes) + (EnginePath() != null ? 0 : EngineBytes);
+
+    static bool started;
+
+    /// <summary>Reads the settings and the lines kept from earlier. If the local AI was on, it starts again by itself.</summary>
+    public static void Start()
+    {
+        if (started) return;
+        started = true;
+        try
+        {
+            if (File.Exists(SettingsFile))
+            {
+                using var json = JsonDocument.Parse(File.ReadAllText(SettingsFile));
+                var o = json.RootElement;
+                bool Flag(string name, bool otherwise) => o.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : otherwise;
+                Enabled = Flag("enabled", false);
+                Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true);
+                if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
+                if (o.TryGetProperty("model", out var m) && m.GetString() is { } id) Model = Math.Max(0, Array.FindIndex(Models, x => x.Id == id));
+            }
+        }
+        catch { /* a broken settings file only means the defaults */ }
+        ReadLibrary();
+        if (Enabled) Awake();
+    }
+
+    static void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Home);
+            using var stream = new MemoryStream();
+            using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+            {
+                w.WriteStartObject();
+                w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
+                w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
+                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark);
+                w.WriteEndObject();
+            }
+            File.WriteAllBytes(SettingsFile, stream.ToArray());
+        }
+        catch { /* settings that cannot be written are simply not kept */ }
+    }
+
+    // ---------------------------------------------------------------- What the window can do
+
+    /// <summary>Switches the local AI on or off. Only "fetch" allows it to download what is missing.</summary>
+    public static void Switch(bool on, bool fetch = false)
+    {
+        Enabled = on;
+        if (fetch) mayFetch = true;
+        if (!on) mayFetch = false;
+        Error = null; failures = 0;
+        Save();
+        Interrupt();
+        if (on) Awake();
+    }
+
+    public static void Choose(int model)
+    {
+        if (model == Model) return;
+        Model = model; mayFetch = false; Error = null; failures = 0;
+        Save();
+        Interrupt();
+    }
+
+    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null)
+    {
+        bool restart = gentle is { } g && g != Gentle;
+        Events = events ?? Events; Echoes = echoes ?? Echoes; Gentle = gentle ?? Gentle; Mark = mark ?? Mark;
+        Share = Math.Clamp(share ?? Share, 0, 1);
+        Save();
+        if (restart) Interrupt();
+    }
+
+    /// <summary>Forgets every line the model has written so far.</summary>
+    public static void Forget()
+    {
+        lock (gate)
+        {
+            foreach (var p in pools.Values) { p.Fresh.Clear(); p.Old.Clear(); }
+            foreach (var p in echoPools) { p.Fresh.Clear(); p.Old.Clear(); }
+            recent.Clear();
+        }
+        try { File.Delete(LibraryFile); } catch { }
+    }
+
+    /// <summary>Removes all downloaded model files and the engine from this computer and switches the local AI off.</summary>
+    public static void Remove()
+    {
+        Switch(false);
+        removing = true;
+        Awake();
+        Interrupt();
+    }
+
+    /// <summary>Removes one downloaded model (also a half downloaded one). The chosen one is in use, so the local AI
+    /// is switched off first; the engine and the other models stay.</summary>
+    public static void Remove(int model)
+    {
+        if (model < 0 || model >= Models.Length) return;
+        if (model == Model) Switch(false);
+        lock (gate) unwanted.Add(Models[model]);
+        Awake();
+        Interrupt();
+    }
+
+    /// <summary>What lies on the drive, for the window. Looked up at most twice a second, not in every frame.</summary>
+    public sealed record Shelf(long[] Bytes, bool[] Whole, long Used, bool Engine);
+    static Shelf shelf = new(new long[Models.Length], new bool[Models.Length], 0, false);
+    static long shelfRead = -1;
+
+    public static Shelf Disk()
+    {
+        long now = Environment.TickCount64;
+        long read = Interlocked.Read(ref shelfRead);
+        if (read >= 0 && now - read < 500) return shelf;
+        Interlocked.Exchange(ref shelfRead, now);
+        try
+        {
+            // A model given from outside (for trying out) is not ours to list or to delete.
+            bool own = Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is not { Length: > 0 };
+            var bytes = new long[Models.Length];
+            var whole = new bool[Models.Length];
+            for (int k = 0; k < Models.Length && own; k++)
+            {
+                string file = Path.Combine(Home, "models", Models[k].File);
+                whole[k] = File.Exists(file);
+                bytes[k] = whole[k] ? new FileInfo(file).Length : File.Exists(file + ".part") ? new FileInfo(file + ".part").Length : 0;
+            }
+            long sum = 0;
+            foreach (string folder in new[] { Path.Combine(Home, "models"), Path.Combine(Home, "engine") })
+                if (Directory.Exists(folder))
+                    sum += new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+            shelf = new(bytes, whole, sum, EnginePath() != null);
+        }
+        catch { /* a file that vanishes while it is counted: the next look is right again */ }
+        return shelf;
+    }
+
+    /// <summary>Ends the engine. Called when the app closes.</summary>
+    public static void Close()
+    {
+        quit = true;
+        Interrupt();
+        worker?.Join(3000);
+        StopEngine();
+    }
+
+    // ---------------------------------------------------------------- The worker
+
+    static Thread? worker;
+    static volatile bool quit, mayFetch, removing;
+    static readonly List<ModelInfo> unwanted = new();
+    static CancellationTokenSource turn = new();
+    static int failures;
+    static long lastWork;
+
+    static void Awake()
+    {
+        lock (gate)
+        {
+            if (worker != null) return;
+            worker = new Thread(Work) { IsBackground = true, Name = "Local AI", Priority = ThreadPriority.BelowNormal };
+            worker.Start();
+        }
+    }
+
+    /// <summary>Whatever the worker is doing (waiting, downloading, asking), it looks at the settings again at once.</summary>
+    static void Interrupt()
+    {
+        var old = Interlocked.Exchange(ref turn, new CancellationTokenSource());
+        try { old.Cancel(); } catch { }
+    }
+
+    static void Work()
+    {
+        while (!quit)
+        {
+            var token = turn.Token;
+            try
+            {
+                if (removing)
+                {
+                    StopEngine();
+                    foreach (string folder in new[] { Path.Combine(Home, "models"), Path.Combine(Home, "engine") })
+                        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                    removing = false;
+                    Interlocked.Exchange(ref shelfRead, -1);
+                }
+                ModelInfo[] leaving;
+                lock (gate) { leaving = unwanted.ToArray(); unwanted.Clear(); }
+                foreach (var m in leaving)
+                {
+                    // Only the chosen model is ever open, and only in the engine.
+                    if (m == Chosen) StopEngine();
+                    string file = Path.Combine(Home, "models", m.File);
+                    File.Delete(file);
+                    File.Delete(file + ".part");
+                    Interlocked.Exchange(ref shelfRead, -1);
+                }
+                if (!Enabled) { StopEngine(); State = Step.Off; token.WaitHandle.WaitOne(60_000); continue; }
+                var model = Chosen;
+                if (!Installed(model))
+                {
+                    StopEngine();
+                    if (!mayFetch) { State = Step.Missing; token.WaitHandle.WaitOne(60_000); continue; }
+                    Fetch(model, token);
+                }
+                var job = NextJob();
+                if (job == null)
+                {
+                    // Enough in stock: rest. After a while the engine leaves the memory, it is back within seconds.
+                    State = Step.Idle;
+                    if (engine != null && Environment.TickCount64 - lastWork > 90_000) StopEngine();
+                    token.WaitHandle.WaitOne(1000);
+                    continue;
+                }
+                EnsureEngine(model, token);
+                State = Step.Writing;
+                long begun = Environment.TickCount64;
+                Write(job, token);
+                lastWork = Environment.TickCount64;
+                failures = 0; Error = null;
+                State = Step.Idle;
+                // Gentle: rest as long as the writing took, so the processor is busy at most half of the time.
+                token.WaitHandle.WaitOne(Gentle ? (int)Math.Clamp(lastWork - begun, 2000, 45_000) : 1500);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception e)
+            {
+                removing = false;
+                lock (gate) unwanted.Clear();
+                StopEngine();
+                Error = e is Trouble t ? t.Text : new($"Fehler: {e.Message}", $"Error: {e.Message}");
+                State = Step.Failed;
+                // Twice it tries again by itself, after that only when something is changed in the window.
+                token.WaitHandle.WaitOne(++failures < 3 ? 20_000 : Timeout.Infinite);
+            }
+        }
+        StopEngine();
+    }
+
+    sealed class Trouble(string de, string en) : Exception(en)
+    {
+        public Txt Text { get; } = new(de, en);
+    }
+
+    // ---------------------------------------------------------------- Download
+
+    static readonly HttpClient web = new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None, ConnectTimeout = TimeSpan.FromSeconds(30) })
+        { Timeout = Timeout.InfiniteTimeSpan };
+
+    // For trying out, or for a computer without internet: a folder on a server that holds the same files under
+    // their own names. They are checked against the same SHA-256, so a mirror cannot slip in anything else.
+    static string From(string url) => Environment.GetEnvironmentVariable("MINDSIM_AI_MIRROR") is { Length: > 0 } mirror
+        ? mirror.TrimEnd('/') + "/" + url[(url.LastIndexOf('/') + 1)..] : url;
+
+    static void Fetch(ModelInfo model, CancellationToken token)
+    {
+        Directory.CreateDirectory(Path.Combine(Home, "models"));
+        Directory.CreateDirectory(Path.Combine(Home, "engine"));
+        bool needEngine = EnginePath() == null, needModel = !File.Exists(ModelPath(model));
+        if (needEngine && !OperatingSystem.IsWindows())
+            throw new Trouble("Die lokale KI gibt es nur in der Windows-Version.", "The local AI only exists in the Windows version.");
+        string zip = Path.Combine(Home, "engine", EngineTag + ".zip"), file = ModelPath(model);
+        long Part(string path) => File.Exists(path + ".part") ? new FileInfo(path + ".part").Length : 0;
+        long need = (needEngine ? EngineBytes - Part(zip) : 0) + (needModel ? model.Bytes - Part(file) : 0);
+        try
+        {
+            long free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Home))!).AvailableFreeSpace;
+            if (free < need + (200L << 20))
+                throw new Trouble($"Zu wenig Platz auf dem Laufwerk: {Size(need)} werden gebraucht, {Size(free)} sind frei.",
+                                  $"Not enough space on the drive: {Size(need)} are needed, {Size(free)} are free.");
+        }
+        catch (Exception e) when (e is not Trouble) { /* if the drive cannot be asked, the download simply tries */ }
+
+        Interlocked.Exchange(ref total, (needEngine ? EngineBytes : 0) + (needModel ? model.Bytes : 0));
+        Interlocked.Exchange(ref loaded, 0);
+        State = Step.Loading;
+        if (needEngine)
+        {
+            Download(EngineUrl, zip, EngineBytes, EngineSha256, token);
+            // Unpack next to the target and move it there in one step, so a half unpacked engine is never used.
+            string temp = EngineFolder + ".tmp";
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            ZipFile.ExtractToDirectory(zip, temp);
+            if (Directory.Exists(EngineFolder)) Directory.Delete(EngineFolder, true);
+            Directory.Move(temp, EngineFolder);
+            File.Delete(zip);
+            if (EnginePath() == null)
+                throw new Trouble("Im Paket der KI-Engine fehlt das Programm.", "The package of the AI engine does not contain the program.");
+        }
+        if (needModel) Download(model.Url, file, model.Bytes, model.Sha256, token);
+    }
+
+    /// <summary>Fetches a file, continues where an earlier attempt stopped, and only keeps it if its SHA-256 is right.</summary>
+    static void Download(string url, string target, long bytes, string sha256, CancellationToken token)
+    {
+        string part = target + ".part";
+        long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        if (have > bytes) { File.Delete(part); have = 0; }
+        State = Step.Loading;
+        Interlocked.Add(ref loaded, have);
+        if (have < bytes)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, From(url));
+            request.Headers.UserAgent.ParseAdd("MindSim3D");
+            if (have > 0) request.Headers.Range = new RangeHeaderValue(have, null);
+            using var response = web.Send(request, HttpCompletionOption.ResponseHeadersRead, token);
+            if (have > 0 && response.StatusCode != HttpStatusCode.PartialContent)
+            {
+                // The server does not continue: start this file again from the beginning.
+                Interlocked.Add(ref loaded, -have);
+                have = 0;
+                if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                {
+                    File.Delete(part);
+                    throw new Trouble("Der Download muss neu beginnen.", "The download has to start again.");
+                }
+            }
+            if (!response.IsSuccessStatusCode)
+                throw new Trouble($"Download nicht möglich ({(int)response.StatusCode}). Besteht eine Verbindung zum Internet?",
+                                  $"Download not possible ({(int)response.StatusCode}). Is there a connection to the internet?");
+            using var input = response.Content.ReadAsStream(token);
+            using var output = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20);
+            var buffer = new byte[1 << 17];
+            while (true)
+            {
+                // A connection that sends nothing for a minute counts as broken; the part already there is kept.
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
+                stall.CancelAfter(60_000);
+                int n;
+                try { n = input.ReadAsync(buffer, stall.Token).AsTask().GetAwaiter().GetResult(); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    throw new Trouble("Die Verbindung ist abgerissen. Der Download macht später dort weiter.", "The connection broke off. The download continues from there later.");
+                }
+                if (n <= 0) break;
+                output.Write(buffer, 0, n);
+                Interlocked.Add(ref loaded, n);
+            }
+        }
+        State = Step.Checking;
+        string hash;
+        using (var stream = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
+        using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        {
+            var buffer = new byte[1 << 20];
+            int n;
+            while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                sha.AppendData(buffer, 0, n);
+            }
+            hash = Convert.ToHexString(sha.GetHashAndReset());
+        }
+        if (!hash.Equals(sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            File.Delete(part);
+            Interlocked.Add(ref loaded, -bytes);
+            throw new Trouble("Die heruntergeladene Datei ist nicht die erwartete. Sie wurde wieder gelöscht.", "The downloaded file is not the expected one. It has been deleted again.");
+        }
+        File.Move(part, target, true);
+        State = Step.Loading;
+    }
+
+    /// <summary>A size as it is usually given for downloads: 1 GB = 1000 MB.</summary>
+    public static string Size(long bytes) => bytes >= 1_000_000_000
+        ? (bytes / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', Lang.English ? '.' : ',') + " GB"
+        : $"{(bytes > 0 ? Math.Max(1, bytes / 1_000_000) : 0)} MB";
+
+    // ---------------------------------------------------------------- The engine (a process of its own)
+
+    static Process? engine;
+    static string address = "", key = "", engineModel = "";
+    static bool engineGentle;
+    static readonly Queue<string> engineLog = new();
+    static readonly HttpClient local = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>Gentle: a quarter of the processor (at most 4 threads). Otherwise half of it (at most 8).</summary>
+    static int Threads => int.TryParse(Environment.GetEnvironmentVariable("MINDSIM_AI_THREADS"), out int n) && n > 0 ? n
+        : Gentle ? Math.Clamp(Environment.ProcessorCount / 4, 1, 4) : Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+
+    static void EnsureEngine(ModelInfo model, CancellationToken token)
+    {
+        if (engine is { HasExited: false } && engineModel == model.Id && engineGentle == Gentle) return;
+        StopEngine();
+        State = Step.Starting;
+        string program = EnginePath() ?? throw new Trouble("Die KI-Engine fehlt.", "The AI engine is missing.");
+        int port;
+        using (var probe = new TcpListener(IPAddress.Loopback, 0)) { probe.Start(); port = ((IPEndPoint)probe.LocalEndpoint).Port; }
+        key = Guid.NewGuid().ToString("N");
+        var info = new ProcessStartInfo(program)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(program)!,
+        };
+        // One slot, a small context, no web page, no thinking aloud, reachable from this computer only.
+        foreach (string a in new[] { "-m", ModelPath(model), "--host", "127.0.0.1", "--port", $"{port}", "--api-key", key,
+                                     "-c", "4096", "-np", "1", "-t", $"{Threads}", "--no-webui", "--reasoning-budget", "0" })
+            info.ArgumentList.Add(a);
+        lock (engineLog) engineLog.Clear();
+        var p = new Process { StartInfo = info };
+        void Keep(object _, DataReceivedEventArgs e)
+        {
+            if (e.Data == null) return;
+            lock (engineLog) { engineLog.Enqueue(e.Data); while (engineLog.Count > 30) engineLog.Dequeue(); }
+        }
+        p.OutputDataReceived += Keep;
+        p.ErrorDataReceived += Keep;
+        p.Start();
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        // Below everything else on this computer: the picture and the sound always come first.
+        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+        TieToApp(p);
+        engine = p; engineModel = model.Id; engineGentle = Gentle; address = $"http://127.0.0.1:{port}";
+
+        long until = Environment.TickCount64 + 240_000;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (p.HasExited) throw new Trouble($"Die KI-Engine ist gleich wieder beendet worden. {LastLog()}", $"The AI engine ended again at once. {LastLog()}");
+            if (Healthy(token)) break;
+            if (Environment.TickCount64 > until) throw new Trouble("Die KI-Engine antwortet nicht.", "The AI engine does not answer.");
+            token.WaitHandle.WaitOne(300);
+        }
+    }
+
+    static string LastLog()
+    {
+        lock (engineLog) return engineLog.LastOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)) ?? engineLog.LastOrDefault() ?? "";
+    }
+
+    static bool Healthy(CancellationToken token)
+    {
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(2000);
+            using var request = new HttpRequestMessage(HttpMethod.Get, address + "/health");
+            request.Headers.Authorization = new("Bearer", key);
+            using var response = local.Send(request, limit.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception) when (!token.IsCancellationRequested) { return false; }
+    }
+
+    static void StopEngine()
+    {
+        var p = engine;
+        engine = null;
+        if (p == null) return;
+        try { if (!p.HasExited) { p.Kill(true); p.WaitForExit(3000); } } catch { }
+        p.Dispose();
+    }
+
+    static string Ask(string body, CancellationToken token)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromMinutes(12));
+        using var request = new HttpRequestMessage(HttpMethod.Post, address + "/v1/chat/completions")
+            { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new("Bearer", key);
+        try
+        {
+            using var response = local.Send(request, limit.Token);
+            using var reader = new StreamReader(response.Content.ReadAsStream(limit.Token), Encoding.UTF8);
+            string text = reader.ReadToEnd();
+            if (!response.IsSuccessStatusCode)
+                throw new Trouble($"Die KI-Engine meldet einen Fehler ({(int)response.StatusCode}).", $"The AI engine reports an error ({(int)response.StatusCode}): {(text.Length > 200 ? text[..200] : text)}");
+            return text;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new Trouble("Die KI-Engine hat zu lange für eine Antwort gebraucht.", "The AI engine took too long to answer.");
+        }
+    }
+
+    // Windows: a job object ends the engine together with the app, even if the app is ended the hard way.
+    static IntPtr job;
+
+    static void TieToApp(Process p)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            if (job == IntPtr.Zero)
+            {
+                job = CreateJobObjectW(IntPtr.Zero, null);
+                var limits = new JobLimits { Basic = new BasicLimits { LimitFlags = 0x2000 /* kill on job close */ } };
+                SetInformationJobObject(job, 9 /* extended limit information */, ref limits, Marshal.SizeOf<JobLimits>());
+            }
+            AssignProcessToJobObject(job, p.Handle);
+        }
+        catch { /* without the job the engine is still ended in Close */ }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct BasicLimits
+    {
+        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass, SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct JobLimits
+    {
+        public BasicLimits Basic;
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadTransfers, WriteTransfers, OtherTransfers;
+        public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr attributes, string? name);
+    [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int kind, ref JobLimits limits, int length);
+    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+}

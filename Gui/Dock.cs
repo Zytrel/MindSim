@@ -12,8 +12,11 @@ partial class View
     {
         using var stream = typeof(View).Assembly.GetManifestResourceStream("controls.json")!;
         using var json = JsonDocument.Parse(stream);
-        return json.RootElement.EnumerateObject().ToDictionary(p => p.Name, p =>
+        var icons = json.RootElement.EnumerateObject().ToDictionary(p => p.Name, p =>
             p.Value.EnumerateArray().Select(line => line.EnumerateArray().Select(n => n.GetSingle()).ToArray()).ToArray());
+        // The local AI only exists here, so its icon (a pen that writes) is not in the shared file.
+        icons["bAi"] = new[] { new[] { 2.5f,13.5f, 3.6f,9.8f, 10.8f,2.6f, 13.4f,5.2f, 6.2f,12.4f, 2.5f,13.5f }, new[] { 9.2f,4.2f, 11.8f,6.8f }, new[] { 8.5f,13.5f, 13.5f,13.5f } };
+        return icons;
     }
 
     bool DockButton(string id, float x, float y, float width, string label, bool active = false)
@@ -24,7 +27,7 @@ partial class View
         if (over) pointerHand = true;
         bool down = over && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, box);
         float hover = Hover(id, over);
-        bool setting = id is "bHelp" or "bLang" or "bFontMinus" or "bFontPlus";
+        bool setting = id is "bHelp" or "bLang" or "bFontMinus" or "bFontPlus" or "bAi";
         bool primary = id is "bNew" or "bMine" or "bOverview";
         var accent = primary ? Aqua : id == "bMemory" ? Gold : new Color(166,192,233,255);
         var bg = setting ? new Color(14,26,45,255) : primary ? new Color(19,43,62,255) : new Color(20,32,55,255);

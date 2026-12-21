@@ -8,6 +8,8 @@ sealed class Stories
     internal sealed record Scene(Txt Text, Scene? Later);
     static readonly Dictionary<string,Scene[]> scenes = new();
     public static readonly Premonition[] Echoes;
+    // Windows only: the local AI (LocalAi.cs) reads the catalogue as its example of the style.
+    internal static IReadOnlyDictionary<string,Scene[]> Catalogue => scenes;
     static readonly string[] phases = { "Baby", "Child", "Youth", "Adult", "Later" };
 
     static Stories()
@@ -79,6 +81,13 @@ sealed class Stories
         string group = setting != Setting.Settled ? setting.ToString()
             : phase<0 || (phase>0 && random.NextDouble()>=.55) ? "Everyday" : phases[phase];
         string sign = good ? "+" : "-";
+        // Windows only: now and then the local AI contributes a line of its own (see LocalAi.cs).
+        // While it is off, nothing here changes, not even the order of the random numbers.
+        if (LocalAi.Event(group+sign,scenes[group+sign].Length,random,seen) is { } written)
+        {
+            seen.Add(written);
+            return written;
+        }
         var scene = Draw(scenes[group+sign],random,seen);
         // Keep specialist settings coherent. A quiet sensory moment can happen
         // anywhere, but infants and alien lives always stay in their own pools.

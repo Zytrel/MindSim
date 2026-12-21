@@ -220,7 +220,7 @@ class Reality
         {
             var p = Premonition;
             origin = p.Origin;
-            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif };
+            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
             Premonition = null;
         }
         else
@@ -417,11 +417,12 @@ class Mind
         var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Alien).ToList();
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
-        var v = stories.Draw(Echoes,r) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
+        // Windows only: the local AI may contribute a premonition of its own (see LocalAi.cs).
+        var v = (LocalAi.Echo(r) ?? stories.Draw(Echoes,r)) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
-            Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})")));
+            Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})") with { Generated = v.Thought.Generated }));
         Echo?.Invoke(sender, target, v);
     }
 }

@@ -25,7 +25,7 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 ## Plattformen und Download
 
-MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung:
+MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung (einzige Ausnahme ist die [lokale KI](#lokale-ki-nur-windows) der Windows-Version):
 
 - **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha5**.
 - **Web (Browser):** [`web/MindSim.html`](web/MindSim.html) ist eine einzelne Datei, die in jedem aktuellen Browser läuft, unter Windows, macOS, Linux, auf Tablets und Handys. Herunterladen und per Doppelklick öffnen, ohne Installation, Server oder Internet (siehe [Web-Version](#web-version)).
@@ -47,6 +47,10 @@ Das **Kamerasymbol** neben der Lautstärke startet die Kamerafahrt sofort. Sie b
 Im Wachzustand bilden die Kugeln bei besonders intensiven Erlebnissen kurz ein passendes Motiv. **Träume** erscheinen als Sternbilder in schlafenden Realitäten. Wähle eine schlafende Realität aus und zoome näher heran, um die Erinnerung zu sehen.
 
 Für die **Unendlichkeit** zoome über die Übersicht hinaus oder klicke erst auf **Übersicht**, dann auf **Unendlichkeit**. Ein weiterer Klick wechselt zwischen beiden Ansichten. Die äußeren Lichter bilden den Hintergrund. Für die Interaktion wählst du weiterhin die nahen Geister.
+
+## Lokale KI (nur Windows)
+
+Die Windows-Version kann ein kleines Sprachmodell auf dem eigenen Rechner zusätzliche Ereignisse für die Realitäten schreiben lassen, während die Simulation läuft. Der Knopf **Lokale KI** unten rechts öffnet das Fenster dazu. Geladen wird erst, wenn du dort auf **Herunterladen und einschalten** klickst (etwa 3,1 GB für das Standardmodell), und nichts von dem, was das Modell schreibt, verlässt den Rechner. Jede Zeile muss durch mehrere Filter, bevor sie erscheint, und der eingebaute Katalog bleibt immer die Grundlage. Einzelheiten stehen in [`Gui/README.de.md`](Gui/README.de.md#lokale-ki).
 
 ## Lizenz
 

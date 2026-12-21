@@ -42,7 +42,7 @@ Everything works with the mouse:
 - Click into the void: closes the panel, the view stays. A second click on **My reality** closes it as well.
 - In "Diese Realität" you move the **mindset** with the slider and watch how the events change
 - In the panel of a mind: button **Mit diesem Geist interagieren**
-- Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and the multiplier after it; click the multiplier to return to 1×), volume, new reality, my reality, overview, font −/+, help, English/Deutsch for the language, the theses, the proof and Hide UI
+- Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and the multiplier after it; click the multiplier to return to 1×), volume, new reality, my reality, overview, font −/+, help, English/Deutsch for the language, the theses, the proof, Hide UI and Local AI (see [Local AI](#local-ai))
 - **Hide UI** hides the panels and labels. **Show UI** at the top right brings them back.
 - **The theses** opens the twelve theses. **Back** and **Next** turn the page, or click a dot to jump to a specific thesis. The animation continues while you read.
 - Each thesis has its own musical motif. The thesis view has the same round controls as Afterglow: sound on/off, hold/turn pages automatically, close.
@@ -50,3 +50,17 @@ Everything works with the mouse:
 - The font is created pixel-exactly for every size with FreeType and hinting, so that it stays sharp
 
 There are no keyboard controls. Everything works with the mouse.
+
+## Local AI
+
+Only the Windows version has this. A small language model on your own computer writes additional texts while the simulation runs: **events of a life** (fitting the phase of life and the surroundings, good or bad) and **premonitions with their outcome** for the quantum echoes. The button **Local AI** at the bottom right opens the window for it.
+
+- **Nothing happens by itself.** The model is only downloaded when you click **Download and switch on** (Gemma 4 E2B: about 3.1 GB, Gemma 4 E4B: about 5.0 GB, both under the Apache 2.0 licence, fetched from Hugging Face and checked against their SHA-256). The same click fetches the engine, the official Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence, about 24 MB). A download that was interrupted continues where it stopped.
+- **Nothing leaves the computer.** The engine runs as a process of its own that only this app can reach. It gets a low priority, so the picture and the sound always come first. It ends together with the app.
+- **Share of its texts** sets how many of the events come from the model, the rest comes from the built-in catalogue. **Go gently** uses only a few processor cores and rests after every batch. With **Mark its texts in the log with a star** you can tell its lines from the catalogue's.
+- **Filters:** every line has to be short, in both languages, and free of the word *Selbst*/*self*, of gods and religion, of the words of the theory itself, of computer jargon and of anything that does not fit a calm picture. Repetitions are dropped as well. Whatever fails simply never appears. Alien realities stay as cryptic as ever: the model writes nothing for them.
+- The texts it has written are collected in `%LOCALAPPDATA%\MindSim\LocalAI` and come up again in later sessions. **Forget the collected texts** empties the collection. Uninstalling MindSim removes that folder as well.
+- **Deleting what was downloaded:** every model that lies on the drive (also a half downloaded one) has its own **Delete** button in the list of models; the other model and the engine stay. **Delete all downloads** removes all models and the engine. Both ask once more before they do it, and deleting the model in use switches the local AI off.
+- A small model on a processor writes a few words a second and makes mistakes a large model would not make. Expect lines that are plainer than the catalogue's, and now and then an odd one.
+
+For a quick check without the window: `MindSim3D.exe --ai-test 180 fetch` runs the local AI for three minutes (with `fetch` it may download what is missing, with `remove` it deletes the model again at the end) and writes what it wrote and what the filters dropped to `selftest.txt` in the folder above.

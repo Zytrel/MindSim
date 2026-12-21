@@ -42,7 +42,7 @@ Alles geht mit der Maus:
 - Klick ins Leere: schließt das Fenster, die Ansicht bleibt. Ein zweiter Klick auf **Meine Realität** schließt es ebenfalls.
 - In „Diese Realität“ verschiebst du das **Mindset** mit dem Regler und siehst, wie sich die Ereignisse verändern
 - Im Feld eines Geistes: Knopf **Mit diesem Geist interagieren**
-- Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter der Faktor, ein Klick darauf stellt 1× ein), Lautstärke, Neue Realität, Meine Realität, Übersicht, Schrift −/+, Hilfe, English/Deutsch für die Sprache, Die Thesen, Der Beweis und Ausblenden
+- Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter der Faktor, ein Klick darauf stellt 1× ein), Lautstärke, Neue Realität, Meine Realität, Übersicht, Schrift −/+, Hilfe, English/Deutsch für die Sprache, Die Thesen, Der Beweis, Ausblenden und Lokale KI (siehe [Lokale KI](#lokale-ki))
 - **Ausblenden** blendet die Bedienfelder und Beschriftungen aus. Oben rechts holt **Anzeigen** sie zurück.
 - **Die Thesen** öffnet die zwölf Thesen. **Zurück** und **Weiter** blättern, die Punkte springen direkt zur gewünschten Seite. Die Animation läuft beim Lesen weiter.
 - Jede These hat ein eigenes Klangmotiv. Die Thesenansicht hat dieselben runden Knöpfe wie der Nachklang: Klang an/aus, Anhalten/automatisch weiterblättern, Schließen.
@@ -50,3 +50,17 @@ Alles geht mit der Maus:
 - Die Schrift wird für jede Größe pixelgenau mit FreeType und Hinting erzeugt, damit sie scharf bleibt
 
 Eine Tastatursteuerung gibt es nicht, alles geht mit der Maus.
+
+## Lokale KI
+
+Die gibt es nur in der Windows-Version. Ein kleines Sprachmodell auf dem eigenen Rechner schreibt zusätzliche Texte, während die Simulation läuft: **Ereignisse im Leben** (passend zu Lebensphase und Umfeld, gut oder schlecht) und **Vorahnungen mit ihrem Ausgang** für die Quantenechos. Der Knopf **Lokale KI** unten rechts öffnet das Fenster dazu.
+
+- **Nichts geschieht von allein.** Das Modell wird erst geladen, wenn du auf **Herunterladen und einschalten** klickst (Gemma 4 E2B: etwa 3,1 GB, Gemma 4 E4B: etwa 5,0 GB, beide unter der Apache-2.0-Lizenz, von Hugging Face geholt und gegen ihre SHA-256-Prüfsumme geprüft). Derselbe Klick holt die Engine, den offiziellen Windows-Build von [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT-Lizenz, etwa 24 MB). Ein abgebrochener Download macht dort weiter, wo er aufgehört hat.
+- **Nichts verlässt den Rechner.** Die Engine läuft als eigener Prozess, den nur diese App erreicht. Sie bekommt eine niedrige Priorität, Bild und Ton gehen also immer vor. Sie endet zusammen mit der App.
+- **Anteil ihrer Texte** legt fest, wie viele Ereignisse vom Modell kommen, der Rest kommt aus dem eingebauten Katalog. **Schonend rechnen** nutzt nur wenige Prozessorkerne und macht nach jedem Schwung eine Pause. Mit **Ihre Texte im Protokoll mit einem Stern kennzeichnen** erkennst du, welche Zeilen von ihr sind.
+- **Filter:** Jede Zeile muss kurz sein, in beiden Sprachen vorliegen und frei sein vom Wort *Selbst*/*self*, von Göttern und Religion, von den Wörtern der Theorie, von Computerbegriffen und von allem, was nicht in ein ruhiges Bild passt. Wiederholungen fallen ebenfalls weg. Was durchfällt, erscheint einfach nie. Fremdartige Realitäten bleiben so kryptisch wie immer: Für sie schreibt das Modell nichts.
+- Die geschriebenen Texte werden in `%LOCALAPPDATA%\MindSim\LocalAI` gesammelt und tauchen in späteren Sitzungen wieder auf. **Gesammelte Texte vergessen** leert die Sammlung. Die Deinstallation von MindSim entfernt den Ordner ebenfalls.
+- **Geladenes wieder löschen:** Jedes Modell, das auf dem Laufwerk liegt (auch ein erst zum Teil geladenes), hat in der Modellliste einen eigenen Knopf **Löschen**; das andere Modell und die Engine bleiben. **Alles Geladene löschen** entfernt alle Modelle und die Engine. Beide fragen vorher einmal nach, und wer das benutzte Modell löscht, schaltet die lokale KI damit aus.
+- Ein kleines Modell auf dem Prozessor schreibt ein paar Wörter pro Sekunde und macht Fehler, die ein großes nicht machen würde. Rechne mit Zeilen, die schlichter sind als die des Katalogs, und hin und wieder mit einer schiefen.
+
+Zum schnellen Prüfen ohne Fenster: `MindSim3D.exe --ai-test 180 fetch` lässt die lokale KI drei Minuten laufen (mit `fetch` darf sie Fehlendes herunterladen, mit `remove` löscht sie das Modell am Ende wieder) und schreibt nach `selftest.txt` im Ordner oben, was sie geschrieben hat und was die Filter verworfen haben.

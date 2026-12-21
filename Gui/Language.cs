@@ -18,6 +18,8 @@ static class Lang
 record Txt(string De, string En)
 {
     public string? Motif { get; init; }
+    /// <summary>Written by the local AI (Windows version only), not taken from the catalogue.</summary>
+    public bool Generated { get; init; }
     public override string ToString() => Lang.English ? En : De;
 
     public static implicit operator string(Txt t) => t.ToString();

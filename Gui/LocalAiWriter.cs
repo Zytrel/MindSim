@@ -1,0 +1,612 @@
+// Local AI, second part: what the model is asked, which of its lines are kept, and how the lives draw them.
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace MindSim;
+
+static partial class LocalAi
+{
+    /// <summary>Lines of one kind: those nobody has seen yet, and those shown before (also in earlier sessions).</summary>
+    sealed class Pool<T>
+    {
+        public readonly Queue<T> Fresh = new();
+        public readonly List<T> Old = new();
+        public int Asked;        // how often the lives wanted such a line since the last batch
+        public int Barren;       // batches in a row of which nothing could be kept
+        public long RestUntil;
+    }
+
+    // The settings a life can be in, as the model is told them. Alien realities are missing on purpose:
+    // our language has no words for what happens there, so no model can write it either.
+    static readonly Dictionary<string, string> scenes = new()
+    {
+        ["Baby"] = "the first year of a baby (first steps, first words, feeding, sleep, toys, the parents)",
+        ["Child"] = "childhood (school, friends, playing, pets, family, small adventures)",
+        ["Youth"] = "the teenage years (school, friends, first love, parents, music, exams, a first job)",
+        ["Adult"] = "adult life (work, love, family, money, a home, friendships, health)",
+        ["Later"] = "old age (grandchildren, old friends, health, memories, the garden, quiet days)",
+        ["Everyday"] = "ordinary everyday life (small surprises: the way to work, neighbours, shopping, lost and found things)",
+        ["Quiet"] = "a quiet moment for the senses (something seen, heard, smelt or felt for a moment)",
+        ["Street"] = "a life on the street, without a home (cold, rain, hunger, a place to sleep, strangers, the few belongings)",
+        ["Criminal"] = "a life of petty theft and fraud (a small job, the police, accomplices, loot, the fear of being caught)",
+        ["Prison"] = "life in prison (the cell, visiting hours, letters, fellow inmates, the yard, the guards)",
+        ["Addiction"] = "a life with an addiction (craving, relapse, clear days, money, people who help or turn away)",
+        ["Power"] = "the life of a powerful person (followers, rivals, deals, speeches, trust and betrayal)",
+        ["Seclusion"] = "a secluded life, far from other people (the hut, the seasons, animals, silence, rare visitors)",
+    };
+
+    // Things the model may pick from, for every setting. Without such ideas a small model keeps writing
+    // about sun, rain and coffee, whatever the life is like. Everyday life and the premonitions take the general list.
+    static readonly Dictionary<string, string[]> ideas = new()
+    {
+        ["Baby"] = "the first tooth, a rattle, the cot, a bottle, a lullaby, crawling, the pram, a teddy bear, bath time, a nappy, the first laugh, grandma's arms, porridge, a cough at night, the high chair, a mobile above the bed, peekaboo, the dummy, the cat's tail, standing up, a spoon, a nap, a picture book, a big brother, a sock, a blanket, the first banana, a strange face, a ball, a beard".Split(", "),
+        ["Child"] = "the first day of school, a loose tooth, a tree house, a bicycle, a best friend, a birthday party, a kite, the playground, a pet, homework, a school trip, a snowman, a secret hiding place, pocket money, a football, a drawing, a swimming lesson, the school play, a scraped knee, a sleepover, a puddle, a marble, the class clown, a strict teacher, a lost mitten, a puppet, a sandcastle, a stamp collection, grandpa's workshop, a spelling test".Split(", "),
+        ["Youth"] = "the first kiss, a party, the school band, an exam, a moped, a first job, a diary, a best friend, a crush, a row with the parents, a concert, pocket money, a football match, a dance class, the driving test, a camping trip, a haircut, a love letter, a report card, a broken phone, a dare, a secret, the last bus home, a summer job, a new school, a guitar, a clique, a school trip, a poem, a first flat share".Split(", "),
+        ["Adult"] = "a job interview, a wedding, a first flat, a pay rise, a newborn, a move, a debt, the boss, a colleague, a promotion, a dismissal, a holiday, a car, a separation, an old friend, an anniversary, a mortgage, the neighbours, a night shift, a business idea, the in-laws, a doctor's visit, a parents' evening, a broken washing machine, the commute, a dinner invitation, a tax bill, a garden, a marathon, a school friend".Split(", "),
+        ["Later"] = "a grandchild, the garden, a walking stick, an old photo album, a class reunion, a hearing aid, a card game, the doctor, a park bench, an old song, a letter from an old friend, a nap, the stairs, glasses, a crossword, a birthday with many candles, a bus trip, the neighbour, a knee, a memory, a cake recipe, a choir, the pension, the first frost, a bird feeder, a rocking chair, an old coat, a phone call from the children, a jigsaw puzzle, a name that will not come".Split(", "),
+        ["Quiet"] = "the smell of rain, a ray of sun, birdsong, the taste of bread, wind in the trees, a warm cup, a ticking clock, the first snow, the sound of the sea, a cat's purr, fresh laundry, a cool breeze, a crackling fire, the smell of coffee, the night sky, wet grass under bare feet, an echo, a familiar voice, a long shadow, dust in the light, the smell of an old book, the hum of a fridge, a dripping tap, a creaking floorboard, a cold window pane, a draught, a siren far away, a flickering lamp, a noisy neighbour, a bitter taste".Split(", "),
+        ["Street"] = "a warm coffee, a sleeping bag, a doorway, a shelter, the station, a shopping trolley, a cardboard box, rain, frost, a stray dog, a passer-by, a coin, a soup kitchen, a park bench, wet shoes, a blanket, a bridge, a lost bag, the police, a kind word, a night bus, a warm air vent, an old friend, a hospital, an ID card, a deposit bottle, the library, a stolen backpack, a new pair of socks, a hot shower".Split(", "),
+        ["Criminal"] = "a lookout, a getaway car, a stolen wallet, a forged signature, a buyer for stolen goods, an alarm, a police siren, an accomplice, a tip-off, a locked door, a debt, an alibi, a hiding place, a witness, a house search, a false name, a night job, a traitor, a lucky escape, a bag of loot, a bribe, a warrant, a lawyer, an old score, a rival, a bet, a pawnshop, a threat, a crowbar, a guilty conscience".Split(", "),
+        ["Prison"] = "the cell, a letter, visiting hours, the yard, a cellmate, a guard, the canteen, the library, a parole hearing, a phone call, a cigarette, a card game, the workshop, lights out, a photo on the wall, a transfer, solitary confinement, a lawyer, a parcel, a barred window, a new inmate, a quarrel in the yard, a calendar, a book, a football in the yard, an appeal, the release date, a cell search, a rumour, the laundry".Split(", "),
+        ["Addiction"] = "a clear morning, a relapse, a support group, an empty wallet, a hidden bottle, a promise, a lie, a trembling hand, a debt, a lost job, a friend who stays, a doctor, a clinic, a sleepless night, a craving, a day without, a week without, an old drinking mate, a slot machine, a pawned ring, a family dinner, an apology, a phone that stays silent, a walk, a counsellor, a mirror, a missed appointment, a small win, a dream of relapsing, a kept appointment".Split(", "),
+        ["Power"] = "a speech, a rival, a loyal aide, a deal, a betrayal, a vote, applause, a scandal, a secret meeting, a contract, a bodyguard, a newspaper headline, an adviser, a rumour, a gala, a signature, a protest, a threat, an alliance, a resignation, a portrait, a private plane, a flatterer, an old friend, an interview, a leaked letter, a handshake, a campaign, a favour called in, a sleepless night".Split(", "),
+        ["Seclusion"] = "the hut, firewood, a well, a vegetable patch, snow, a fox, a deer, the stove, a storm, a hiker, a letter, the silence, a leaking roof, a path through the woods, a candle, a book, a mountain stream, the first thaw, a visitor, a dog, a broken axe, mushrooms, a bird's nest, a long winter, a clear night sky, a radio, a fever alone, a beehive, a fishing rod, fog in the valley".Split(", "),
+    };
+
+    static readonly string[] everyday = (
+        "a letter,a key,a bicycle,a neighbour,an umbrella,a birthday,a train,a bus,a dog,a cat,a garden,the kitchen,a soup,bread,a cake,a coffee,a photo,a song,a guitar,a book," +
+        "glasses,shoes,a jacket,a suitcase,a bridge,a river,the sea,a boat,a tree,a bird,snow,a thunderstorm,a market,a shop,a wallet,a coin,a bill,a job,a workshop,an exam," +
+        "a school report,a teacher,a friend,a sister,a brother,a grandmother,a child,a doctor,a tooth,a cold,the stairs,a window,a door,the roof,the cellar,a bed,a blanket,a clock," +
+        "a phone call,a message,a promise,a secret,an argument,an apology,a hug,a present,an invitation,a celebration,a dance,a game,a ball,a bet,a move to a new place,a journey," +
+        "a ticket,a map,a detour,a shortcut,a queue,a park bench,a stranger,a smile,a voice,a silence,a smell,a candle,a lamp,a power cut,a dripping tap,the laundry,a flea market," +
+        "something found,something lost,a coincidence,a delay,an appointment,an alarm clock,breakfast,dinner,a recipe,an apple,tomatoes,flowers,a meadow,a hill,the woods,a puddle," +
+        "a kite,a swing,a tent,a campfire,the night sky,a sunrise,fog,the wind,gloves,a hat,a ring,a newspaper,the radio,a postcard,a parcel,a lift,the hallway,the yard,a fence," +
+        "a tool,a repair,a car,a breakdown,a petrol station,a bus stop,the station,a waiting room,the library,a choir,a team,a competition,a trophy,a defeat,praise,a mistake," +
+        "a second chance,a farewell,a reunion,the way home").Split(',');
+
+    static readonly Dictionary<string, Pool<Stories.Scene>> pools =
+        scenes.Keys.SelectMany(name => new[] { name + "+", name + "-" }).ToDictionary(g => g, _ => new Pool<Stories.Scene>());
+    static readonly Pool<Premonition>[] echoPools = { new(), new() };   // bad, good
+
+    const int Target = 6;      // so many unseen lines of each kind are kept ready
+    const int Batch = 5;       // lines per question
+    const int Keep = 250;      // at most so many lines of each kind stay on this computer
+    static readonly Random dice = new();
+
+    // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
+
+    /// <summary>
+    /// A line of the model for this kind of event, or null: then the catalogue is asked as always.
+    /// "Share" decides how often the model gets its turn. Lines from earlier come up no more often than a line
+    /// of the catalogue would.
+    /// </summary>
+    public static Stories.Scene? Event(string group, int catalogue, Random random, HashSet<Stories.Scene> seen)
+    {
+        if (!Enabled || !Events || Share <= 0 || !pools.TryGetValue(group, out var pool)) return null;
+        lock (gate)
+        {
+            pool.Asked++;
+            if (pool.Fresh.Count > 0)
+            {
+                if (random.NextDouble() >= Share) return null;
+                var line = pool.Fresh.Dequeue();
+                pool.Old.Add(line);
+                return line;
+            }
+            if (pool.Old.Count == 0 || random.NextDouble() >= Share * Math.Min(1, pool.Old.Count / (double)Math.Max(1, catalogue))) return null;
+            var old = pool.Old[random.Next(pool.Old.Count)];
+            return seen.Contains(old) ? null : old;
+        }
+    }
+
+    /// <summary>A premonition with its outcome written by the model, or null: then the catalogue is asked.</summary>
+    public static Premonition? Echo(Random random)
+    {
+        if (!Enabled || !Echoes || Share <= 0) return null;
+        lock (gate)
+        {
+            var pool = echoPools[random.Next(2)];
+            pool.Asked++;
+            if (pool.Fresh.Count > 0)
+            {
+                if (random.NextDouble() >= Share) return null;
+                var line = pool.Fresh.Dequeue();
+                pool.Old.Add(line);
+                return line;
+            }
+            if (pool.Old.Count == 0 || random.NextDouble() >= Share * Math.Min(1, pool.Old.Count / (Stories.Echoes.Length / 2.0))) return null;
+            return pool.Old[random.Next(pool.Old.Count)];
+        }
+    }
+
+    // ---------------------------------------------------------------- Asking the model
+
+    sealed record Job(string Group, bool Echo, bool Good);
+
+    /// <summary>The kind of line that is needed most: asked for often, few in stock. Null if everything is well stocked.</summary>
+    static Job? NextJob()
+    {
+        long now = Environment.TickCount64;
+        lock (gate)
+        {
+            Job? best = null;
+            double most = 0;
+            void Look<T>(Pool<T> pool, string group, bool echo)
+            {
+                if (pool.Fresh.Count >= Target || pool.RestUntil > now) return;
+                double need = (pool.Asked + 1.0) / (pool.Fresh.Count + 1) * (.8 + .4 * dice.NextDouble());
+                if (need > most) { most = need; best = new(group, echo, group.EndsWith('+')); }
+            }
+            if (Events) foreach (var (group, pool) in pools) Look(pool, group, false);
+            if (Echoes) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
+            return best;
+        }
+    }
+
+    const string Rules =
+        "Every text is given twice with the same meaning: \"de\" in natural, grammatically correct German and \"en\" in natural English. " +
+        "Never use I, we, you, he, she or names. No full stop at the end. No religion, nothing supernatural. " +
+        "Each one is about a different thing. Answer only with JSON.";
+
+    static void Write(Job job, CancellationToken token)
+    {
+        var catalogue = job.Echo ? null : Stories.Catalogue[job.Group];
+        var echoes = job.Echo ? Stories.Echoes.Where(e => e.Good == job.Good).ToArray() : null;
+        int count = catalogue?.Length ?? echoes!.Length;
+        var picks = Enumerable.Range(0, count).OrderBy(_ => dice.Next()).Take(7).ToArray();
+        string system, first, examples, more, schema;
+        string kind = job.Good ? "GOOD: something pleasant, lucky or comforting happens to the person" : "BAD: something unpleasant, unlucky or painful happens to the person";
+        var things = !job.Echo && ideas.TryGetValue(job.Group[..^1], out var own) ? own : everyday;
+        string pick = string.Join(", ", things.OrderBy(_ => dice.Next()).Take(Batch + 2));
+        if (!job.Echo)
+        {
+            system = "You write very short captions for single events in a human life. " +
+                     "Style: like a note in a diary without a subject, present tense, 3 to 10 words. Something happens: a small concrete event that is typical for the setting, " +
+                     "not a description of weather or light. " + Rules;
+            first = $"Setting: {scenes[job.Group[..^1]]}. Kind of event: {kind}. Write {picks.Length} captions.";
+            examples = Json(w =>
+            {
+                w.WriteStartObject(); w.WriteStartArray("events");
+                foreach (int i in picks)
+                {
+                    w.WriteStartObject(); w.WriteString("de", catalogue![i].Text.De); w.WriteString("en", catalogue[i].Text.En); w.WriteEndObject();
+                }
+                w.WriteEndArray(); w.WriteEndObject();
+            });
+            more = $"Very good. Same setting, same kind ({(job.Good ? "GOOD" : "BAD")}). Write {Batch} more captions about completely different things. " +
+                   $"Ideas you can use: {pick}.";
+            schema = Schema("events", "de", "en");
+        }
+        else
+        {
+            system = "You write pairs for a calm story game: first a short thought that keeps circling in someone's head, a hunch about a small everyday thing " +
+                     "(a question or a half sentence, 3 to 8 words), then what really happens a little later and proves the hunch right (3 to 9 words, present tense, no subject). " + Rules;
+            first = $"Kind of outcome: {kind}. Write {picks.Length} pairs.";
+            examples = Json(w =>
+            {
+                w.WriteStartObject(); w.WriteStartArray("pairs");
+                foreach (int i in picks)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("thought_de", echoes![i].Thought.De); w.WriteString("thought_en", echoes[i].Thought.En);
+                    w.WriteString("outcome_de", echoes[i].Outcome.De); w.WriteString("outcome_en", echoes[i].Outcome.En);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray(); w.WriteEndObject();
+            });
+            more = $"Very good. Same kind of outcome ({(job.Good ? "GOOD" : "BAD")}). Write {Batch} more pairs about completely different everyday things. " +
+                   $"Ideas you can use: {pick}.";
+            schema = Schema("pairs", "thought_de", "thought_en", "outcome_de", "outcome_en");
+        }
+
+        string body = Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteStartArray("messages");
+            foreach (var (role, text) in new[] { ("system", system), ("user", first), ("assistant", examples), ("user", more) })
+            {
+                w.WriteStartObject(); w.WriteString("role", role); w.WriteString("content", text); w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            // Rather calm than wild: at a higher temperature a small model starts to make mistakes in German.
+            w.WriteNumber("temperature", .6); w.WriteNumber("top_p", .95);
+            w.WriteNumber("max_tokens", Batch * (job.Echo ? 110 : 60) + 40);
+            w.WriteNumber("seed", dice.Next());
+            // The engine only lets the model write what fits this form.
+            w.WriteStartObject("response_format"); w.WriteString("type", "json_schema");
+            w.WriteStartObject("json_schema"); w.WriteString("name", "lines"); w.WriteBoolean("strict", true);
+            w.WritePropertyName("schema"); w.WriteRawValue(schema);
+            w.WriteEndObject(); w.WriteEndObject();
+            // No thinking aloud before the answer (models that cannot do that ignore it).
+            w.WriteStartObject("chat_template_kwargs"); w.WriteBoolean("enable_thinking", false); w.WriteEndObject();
+            w.WriteEndObject();
+        });
+
+        using var answer = JsonDocument.Parse(Ask(body, token));
+        if (answer.RootElement.TryGetProperty("timings", out var timings) && timings.TryGetProperty("predicted_per_second", out var speed) && speed.TryGetDouble(out double perSecond))
+            Pace = (float)(perSecond * .6);   // a word is a little more than one and a half tokens
+        string content = answer.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
+        int kept = 0;
+        try
+        {
+            using var lines = JsonDocument.Parse(content);
+            foreach (var item in lines.RootElement.GetProperty(job.Echo ? "pairs" : "events").EnumerateArray())
+            {
+                string Field(string name) => Clean(item.GetProperty(name).GetString() ?? "");
+                if (!job.Echo) kept += Accept(job.Group, Field("de"), Field("en"), true) ? 1 : 0;
+                else kept += AcceptEcho(job.Good, Field("thought_de"), Field("thought_en"), Field("outcome_de"), Field("outcome_en"), true) ? 1 : 0;
+            }
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            Drop(content.Length > 60 ? content[..60] : content, "no valid answer");
+        }
+
+        lock (gate)
+        {
+            if (job.Echo) Rested(echoPools[job.Good ? 1 : 0], kept);
+            else Rested(pools[job.Group], kept);
+        }
+        if (kept > 0) WriteLibrary();
+
+        // A kind of which nothing can be kept three times in a row is left alone for a while.
+        static void Rested<T>(Pool<T> pool, int kept)
+        {
+            pool.Asked = 0;
+            pool.Barren = kept > 0 ? 0 : pool.Barren + 1;
+            if (pool.Barren >= 3) { pool.Barren = 0; pool.RestUntil = Environment.TickCount64 + 600_000; }
+        }
+    }
+
+    static string Json(Action<Utf8JsonWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })) write(w);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    static string Schema(string list, params string[] fields) => Json(w =>
+    {
+        w.WriteStartObject(); w.WriteString("type", "object");
+        w.WriteStartObject("properties"); w.WriteStartObject(list);
+        w.WriteString("type", "array"); w.WriteNumber("minItems", Batch); w.WriteNumber("maxItems", Batch);
+        w.WriteStartObject("items"); w.WriteString("type", "object");
+        w.WriteStartObject("properties");
+        foreach (string f in fields) { w.WriteStartObject(f); w.WriteString("type", "string"); w.WriteNumber("maxLength", 90); w.WriteEndObject(); }
+        w.WriteEndObject();
+        w.WriteStartArray("required"); foreach (string f in fields) w.WriteStringValue(f); w.WriteEndArray();
+        w.WriteBoolean("additionalProperties", false);
+        w.WriteEndObject();
+        w.WriteEndObject(); w.WriteEndObject();
+        w.WriteStartArray("required"); w.WriteStringValue(list); w.WriteEndArray();
+        w.WriteBoolean("additionalProperties", false);
+        w.WriteEndObject();
+    });
+
+    // ---------------------------------------------------------------- The filters
+
+    const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+
+    // Never, in either language: the word "Selbst"/"self" in any form; gods and religion; the words of the theory
+    // (a life does not know what it is); computer jargon; and what does not belong into a calm picture.
+    static readonly Regex never = new(
+        @"selbst|self|" +
+        @"\b(gott|gottes|götter\w*|göttin\w*|göttlich\w*|gods?|goddess\w*|divine|jesus|christus|christ|allah|buddha\w*|bibel\w*|bible\w*|koran|quran|" +
+        @"gebet\w*|bete[tn]?|betend\w*|pray\w*|priester\w*|priest\w*|pfarrer\w*|pastor\w*|kirch\w*|church\w*|engel\w*|angels?|heilig\w*|holy|sacred|" +
+        @"segen\w*|segnet|bless\w*|sünde\w*|sinful|heaven\w*|paradies\w*|paradise|teufel\w*|devil\w*|satan\w*|dämon\w*|demon\w*|seelen?|souls?|religi\w*|" +
+        @"gottesdienst\w*|worship\w*|tempel\w*|temple\w*|moschee\w*|mosque\w*|synagog\w*|karma|schicksal\w*|destiny|wunder|miracle\w*|magi\w*|zauber\w*|" +
+        @"simul\w*|realität\w*|reality|realities|bluescreen\w*|blue screen|parameter\w*|geist\w*|minds?|mindset\w*|quant\w*|universum|universe\w*|matrix|instanz\w*|" +
+        @"computer\w*|software|hardware|algorithm\w*|programmier\w*|programming|codes?|daten\w*|data|server\w*|database|internet|online|offline|digital\w*|" +
+        @"apps?|ki|ai|robot\w*|roboter\w*|künstlich\w*|artificial|chatbot\w*|pixel\w*|download\w*|website\w*|webseite\w*|passwor[dt]\w*|" +
+        @"suizid\w*|suicid\w*|umbring\w*|umgebracht|erhäng\w*|kill\w*|töte\w*|getötet|tötung\w*|ermord\w*|mord\w*|mörder\w*|murder\w*|vergewalt\w*|rap(e|es|ed|ist)|" +
+        @"sex\w*|porn\w*|nackt\w*|naked|nude\w*|blut\w*|blood\w*|leiche\w*|corpse\w*|folter\w*|tortur\w*|missbrauch\w*|abus\w*|erschie[ßs]\w*|erschossen|erstech\w*|erstochen|" +
+        @"stab(s|bed|bing)?|waffe\w*|weapon\w*|guns?|pistole\w*|bombe\w*|bombs?|terror\w*|nazi\w*|hitler\w*|" +
+        @"nigger\w*|neger\w*|schwuchtel\w*|faggot\w*|hure\w*|whore\w*|fotze\w*|schlampe\w*|bitch\w*|retard\w*|spast\w*|zigeuner\w*|kanake\w*)\b", Loose);
+    // Words that are harmless in one language and not in the other ("hell" is bright in German, "war" is "was").
+    static readonly Regex neverDe = new(@"\b(hölle\w*|krieg\w*|glaube[ns]?|messe)\b", Loose);
+    static readonly Regex neverEn = new(@"\b(hell|wars?|sins?|faith\w*|fate|mass)\b", Loose);
+    // An event has no subject: nobody says "I" or "she" there. (A circling thought may.)
+    static readonly Regex personDe = new(@"\b(ich|wir|du|er|mich|mir|dich|dir|uns|euch|mein\w*|dein\w*|unser\w*)\b", Loose);
+    static readonly Regex personEn = new(@"\b(i|we|he|she|me|us|my|our|i’m)\b", Loose);
+    // Little words that only one of the two languages has: a "German" line made of English ones is no translation.
+    static readonly Regex onlyDe = new(@"\b(der|die|das|und|ein|eine|einen|einem|mit|für|ist|im|am|auf|zum|zur|den|dem|von|nach|nicht|wird|sich)\b", Loose);
+    static readonly Regex onlyEn = new(@"\b(the|and|of|with|from|is|at|for|not|after|gets?|someone|into)\b", Loose);
+    // Letters and signs the font of the app has, and no others.
+    static readonly Regex allowed = new(@"^[A-Za-zÄÖÜäöüßéèêáàâíóôúûçñ0-9 ,’\-–?!…]+$", RegexOptions.CultureInvariant);
+    static readonly Regex spaces = new(@"\s+", RegexOptions.CultureInvariant);
+
+    /// <summary>Tidies a line the way the catalogue is written: one line, typographic apostrophe, no full stop, capital first letter.</summary>
+    static string Clean(string s)
+    {
+        s = spaces.Replace(s, " ").Trim().Trim('"', '„', '“', '”', '\'', '‘', '«', '»').Trim();
+        s = s.Replace('\'', '’').Replace("...", "…").Replace('—', '–');
+        s = s.TrimEnd('.', ';', ',', ':').TrimEnd();
+        return s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s[1..] : s;
+    }
+
+    /// <summary>Why a line may not appear, or null if it may. "thought": a circling thought, which may say "I" and ask.</summary>
+    static string? Refuse(string de, string en, bool thought)
+    {
+        foreach (string s in new[] { de, en })
+        {
+            int words = s.Count(c => c == ' ') + 1;
+            if (s.Length < 6 || s.Length > 78 || words < 2 || words > 12) return "length";
+            if (!allowed.IsMatch(s)) return "signs";
+            if (!thought && (s.Contains('?') || s.Contains('!'))) return "signs";
+            if (never.IsMatch(s)) return "word";
+        }
+        if (neverDe.IsMatch(de) || neverEn.IsMatch(en)) return "word";
+        if (!thought && (personDe.IsMatch(de) || personEn.IsMatch(en))) return "person";
+        if (string.Equals(de, en, StringComparison.OrdinalIgnoreCase)) return "not translated";
+        if (en.Any(c => "äöüßÄÖÜ".Contains(c)) || (onlyDe.IsMatch(en) && !onlyEn.IsMatch(en))) return "not English";
+        if (onlyEn.IsMatch(de) && !onlyDe.IsMatch(de)) return "not German";
+        return null;
+    }
+
+    // Everything that exists already, to notice repetitions: the whole text, and its longer words.
+    static readonly HashSet<string> known = new();
+    static readonly Dictionary<string, List<HashSet<string>>> wordsOf = new();
+    static bool knownRead;
+
+    static string Plain(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    static HashSet<string> Words(string s) =>
+        s.ToLowerInvariant().Split(new[] { ' ', ',', '-', '–', '’', '?', '!', '…' }, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 4).ToHashSet();
+
+    static void Remember(string group, string de, string en)
+    {
+        known.Add(Plain(de)); known.Add(Plain(en));
+        if (!wordsOf.TryGetValue(group, out var list)) wordsOf[group] = list = new();
+        list.Add(Words(de)); list.Add(Words(en));
+    }
+
+    static void ReadKnown()
+    {
+        if (knownRead) return;
+        knownRead = true;
+        foreach (var (group, lines) in Stories.Catalogue)
+            foreach (var line in lines)
+                for (var scene = line; scene != null; scene = scene.Later) Remember(group, scene.Text.De, scene.Text.En);
+        foreach (var e in Stories.Echoes)
+        {
+            string group = e.Good ? "Echo+" : "Echo-";
+            Remember(group, e.Thought.De, e.Thought.En);
+            Remember(group, e.Outcome.De, e.Outcome.En);
+        }
+    }
+
+    /// <summary>The same text again, or nearly the same words as another line of its kind.</summary>
+    static bool Repeats(string group, string de, string en)
+    {
+        if (known.Contains(Plain(de)) || known.Contains(Plain(en))) return true;
+        if (!wordsOf.TryGetValue(group, out var list)) return false;
+        foreach (string s in new[] { de, en })
+        {
+            var words = Words(s);
+            if (words.Count < 2) continue;
+            foreach (var other in list)
+            {
+                if (other.Count < 2) continue;
+                int shared = words.Count(other.Contains);
+                if (shared >= 2 && shared >= .6 * (words.Count + other.Count - shared)) return true;
+            }
+        }
+        return false;
+    }
+
+    static void Drop(string line, string why)
+    {
+        Interlocked.Increment(ref dropped);
+        lock (gate) { drops.Add($"{why}: {line}"); if (drops.Count > 40) drops.RemoveAt(0); }
+    }
+
+    /// <summary>Checks a line and, if it may appear, puts it into its pool. "fresh": just written (otherwise read from the file).</summary>
+    static bool Accept(string group, string de, string en, bool fresh)
+    {
+        lock (gate)
+        {
+            ReadKnown();
+            if (!pools.TryGetValue(group, out var pool)) return false;
+            string? why = Refuse(de, en, false) ?? (Repeats(group, de, en) ? "repeats" : null);
+            if (why != null) { if (fresh) Drop($"{de} | {en}", why); return false; }
+            Remember(group, de, en);
+            var line = new Stories.Scene(new Txt(de, en) { Generated = true }, null);
+            if (fresh) { pool.Fresh.Enqueue(line); Noted(line.Text); } else pool.Old.Add(line);
+            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) pool.Old.RemoveAt(0);
+            return true;
+        }
+    }
+
+    static bool AcceptEcho(bool good, string thoughtDe, string thoughtEn, string outcomeDe, string outcomeEn, bool fresh)
+    {
+        lock (gate)
+        {
+            ReadKnown();
+            string group = good ? "Echo+" : "Echo-";
+            string? why = Refuse(thoughtDe, thoughtEn, true) ?? Refuse(outcomeDe, outcomeEn, false)
+                ?? (Repeats(group, thoughtDe, thoughtEn) || Repeats(group, outcomeDe, outcomeEn) ? "repeats" : null);
+            if (why != null) { if (fresh) Drop($"{thoughtDe} > {outcomeDe} | {thoughtEn} > {outcomeEn}", why); return false; }
+            Remember(group, thoughtDe, thoughtEn);
+            Remember(group, outcomeDe, outcomeEn);
+            var pool = echoPools[good ? 1 : 0];
+            var line = new Premonition(new Txt(thoughtDe, thoughtEn) { Generated = true }, new Txt(outcomeDe, outcomeEn) { Generated = true }, good);
+            if (fresh) { pool.Fresh.Enqueue(line); Noted(Txt.Both(en => en ? $"“{thoughtEn}” → {outcomeEn}" : $"„{thoughtDe}“ → {outcomeDe}")); } else pool.Old.Add(line);
+            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) pool.Old.RemoveAt(0);
+            return true;
+        }
+    }
+
+    /// <summary>Only for preview images ("--screenshot … ai-live"): the lines kept on this computer count as just
+    /// written, so the picture shows the window ("ai-live") or the log ("ai-log") as they look while the model works. Nothing is started.</summary>
+    internal static void Preview(bool only)
+    {
+        if (only) Share = 1;   // "ai-log": every event that can come from the model does, to show the stars in the log
+        started = true;
+        ReadLibrary();
+        lock (gate)
+        {
+            foreach (var pool in pools.Values)
+            {
+                foreach (var line in pool.Old) { pool.Fresh.Enqueue(line); Noted(line.Text); }
+                pool.Old.Clear();
+            }
+            foreach (var pool in echoPools)
+            {
+                foreach (var pair in pool.Old) pool.Fresh.Enqueue(pair);
+                pool.Old.Clear();
+            }
+        }
+        Enabled = true;
+        State = Step.Idle;
+    }
+
+    static void Noted(Txt line)
+    {
+        Interlocked.Increment(ref written);
+        recent.Insert(0, line);
+        if (recent.Count > 12) recent.RemoveAt(12);
+    }
+
+    // ---------------------------------------------------------------- The lines kept on this computer
+
+    static void ReadLibrary()
+    {
+        try
+        {
+            if (!File.Exists(LibraryFile)) return;
+            using var json = JsonDocument.Parse(File.ReadAllText(LibraryFile));
+            // Every line passes the filters again: they may have become stricter since it was written.
+            if (json.RootElement.TryGetProperty("events", out var events))
+                foreach (var group in events.EnumerateObject())
+                    foreach (var row in group.Value.EnumerateArray())
+                        if (row.GetArrayLength() == 2) Accept(group.Name, Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), false);
+            if (json.RootElement.TryGetProperty("echoes", out var echoes))
+                foreach (var group in echoes.EnumerateObject())
+                    foreach (var row in group.Value.EnumerateArray())
+                        if (row.GetArrayLength() == 4)
+                            AcceptEcho(group.Name == "+", Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), Clean(row[2].GetString() ?? ""), Clean(row[3].GetString() ?? ""), false);
+        }
+        catch { /* a broken file only means starting without the earlier lines */ }
+    }
+
+    static void WriteLibrary()
+    {
+        try
+        {
+            string text;
+            lock (gate)
+            {
+                text = Json(w =>
+                {
+                    w.WriteStartObject();
+                    w.WriteStartObject("events");
+                    foreach (var (group, pool) in pools)
+                    {
+                        if (pool.Old.Count + pool.Fresh.Count == 0) continue;
+                        w.WriteStartArray(group);
+                        foreach (var line in pool.Old.Concat(pool.Fresh))
+                        {
+                            w.WriteStartArray(); w.WriteStringValue(line.Text.De); w.WriteStringValue(line.Text.En); w.WriteEndArray();
+                        }
+                        w.WriteEndArray();
+                    }
+                    w.WriteEndObject();
+                    w.WriteStartObject("echoes");
+                    for (int good = 0; good < 2; good++)
+                    {
+                        w.WriteStartArray(good == 1 ? "+" : "-");
+                        foreach (var p in echoPools[good].Old.Concat(echoPools[good].Fresh))
+                        {
+                            w.WriteStartArray();
+                            w.WriteStringValue(p.Thought.De); w.WriteStringValue(p.Thought.En); w.WriteStringValue(p.Outcome.De); w.WriteStringValue(p.Outcome.En);
+                            w.WriteEndArray();
+                        }
+                        w.WriteEndArray();
+                    }
+                    w.WriteEndObject();
+                    w.WriteEndObject();
+                });
+            }
+            Directory.CreateDirectory(Home);
+            string temp = LibraryFile + ".new";
+            File.WriteAllText(temp, text, Encoding.UTF8);
+            File.Move(temp, LibraryFile, true);
+        }
+        catch { /* lines that cannot be kept are still used until the app closes */ }
+    }
+
+    // ---------------------------------------------------------------- Trying it out without a window
+
+    /// <summary>
+    /// "MindSim3D --ai-test [seconds] [fetch]": runs the local AI without a window for a while and reports what it
+    /// wrote and what the filters dropped, to the console and to selftest.txt in its folder. With "fetch" it may
+    /// download what is missing. "--ai-filters" only sends the catalogue through the filters.
+    /// </summary>
+    public static int SelfTest(string[] args)
+    {
+        var report = new StringBuilder();
+        void Say(string s) { Console.WriteLine(s); report.AppendLine(s); }
+        if (args.Contains("--ai-filters"))
+        {
+            int refused = 0, all = 0;
+            foreach (var (group, lines) in Stories.Catalogue)
+                foreach (var line in lines)
+                {
+                    if (group.StartsWith("Alien", StringComparison.Ordinal) || !scenes.ContainsKey(group[..^1])) continue;
+                    all++;
+                    if (Refuse(Clean(line.Text.De), Clean(line.Text.En), false) is { } why) { refused++; Say($"{group} {why}: {line.Text.De} | {line.Text.En}"); }
+                }
+            foreach (var e in Stories.Echoes)
+            {
+                all++;
+                if ((Refuse(Clean(e.Thought.De), Clean(e.Thought.En), true) ?? Refuse(Clean(e.Outcome.De), Clean(e.Outcome.En), false)) is { } why)
+                { refused++; Say($"Echo {why}: {e.Thought.De} > {e.Outcome.De} | {e.Thought.En} > {e.Outcome.En}"); }
+            }
+            Say($"{refused} of {all} catalogue lines would be refused");
+            return 0;
+        }
+
+        int at = Array.IndexOf(args, "--ai-test");
+        int seconds = at + 1 < args.Length && int.TryParse(args[at + 1], out int s) ? s : 180;
+        ReadLibrary();
+        started = true;
+        Enabled = true;                       // only for this run, nothing is saved
+        mayFetch = args.Contains("fetch");
+        Say($"Local AI self test · {Chosen.Name} · engine {EngineTag} · {Threads} threads · folder {Home}");
+        Awake();
+        var clock = Stopwatch.StartNew();
+        Step last = (Step)(-1);
+        long shown = -1;
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            var state = State;
+            if (state != last) { Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  {state}{(state == Step.Failed ? ": " + Error?.En : "")}"); last = state; }
+            if (state == Step.Loading && Loaded >> 27 != shown) { shown = Loaded >> 27; Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  {Size(Loaded)} of {Size(Total)}"); }
+            if (state is Step.Missing || (state == Step.Failed && failures >= 3)) break;
+            Thread.Sleep(250);
+        }
+        if (args.Contains("remove"))
+        {
+            // The whole circle: what was fetched for the test leaves the drive again, the way the window does it.
+            int index = Model;
+            Remove(index);
+            for (int k = 0; k < 80 && (Disk().Whole[index] || Disk().Bytes[index] > 0); k++) Thread.Sleep(250);
+            Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  model removed: {(!File.Exists(ModelPath(Models[index])) ? "yes" : "NO")}, state {State}, still on the drive {Size(Disk().Used)}");
+        }
+        Close();
+        var (fresh, kept) = Stock();
+        Say($"written {Written}, dropped {Dropped}, in stock {fresh}, kept {kept}, pace {Pace:0.0} words/s");
+        lock (gate)
+        {
+            foreach (var (group, pool) in pools)
+                foreach (var line in pool.Fresh) Say($"  {group,-11} {line.Text.De}  |  {line.Text.En}");
+            for (int good = 0; good < 2; good++)
+                foreach (var p in echoPools[good].Fresh) Say($"  Echo{(good == 1 ? '+' : '-')}       „{p.Thought.De}“ → {p.Outcome.De}  |  “{p.Thought.En}” → {p.Outcome.En}");
+            foreach (string d in drops) Say("  dropped, " + d);
+        }
+        try { Directory.CreateDirectory(Home); File.WriteAllText(Path.Combine(Home, "selftest.txt"), report.ToString(), Encoding.UTF8); } catch { }
+        return State == Step.Failed || Written == 0 ? 1 : 0;
+    }
+}
