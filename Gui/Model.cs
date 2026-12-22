@@ -303,6 +303,8 @@ partial class Reality
             text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
             Premonition = null;
         }
+        // Windows only, local AI: the life comes back to the story it left open (see LocalAiStories.cs).
+        else if (!again && Closing(good) is { } closing) (text, storyStart) = closing;
         else
         {
             Stories.Scene scene;
@@ -325,8 +327,10 @@ partial class Reality
             }
             // Each arc starts at the preceding part, even in a four-part story.
             text = scene.Text;
-            if (sequel == null && scene.Later != null)
+            // One story at a time (in the Afterglow their arcs never overlap): while one is open, none of the catalogue begins.
+            if (sequel == null && scene.Later != null && Open == null)
                 sequel = (scene.Later,SubjectiveTime+r.Next(3,8),Moments.Count);
+            else if (sequel == null && scene.Later == null && storyStart < 0) text = PerhapsOpen(text, group, r);
         }
 
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }

@@ -121,6 +121,15 @@ partial class Reality
         w.WriteNumber("mindset", Mindset); w.WriteNumber("time", SubjectiveTime); w.WriteNumber("insight", Insight);
         w.WriteNumber("good", GoodCount); w.WriteNumber("bad", BadCount); w.WriteNumber("points", Points);
         if (Freed) w.WriteBoolean("freed", true);
+        if (Open is { } story)
+        {
+            w.WriteStartObject("open");
+            Saved.Text(w, "line", story.Line); w.WriteString("group", story.Group);
+            w.WriteNumber("since", story.Since); w.WriteNumber("due", story.Due); w.WriteNumber("start", story.Start);
+            if (story.Good != null && story.Bad != null) { Saved.Text(w, "good", story.Good); Saved.Text(w, "bad", story.Bad); }
+            w.WriteEndObject();
+        }
+        if (StoriesClosed > 0) w.WriteNumber("closed", StoriesClosed);
         Saved.Given(w, Signs);
         w.WriteNumber("fixation", Fixation); w.WriteNumber("night", NightMode); w.WriteNumber("peak", Peak);
         w.WriteNumber("strongest", strongest);
@@ -196,6 +205,14 @@ partial class Reality
         // A world kept by an earlier version did not count the points yet: about what such a life would have by now.
         life.Points = Math.Clamp(e.TryGetProperty("points", out var points) ? points.GetInt32() : 2 + life.GoodCount / 4, 1, MaxPoints);
         life.Freed = e.TryGetProperty("freed", out var freed) && freed.ValueKind == JsonValueKind.True;
+        if (e.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.Object)
+            life.Open = new OpenStory
+            {
+                Line = Saved.Text(open.GetProperty("line")), Group = open.GetProperty("group").GetString() ?? "",
+                Since = open.GetProperty("since").GetInt32(), Due = open.GetProperty("due").GetInt32(), Start = open.GetProperty("start").GetInt32(),
+                Good = open.TryGetProperty("good", out var og) ? Saved.Text(og) : null, Bad = open.TryGetProperty("bad", out var ob) ? Saved.Text(ob) : null,
+            };
+        life.StoriesClosed = e.TryGetProperty("closed", out var closed) ? closed.GetInt32() : 0;
         Saved.Given(e, life.Signs);
         life.Fixation = e.GetProperty("fixation").GetDouble(); life.NightMode = e.GetProperty("night").GetInt32();
         life.strongest = e.GetProperty("strongest").GetDouble();

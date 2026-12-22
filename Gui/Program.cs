@@ -16,7 +16,7 @@ for (int i = 0; i < args.Length - 1; i++)
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
-if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
 // "--frame-log [seconds] [ai] [gpu]": shows the app as usual, writes every late picture to frames.txt in the folder
 // of the local AI and ends by itself. With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
@@ -388,7 +388,7 @@ namespace MindSim
                 frameWatch.Begin(LocalAi.State == LocalAi.Step.Writing);
                 if (FrameLog > 0 && IntroDone && !frameWatch.Logging)
                     frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameLog,
-                        $"MindSim {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · {LocalAi.Report()}");
+                        $"MindSim {System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(System.Reflection.Assembly.GetExecutingAssembly())?.InformationalVersion.Split('+')[0]} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · {LocalAi.Report()}");
                 if (frameWatch.Logging)
                     while (LocalAi.Askeds.TryDequeue(out var turn))
                         frameWatch.Request((Environment.TickCount64 - turn.EndTick) / 1000.0, turn.PromptMs / 1000, turn.AnswerMs / 1000,
@@ -2138,6 +2138,7 @@ namespace MindSim
                 _ => i.Waiting ? Say(i, "wartet, bis die lokale KI weitergeschrieben hat", "waiting until the local AI has written on")
                     : i.NightMode > 0 ? Say(i, "wach, Licht im Nachtmodus", "awake, light in night mode") : Say(i, "wach", "awake"),
             };
+            if (i.Open != null && !i.Alien) state += L(" · eine Geschichte ist offen", " · one story is open");
             Text(Shorten($"{L("Zustand", "State")}: {state}", 16, inner), x + 14, y + 86, 16, Ivory);
             Text(Shorten(L($"Subjektive Zeit: {i.SubjectiveTime} von {i.Physics.Lifespan} Zyklen", $"Subjective time: {i.SubjectiveTime} of {i.Physics.Lifespan} cycles"), 16, inner), x + 14, y + 108, 16, Ivory);
 

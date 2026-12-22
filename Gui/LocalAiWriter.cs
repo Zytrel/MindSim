@@ -323,6 +323,9 @@ static partial class LocalAi
                 if (speaks) foreach (var (name, pool) in signalPools) Look(pool, name, false, "signal");
                 foreach (var (kind, pool) in pathPools) Look(pool, kind.ToString(), false, "path", PathTarget);
             }
+            // An open story is written as soon as no life stands still for a text: it is short, and the life
+            // that left it open comes back to it only many cycles later.
+            if (Events && speaks && threads.Count > 0 && most < 1000) return new("", false, false, "sequel");
             // The sketchbook has its turn when nothing is to be written, and otherwise after every third batch of
             // text: drawing is slower than waiting lives would like, but it is part of what a collection learns.
             if (Sketches && (best == null || sinceSketch >= 3) && SketchJob() is { } sketch) { sinceSketch = 0; return sketch; }
@@ -387,6 +390,7 @@ static partial class LocalAi
         if (job.What == "draw") { Draw(job.Group, token); return; }
         if (job.What == "signal") { WriteSignal(job, token); return; }
         if (job.What == "path") { WritePath(job, token); return; }
+        if (job.What == "sequel") { WriteSequel(token); return; }
         var catalogue = job.Echo ? null : Stories.Catalogue[job.Group];
         var echoes = job.Echo ? Stories.Echoes.Where(e => e.Good == job.Good).ToArray() : null;
         int count = catalogue?.Length ?? echoes!.Length;
@@ -691,6 +695,7 @@ static partial class LocalAi
         recent.Clear();
         known.Clear(); wordsOf.Clear(); knownRead = false;
         EmptySketchbook();
+        EmptyStories();
     }
 
     static string Plain(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
@@ -855,6 +860,7 @@ static partial class LocalAi
                         if (row.GetArrayLength() >= 4)
                             AcceptEcho(group.Name == "+", Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), Clean(row[2].GetString() ?? ""), Clean(row[3].GetString() ?? ""), false, ShownIn(row, 4));
             ReadPaths(json.RootElement);
+            ReadEndings(json.RootElement);
         }
         catch { /* a broken file only means starting without the earlier lines */ }
     }
@@ -920,6 +926,7 @@ static partial class LocalAi
                     w.WriteEndObject();
                     WritePaths(w);
                     WriteSketchbook(w);
+                    WriteEndings(w);
                     w.WriteEndObject();
                 });
             }
@@ -1010,6 +1017,13 @@ static partial class LocalAi
         {
             bool fine = SketchSelfTest(Say);
             Say(fine ? "the sketchbook works" : "the sketchbook FAILED");
+            return fine ? 0 : 1;
+        }
+
+        if (args.Contains("--ai-stories"))
+        {
+            bool fine = StorySelfTest(Say);
+            Say(fine ? "the open stories work" : "the open stories FAILED");
             return fine ? 0 : 1;
         }
 
@@ -1184,6 +1198,18 @@ static partial class LocalAi
         if (args.Contains("fluent")) { eloquent = true; Gentle = false; }   // whole sentences from the start, as a grown collection writes
         // Only the events of the lives that lose their way in a faith, and in whole sentences from the start.
         if (args.Contains("belief")) { Echoes = Paths = Sketches = false; only = "Belief"; eloquent = true; Gentle = false; }
+        if (args.Contains("stories"))
+        {
+            // Only open stories: how a few lines of the catalogue go on, in whole sentences.
+            Echoes = Paths = Sketches = false; only = "nothing else"; eloquent = true; Gentle = false;
+            int id = 0;
+            foreach (var (group, line) in Stories.Catalogue.Where(g => !g.Key.StartsWith("Alien", StringComparison.Ordinal) && scenes.ContainsKey(g.Key[..^1]))
+                         .SelectMany(g => g.Value.Select(l => (g.Key, l))).OrderBy(_ => dice.Next()).Take(6))
+            {
+                trialStories.Add((++id, line.Text));
+                AskSequel(id, line.Text, group, 4 + dice.Next(14));
+            }
+        }
         if (args.Contains("sketch"))
         {
             // Only the sketchbook, with lines of the catalogue standing in for written ones and a hand that is
@@ -1239,6 +1265,7 @@ static partial class LocalAi
             if (state != last) { Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  {state}{(state == Step.Failed ? ": " + Error?.En : "")}"); last = state; }
             if (state == Step.Loading && Loaded >> 27 != shown) { shown = Loaded >> 27; Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  {Size(Loaded)} of {Size(Total)}"); }
             if (state is Step.Missing || (state == Step.Failed && failures >= 3)) break;
+            if (trialStories.Count > 0 && state == Step.Idle && StoriesWaiting == 0 && clock.Elapsed.TotalSeconds > 10) break;
             Thread.Sleep(mind != null ? 50 : 250);
         }
         if (args.Contains("remove"))
@@ -1250,6 +1277,8 @@ static partial class LocalAi
             Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  model removed: {(!File.Exists(ModelPath(Models[index])) ? "yes" : "NO")}, state {State}, still on the drive {Size(Disk().Used)}");
         }
         Close();
+        foreach (var (id, line) in trialStories)
+            Say(Fetch(id) is { } end ? $"  {line.De}  |  {line.En}\n      + {end.Good.De}  |  {end.Good.En}\n      - {end.Bad.De}  |  {end.Bad.En}" : $"  {line.De}: NOT written");
         if (mind != null)
         {
             if (!Child) Say($"with swearing or violence: {told.Keys.Count(t => rough.IsMatch(t))} of {told.Count} different lines");
