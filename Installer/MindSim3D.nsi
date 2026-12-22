@@ -1,14 +1,14 @@
 ; NSIS script for the MindSim 3D installer.
 ; Build: makensis Installer/MindSim3D.nsi  (expects Release\MindSim3D.exe, build it with the Windows-x64 publish profile, see README)
 Unicode true
-!define VERSION "1.0.0-Alpha5"
+!define VERSION "1.1.0-Alpha1"
 !define NAME "MindSim 3D"
 !include "MUI2.nsh"
 !define MUI_ICON "..\Gui\MindSim.ico"
 !define MUI_UNICON "..\Gui\MindSim.ico"
 
 Name "${NAME} ${VERSION}"
-OutFile "..\Installer\MindGame3D-Setup-v1.0.0-Alpha5-Release.exe"
+OutFile "..\Installer\MindGame3D-Setup-v1.1.0-Alpha1-Release.exe"
 InstallDir "$LOCALAPPDATA\Programs\MindSim 3D"
 InstallDirRegKey HKCU "Software\MindSim3D" "Dir"
 RequestExecutionLevel user
