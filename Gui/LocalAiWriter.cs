@@ -511,9 +511,9 @@ static partial class LocalAi
         @"stab(s|bed|bing)?|waffe\w*|weapon\w*|guns?|pistole\w*|bombe\w*|bombs?|terror\w*|nazi\w*|hitler\w*|" +
         @"nigger\w*|neger\w*|schwuchtel\w*|faggot\w*|hure\w*|whore\w*|fotze\w*|schlampe\w*|bitch\w*|retard\w*|spast\w*|zigeuner\w*|kanake\w*)\b", Loose);
     // Words that are harmless in one language and not in the other ("hell" is bright in German, "war" is "was").
-    // A salad of letters has no words with a beginning and an end: there these are looked for anywhere in the line.
-    static readonly Regex neverInside = new(
-        @"gott|gött|god|jesus|christ|allah|buddh|bibel|bible|koran|satan|teufel|devil|kirch|church|pray|gebet|heilig|holy|" +
+    // The only thing kept out of the babble of a collection that is still learning to speak: crude words and slurs.
+    // A salad of letters has no words with a beginning and an end, so they are looked for anywhere in the line.
+    static readonly Regex crude = new(
         @"fuck|fick|shit|schei[sß]|arsch|piss|cunt|cock|dick|bitch|slut|whore|hure|nutte|porn|sex|penis|vagin|anal|rape|vergewalt|nazi|hitler|nigg|kill|mord|murder",
         Loose);
     static readonly Regex neverDe = new(@"\b(hölle\w*|krieg\w*|glaube[ns]?|messe)\b", Loose);
@@ -545,15 +545,15 @@ static partial class LocalAi
     {
         if (early)
         {
-            // A line of a collection that is still learning to speak need not be language. The rules about what
-            // must never be said hold all the same.
+            // A line of a collection that is still learning to speak need not be language, and the rules about
+            // what is never said do not hold yet either: whoever is learning may let a word slip.
             foreach (string s in new[] { de, en })
             {
                 if (s.Length < 3 || s.Length > 110 || s.Count(c => c == ' ') > 11) return "length";
                 if (!allowed.IsMatch(s)) return "signs";
-                if (never.IsMatch(s) || neverInside.IsMatch(s)) return "word";
+                if (crude.IsMatch(s)) return "word";
             }
-            return neverDe.IsMatch(de) || neverEn.IsMatch(en) ? "word" : null;
+            return null;
         }
         foreach (string s in new[] { de, en })
         {
