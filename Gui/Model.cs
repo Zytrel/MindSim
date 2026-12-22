@@ -49,6 +49,10 @@ record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak
 {
     /// <summary>Windows version, local AI: how this life drew its things (see Signs in LocalAiSketch.cs).</summary>
     public Signs Signs { get; init; } = new(LifeId);
+    /// <summary>The how-manieth life of its world this was to find its result (1: the very first one, 0: not known).</summary>
+    public long Number { get; init; }
+    /// <summary>A childhood memory: one of the very first lives of its world. The Afterglow keeps it for good.</summary>
+    public bool Childhood => Number is >= 1 and <= Mind.ChildhoodLives;
 }
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
@@ -418,6 +422,10 @@ partial class Mind
 
     public List<Reality> Active { get; } = new();
     public List<MemoryStar> Archive { get; } = new();
+    /// <summary>The Afterglow has this many stars: the childhood memories and the latest lives (the sky in MemorySky.cs has as many places).</summary>
+    public const int AfterglowLives = 45;
+    /// <summary>The very first lives of a world stay in the Afterglow for good, whatever comes after them.</summary>
+    public const int ChildhoodLives = 5;
     public long CompletedCount { get; private set; }
     public List<Entry> Log { get; } = new();
     public int FeedbackCount { get; private set; }
@@ -434,6 +442,12 @@ partial class Mind
     public event Action<Reality, Reality, Premonition>? Echo;
     /// <summary>Along an echo the two passed each other drawings: the things the sender got, and those the target got.</summary>
     public event Action<Reality, Reality, string[], string[]>? Traded;
+
+    /// <summary>When the Afterglow is full, the oldest life that is no childhood memory makes room.</summary>
+    void MakeRoom()
+    {
+        while (Archive.Count > AfterglowLives) Archive.RemoveAt(Archive.FindLastIndex(star => !star.Childhood));
+    }
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
     public Mind(int seed) => r = new Random(seed);
@@ -539,8 +553,8 @@ partial class Mind
                 TotalInsight += life.Insight;
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs });
-                    if (Archive.Count > 24) Archive.RemoveAt(24);
+                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs, Number = CompletedCount });
+                    MakeRoom();
                 }
                 Completed?.Invoke(i);
                 // When your own reality has found its result, a new one begins. You take your mindset with you.

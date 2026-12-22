@@ -81,7 +81,7 @@ partial class View
         }
     }
 
-    const int LinkSteps=40;
+    const int LinkSteps=40, QuietSteps=16;
     Vector2 LinkPoint(MemoryLink link,float u)
     {
         var a=starPoints[link.A];
@@ -149,11 +149,13 @@ partial class View
             }
             Highlight(link.B,send);
             Highlight(link.A,receive);
+            // Only an arc that carries the moving light needs fine steps: the quiet ones of the network look the same with few.
             var p=starPoints[link.A];
             float phase=(skyTime*.23f)%1;
-            for (int k=1;k<=LinkSteps;k++)
+            int steps=focus>0 ? LinkSteps : QuietSteps;
+            for (int k=1;k<=steps;k++)
             {
-                float u=k/(float)LinkSteps;
+                float u=k/(float)steps;
                 var q=LinkPoint(link,u);
                 float pulse=focus>0 ? .27f*Exp(-Pow((u-phase)*10,2)) : 0;
                 float light=float.Lerp(baseLight,.78f+.13f*Max(send,receive)+pulse,focus);

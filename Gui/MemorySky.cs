@@ -73,12 +73,23 @@ partial class View
         Recall();
     }
     List<MemoryStar> Tracks => mind.Archive;
-    readonly Vector2[] starPoints = new Vector2[24];
-    readonly Color[] starTints = new Color[24];
+    readonly Vector2[] starPoints = new Vector2[Mind.AfterglowLives];
+    readonly Color[] starTints = new Color[Mind.AfterglowLives];
     static readonly Color[] Bands = { new(255,195,131,255), new(141,185,255,255), new(116,227,223,255) };
     static readonly float[] Radii = { 4.4f, 7.25f, 10.25f };
-    static int Band(int i) => i < 6 ? 0 : i < 14 ? 1 : 2;
-    static float StarAngle(int i) => i < 6 ? .2f + Tau*i/6 : i < 14 ? .39f + Tau*(i-6)/8 : .14f + Tau*(i-14)/10;
+    // The places on the three orbits, from the inside out: together Mind.AfterglowLives, and about equally far apart
+    // on every orbit. The newest life stands innermost, the childhood memories at the end of the outer orbit.
+    static readonly int[] Places = { 9, 15, 21 };
+    static readonly float[] FirstPlace = { .2f, .39f, .14f };
+    static int Band(int i) => i < Places[0] ? 0 : i < Places[0]+Places[1] ? 1 : 2;
+    static float StarAngle(int i)
+    {
+        int k = Band(i);
+        for (int j = 0; j < k; j++) i -= Places[j];
+        return FirstPlace[k] + Tau*i/Places[k];
+    }
+    static readonly Color Cradle = new(255,204,214,255);
+    static string ChildhoodMemory => L("Kindheitserinnerung","Childhood memory");
     float TrackWidth => Min(LogicalWidth * .66f, 760);
 
     void Overview(bool far)
@@ -91,7 +102,7 @@ partial class View
     // Keep outgoing content separate from the live selection and its controls.
     int shownStar=-1, shownMoment, priorStar=-1, priorMoment;
     float lastAge, priorAge, memoryMix=1, mixDuration=.48f, peakGlow;
-    readonly float[] starHover = new float[24];
+    readonly float[] starHover = new float[Mind.AfterglowLives];
 
     // The caption crossfades like a page turn in the theses: the old text fades out (0.6 s)
     // while the new one builds up letter by letter. Separate from the sky's crossfade.
@@ -358,7 +369,8 @@ partial class View
         float pw = MathF.Min(440, w * .9f), inner = pw - 60;
         string[] paragraphs =
         {
-            L("Die letzten 24 abgeschlossenen Leben erscheinen als Sterne. Eine goldene Umlaufbahn kennzeichnet deine eigenen. Ziehe am Himmel, um ihn zu drehen.", "Stars show up to 24 completed lives. A gold orbit marks each of yours. Drag the sky to turn it."),
+            L($"Die letzten {Mind.AfterglowLives-Mind.ChildhoodLives} abgeschlossenen Leben erscheinen als Sterne, dazu die {Mind.ChildhoodLives} allerersten: Diese Kindheitserinnerungen liegen in einer kleinen Wiege und bleiben für immer. Eine goldene Umlaufbahn kennzeichnet deine eigenen Leben. Ziehe am Himmel, um ihn zu drehen.",
+              $"Stars show the last {Mind.AfterglowLives-Mind.ChildhoodLives} completed lives and the very first {Mind.ChildhoodLives}: these childhood memories lie in a small cradle and stay for good. A gold orbit marks each of your own lives. Drag the sky to turn it."),
             L("Ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten. Lila Bögen verbinden die Teile einer Geschichte. Tippe auf einen Bogen zum Springen oder auf die lila Play-Taste für die ganze Geschichte.", "Drag along the track or press play. Brighter marks show stronger moments. Gold marks the strongest. Lilac arcs link parts of a story. Tap an arc to jump between parts or the lilac play button to watch the whole story."),
             L("Türkise Bögen führen zu anderen Leben. Der aktuelle Bogen leuchtet auf. Tippe darauf, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen oder nur die des gewählten Sterns.", "Teal arcs lead to other lives. The current arc lights up. Tap it to follow it. The network button shows all connections or just those of the selected star."),
         };
@@ -450,12 +462,14 @@ partial class View
             }
             Dot(p,r*.86f,tint); Dot(p,r*.62f,Ivory);
             if (Tracks[i].IsThis) DrawOwnOrbit(p);
+            if (Tracks[i].Childhood) DrawCradle(p);
             starHover[i]=Approach(starHover[i],i==hover,Min(.06f,Raylib.GetFrameTime())/.22f);
             float focus=StarWeight(i), over=Smooth(starHover[i]);
             if (focus+over>0) Ring(p,15+2*Max(over,focus),1.2f,Alpha(Mix(tint,Ivory,focus),Max(over,focus)));
             if(focus>0) for(int j=0;j<36;j++)
                 Dot(p+22*new Vector2(Cos(j*Tau/36),Sin(j*Tau/36)),.85f,Alpha(tint,.85f*focus));
             if(over>0) Centered(Tracks[i].Life.LifePath,Math.Clamp(p.X,135,w-135),p.Y-48,15,Alpha(Ivory,over));
+            if(over>0 && Tracks[i].Childhood) Centered(ChildhoodMemory,Math.Clamp(p.X,135,w-135),p.Y-66,12,Alpha(Cradle,over));
         }
         if(hover>=0) pointerHand=true;
     }
@@ -478,6 +492,24 @@ partial class View
         }
         Glow(At(0),9,Gold,.8f);
         Dot(At(0),2.45f,Gold);
+    }
+
+    // A childhood memory lies in a small cradle: a pale crescent below the star, thin at its ends.
+    void DrawCradle(Vector2 p)
+    {
+        Vector2 At(float u)
+        {
+            float a=PI*(.13f+.74f*u);
+            return p+13*new Vector2(Cos(a),Sin(a));
+        }
+        var previous=At(0);
+        for (int k=1;k<=18;k++)
+        {
+            var next=At(k/18f);
+            float body=Sin(PI*(k-.5f)/18);
+            Line(previous,next,.8f+1.7f*body,Alpha(Cradle,.5f+.45f*body));
+            previous=next;
+        }
     }
 
     // The same shape as the living gesture, now sketched in loose stardust.
@@ -710,7 +742,7 @@ partial class View
             int size=TextWidth(quote,26)>TrackWidth ? 19 : 26;
             var lines=Wrap(quote,size,TrackWidth,3);
             if (title>0)
-                Centered($"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(track.IsThis ? Gold : Mix(starTints[index],Ivory,.48f),title));
+                Centered((track.Childhood ? ChildhoodMemory+"   ·   " : "")+$"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(track.IsThis ? Gold : Mix(starTints[index],Ivory,.48f),title));
             int glyph=0;
             for(int j=0;j<lines.Count;j++)
             {
