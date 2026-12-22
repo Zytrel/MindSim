@@ -210,13 +210,22 @@ static partial class LocalAi
         return (Between(1.5, .6, speech, Speaks, 1), 0, 0, 0);
     }
 
-    /// <summary>The name of the stage, for the window: [German, English].</summary>
-    public static Txt SpeechStage()
+    /// <summary>The stages of learning to speak, by name: [German, English].</summary>
+    public static readonly Txt[] SpeechStages =
+    {
+        new("erste Laute", "first sounds"), new("Gebrabbel", "babble"), new("erste Worte", "first words"),
+        new("einfache Sätze", "simple sentences"), new("fließend", "fluent"),
+    };
+
+    /// <summary>Which of those stages the open collection has reached (0 to 4).</summary>
+    public static int SpeechLevel()
     {
         double speech = Speech();
-        return speech < .05 ? new("erste Laute", "first sounds") : speech < .22 ? new("Gebrabbel", "babble")
-             : speech < Speaks ? new("erste Worte", "first words") : speech < 1 ? new("einfache Sätze", "simple sentences") : new("fließend", "fluent");
+        return speech < .05 ? 0 : speech < .22 ? 1 : speech < Speaks ? 2 : speech < 1 ? 3 : 4;
     }
+
+    /// <summary>The name of the stage, for the window: [German, English].</summary>
+    public static Txt SpeechStage() => SpeechStages[SpeechLevel()];
 
     /// <summary>How large the collection of events is compared with the catalogue (1 = as many lines; it can grow far beyond).</summary>
     public static double Fullness()

@@ -165,13 +165,21 @@ static partial class LocalAi
     /// <summary>How practised the hand of the open collection is, from 0 to 1.</summary>
     public static double Hand() => Math.Min(1, Volatile.Read(ref drawn) / (double)practised);
 
-    /// <summary>The name of that stage, for the window.</summary>
-    public static Txt SketchStage()
+    /// <summary>The stages of the drawing hand, by name.</summary>
+    public static readonly Txt[] SketchStages =
+    {
+        new("Gekritzel", "scribbles"), new("erste Formen", "first shapes"), new("Abzeichnen", "copying"), new("sichere Hand", "a steady hand"),
+    };
+
+    /// <summary>Which of those stages the hand of the open collection has reached (0 to 3).</summary>
+    public static int SketchLevel()
     {
         double hand = Hand();
-        return hand < Shapes ? new("Gekritzel", "scribbles") : hand < Copies ? new("erste Formen", "first shapes")
-             : hand < 1 ? new("Abzeichnen", "copying") : new("sichere Hand", "a steady hand");
+        return hand < Shapes ? 0 : hand < Copies ? 1 : hand < 1 ? 2 : 3;
     }
+
+    /// <summary>The name of that stage, for the window.</summary>
+    public static Txt SketchStage() => SketchStages[SketchLevel()];
 
     /// <summary>How many things have a drawing, and how many drawings were made in all.</summary>
     public static (int Things, int Drawn) SketchCount() => (latest.Count, Volatile.Read(ref drawn));
@@ -189,6 +197,34 @@ static partial class LocalAi
         lock (gate)
             return sketches.Where(s => s.Value.Versions.Count > 0).OrderByDescending(s => s.Value.Versions.Count).ThenByDescending(s => s.Value.At)
                 .Select(s => (s.Key, s.Value.Versions.ToArray())).ToArray();
+    }
+
+    /// <summary>
+    /// For the look back (see MorningGift.cs): of the things drawn since the hand had made "since" drawings, the one
+    /// whose latest drawing has the most to show. No drawing is judged by what it means, only by what can be seen:
+    /// a steadier hand, more strokes and corners, more of the sheet used.
+    /// </summary>
+    internal static (string Thing, Drawing Drawing)? Finest(int since)
+    {
+        lock (gate)
+            return sketches.Where(s => s.Value.Versions.Count > 0 && s.Value.At > since)
+                .Select(s => (Thing: s.Key, Drawing: s.Value.Versions[^1]))
+                .OrderByDescending(s => Richness(s.Drawing)).ThenBy(s => s.Thing, StringComparer.Ordinal)
+                .Select(s => ((string, Drawing)?)s).FirstOrDefault();
+    }
+
+    static double Richness(Drawing drawing)
+    {
+        int points = 0, left = 9, right = -9, low = 9, high = -9;
+        foreach (var path in drawing.Paths)
+            for (int j = 0; j + 1 < path.Length; j += 2)
+            {
+                points++;
+                left = Math.Min(left, path[j]); right = Math.Max(right, path[j]);
+                low = Math.Min(low, path[j + 1]); high = Math.Max(high, path[j + 1]);
+            }
+        if (points == 0) return 0;
+        return drawing.Hand + Math.Min(points, 24) / 24.0 * .6 + (right - left + high - low) / 36.0 * .4;
     }
 
     // ---------------------------------------------------------------- What the writer does

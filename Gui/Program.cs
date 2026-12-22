@@ -18,6 +18,8 @@ for (int i = 0; i < args.Length - 1; i++)
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
 if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
+// "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
+if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
 // "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
 if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 
@@ -194,6 +196,7 @@ namespace MindSim
             // Before falling asleep: the first light point of the feedback stream starts immediately.
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; b.NoteStep = 0; } };
             HookSounds();
+            WatchMind();
             foreach (var i in mind.Active) NewBubble(i);
         }
 
@@ -286,6 +289,7 @@ namespace MindSim
             // The local AI starts again by itself if it was switched on the last time (never for preview images).
             if (screenshot == null) LocalAi.Start();
             keepsWorld = screenshot == null;
+            giftsAllowed = screenshot == null && FrameLog <= 0;
 
             if (screenshot != null)
             {
@@ -298,7 +302,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
-                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
+                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai") LocalAi.Preview(focus is not ("ai-live" or "gift-ai"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -358,6 +362,7 @@ namespace MindSim
                 aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
+                if (focus is "gift" or "gift-away" or "gift-ai") PreviewGift(focus);
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
                 // "thesis7" or "thesis7@5.5": thesis 7 at 5.5 seconds (for checking the pictures of the theses).
                 if (focus != null && focus.StartsWith("thesis") && int.TryParse(focus[6..].Split('@')[0], out var tn))
@@ -498,7 +503,11 @@ namespace MindSim
         {
             DebugKey();
             if (Raylib.GetMouseDelta() != Vector2.Zero || Raylib.GetMouseWheelMove() != 0 || Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
+            {
+                // Back after a long while with nobody at the mouse: the Mind tells what happened meanwhile (see MorningGift.cs).
+                GiftActivity(Raylib.GetTime() - lastActivity);
                 lastActivity = Raylib.GetTime();
+            }
             // Hover delays auto-start but leaves an active camera path untouched.
             if (!Touring && !manualTour && Raylib.GetMouseDelta() != Vector2.Zero) idle = 0;
             if (inMemory) { MemoryInput(); return; }
@@ -506,7 +515,8 @@ namespace MindSim
             // Two quiet keys for the desktop: Esc closes what is open (or the app), Tab hides or shows the panels.
             if (Raylib.IsKeyPressed(KeyboardKey.Escape))
             {
-                if (theses) theses = false;
+                if (giftOpen) giftOpen = false;
+                else if (theses) theses = false;
                 else if (proof) proof = false;
                 else if (help) help = false;
                 else if (ai) ai = false;
@@ -519,7 +529,8 @@ namespace MindSim
             {
                 clickStart = Raylib.GetMousePosition();
                 pressStart = Mouse;
-                pressOnUi = proof || theses || ((help || ai) && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
+                pressOnUi = proof || theses || giftOpen || ((help || ai) && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
+                giftOnPress = giftOpen;
                 draggingCamera = !pressOnUi;
                 if (draggingCamera) InterruptTour();
                 else if (!Touring) idle = 0;
@@ -535,7 +546,7 @@ namespace MindSim
                 pitchGoal = Math.Clamp(pitchGoal + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
-            float wheel = (help || ai) && !cleanView ? 0 : Raylib.GetMouseWheelMove();
+            float wheel = giftOpen || ((help || ai) && !cleanView) ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
             else if (!proof && !theses && wheel != 0) { InterruptTour(); zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
@@ -1164,7 +1175,7 @@ namespace MindSim
                 if (IntroDone)
                 {
                     // Below an open window the interface stays visible while the window fades, but takes no input.
-                    inputOff = theses || proof || memoryFade > 0;
+                    inputOff = theses || proof || memoryFade > 0 || giftOpen;
                     if (proofFade < 1 && thesesFade < 1)
                     {
                         drawFade = Smooth(1 - proofFade) * Smooth(1 - thesesFade);
@@ -1180,6 +1191,13 @@ namespace MindSim
                     {
                         drawFade = Smooth(proofFade); inputOff = !proof || theses;
                         DrawProof();
+                        drawFade = 1; inputOff = false;
+                    }
+                    // The look back lies over everything else, also while the panels are hidden.
+                    if (giftFade > 0)
+                    {
+                        drawFade = Smooth(giftFade); inputOff = !giftOpen;
+                        DrawGift(LogicalWidth);
                         drawFade = 1; inputOff = false;
                     }
                 }

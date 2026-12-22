@@ -64,7 +64,8 @@ namespace MindSim
         void Awaken()
         {
             // Windows only: with the local AI switched on, the world of the open collection goes on where it stopped.
-            if (WorldKept && OpenWorld()) return;
+            // And if enough has happened there since the last look back, it is told now (see MorningGift.cs).
+            if (WorldKept && OpenWorld()) { GiftAtStart(); return; }
             mind.Awaken();
             community.Balls[0].Present = true;
             ballArrival[0] = 1;

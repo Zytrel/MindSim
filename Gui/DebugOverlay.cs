@@ -91,6 +91,10 @@ partial class View
             debugEngine = LocalAi.EngineMemory;
         }
         Line(L("Speicher", "Memory"), $"MindSim {LocalAi.Size(debugOwn)}" + (debugEngine > 0 ? L($" · KI {LocalAi.Size(debugEngine)} (ohne Grafikkarte)", $" · AI {LocalAi.Size(debugEngine)} (without the card)") : ""));
+        // The look back (see MorningGift.cs): what the journal of this world would tell right now.
+        var lately = Gift.Of(sinceGift, marksNow, mind.Active.Count(a => a.Open != null), false);
+        Line(L("Rückblick", "Look back"), L($"seit {sinceGift.Since:dd.MM. HH:mm} · {sinceGift.Seconds / 60:0} von {GiftRun / 60:0} min gelaufen · {lately.Lines.Count} Zeilen{(lately.Tale != null ? ", eine Geschichte" : "")} · ohne Maus seit {(Raylib.GetTime() - lastActivity) / 60:0} von {GiftAway / 60:0} min",
+                                            $"since {sinceGift.Since:dd.MM. HH:mm} · ran {sinceGift.Seconds / 60:0} of {GiftRun / 60:0} min · {lately.Lines.Count} lines{(lately.Tale != null ? ", a story" : "")} · no mouse for {(Raylib.GetTime() - lastActivity) / 60:0} of {GiftAway / 60:0} min"));
         return lines;
     }
 

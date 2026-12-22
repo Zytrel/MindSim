@@ -122,6 +122,7 @@ namespace MindSim
                 w.WritePropertyName("mind"); mind.Write(w);
                 w.WritePropertyName("minds"); community.Write(w);
                 w.WritePropertyName("chronicle"); chronicle.Write(w);
+                w.WritePropertyName("gift"); sinceGift.Write(w);
                 w.WriteStartArray("places");
                 for (int i = 0; i < ballAngle.Length; i++)
                 {
@@ -162,6 +163,7 @@ namespace MindSim
             worldWrite.Wait();
             Mind kept;
             var story = new Chronicle();
+            Journal? journal = null;
             try
             {
                 using var doc = JsonDocument.Parse(File.ReadAllBytes(LocalAi.WorldFile));
@@ -170,11 +172,13 @@ namespace MindSim
                 kept = Mind.Read(root.GetProperty("mind"), r.Next());
                 var minds = Community.Read(root.GetProperty("minds"), r, DistantMinds);
                 if (root.TryGetProperty("chronicle", out var told)) story = Chronicle.Read(told);
+                if (root.TryGetProperty("gift", out var lately)) journal = Journal.Read(lately);
                 ClearWorld();
                 PlaceMinds(minds, root.TryGetProperty("places", out var places) ? places : null);
             }
             catch { return false; }
             NewMind(kept);
+            NewJournals(journal);
             chronicle = story;
             readCount = mind.Log.Count;
             liveWorld = LocalAi.Collection;
@@ -189,6 +193,7 @@ namespace MindSim
             ClearWorld();
             PlaceMinds(new Community(r, DistantMinds));
             NewMind();
+            NewJournals();
             chronicle = new();
             mind.Awaken();
             community.Balls[0].Present = true;
@@ -206,6 +211,7 @@ namespace MindSim
             if (IntroDone && !paused) chronicle.Seconds += Math.Min(Raylib.GetFrameTime(), .1f);
             int written = LocalAi.Written;
             if (written > writtenSeen) chronicle.Count(Chronicle.Texts, written - writtenSeen);
+            KeepGift(Math.Max(0, written - writtenSeen));
             writtenSeen = written;
             if (WorldKept && IntroDone && Raylib.GetTime() - worldSavedAt > 120) SaveWorld(later: true);
         }
