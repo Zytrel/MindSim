@@ -6,7 +6,8 @@ import { LifeCourse, pickCourse, YOU } from './lifepaths.js';
 export const State = { Awake: 'Awake', Reporting: 'Reporting', Sleeping: 'Sleeping', Completed: 'Completed', Aborted: 'Aborted' };
 // What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo),
 // or a note of the system about it (sleep, waking, feedback, night mode, phase of life, end).
-export const Kind = { Good: 'Good', Bad: 'Bad', Signal: 'Signal', System: 'System' };
+// Falling asleep and waking are notes of the system too, with marks of their own: a moon and a sun.
+export const Kind = { Good: 'Good', Bad: 'Bad', Signal: 'Signal', System: 'System', Sleep: 'Sleep', Wake: 'Wake' };
 
 const rnd = Math.random;
 const randInt = (a, b) => a + Math.floor(rnd() * (b - a));   // a ≤ x < b
@@ -80,14 +81,14 @@ export class Reality {
 
     // "As soon as I sleep, the reality pauses." No subjective time passes.
     if (this.state === State.Sleeping) {
-      if (--this.sleepRest <= 0) { this.state = State.Awake; this.say(Kind.System, this.stories.signal('Wake',rnd)); }
+      if (--this.sleepRest <= 0) { this.state = State.Awake; this.say(Kind.Wake, this.stories.signal('Wake',rnd)); }
       return false;
     }
     // Before falling asleep: the feedback flows to the mind. Then the reality falls asleep.
     if (this.state === State.Reporting) {
       if (--this.feedbackRest <= 0) {
         this.state = State.Sleeping; this.sleepRest = randInt(2, 5); this.lastFeedback = null;
-        this.say(Kind.System, this.stories.signal('Sleep',rnd));
+        this.say(Kind.Sleep, this.stories.signal('Sleep',rnd));
       }
       return false;
     }

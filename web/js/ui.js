@@ -20,7 +20,9 @@ export function mindsetColor(m) {
   return n.map((v, i) => Math.round(v + (t[i] - v) * a));
 }
 export const pathColor = (kind) => ({ dark: [240, 120, 110], turn: [120, 220, 200], alien: [200, 150, 255] })[kind] ?? [255, 215, 140];
-export const entryColor = (k) => (k === Kind.Good ? [255, 225, 190] : k === Kind.Bad ? [255, 143, 143] : [112, 225, 222]);
+export const entryColor = (k) => (k === Kind.Good ? [255, 225, 190] : k === Kind.Bad ? [255, 143, 143] : k === Kind.Sleep ? [150, 165, 255] : k === Kind.Wake ? [250, 214, 130] : [112, 225, 222]);
+/** The class that gives a line of the log its mark: a ring for a note of the system, a moon for falling asleep, a sun for waking. */
+const markOf = (k) => ({ [Kind.System]: 'sys', [Kind.Sleep]: 'sleep', [Kind.Wake]: 'wake' })[k] ?? '';
 
 /** Alien realities: even their state can only be written in their own script. */
 export const say = (i, de, en) => (i.alien ? cryptic(de) : L(de, en));
@@ -72,7 +74,8 @@ const HELP = [
     [['Lichtpunkte zum Geist', 'Light towards the Mind'], ['Rückmeldung vor dem Schlaf', 'Feedback before sleep']],
     [['Aufsteigende „z“', 'Rising “z”'], ['Die Realität schläft', 'The reality sleeps']],
     [['Violette Zeichen', 'Violet glyphs'], ['Eine fremdartige Realität', 'An alien reality']],
-    [['Ring mit Punkt im Protokoll', 'Ring with a dot in the log'], ['Meldung des Systems: Schlaf, Rückmeldung, Lebensphase, Ende', 'Note of the system: sleep, feedback, phase of life, end']],
+    [['Ring mit Punkt im Protokoll', 'Ring with a dot in the log'], ['Meldung des Systems: Rückmeldung, Lebensphase, Ende', 'Note of the system: feedback, phase of life, end']],
+    [['Mond · Sonne im Protokoll', 'Moon · sun in the log'], ['Die Realität schläft ein · wacht auf', 'The reality falls asleep · wakes up']],
   ]],
 ];
 
@@ -348,7 +351,7 @@ export class UI {
     $('log').hidden = n === 0; box.textContent = '';
     for (let k = Math.max(0, n - 6); k < n; k++) {
       const e = v.mind.log[k];
-      const d = el('div', e.kind === Kind.System ? 'sys' : '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
+      const d = el('div', markOf(e.kind), `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
       d.style.setProperty('--event', css(entryColor(e.kind))); fresh(d, e); box.appendChild(d);
     }
   }
@@ -446,7 +449,7 @@ export class UI {
     const space = Math.max(3, Math.floor((this.side.clientHeight - r.hist.offsetTop - 8) / 21));
     r.hist.textContent = '';
     for (const e of i.history.slice(-space).reverse()) {
-      const d = el('div', e.kind === Kind.System ? 'sys' : ''); d.style.setProperty('--event', css(entryColor(e.kind)));
+      const d = el('div', markOf(e.kind)); d.style.setProperty('--event', css(entryColor(e.kind)));
       d.append(el('span', 'pnum', String(e.section)), document.createTextNode(str(e.text))); r.hist.appendChild(d);
     }
   }

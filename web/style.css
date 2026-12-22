@@ -180,13 +180,19 @@ body.ui-hidden #ui > #gift:not(.off) { opacity: 1; visibility: visible; }
    baseline lies halfway between the middle of the small letters and the middle of the capitals), in any font. */
 #log div::before, #side .pnum::after { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--event); vertical-align: calc(.6ex - 2.5px); }
 #log div::before { margin: 0 8px 0 -13px; }
-/* A note of the system (sleep, feedback, phase of life, end) carries a ring with a point in its middle instead. */
+/* A note of the system (feedback, phase of life, end) carries a ring with a point in its middle instead. */
 #log div.sys::before, #side .hist div.sys .pnum::after { width: 9px; height: 9px; box-sizing: border-box; border: 1.2px solid var(--event);
   background: radial-gradient(circle, var(--event) 0 1.2px, transparent 1.9px); vertical-align: calc(.6ex - 4.5px); }
 #log div.sys::before { margin: 0 6px 0 -15px; }
+/* Falling asleep carries a moon, waking a sun. */
+#log div:is(.sleep, .wake)::before, #side .hist div:is(.sleep, .wake) .pnum::after { width: 11px; height: 11px; border-radius: 0; vertical-align: calc(.6ex - 5.5px); }
+#log div.sleep::before, #side .hist div.sleep .pnum::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%2396a5ff' d='M6.165 1.403A4.6 4.6 0 1 0 10.376 7.418A3.68 3.68 0 0 1 6.165 1.403Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+#log div.wake::before, #side .hist div.wake .pnum::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='2.4' fill='%23fad682'/%3E%3Cpath stroke='%23fad682' stroke-width='1.1' stroke-linecap='round' d='M6 .9v1.4M6 9.7v1.4M.9 6h1.4M9.7 6h1.4M2.4 2.4l1 1M8.6 8.6l1 1M2.4 9.6l1-1M8.6 3.4l1-1'/%3E%3C/svg%3E") center / contain no-repeat; }
+#log div:is(.sleep, .wake)::before { margin: 0 5px 0 -16px; }
 #log div:last-child { color: var(--ivory); }
 #side .pnum::after { margin-left: 8px; }
 #side .hist div.sys .pnum::after { margin: 0 -2px 0 6px; }
+#side .hist div:is(.sleep, .wake) .pnum::after { margin: 0 -3px 0 5px; }
 #side { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding: 10px 14px; }
 #side[hidden] { display: none; }
 #side.empty { background: none; padding: 0; border: 0; box-shadow: none; pointer-events: none; }

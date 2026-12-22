@@ -98,14 +98,52 @@ partial class View
         for (int k = 0; k < 8; k++) Raylib.DrawTriangle(c, points[(k + 1) % 8], points[k], color);
     }
 
+    /// <summary>A filled triangle, whichever way round its corners are given.</summary>
+    static void Triangle(Vector2 a, Vector2 b, Vector2 c, Color color)
+    {
+        bool turned = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X) > 0;
+        if (turned) Raylib.DrawTriangle(a, c, b, color); else Raylib.DrawTriangle(a, b, c, color);
+    }
+
+    /// <summary>A crescent moon, open towards the upper right: the mark of a reality that falls asleep.</summary>
+    static void Moon(Vector2 c, float r, Color color)
+    {
+        // A disc with a smaller disc cut out of it. Both arcs run from horn to horn, a band of triangles joins them.
+        const float open = -35 * MathF.PI / 180, outerHalf = 52.95f * MathF.PI / 180, innerHalf = 93.74f * MathF.PI / 180;
+        const int steps = 18;
+        var hollow = c + new Vector2(MathF.Cos(open), MathF.Sin(open)) * r * .55f;
+        Vector2 Outer(float t) { float a = open + outerHalf + t * (2 * MathF.PI - 2 * outerHalf); return c + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r; }
+        Vector2 Inner(float t) { float a = open + innerHalf + t * (2 * MathF.PI - 2 * innerHalf); return hollow + new Vector2(MathF.Cos(a), MathF.Sin(a)) * r * .8f; }
+        for (int k = 0; k < steps; k++)
+        {
+            float t = k / (float)steps, next = (k + 1) / (float)steps;
+            Triangle(Outer(t), Inner(t), Outer(next), color);
+            Triangle(Inner(t), Inner(next), Outer(next), color);
+        }
+    }
+
+    /// <summary>A small sun, a disc with eight short rays around it: the mark of a reality that wakes up.</summary>
+    static void Sun(Vector2 c, float r, Color color)
+    {
+        Raylib.DrawCircleV(c, r * .48f, color);
+        for (int k = 0; k < 8; k++)
+        {
+            var way = new Vector2(MathF.Cos(k * MathF.PI / 4), MathF.Sin(k * MathF.PI / 4));
+            Raylib.DrawLineEx(c + way * r * .74f, c + way * r, MathF.Max(1, r * .22f), color);
+        }
+    }
+
     /// <summary>
     /// The mark in front of a line of the log: a dot for what happens in a reality, the sparkle if the local AI wrote
-    /// the line, and a ring with a point in its middle for a note of the system (sleep, feedback, phase of life, end).
+    /// the line, a moon where the reality falls asleep, a sun where it wakes, and a ring with a point in its middle
+    /// for every other note of the system (feedback, night mode, phase of life, end).
     /// </summary>
     void EntryMark(Entry e, Vector2 c, float r)
     {
         var color = Faded(EntryColor(e.Kind));
         if (e.Text.Generated && LocalAi.Mark) Sparkle(c, r * 1.9f, color);
+        else if (e.Kind == Kind.Sleep) Moon(c, r * 1.7f, color);
+        else if (e.Kind == Kind.Wake) Sun(c, r * 1.85f, color);
         else if (e.Kind == Kind.System)
         {
             Raylib.DrawRing(c, r * 1.2f, r * 1.6f, 0, 360, 28, color);

@@ -1793,7 +1793,13 @@ namespace MindSim
             return y + h;
         }
 
-        static Color EntryColor(Kind k) => k switch { Kind.Good => Gold, Kind.Bad => new Color(255, 143, 143, 255), _ => Aqua };
+        static Color EntryColor(Kind k) => k switch
+        {
+            Kind.Good => Gold, Kind.Bad => new Color(255, 143, 143, 255),
+            Kind.Sleep => new Color(150, 165, 255, 255),   // the blue of the night, as in the word "asleep"
+            Kind.Wake => new Color(250, 214, 130, 255),    // the yellow of the morning sun
+            _ => Aqua,
+        };
 
         /// <summary>The most recent event of a reality (not counting the sleep messages), for the overviews.</summary>
         static Entry? LastEvent(Reality i) => i.History.LastOrDefault(e => e.Kind is Kind.Good or Kind.Bad) ?? i.History.LastOrDefault();
@@ -2014,7 +2020,8 @@ namespace MindSim
                 (new("Lichtpunkte zum Geist", "Light towards the Mind"), new("Rückmeldung vor dem Schlaf", "Feedback before sleep")),
                 (new("Aufsteigende „z“", "Rising “z”"), new("Die Realität schläft", "The reality sleeps")),
                 (new("Violette Zeichen", "Violet glyphs"), new("Eine fremdartige Realität", "An alien reality")),
-                (new("Ring mit Punkt im Protokoll", "Ring with a dot in the log"), new("Meldung des Systems: Schlaf, Rückmeldung, Lebensphase, Ende", "Note of the system: sleep, feedback, phase of life, end")),
+                (new("Ring mit Punkt im Protokoll", "Ring with a dot in the log"), new("Meldung des Systems: Rückmeldung, Lebensphase, Ende", "Note of the system: feedback, phase of life, end")),
+                (new("Mond · Sonne im Protokoll", "Moon · sun in the log"), new("Die Realität schläft ein · wacht auf", "The reality falls asleep · wakes up")),
             }),
         };
 

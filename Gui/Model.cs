@@ -36,9 +36,10 @@ record Physics(
 
 /// <summary>
 /// What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo, its own
-/// word on falling asleep), or a note of the system about it (sleep, waking, feedback, night mode, phase of life, end).
+/// word on falling asleep), or a note of the system about it (feedback, night mode, phase of life, end). Falling asleep
+/// and waking are notes of the system too, with marks of their own: a moon and a sun.
 /// </summary>
-enum Kind { Good, Bad, Signal, System }
+enum Kind { Good, Bad, Signal, System, Sleep, Wake }
 
 // Keep only the identity and time of the sending life, never a reference
 // back to a reality that may already have left the archive.
@@ -300,7 +301,7 @@ partial class Reality
     {
         var own = Alien ? null : LocalAi.Signal(name, r);
         if (own != null && name == "Sleep") Report(Kind.Signal, own);
-        Report(Kind.System, stories.Signal(name, r));
+        Report(name == "Sleep" ? Kind.Sleep : Kind.Wake, stories.Signal(name, r));
         if (own != null && name == "Wake") Report(Kind.Signal, own);
     }
 
