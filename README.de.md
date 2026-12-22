@@ -27,7 +27,7 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung (einzige Ausnahme ist die [lokale KI](#lokale-ki-nur-windows) der Windows-Version):
 
-- **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha5**.
+- **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.1.0-Alpha1**.
 - **Web (Browser):** [`web/MindSim.html`](web/MindSim.html) ist eine einzelne Datei, die in jedem aktuellen Browser läuft, unter Windows, macOS, Linux, auf Tablets und Handys. Herunterladen und per Doppelklick öffnen, ohne Installation, Server oder Internet (siehe [Web-Version](#web-version)).
 
 ## Bedienung

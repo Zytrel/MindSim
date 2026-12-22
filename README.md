@@ -29,7 +29,7 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 
 MindSim runs on two platforms, with the same content and controls (the only exception is the [local AI](#local-ai-windows-only) of the Windows version):
 
-- **Windows:** the installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.0.0-Alpha5**.
+- **Windows:** the installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.1.0-Alpha1**.
 - **Web (browser):** [`web/MindSim.html`](web/MindSim.html) is a single file that runs in any current browser on Windows, macOS, Linux, tablets and phones. Download it and open it with a double-click, no installation, server or internet needed (see [Web version](#web-version)).
 
 ## Usage
