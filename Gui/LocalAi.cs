@@ -74,6 +74,11 @@ static partial class LocalAi
     public static (int On, int Of)? GpuLayers { get; private set; }
     /// <summary>Gentle: fewer threads and a rest after every batch. Otherwise half of the processor.</summary>
     public static bool Gentle { get; private set; } = true;
+    /// <summary>
+    /// The child switch: nothing crude and no violence in what the model writes, at any stage. Switched off, people
+    /// may swear and dark things may happen. Words that run down groups of people stay out either way.
+    /// </summary>
+    public static bool Child { get; private set; } = true;
     /// <summary>Lines of the model carry a small star in the log, so they can be told apart.</summary>
     public static bool Mark { get; private set; } = true;
 
@@ -150,7 +155,7 @@ static partial class LocalAi
                 bool Flag(string name, bool otherwise) => o.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : otherwise;
                 Enabled = Flag("enabled", false);
                 Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true); Paths = Flag("paths", true);
-                Gpu = Flag("gpu", false);
+                Gpu = Flag("gpu", false); Child = Flag("child", true);
                 if (o.TryGetProperty("collection", out var c) && c.TryGetInt32(out int number) && number > 0) Collection = number;
                 if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
                 if (o.TryGetProperty("model", out var m) && m.GetString() is { } id) Model = Math.Max(0, Array.FindIndex(Models, x => x.Id == id));
@@ -173,7 +178,7 @@ static partial class LocalAi
                 w.WriteStartObject();
                 w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
                 w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
-                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("paths", Paths); w.WriteBoolean("gpu", Gpu); w.WriteNumber("collection", Collection);
+                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("paths", Paths); w.WriteBoolean("gpu", Gpu); w.WriteBoolean("child", Child); w.WriteNumber("collection", Collection);
                 w.WriteEndObject();
             }
             File.WriteAllBytes(SettingsFile, stream.ToArray());
@@ -203,8 +208,10 @@ static partial class LocalAi
         Interrupt();
     }
 
-    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null, bool? paths = null)
+    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null, bool? paths = null, bool? child = null)
     {
+        bool sift = child == true && !Child;
+        Child = child ?? Child;
         bool restart = (gentle is { } g && g != Gentle) || (gpu is { } c && c != Gpu);
         // Ticking the graphics card is also the yes to fetching its engine (about 37 MB) if the local AI is on.
         if (gpu == true && !Gpu && Enabled) mayFetch = true;
@@ -213,7 +220,19 @@ static partial class LocalAi
         Events = events ?? Events; Echoes = echoes ?? Echoes; Gentle = gentle ?? Gentle; Mark = mark ?? Mark; Paths = paths ?? Paths;
         Share = Math.Clamp(share ?? Share, 0, 1);
         Save();
-        if (restart) Interrupt();
+        if (restart || sift) Interrupt();
+        if (sift) Sift();
+    }
+
+    /// <summary>
+    /// The child switch was switched on: what the collection holds passes the filters once more, and what is too
+    /// crude for it now is gone from it for good.
+    /// </summary>
+    static void Sift()
+    {
+        WriteLibrary();
+        lock (gate) { Empty(); ReadLibrary(); }
+        WriteLibrary();
     }
 
     // ---------------------------------------------------------------- Collections (like saved games)

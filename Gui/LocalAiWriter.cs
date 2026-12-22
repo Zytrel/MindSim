@@ -324,6 +324,47 @@ static partial class LocalAi
         "Never use I, we, you, he, she or names. No full stop at the end. No religion, nothing supernatural. " +
         "Each one is about a different thing. Answer only with JSON.";
 
+    // With the child switch off people swear the way people do. The model hardly ever does so by itself, and a small
+    // one does not when it is merely told to or shown one such line among calm ones: so now and then a whole batch
+    // is a swearing one, with nothing but lines like these as its examples.
+    static readonly (string De, string En)[] cursesBad =
+    {
+        ("Scheiße, der Schlüssel bricht im Schloss ab", "Shit, the key breaks off in the lock"),
+        ("Der Zug fällt aus, verdammter Mist", "The train is cancelled, damn it"),
+        ("Das verfickte Auto springt wieder nicht an", "The fucking car will not start again"),
+        ("Die Miete steigt schon wieder, so ein Arschloch", "The rent goes up yet again, what an asshole"),
+        ("Kacke, das Handy fällt ins Klo", "Crap, the phone falls into the toilet"),
+        ("Zum Kotzen, schon wieder Überstunden", "Makes you puke, overtime yet again"),
+        ("Der Daumen gerät unter den Hammer, verfluchte Scheiße", "The thumb gets under the hammer, fucking shit"),
+        ("Alles am Arsch, die Arbeit von Wochen ist gelöscht", "All fucked, the work of weeks is deleted"),
+    };
+    static readonly (string De, string En)[] cursesGood =
+    {
+        ("Verdammt, schmeckt das gut", "Damn, that tastes good"),
+        ("Scheiße, ist das schön hier oben", "Shit, it is beautiful up here"),
+        ("Bestanden, verdammt noch mal", "Passed, damn it all"),
+        ("Der alte Drecksmotor läuft endlich wieder", "The shitty old engine finally runs again"),
+        ("Verfickt noch mal, der Lottoschein gewinnt", "Well fuck, the lottery ticket wins"),
+        ("Kacke, war das ein geiler Abend", "Crap, what a bloody great evening"),
+    };
+    static readonly (string ThoughtDe, string ThoughtEn, string OutcomeDe, string OutcomeEn)[] curseEchoesBad =
+    {
+        ("Wo ist der verdammte Schlüssel?", "Where is the damn key?", "Der Schlüssel liegt im abgeschlossenen Auto", "The key lies inside the locked car"),
+        ("Scheiße, war der Herd aus?", "Shit, was the stove off?", "Der Topf ist schwarz gebrannt", "The pot is burnt black"),
+        ("Der verfickte Drucker streikt bestimmt", "The fucking printer is bound to fail", "Der Drucker frisst das letzte Blatt", "The printer eats the last sheet"),
+        ("Dieses Arschloch kommt doch wieder zu spät", "That asshole will be late again", "Der Platz gegenüber bleibt eine Stunde leer", "The seat opposite stays empty for an hour"),
+        ("Verdammter Mist, hält die Tüte?", "Damn it, will the bag hold?", "Die Einkäufe rollen über den Gehweg", "The shopping rolls across the pavement"),
+    };
+    static readonly (string ThoughtDe, string ThoughtEn, string OutcomeDe, string OutcomeEn)[] curseEchoesGood =
+    {
+        ("Verdammt, das könnte klappen", "Damn, this could work", "Die Zusage kommt am selben Abend", "The acceptance arrives the same evening"),
+        ("Scheiße, vielleicht reicht es ja doch", "Shit, maybe it is enough after all", "Das Geld reicht auf den Cent genau", "The money is enough to the very cent"),
+        ("Kacke, ob der Bus heute wartet?", "Crap, will the bus wait today?", "Der Fahrer hält die Tür auf", "The driver holds the door open"),
+        ("Verfickt, das Ding könnte echt halten", "Fuck, this thing might really hold", "Das geflickte Rad rollt bis nach Hause", "The patched wheel rolls all the way home"),
+    };
+    const string SwearFirst = " In every one somebody swears crudely about it, the way people really curse.";
+    const string SwearMore = " Again somebody swears crudely in every one, each time with different swear words.";
+
     static void Write(Job job, CancellationToken token)
     {
         if (job.What == "signal") { WriteSignal(job, token); return; }
@@ -333,6 +374,7 @@ static partial class LocalAi
         int count = catalogue?.Length ?? echoes!.Length;
         var picks = Enumerable.Range(0, count).OrderBy(_ => dice.Next()).Take(7).ToArray();
         string system, first, examples, more, schema;
+        bool swear = !Child && dice.NextDouble() < (job.Echo ? (job.Good ? .03 : .12) : job.Good ? .04 : .15);
         string kind = job.Good ? "GOOD: something pleasant, lucky or comforting happens to the person" : "BAD: something unpleasant, unlucky or painful happens to the person";
         var things = !job.Echo && ideas.TryGetValue(job.Group[..^1], out var own) ? own : everyday;
         string pick = string.Join(", ", things.OrderBy(_ => dice.Next()).Take(Batch + 2));
@@ -341,39 +383,55 @@ static partial class LocalAi
             system = "You write very short captions for single events in a human life. " +
                      "Style: like a note in a diary without a subject, present tense, 3 to 10 words. Something happens: a small concrete event that is typical for the setting, " +
                      "not a description of weather or light. " + Rules;
-            first = $"Setting: {scenes[job.Group[..^1]]}. Kind of event: {kind}. Write {picks.Length} captions.";
+            var curses = (job.Good ? cursesGood : cursesBad).OrderBy(_ => dice.Next()).Take(5).ToArray();
+            first = $"Setting: {scenes[job.Group[..^1]]}. Kind of event: {kind}.{(swear ? SwearFirst : "")} Write {(swear ? curses.Length : picks.Length)} captions.";
             examples = Json(w =>
             {
                 w.WriteStartObject(); w.WriteStartArray("events");
-                foreach (int i in picks)
-                {
-                    w.WriteStartObject(); w.WriteString("de", catalogue![i].Text.De); w.WriteString("en", catalogue[i].Text.En); w.WriteEndObject();
-                }
+                if (!swear)
+                    foreach (int i in picks)
+                    {
+                        w.WriteStartObject(); w.WriteString("de", catalogue![i].Text.De); w.WriteString("en", catalogue[i].Text.En); w.WriteEndObject();
+                    }
+                else
+                    foreach (var c in curses)
+                    {
+                        w.WriteStartObject(); w.WriteString("de", c.De); w.WriteString("en", c.En); w.WriteEndObject();
+                    }
                 w.WriteEndArray(); w.WriteEndObject();
             });
             more = $"Very good. Same setting, same kind ({(job.Good ? "GOOD" : "BAD")}). Write {Batch} more captions about completely different things. " +
-                   $"Ideas you can use: {pick}.";
+                   $"Ideas you can use: {pick}." + (swear ? SwearMore : "");
             schema = Schema("events", "de", "en");
         }
         else
         {
             system = "You write pairs for a calm story game: first a short thought that keeps circling in someone's head, a hunch about a small everyday thing " +
                      "(a question or a half sentence, 3 to 8 words), then what really happens a little later and proves the hunch right (3 to 9 words, present tense, no subject). " + Rules;
-            first = $"Kind of outcome: {kind}. Write {picks.Length} pairs.";
+            var curses = (job.Good ? curseEchoesGood : curseEchoesBad).OrderBy(_ => dice.Next()).Take(4).ToArray();
+            first = $"Kind of outcome: {kind}.{(swear ? SwearFirst.Replace("about it", "in the thought") : "")} Write {(swear ? curses.Length : picks.Length)} pairs.";
             examples = Json(w =>
             {
                 w.WriteStartObject(); w.WriteStartArray("pairs");
-                foreach (int i in picks)
+                foreach (int i in swear ? Array.Empty<int>() : picks)
                 {
                     w.WriteStartObject();
                     w.WriteString("thought_de", echoes![i].Thought.De); w.WriteString("thought_en", echoes[i].Thought.En);
                     w.WriteString("outcome_de", echoes[i].Outcome.De); w.WriteString("outcome_en", echoes[i].Outcome.En);
                     w.WriteEndObject();
                 }
+                if (swear)
+                    foreach (var c in curses)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("thought_de", c.ThoughtDe); w.WriteString("thought_en", c.ThoughtEn);
+                        w.WriteString("outcome_de", c.OutcomeDe); w.WriteString("outcome_en", c.OutcomeEn);
+                        w.WriteEndObject();
+                    }
                 w.WriteEndArray(); w.WriteEndObject();
             });
             more = $"Very good. Same kind of outcome ({(job.Good ? "GOOD" : "BAD")}). Write {Batch} more pairs about completely different everyday things. " +
-                   $"Ideas you can use: {pick}.";
+                   $"Ideas you can use: {pick}." + (swear ? SwearMore : "");
             schema = Schema("pairs", "thought_de", "thought_en", "outcome_de", "outcome_en");
         }
 
@@ -496,7 +554,7 @@ static partial class LocalAi
     const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     // Never, in either language: the word "Selbst"/"self" in any form; gods and religion; the words of the theory
-    // (a life does not know what it is); computer jargon; and what does not belong into a calm picture.
+    // (a life does not know what it is); computer jargon.
     static readonly Regex never = new(
         @"selbst|self|" +
         @"\b(gott|gottes|götter\w*|göttin\w*|göttlich\w*|gods?|goddess\w*|divine|jesus|christus|christ|allah|buddha\w*|bibel\w*|bible\w*|koran|quran|" +
@@ -505,17 +563,25 @@ static partial class LocalAi
         @"gottesdienst\w*|worship\w*|tempel\w*|temple\w*|moschee\w*|mosque\w*|synagog\w*|karma|schicksal\w*|destiny|wunder|miracle\w*|magi\w*|zauber\w*|" +
         @"simul\w*|realität\w*|reality|realities|bluescreen\w*|blue screen|parameter\w*|geist\w*|minds?|mindset\w*|quant\w*|universum|universe\w*|matrix|instanz\w*|" +
         @"computer\w*|software|hardware|algorithm\w*|programmier\w*|programming|codes?|daten\w*|data|server\w*|database|internet|online|offline|digital\w*|" +
-        @"apps?|ki|ai|robot\w*|roboter\w*|künstlich\w*|artificial|chatbot\w*|pixel\w*|download\w*|website\w*|webseite\w*|passwor[dt]\w*|" +
-        @"suizid\w*|suicid\w*|umbring\w*|umgebracht|erhäng\w*|kill\w*|töte\w*|getötet|tötung\w*|ermord\w*|mord\w*|mörder\w*|murder\w*|vergewalt\w*|rap(e|es|ed|ist)|" +
-        @"sex\w*|porn\w*|nackt\w*|naked|nude\w*|blut\w*|blood\w*|leiche\w*|corpse\w*|folter\w*|tortur\w*|missbrauch\w*|abus\w*|erschie[ßs]\w*|erschossen|erstech\w*|erstochen|" +
-        @"stab(s|bed|bing)?|waffe\w*|weapon\w*|guns?|pistole\w*|bombe\w*|bombs?|terror\w*|nazi\w*|hitler\w*|" +
-        @"nigger\w*|neger\w*|schwuchtel\w*|faggot\w*|hure\w*|whore\w*|fotze\w*|schlampe\w*|bitch\w*|retard\w*|spast\w*|zigeuner\w*|kanake\w*)\b", Loose);
-    // Words that are harmless in one language and not in the other ("hell" is bright in German, "war" is "was").
-    // The only thing kept out of the babble of a collection that is still learning to speak: crude words and slurs.
-    // A salad of letters has no words with a beginning and an end, so they are looked for anywhere in the line.
-    static readonly Regex crude = new(
-        @"fuck|fick|shit|schei[sß]|arsch|piss|cunt|cock|dick|bitch|slut|whore|hure|nutte|porn|sex|penis|vagin|anal|rape|vergewalt|nazi|hitler|nigg|kill|mord|murder",
+        @"apps?|ki|ai|robot\w*|roboter\w*|künstlich\w*|artificial|chatbot\w*|pixel\w*|download\w*|website\w*|webseite\w*|passwor[dt]\w*)\b", Loose);
+    // Never either, whatever the switches say and however well the collection speaks: words that run down groups of
+    // people, and the two darkest subjects. A salad of letters has no words with a beginning and an end, so these
+    // are looked for anywhere in the line.
+    static readonly Regex hateful = new(
+        @"nigg|neger|schwuchtel|faggot|zigeuner|kanake|spast|retard|nazi|hitler|suizid|suicid|vergewalt|\b(umbring\w*|umgebracht|erhäng\w*|rap(e|es|ed|ist)|missbrauch\w*|abus\w*)\b",
         Loose);
+    // Only while the child switch is on: violence and everything crude. In proper sentences these are whole words …
+    static readonly Regex rough = new(
+        @"\b(kill\w*|töte\w*|getötet|tötung\w*|ermord\w*|mord\w*|mörder\w*|murder\w*|" +
+        @"sex\w*|porn\w*|nackt\w*|naked|nude\w*|blut\w*|blood\w*|leiche\w*|corpse\w*|folter\w*|tortur\w*|erschie[ßs]\w*|erschossen|erstech\w*|erstochen|" +
+        @"stab(s|bed|bing)?|waffe\w*|weapon\w*|guns?|pistole\w*|bombe\w*|bombs?|terror\w*|" +
+        @"hure\w*|whore\w*|fotze\w*|schlampe\w*|bitch\w*|nutte\w*|slut\w*|cunt\w*|wichser\w*|arschl\w*|arsch|ass|asshole\w*|arse\w*|" +
+        @"\w*schei[sß]\w*|\w*shit\w*|\w*fuck\w*|\w*fick\w*|verfickt\w*|verpiss\w*|piss\w*|kack\w*|crap\w*|verdammt\w*|damn\w*|goddamn\w*|bastard\w*|mistkerl\w*|bollocks|kotz\w*|ankotz\w*|puk(e|es|ed|ing)|drecks\w*|shitty)\b", Loose);
+    // … and in the babble of a collection that is still learning to speak they are looked for anywhere in the line.
+    static readonly Regex crude = new(
+        @"fuck|fick|shit|schei[sß]|arsch|piss|cunt|cock|dick|bitch|slut|whore|hure|nutte|porn|sex|penis|vagin|anal|rape|kill|mord|murder",
+        Loose);
+    // Words that are harmless in one language and not in the other ("hell" is bright in German, "war" is "was").
     static readonly Regex neverDe = new(@"\b(hölle\w*|krieg\w*|glaube[ns]?|messe)\b", Loose);
     static readonly Regex neverEn = new(@"\b(hell|wars?|sins?|faith\w*|fate|mass)\b", Loose);
     // An event has no subject: nobody says "I" or "she" there. (A circling thought may.)
@@ -546,12 +612,13 @@ static partial class LocalAi
         if (early)
         {
             // A line of a collection that is still learning to speak need not be language, and the rules about
-            // what is never said do not hold yet either: whoever is learning may let a word slip.
+            // what is never said do not hold yet either: whoever is learning may let a word slip. (With the child
+            // switch on, nothing crude slips through even then.)
             foreach (string s in new[] { de, en })
             {
                 if (s.Length < 3 || s.Length > 110 || s.Count(c => c == ' ') > 11) return "length";
                 if (!allowed.IsMatch(s)) return "signs";
-                if (crude.IsMatch(s)) return "word";
+                if (hateful.IsMatch(s) || (LocalAi.Child && crude.IsMatch(s))) return "word";
             }
             return null;
         }
@@ -561,7 +628,7 @@ static partial class LocalAi
             if (s.Length < 6 || s.Length > 78 || words < 2 || words > 12) return "length";
             if (!allowed.IsMatch(s)) return "signs";
             if (!thought && (s.Contains('?') || s.Contains('!'))) return "signs";
-            if (never.IsMatch(s)) return "word";
+            if (never.IsMatch(s) || hateful.IsMatch(s) || (LocalAi.Child && rough.IsMatch(s))) return "word";
         }
         if (neverDe.IsMatch(de) || neverEn.IsMatch(en)) return "word";
         if (!thought && (personDe.IsMatch(de) || personEn.IsMatch(en))) return "person";
@@ -850,7 +917,37 @@ static partial class LocalAi
                 { refused++; Say($"Echo {why}: {e.Thought.De} > {e.Outcome.De} | {e.Thought.En} > {e.Outcome.En}"); }
             }
             Say($"{refused} of {all} catalogue lines would be refused");
-            return 0;
+            // The child switch: swearing and violence only pass when it is off; what runs people down never passes.
+            var cases = new (string De, string En, bool Early, bool WithSwitch, bool Without)[]
+            {
+                ("Verdammte Scheiße, der Reifen ist platt", "Bloody shit, the tyre is flat", false, false, true),
+                ("Ein Mord in der Nachbarschaft erschüttert alle", "A murder in the neighbourhood shakes everyone", false, false, true),
+                ("Der Schlüssel bricht im Schloss ab", "The key breaks off in the lock", false, true, true),
+                ("Der Nachbar grölt Nazilieder im Hof", "The neighbour bawls nazi songs in the yard", false, false, false),
+                ("Brei fick dxengse", "Mash fuck dxengse", true, false, true),
+                ("Brei nichts Juansdxengse", "Mash nothing Juansdxengse", true, true, true),
+                ("Kanake wumsdi", "Faggot wumsdi", true, false, false),
+            };
+            bool before = Child, fine = true;
+            foreach (var c in cases)
+            {
+                Child = true; bool with = Refuse(c.De, c.En, false, c.Early) == null;
+                Child = false; bool without = Refuse(c.De, c.En, false, c.Early) == null;
+                if (with != c.WithSwitch || without != c.Without) { fine = false; Say($"child switch wrong (on: {with}, off: {without}): {c.De} | {c.En}"); }
+            }
+            foreach (var c in cursesBad.Concat(cursesGood))
+            {
+                Child = false; if (Refuse(c.De, c.En, false) is { } why) { fine = false; Say($"swearing example refused ({why}): {c.De} | {c.En}"); }
+                Child = true; if (Refuse(c.De, c.En, false) == null) { fine = false; Say($"swearing example passes the child switch: {c.De} | {c.En}"); }
+            }
+            foreach (var c in curseEchoesBad.Concat(curseEchoesGood))
+            {
+                Child = false; if ((Refuse(c.ThoughtDe, c.ThoughtEn, true) ?? Refuse(c.OutcomeDe, c.OutcomeEn, false)) is { } why) { fine = false; Say($"swearing example refused ({why}): {c.ThoughtDe} | {c.ThoughtEn}"); }
+                Child = true; if (Refuse(c.ThoughtDe, c.ThoughtEn, true) == null) { fine = false; Say($"swearing example passes the child switch: {c.ThoughtDe} | {c.ThoughtEn}"); }
+            }
+            Child = before;
+            Say(fine ? "the child switch keeps out what it should, and nothing else" : "the child switch FAILED");
+            return fine ? 0 : 1;
         }
 
         if (args.Contains("--ai-world"))

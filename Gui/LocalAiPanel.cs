@@ -115,7 +115,7 @@ partial class View
         float h = 16 + 32 + intro.Count * 18 + 14           // title and introduction
                   + 44 + error.Count * 18                   // state and the main button
                   + 34 + LocalAi.Models.Length * 28 + 22    // model
-                  + 34 + 5 * 28                             // what it writes
+                  + 34 + 6 * 28                             // what it writes
                   + 34 + Math.Max(1, lines.Length) * 20 + 26 // lately written
                   + 34 + 36 + 22                            // collection
                   + 14 + 30 + 18;                           // buttons
@@ -241,6 +241,11 @@ partial class View
         string mark = L("Ihre Texte im Protokoll mit einem Stern kennzeichnen", "Mark its texts in the log with a star");
         if (Check(x, y, mark, LocalAi.Mark)) LocalAi.Set(mark: !LocalAi.Mark);
         Sparkle(new Vector2(x + 26 + TextWidth(mark, 15) + 16, y + 10), 5.3f, Faded(Gold));
+        y += 28;
+        // The child switch. Off: people swear now and then, and dark things may happen.
+        string child = L("Kinderschalter: nichts Derbes, keine Gewalt", "Child switch: nothing crude, no violence");
+        if (Check(x, y, child, LocalAi.Child)) LocalAi.Set(child: !LocalAi.Child);
+        if (!LocalAi.Child) Text(L("aus: es wird auch mal derb geflucht", "off: now and then somebody swears"), x + 26 + TextWidth(child, 15) + 14, y + 1, 14, Gray);
         y += 28;
 
         // ---- Lately written
