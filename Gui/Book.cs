@@ -78,6 +78,12 @@ sealed class Book
     /// <summary>Counts up with every change, so whoever keeps the book knows when to write it down.</summary>
     public int Changes { get; private set; }
 
+    // What another version of MindSim wrote into this book and this one does not know: stars of a newer catalogue
+    // (each with the number of known discoveries that stood before it) and whole parts beside the discoveries.
+    // They are kept as they are and written back at their place, so going back to an older version loses nothing.
+    readonly List<(int Before, bool Seen, string Raw)> later = new();
+    readonly List<(string Name, string Raw)> beside = new();
+
     public bool Has(string id) => byId.ContainsKey(id);
     public Discovery? Of(string id) => byId.GetValueOrDefault(id);
 
@@ -120,10 +126,12 @@ sealed class Book
     {
         w.WriteStartObject();
         w.WriteNumber("version", Version);
-        w.WriteNumber("seen", Seen);
+        w.WriteNumber("seen", Seen + later.Count(l => l.Before < Seen || (l.Before == Seen && l.Seen)));
         w.WriteStartArray("found");
-        foreach (var d in found)
+        for (int j = 0; j < found.Count; j++)
         {
+            var d = found[j];
+            foreach (var l in later) if (l.Before == j) w.WriteRawValue(l.Raw);
             w.WriteStartObject();
             w.WriteString("id", d.Id);
             w.WriteString("at", d.At.ToString("s", CultureInfo.InvariantCulture));
@@ -133,9 +141,17 @@ sealed class Book
             if (d.Line != null) Saved.Text(w, "line", d.Line);
             w.WriteEndObject();
         }
+        foreach (var l in later) if (l.Before >= found.Count) w.WriteRawValue(l.Raw);
         w.WriteEndArray();
+        WriteMore(w);
+        foreach (var (name, raw) in beside) { w.WritePropertyName(name); w.WriteRawValue(raw); }
         w.WriteEndObject();
     }
+
+    /// <summary>The parts of the book beside the discoveries (none yet).</summary>
+    void WriteMore(Utf8JsonWriter w) { }
+    /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
+    bool ReadMore(string name, JsonElement value) => false;
 
     public byte[] Bytes()
     {
@@ -145,26 +161,33 @@ sealed class Book
     }
 
     /// <summary>
-    /// Reads a book. Whatever a newer or older version wrote beside the discoveries is left alone, an entry that
-    /// cannot be read is skipped, and a star the catalogue no longer knows is forgotten: a book always opens.
+    /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
+    /// know (other stars, other parts) is kept as it is and written back: a book always opens, and nothing gets lost.
     /// </summary>
     public static Book Read(JsonElement e)
     {
         var book = new Book();
         if (e.ValueKind != JsonValueKind.Object) return book;
+        int seenFull = e.TryGetProperty("seen", out var seen) && seen.TryGetInt32(out int n) ? Math.Max(n, 0) : 0, at0 = -1, seenKnown = 0;
         if (e.TryGetProperty("found", out var list) && list.ValueKind == JsonValueKind.Array)
             foreach (var entry in list.EnumerateArray())
                 try
                 {
+                    at0++;
                     string id = entry.GetProperty("id").GetString() ?? "";
-                    if (book.byId.ContainsKey(id) || !Stars.ContainsKey(id)) continue;
+                    if (id.Length == 0 || book.byId.ContainsKey(id)) continue;
+                    if (!Stars.ContainsKey(id)) { if (book.later.Count < 2000) book.later.Add((book.found.Count, at0 < seenFull, entry.GetRawText())); continue; }
+                    if (at0 < seenFull) seenKnown++;
                     if (!DateTime.TryParse(entry.GetProperty("at").GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)) at = DateTime.Now;
                     Txt? Text(string name) => entry.TryGetProperty(name, out var t) && t.ValueKind == JsonValueKind.Array && t.GetArrayLength() >= 2 ? Saved.Text(t) : null;
                     var d = new Discovery(id, at, entry.TryGetProperty("cycle", out var c) && c.TryGetInt32(out int cycle) ? cycle : 0, Text("who"), Text("path"), Text("line"));
                     book.found.Add(d); book.byId[id] = d;
                 }
                 catch { /* this one entry is lost, the others stay */ }
-        if (e.TryGetProperty("seen", out var seen) && seen.TryGetInt32(out int n)) book.Seen = Math.Clamp(n, 0, book.found.Count);
+        book.Seen = Math.Clamp(seenKnown, 0, book.found.Count);
+        foreach (var part in e.EnumerateObject())
+            if (part.Name is not ("version" or "seen" or "found") && !book.ReadMore(part.Name, part.Value) && book.beside.Count < 64)
+                book.beside.Add((part.Name, part.Value.GetRawText()));
         return book;
     }
 
@@ -238,6 +261,22 @@ sealed class Book
             Expect(Open(file).Found.Count == 0, "a broken file: an empty book");
         }
         finally { try { File.Delete(file); } catch { } }
+
+        // A book that a newer version wrote: its stars and parts are unknown here, and they stay in it.
+        using (var newer = JsonDocument.Parse("""{"version":7,"seen":3,"found":[{"id":"life.first","at":"2026-12-01T10:00:00","cycle":3},{"id":"star.of.tomorrow","at":"2026-12-02T10:00:00","cycle":4,"more":[1,2]},{"id":"echo.first","at":"2026-12-03T10:00:00","cycle":5},{"id":"another.one","at":"2026-12-04T10:00:00"}],"wishes":{"sea":1},"gallery":[1,2,3]}"""))
+        {
+            var kept = Read(newer.RootElement);
+            Expect(kept.Found.Count == 2 && kept.Seen == 2, "a book of a newer version: the known stars are read, and what was looked at stays looked at");
+            kept.Discover("life.own", 9);
+            using var back = JsonDocument.Parse(kept.Bytes());
+            var ids = back.RootElement.GetProperty("found").EnumerateArray().Select(x => x.GetProperty("id").GetString()).ToArray();
+            Expect(string.Join(" ", ids) == "life.first star.of.tomorrow echo.first life.own another.one" || string.Join(" ", ids) == "life.first star.of.tomorrow echo.first another.one life.own",
+                $"its unknown stars are written back at their place ({string.Join(" ", ids)})");
+            Expect(back.RootElement.GetProperty("found")[1].GetProperty("more").GetArrayLength() == 2 && back.RootElement.GetProperty("wishes").GetProperty("sea").GetInt32() == 1
+                && back.RootElement.GetProperty("gallery").GetArrayLength() == 3 && back.RootElement.GetProperty("seen").GetInt32() == 3, "and so are its unknown parts, untouched");
+            var again = Read(back.RootElement);
+            Expect(again.Found.Count == 3 && again.Seen == 2 && again.Unseen == 1, "read once more it is the same book");
+        }
 
         foreach (var d in book.Found.Take(400))
             Console.WriteLine($"      {d.Id,-16} {Stars[d.Id].Title.En,-44} {d.Who?.En} · {d.Path?.En} · {d.Cycle} · {d.Line?.En}");

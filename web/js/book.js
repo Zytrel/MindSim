@@ -44,6 +44,11 @@ export class Book {
     this.byId = new Map();
     this.seen = 0;            // so many of them you have looked at already: the ones after that are new to you
     this.changes = 0;         // counts up with every change, so whoever keeps the book knows when to write it down
+    // What another version of MindSim wrote into this book and this one does not know: stars of a newer catalogue
+    // (each with the number of known discoveries that stood before it) and whole parts beside the discoveries.
+    // They are kept as they are and written back at their place, so going back to an older version loses nothing.
+    this.later = [];          // { before, seen, raw }
+    this.beside = {};
   }
   get unseen() { return this.found.length - this.seen; }
   has(id) { return this.byId.has(id); }
@@ -83,24 +88,41 @@ export class Book {
   }
 
   toJSON() {
-    return { version: 1, seen: this.seen, found: this.found.map((d) => ({ id: d.id, at: stamp(d.at), cycle: d.cycle, who: saved(d.who), path: saved(d.path), line: saved(d.line) })) };
+    const found = [];
+    this.found.forEach((d, j) => {
+      for (const l of this.later) if (l.before === j) found.push(l.raw);
+      found.push({ id: d.id, at: stamp(d.at), cycle: d.cycle, who: saved(d.who), path: saved(d.path), line: saved(d.line) });
+    });
+    for (const l of this.later) if (l.before >= this.found.length) found.push(l.raw);
+    const seen = this.seen + this.later.filter((l) => l.before < this.seen || (l.before === this.seen && l.seen)).length;
+    return { version: 1, seen, found, ...this.more(), ...this.beside };
   }
+  /** The parts of the book beside the discoveries (none yet). */
+  more() { return {}; }
+  /** Reads such a part. False: this version does not know it, so it is kept as it is. */
+  readMore(name, value) { return false; }
 
   /**
-   * Reads a book. Whatever another version wrote beside the discoveries is left alone, an entry that cannot be read
-   * is skipped, and a star the catalogue no longer knows is forgotten: a book always opens.
+   * Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
+   * know (other stars, other parts) is kept as it is and written back: a book always opens, and nothing gets lost.
    */
   static read(data) {
     const book = new Book();
-    if (!data || typeof data !== 'object' || !Array.isArray(data.found)) return book;
-    for (const entry of data.found) {
-      if (!entry || typeof entry.id !== 'string' || book.byId.has(entry.id) || !STARS.has(entry.id)) continue;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return book;
+    const seenFull = Number.isInteger(data.seen) ? Math.max(data.seen, 0) : 0;
+    let seenKnown = 0;
+    (Array.isArray(data.found) ? data.found : []).forEach((entry, at0) => {
+      if (!entry || typeof entry.id !== 'string' || !entry.id || book.byId.has(entry.id)) return;
+      if (!STARS.has(entry.id)) { if (book.later.length < 2000) book.later.push({ before: book.found.length, seen: at0 < seenFull, raw: entry }); return; }
+      if (at0 < seenFull) seenKnown++;
       let at = new Date(entry.at);
       if (Number.isNaN(at.getTime())) at = new Date();
       const d = { id: entry.id, at, cycle: Number.isInteger(entry.cycle) ? entry.cycle : 0, who: text(entry.who), path: text(entry.path), line: text(entry.line) };
       book.found.push(d); book.byId.set(d.id, d);
-    }
-    if (Number.isInteger(data.seen)) book.seen = Math.min(Math.max(data.seen, 0), book.found.length);
+    });
+    book.seen = Math.min(seenKnown, book.found.length);
+    for (const [name, value] of Object.entries(data))
+      if (!['version', 'seen', 'found'].includes(name) && !book.readMore(name, value) && Object.keys(book.beside).length < 64) book.beside[name] = value;
     return book;
   }
 
