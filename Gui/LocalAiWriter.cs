@@ -183,23 +183,23 @@ static partial class LocalAi
     /// <summary>
     /// How well the collection speaks (0 to 1). A new collection has to learn it: its very first lines are a salad
     /// of letters, then comes babble, then words that begin like a sentence and lose their way, then simple
-    /// sentences, and with as many lines as the catalogue has it is fluent. Nothing is acted: it is the model's own
+    /// sentences, and with a little more than half as many lines as the catalogue has it is fluent. Nothing is acted: it is the model's own
     /// voice, which is at first left almost to chance (a very high "temperature") and then more and more to its
     /// knowledge. What it babbled stays in the collection.
     /// </summary>
-    public static double Speech() => Math.Min(1, Fullness());
+    public static double Speech() => Math.Min(1, Fullness() / Fluent);
 
-    /// <summary>From here on the lines are language and have to pass all the filters.</summary>
-    const double Speaks = .6;
+    /// <summary>With so much of the catalogue's size the collection is fluent; "Speaks": from here on the lines are language and have to pass all the filters.</summary>
+    const double Fluent = .6, Speaks = .5;
 
     /// <summary>How the model is left to speak at this point: how much chance, and how many words of what length (0: as it likes).</summary>
     static (double Temperature, int MinWords, int MaxWords, int Letters) Voice(double speech)
     {
         static double Between(double from, double to, double x, double a, double b) => from + (to - from) * Math.Clamp((x - a) / (b - a), 0, 1);
         if (speech < .05) return (8, 1, 1, 14);
-        if (speech < .15) return (Between(8, 4, speech, .05, .15), 1, 3, 12);
-        if (speech < .30) return (Between(4, 2.6, speech, .15, .30), 2, 5, 12);
-        if (speech < Speaks) return (Between(2.6, 1.8, speech, .30, Speaks), 3, 6, 12);
+        if (speech < .12) return (Between(8, 4, speech, .05, .12), 1, 3, 12);
+        if (speech < .22) return (Between(4, 2.7, speech, .12, .22), 2, 5, 12);
+        if (speech < Speaks) return (Between(2.7, 1.9, speech, .22, Speaks), 3, 6, 12);
         return (Between(1.5, .6, speech, Speaks, 1), 0, 0, 0);
     }
 
@@ -207,7 +207,7 @@ static partial class LocalAi
     public static Txt SpeechStage()
     {
         double speech = Speech();
-        return speech < .05 ? new("erste Laute", "first sounds") : speech < .30 ? new("Gebrabbel", "babble")
+        return speech < .05 ? new("erste Laute", "first sounds") : speech < .22 ? new("Gebrabbel", "babble")
              : speech < Speaks ? new("erste Worte", "first words") : speech < 1 ? new("einfache Sätze", "simple sentences") : new("fließend", "fluent");
     }
 
