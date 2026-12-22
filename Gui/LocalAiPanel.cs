@@ -213,8 +213,9 @@ partial class View
         // ---- What it writes
         Text(Caps(L("Was sie schreibt", "What it writes")), x, y + 6, 13, Gold);
         y += 34;
-        if (Check(x, y, L("Ereignisse im Leben", "Events of a life"), LocalAi.Events)) LocalAi.Set(events: !LocalAi.Events);
-        if (Check(x + inner / 2, y, L("Vorahnungen der Quantenechos", "Premonitions of the quantum echoes"), LocalAi.Echoes)) LocalAi.Set(echoes: !LocalAi.Echoes);
+        if (Check(x, y, L("Ereignisse", "Events"), LocalAi.Events)) LocalAi.Set(events: !LocalAi.Events);
+        if (Check(x + inner * .27f, y, L("Vorahnungen", "Premonitions"), LocalAi.Echoes)) LocalAi.Set(echoes: !LocalAi.Echoes);
+        if (Check(x + inner * .56f, y, L("Lebenswege und Schlaf", "Life paths and sleep"), LocalAi.Paths)) LocalAi.Set(paths: !LocalAi.Paths);
         y += 28;
         string shareLabel = L("Anteil ihrer Texte", "Share of its texts");
         Text(shareLabel, x, y, 15, Ivory);

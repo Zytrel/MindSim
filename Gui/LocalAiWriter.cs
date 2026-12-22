@@ -9,15 +9,69 @@ namespace MindSim;
 static partial class LocalAi
 {
     /// <summary>Lines of one kind: those nobody has seen yet, and those shown before (also in earlier sessions).</summary>
-    sealed class Pool<T>
+    sealed class Pool<T> where T : class
     {
         public readonly Queue<T> Fresh = new();
         public readonly List<T> Old = new();
+        /// <summary>When each line was last shown, in seconds of the collection's own time (see Age).</summary>
+        public readonly Dictionary<T, double> Shown = new(ReferenceEqualityComparer.Instance);
         public int Asked;        // how often the lives wanted such a line since the last batch
         public long Wanted;      // when a life last waited for such a line (share of 100 %)
+        public long Since;       // since when lives have been waiting for such a line without a break
         public int Barren;       // batches in a row of which nothing could be kept
         public long RestUntil;
+
+        /// <summary>A new line, shown for the first time.</summary>
+        public T Take(double now)
+        {
+            var line = Fresh.Dequeue();
+            Old.Add(line);
+            Shown[line] = now;
+            Wanted = Since = 0;   // whoever still waits for such a line says so again at once
+            return line;
+        }
+
+        /// <summary>
+        /// A kept line that may come up again: one that was not shown for a long while ("memory" seconds), the one
+        /// shown longest ago first. Nothing is to repeat within what one can still remember. Null if there is none.
+        /// </summary>
+        public T? Again(double now, double memory, Func<T, bool>? known = null)
+        {
+            T? best = null;
+            double oldest = double.MaxValue;
+            foreach (var line in Old)
+            {
+                double shown = Shown.TryGetValue(line, out double at) ? at : double.MinValue;
+                if (shown >= oldest || now - shown < memory || (known != null && known(line))) continue;
+                oldest = shown; best = line;
+            }
+            if (best != null) { Shown[best] = now; Wanted = Since = 0; }
+            return best;
+        }
+
+        public void Clear()
+        {
+            Fresh.Clear(); Old.Clear(); Shown.Clear();
+            Asked = Barren = 0; RestUntil = Wanted = Since = 0;
+        }
+
+        /// <summary>A life stands still for a line of this pool.</summary>
+        public void Want(long now)
+        {
+            if (Since == 0 || now - Wanted > 20_000) Since = now;
+            Wanted = now;
+        }
     }
+
+    /// <summary>
+    /// So long a line that was shown stays away, in seconds of the collection's own time: half an hour. The larger
+    /// the collection, the more lines are ready again at any moment, and the faster time can run without a repeat.
+    /// </summary>
+    const double Memory = 30 * 60;
+    static double ageBefore;
+    static long ageSince = Environment.TickCount64;
+    /// <summary>The collection's own time: the seconds the app has been running with it, over all sessions.</summary>
+    static double Age() => ageBefore + (Environment.TickCount64 - ageSince) / 1000.0;
 
     // The settings a life can be in, as the model is told them. Alien realities are missing on purpose:
     // our language has no words for what happens there, so no model can write it either.
@@ -83,8 +137,9 @@ static partial class LocalAi
     /// "Share" decides how often the model gets its turn. Lines from earlier come up no more often than a line
     /// of the catalogue would.
     /// At a share of 100 % everything comes from the model: if it has no line yet, "Wait" is true and the life
-    /// stands still until it has one ("again" is that life asking once more). The more lines are collected, the more
-    /// often one of them is taken instead, so time runs faster and faster, up to the pace of the catalogue.
+    /// stands still until it has one ("again" is that life asking once more). A collected line only comes up again
+    /// when it was not shown for a long while (see Memory), so events do not repeat; the more lines are collected,
+    /// the more of them are ready, and time runs faster and faster, up to the pace of the catalogue.
     /// </summary>
     public static (Stories.Scene? Line, bool Wait) Event(string group, int catalogue, Random random, HashSet<Stories.Scene> seen, bool again = false)
     {
@@ -94,22 +149,17 @@ static partial class LocalAi
         lock (gate)
         {
             long now = Environment.TickCount64;
+            double age = Age();
             if (!again) pool.Asked++;
             if (pool.Fresh.Count > 0)
             {
                 if (!again && random.NextDouble() >= share) return (null, false);
-                var line = pool.Fresh.Dequeue();
-                pool.Old.Add(line);
-                return (line, false);
+                return (pool.Take(age), false);
             }
-            if (!again && pool.Old.Count > 0 && random.NextDouble() < share * Math.Min(1, pool.Old.Count / (double)Math.Max(1, catalogue)))
-            {
-                var old = pool.Old[random.Next(pool.Old.Count)];
-                if (!seen.Contains(old)) return (old, false);
-            }
+            if ((sole || random.NextDouble() < share) && pool.Again(age, Memory, seen.Contains) is { } old) return (old, false);
             // The model owes this line. Only if it cannot write right now, a collected line or the catalogue steps in.
-            if (sole && pool.RestUntil <= now) { pool.Wanted = now; return (null, true); }
-            if (again && pool.Old.Count > 0) return (pool.Old[random.Next(pool.Old.Count)], false);
+            if (sole && pool.RestUntil <= now) { pool.Want(now); return (null, true); }
+            if (again && pool.Again(age, 0, seen.Contains) is { } any) return (any, false);
             return (null, false);
         }
     }
@@ -118,24 +168,33 @@ static partial class LocalAi
     static bool Awaited()
     {
         long now = Environment.TickCount64;
-        lock (gate) return SoleEvents && pools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now);
+        lock (gate) return (SoleEvents && pools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now))
+                        || (SolePaths && pathPools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now));
     }
 
-    /// <summary>How large the collection is compared with the catalogue (0 to 1): at 100 % this is about how often
-    /// a life finds its next text without waiting.</summary>
+    /// <summary>How large the collection of events is compared with the catalogue (1 = as many lines; it can grow far beyond).</summary>
     public static double Fullness()
+    {
+        lock (gate) return pools.Values.Sum(p => p.Old.Count + p.Fresh.Count) / (double)Math.Max(1, pools.Keys.Sum(g => Stories.Catalogue[g].Length));
+    }
+
+    /// <summary>
+    /// How far the collection has grown towards the size at which time can run at the pace of the catalogue without
+    /// showing a line twice within half an hour (0 to 1): about six times the catalogue, for every kind of event.
+    /// </summary>
+    public static double Maturity()
     {
         lock (gate)
         {
             double sum = 0;
             foreach (var (group, pool) in pools)
-                sum += Math.Min(1, (pool.Old.Count + pool.Fresh.Count) / (double)Math.Max(1, Stories.Catalogue[group].Length));
+                sum += Math.Min(1, (pool.Old.Count + pool.Fresh.Count) / (6.0 * Math.Max(1, Stories.Catalogue[group].Length)));
             return pools.Count > 0 ? sum / pools.Count : 0;
         }
     }
 
     /// <summary>
-    /// How fast new realities come into being (0.1 to 1). At a share of 100 % a young collection has little to
+    /// How fast new realities come into being (0.04 to 1). At a share of 100 % a young collection has little to
     /// give, so its world grows slowly; with every text that is kept, realities follow each other more quickly,
     /// up to the usual rhythm. Below 100 % nothing waits for the model, and nothing changes here.
     /// </summary>
@@ -145,7 +204,7 @@ static partial class LocalAi
         {
             if (!Sole) return 1;
             long now = Environment.TickCount64;
-            if (now - growthRead > 500 || now < growthRead) { growth = .1 + .9 * Fullness(); growthRead = now; }
+            if (now - growthRead > 500 || now < growthRead) { growth = .04 + .96 * Maturity(); growthRead = now; }
             return growth;
         }
     }
@@ -166,22 +225,18 @@ static partial class LocalAi
         lock (gate)
         {
             var pool = echoPools[random.Next(2)];
+            double age = Age();
             pool.Asked++;
-            if (pool.Fresh.Count > 0)
-            {
-                if (random.NextDouble() >= share) return null;
-                var line = pool.Fresh.Dequeue();
-                pool.Old.Add(line);
-                return line;
-            }
-            if (pool.Old.Count == 0 || random.NextDouble() >= share * Math.Min(1, pool.Old.Count / (Stories.Echoes.Length / 2.0))) return null;
-            return pool.Old[random.Next(pool.Old.Count)];
+            if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(age) : null;
+            // A premonition that was told before only comes again after a long while.
+            return random.NextDouble() < share ? pool.Again(age, Memory) : null;
         }
     }
 
     // ---------------------------------------------------------------- Asking the model
 
-    sealed record Job(string Group, bool Echo, bool Good);
+    /// <summary>"What": an event, an echo, a signal (falling asleep, waking up) or a life path.</summary>
+    sealed record Job(string Group, bool Echo, bool Good, string What = "event");
 
     /// <summary>The kind of line that is needed most: asked for often, few in stock. Null if everything is well stocked.</summary>
     static Job? NextJob()
@@ -191,16 +246,22 @@ static partial class LocalAi
         {
             Job? best = null;
             double most = 0;
-            void Look<T>(Pool<T> pool, string group, bool echo)
+            void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int target = Target) where T : class
             {
-                if (pool.Fresh.Count >= Target || pool.RestUntil > now) return;
+                if (pool.Fresh.Count >= target || pool.RestUntil > now) return;
                 double need = (pool.Asked + 1.0) / (pool.Fresh.Count + 1) * (.8 + .4 * dice.NextDouble());
-                // A life is standing still for this one (it asks again every few seconds): first of all.
-                if (pool.Wanted > 0 && now - pool.Wanted < 20_000) need += 1000;
-                if (need > most) { most = need; best = new(group, echo, group.EndsWith('+')); }
+                // A life is standing still for this one (it asks again every few seconds): first of all, and the
+                // one that has been waiting longest before the others, so that no reality falls behind.
+                if (pool.Wanted > 0 && now - pool.Wanted < 20_000) need = 1000 + (now - pool.Since) / 1000.0;
+                if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
             }
             if (Events) foreach (var (group, pool) in pools) Look(pool, group, false);
             if (Echoes) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
+            if (Paths)
+            {
+                foreach (var (name, pool) in signalPools) Look(pool, name, false, "signal");
+                foreach (var (kind, pool) in pathPools) Look(pool, kind.ToString(), false, "path", PathTarget);
+            }
             return best;
         }
     }
@@ -212,6 +273,8 @@ static partial class LocalAi
 
     static void Write(Job job, CancellationToken token)
     {
+        if (job.What == "signal") { WriteSignal(job, token); return; }
+        if (job.What == "path") { WritePath(job, token); return; }
         var catalogue = job.Echo ? null : Stories.Catalogue[job.Group];
         var echoes = job.Echo ? Stories.Echoes.Where(e => e.Good == job.Good).ToArray() : null;
         int count = catalogue?.Length ?? echoes!.Length;
@@ -261,33 +324,7 @@ static partial class LocalAi
             schema = Schema("pairs", "thought_de", "thought_en", "outcome_de", "outcome_en");
         }
 
-        string body = Json(w =>
-        {
-            w.WriteStartObject();
-            w.WriteStartArray("messages");
-            foreach (var (role, text) in new[] { ("system", system), ("user", first), ("assistant", examples), ("user", more) })
-            {
-                w.WriteStartObject(); w.WriteString("role", role); w.WriteString("content", text); w.WriteEndObject();
-            }
-            w.WriteEndArray();
-            // Rather calm than wild: at a higher temperature a small model starts to make mistakes in German.
-            w.WriteNumber("temperature", .6); w.WriteNumber("top_p", .95);
-            w.WriteNumber("max_tokens", Batch * (job.Echo ? 110 : 60) + 40);
-            w.WriteNumber("seed", dice.Next());
-            // The engine only lets the model write what fits this form.
-            w.WriteStartObject("response_format"); w.WriteString("type", "json_schema");
-            w.WriteStartObject("json_schema"); w.WriteString("name", "lines"); w.WriteBoolean("strict", true);
-            w.WritePropertyName("schema"); w.WriteRawValue(schema);
-            w.WriteEndObject(); w.WriteEndObject();
-            // No thinking aloud before the answer (models that cannot do that ignore it).
-            w.WriteStartObject("chat_template_kwargs"); w.WriteBoolean("enable_thinking", false); w.WriteEndObject();
-            w.WriteEndObject();
-        });
-
-        using var answer = JsonDocument.Parse(Ask(body, token));
-        if (answer.RootElement.TryGetProperty("timings", out var timings) && timings.TryGetProperty("predicted_per_second", out var speed) && speed.TryGetDouble(out double perSecond))
-            Pace = (float)(perSecond * .6);   // a word is a little more than one and a half tokens
-        string content = answer.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
+        string content = Converse(system, first, examples, more, schema, Batch * (job.Echo ? 110 : 60) + 40, token);
         int kept = 0;
         try
         {
@@ -310,14 +347,49 @@ static partial class LocalAi
             else Rested(pools[job.Group], kept);
         }
         if (kept > 0) WriteLibrary();
+    }
 
-        // A kind of which nothing can be kept three times in a row is left alone for a while.
-        static void Rested<T>(Pool<T> pool, int kept)
+    /// <summary>A kind of which nothing can be kept three times in a row is left alone for a while (inside the gate).</summary>
+    static void Rested<T>(Pool<T> pool, int kept) where T : class
+    {
+        pool.Asked = 0;
+        pool.Barren = kept > 0 ? 0 : pool.Barren + 1;
+        if (pool.Barren >= 3) { pool.Barren = 0; pool.RestUntil = Environment.TickCount64 + 600_000; }
+    }
+
+    /// <summary>
+    /// Asks the model: what it is to do, a first request with the examples as its own earlier answer, then the
+    /// request for more. The engine only lets it write what fits the form ("schema"). Returns its answer.
+    /// </summary>
+    static string Converse(string system, string first, string examples, string more, string schema, int maxTokens, CancellationToken token)
+    {
+        string body = Json(w =>
         {
-            pool.Asked = 0;
-            pool.Barren = kept > 0 ? 0 : pool.Barren + 1;
-            if (pool.Barren >= 3) { pool.Barren = 0; pool.RestUntil = Environment.TickCount64 + 600_000; }
-        }
+            w.WriteStartObject();
+            w.WriteStartArray("messages");
+            foreach (var (role, text) in new[] { ("system", system), ("user", first), ("assistant", examples), ("user", more) })
+            {
+                w.WriteStartObject(); w.WriteString("role", role); w.WriteString("content", text); w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            // Rather calm than wild: at a higher temperature a small model starts to make mistakes in German.
+            w.WriteNumber("temperature", .6); w.WriteNumber("top_p", .95);
+            w.WriteNumber("max_tokens", maxTokens);
+            w.WriteNumber("seed", dice.Next());
+            // The engine only lets the model write what fits this form.
+            w.WriteStartObject("response_format"); w.WriteString("type", "json_schema");
+            w.WriteStartObject("json_schema"); w.WriteString("name", "lines"); w.WriteBoolean("strict", true);
+            w.WritePropertyName("schema"); w.WriteRawValue(schema);
+            w.WriteEndObject(); w.WriteEndObject();
+            // No thinking aloud before the answer (models that cannot do that ignore it).
+            w.WriteStartObject("chat_template_kwargs"); w.WriteBoolean("enable_thinking", false); w.WriteEndObject();
+            w.WriteEndObject();
+        });
+
+        using var answer = JsonDocument.Parse(Ask(body, token));
+        if (answer.RootElement.TryGetProperty("timings", out var timings) && timings.TryGetProperty("predicted_per_second", out var speed) && speed.TryGetDouble(out double perSecond))
+            Pace = (float)(perSecond * .6);   // a word is a little more than one and a half tokens
+        return answer.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
     }
 
     static string Json(Action<Utf8JsonWriter> write)
@@ -413,8 +485,12 @@ static partial class LocalAi
     /// <summary>Nothing is collected any more: for another collection, or after the open one was deleted (inside the gate).</summary>
     static void Empty()
     {
-        foreach (var p in pools.Values) { p.Fresh.Clear(); p.Old.Clear(); p.Asked = p.Barren = 0; p.RestUntil = p.Wanted = 0; }
-        foreach (var p in echoPools) { p.Fresh.Clear(); p.Old.Clear(); p.Asked = p.Barren = 0; p.RestUntil = p.Wanted = 0; }
+        foreach (var p in pools.Values) p.Clear();
+        foreach (var p in echoPools) p.Clear();
+        foreach (var p in signalPools.Values) p.Clear();
+        foreach (var p in pathPools.Values) p.Clear();
+        ageBefore = 0; ageSince = Environment.TickCount64;
+        pathNames.Clear();
         recent.Clear();
         known.Clear(); wordsOf.Clear(); knownRead = false;
     }
@@ -472,7 +548,7 @@ static partial class LocalAi
     }
 
     /// <summary>Checks a line and, if it may appear, puts it into its pool. "fresh": just written (otherwise read from the file).</summary>
-    static bool Accept(string group, string de, string en, bool fresh)
+    static bool Accept(string group, string de, string en, bool fresh, double shown = -1)
     {
         lock (gate)
         {
@@ -483,12 +559,13 @@ static partial class LocalAi
             Remember(group, de, en);
             var line = new Stories.Scene(new Txt(de, en) { Generated = true }, null);
             if (fresh) { pool.Fresh.Enqueue(line); Noted(line.Text); } else pool.Old.Add(line);
-            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) pool.Old.RemoveAt(0);
+            if (shown >= 0) pool.Shown[line] = shown;
+            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) { pool.Shown.Remove(pool.Old[0]); pool.Old.RemoveAt(0); }
             return true;
         }
     }
 
-    static bool AcceptEcho(bool good, string thoughtDe, string thoughtEn, string outcomeDe, string outcomeEn, bool fresh)
+    static bool AcceptEcho(bool good, string thoughtDe, string thoughtEn, string outcomeDe, string outcomeEn, bool fresh, double shown = -1)
     {
         lock (gate)
         {
@@ -502,7 +579,8 @@ static partial class LocalAi
             var pool = echoPools[good ? 1 : 0];
             var line = new Premonition(new Txt(thoughtDe, thoughtEn) { Generated = true }, new Txt(outcomeDe, outcomeEn) { Generated = true }, good);
             if (fresh) { pool.Fresh.Enqueue(line); Noted(Txt.Both(en => en ? $"“{thoughtEn}” → {outcomeEn}" : $"„{thoughtDe}“ → {outcomeDe}")); } else pool.Old.Add(line);
-            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) pool.Old.RemoveAt(0);
+            if (shown >= 0) pool.Shown[line] = shown;
+            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) { pool.Shown.Remove(pool.Old[0]); pool.Old.RemoveAt(0); }
             return true;
         }
     }
@@ -527,6 +605,16 @@ static partial class LocalAi
                 foreach (var pair in pool.Old) pool.Fresh.Enqueue(pair);
                 pool.Old.Clear();
             }
+            foreach (var pool in signalPools.Values)
+            {
+                foreach (var line in pool.Old) pool.Fresh.Enqueue(line);
+                pool.Old.Clear();
+            }
+            foreach (var pool in pathPools.Values)
+            {
+                foreach (var course in pool.Old) pool.Fresh.Enqueue(course);
+                pool.Old.Clear();
+            }
         }
         Enabled = true;
         State = Step.Idle;
@@ -547,18 +635,35 @@ static partial class LocalAi
         {
             if (!File.Exists(LibraryFile)) return;
             using var json = JsonDocument.Parse(File.ReadAllText(LibraryFile));
+            lock (gate)
+            {
+                ageBefore = json.RootElement.TryGetProperty("age", out var age) && age.TryGetDouble(out double seconds) ? Math.Max(0, seconds) : 0;
+                ageSince = Environment.TickCount64;
+            }
             // Every line passes the filters again: they may have become stricter since it was written.
+            // After the texts of a row comes the moment it was last shown (missing: never, or kept by an earlier version).
             if (json.RootElement.TryGetProperty("events", out var events))
                 foreach (var group in events.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
-                        if (row.GetArrayLength() == 2) Accept(group.Name, Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), false);
+                        if (row.GetArrayLength() >= 2) Accept(group.Name, Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), false, ShownIn(row, 2));
             if (json.RootElement.TryGetProperty("echoes", out var echoes))
                 foreach (var group in echoes.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
-                        if (row.GetArrayLength() == 4)
-                            AcceptEcho(group.Name == "+", Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), Clean(row[2].GetString() ?? ""), Clean(row[3].GetString() ?? ""), false);
+                        if (row.GetArrayLength() >= 4)
+                            AcceptEcho(group.Name == "+", Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), Clean(row[2].GetString() ?? ""), Clean(row[3].GetString() ?? ""), false, ShownIn(row, 4));
+            ReadPaths(json.RootElement);
         }
         catch { /* a broken file only means starting without the earlier lines */ }
+    }
+
+    /// <summary>When a kept row was last shown: the number after its texts, or -1 if there is none.</summary>
+    static double ShownIn(JsonElement row, int at) =>
+        row.GetArrayLength() > at && row[at].ValueKind == JsonValueKind.Number ? row[at].GetDouble() : -1;
+
+    /// <summary>Writes the moment a line was last shown behind its texts (nothing for a line never shown).</summary>
+    static void ShownOut<T>(Utf8JsonWriter w, Pool<T> pool, T line) where T : class
+    {
+        if (pool.Shown.TryGetValue(line, out double at)) w.WriteNumberValue(Math.Round(at));
     }
 
     static void WriteLibrary()
@@ -571,6 +676,7 @@ static partial class LocalAi
                 text = Json(w =>
                 {
                     w.WriteStartObject();
+                    w.WriteNumber("age", Math.Round(Age()));
                     w.WriteStartObject("events");
                     foreach (var (group, pool) in pools)
                     {
@@ -578,7 +684,7 @@ static partial class LocalAi
                         w.WriteStartArray(group);
                         foreach (var line in pool.Old.Concat(pool.Fresh))
                         {
-                            w.WriteStartArray(); w.WriteStringValue(line.Text.De); w.WriteStringValue(line.Text.En); w.WriteEndArray();
+                            w.WriteStartArray(); w.WriteStringValue(line.Text.De); w.WriteStringValue(line.Text.En); ShownOut(w, pool, line); w.WriteEndArray();
                         }
                         w.WriteEndArray();
                     }
@@ -591,11 +697,13 @@ static partial class LocalAi
                         {
                             w.WriteStartArray();
                             w.WriteStringValue(p.Thought.De); w.WriteStringValue(p.Thought.En); w.WriteStringValue(p.Outcome.De); w.WriteStringValue(p.Outcome.En);
+                            ShownOut(w, echoPools[good], p);
                             w.WriteEndArray();
                         }
                         w.WriteEndArray();
                     }
                     w.WriteEndObject();
+                    WritePaths(w);
                     w.WriteEndObject();
                 });
             }
@@ -707,6 +815,52 @@ static partial class LocalAi
             return before == back && empty == 0 && again == 1 && Collection == first && Stock().Kept == before && Collections().Length == count ? 0 : 1;
         }
 
+        if (args.Contains("--ai-memory"))
+        {
+            // Nothing repeats within what one can still remember: a kept line stays away for "Memory" seconds of the
+            // collection's own time, the one shown longest ago returns first, and the moments survive the file.
+            // It happens in a collection of its own, which is deleted again: the open one is not touched.
+            FindCollections();
+            ReadLibrary();
+            int open = Collection;
+            NewCollection();
+            string group = Stories.Catalogue.Keys.First(g => !g.StartsWith("Alien"));
+            var pool = pools[group];
+            string[] words = { "Der Zug hält an einem leeren Bahnsteig", "Ein Brief liegt unter der Tür", "Die Lampe im Flur flackert kurz" };
+            string[] wordsEn = { "The train stops at an empty platform", "A letter lies under the door", "The lamp in the hall flickers briefly" };
+            int accepted = 0;
+            for (int k = 0; k < 3; k++) if (Accept(group, words[k], wordsEn[k], true)) accepted++;
+            var seen = new HashSet<Stories.Scene>();
+            var random = new Random(1);
+            Share = 1;
+            var shownLines = new List<string>();
+            string Ask(bool again = false) { var (scene, wait) = Event(group, 30, random, seen, again); return scene?.Text.De ?? (wait ? "wait" : "catalogue"); }
+            bool sole = Enabled; Enabled = true; State = Step.Idle;
+            // Asked every five minutes: three new lines, then nothing is left that was not just shown.
+            for (int k = 0; k < 4; k++) { shownLines.Add(Ask()); lock (gate) ageBefore += 300; }
+            Say($"{accepted} lines kept · asked every five minutes: {string.Join(" / ", shownLines)}");
+            bool once = shownLines.Take(3).Distinct().Count() == 3 && shownLines[3] == "wait";
+            lock (gate) ageBefore += 540;
+            string early = Ask();
+            lock (gate) ageBefore += 120;
+            string late = Ask(), next = Ask();
+            Say($"a minute before the first half hour is over: {early} · a minute after it: {late} / {next}");
+            bool memory = early == "wait" && late == shownLines[0] && next == "wait";
+            WriteLibrary();
+            Empty();
+            ReadLibrary();
+            string back = Ask();
+            lock (gate) ageBefore += Memory;
+            string order = string.Join(" / ", Enumerable.Range(0, 3).Select(_ => Ask()));
+            Say($"written and read again: {back} · half an hour later: {order}");
+            bool stays = back == "wait" && order == $"{shownLines[1]} / {shownLines[2]} / {shownLines[0]}";
+            Enabled = sole; State = Step.Off;
+            Forget();
+            if (Collection != open) Open(open);
+            Say(once && memory && stays ? "no line came twice within half an hour" : "NOT as expected");
+            return once && memory && stays ? 0 : 1;
+        }
+
         int at = Array.IndexOf(args, "--ai-test");
         int seconds = at + 1 < args.Length && int.TryParse(args[at + 1], out int s) ? s : 180;
         FindCollections();
@@ -715,6 +869,7 @@ static partial class LocalAi
         Enabled = true;                       // only for this run, nothing is saved
         mayFetch = args.Contains("fetch");
         if (args.Contains("gpu")) Gpu = true;   // with the graphics card (its engine is fetched like the other one)
+        if (args.Contains("paths")) Events = Echoes = false;   // only life paths and the lines for falling asleep and waking up
         Say($"Local AI self test · {Chosen.Name} · engine {EngineTag} · {Threads} threads · folder {Home}");
         Awake();
         var clock = Stopwatch.StartNew();
@@ -725,6 +880,8 @@ static partial class LocalAi
         int logged = 0;
         double lastLook = 0, lastCount = 0;
         Entry? lastEntry = null;
+        var told = new Dictionary<string, int>();                         // every line of the lives, how often it came
+        var perLife = new Dictionary<string, (int Lines, int Cycle)>();   // lines and cycles of every reality
         if (args.Contains("live")) { Share = 1; mind = new Mind(7); mind.Awaken(); }
         while (clock.Elapsed.TotalSeconds < seconds)
         {
@@ -739,12 +896,18 @@ static partial class LocalAi
                 for (logged = from; logged < mind.Log.Count; logged++)
                 {
                     var e = lastEntry = mind.Log[logged];
+                    if (e.Kind is Kind.Good or Kind.Bad)
+                    {
+                        string life = e.Source.Name.En + (e.Source.Alien ? " (alien)" : "");
+                        perLife[life] = (perLife.GetValueOrDefault(life).Lines + 1, e.Section);
+                        if (!e.Source.Alien) told[e.Text.De] = told.GetValueOrDefault(e.Text.De) + 1;
+                    }
                     if (e.Kind is Kind.Good or Kind.Bad) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: {(e.Source.Alien ? "(alien)" : e.Text.De)}");
                 }
                 if (now - lastCount >= 30)
                 {
                     lastCount = now;
-                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
+                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, flow {mind.Flow:0.00}, growth {Growth:0.000}, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
                 }
             }
             var state = State;
@@ -762,6 +925,11 @@ static partial class LocalAi
             Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  model removed: {(!File.Exists(ModelPath(Models[index])) ? "yes" : "NO")}, state {State}, still on the drive {Size(Disk().Used)}");
         }
         Close();
+        if (mind != null)
+        {
+            Say($"lines of the lives: {told.Values.Sum()}, of them a repeat: {told.Values.Sum(n => n - 1)}{(told.Any(t => t.Value > 1) ? " (" + string.Join("; ", told.Where(t => t.Value > 1).Take(8).Select(t => $"{t.Value}× {t.Key}")) + ")" : "")}");
+            foreach (var (life, (lines, cycle)) in perLife.OrderBy(p => p.Key)) Say($"  {life,-22} {lines,4} lines, last in cycle {cycle}");
+        }
         var (fresh, kept) = Stock();
         Say($"written {Written}, dropped {Dropped}, in stock {fresh}, kept {kept}, pace {Pace:0.0} words/s");
         if (args.Contains("gpu")) Say(Gpu ? $"graphics card: {(GpuLayers is { } l ? $"{l.On} of {l.Of} layers" : "no word from the engine about layers")}" : $"graphics card given up: {GpuTrouble?.En}");
@@ -772,6 +940,15 @@ static partial class LocalAi
                 foreach (var line in pool.Fresh) Say($"  {group,-11} {line.Text.De}  |  {line.Text.En}");
             for (int good = 0; good < 2; good++)
                 foreach (var p in echoPools[good].Fresh) Say($"  Echo{(good == 1 ? '+' : '-')}       „{p.Thought.De}“ → {p.Outcome.De}  |  “{p.Thought.En}” → {p.Outcome.En}");
+            foreach (var (name, pool) in signalPools)
+                foreach (var line in pool.Fresh.Concat(pool.Old)) Say($"  {name,-11} {line.De}  |  {line.En}");
+            foreach (var (kind, pool) in pathPools)
+                foreach (var p in pool.Fresh.Concat(pool.Old))
+                {
+                    var e = p.Endings[0];
+                    Say($"  {kind,-5} path  {p.Name.De}: {string.Join(" · ", p.Stages.Select(s => s.De))} · [{e.Place.De}] {e.Stage.De}  |  {p.Name.En}: {string.Join(" · ", p.Stages.Select(s => s.En))} · [{e.Place.En}] {e.Stage.En}");
+                    Say($"              lives {p.Settings[0]}, {p.Settings[1]}, {e.Setting} · mood {string.Join(" ", p.Mood.Select(m => m.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)))}");
+                }
             foreach (string d in drops) Say("  dropped, " + d);
         }
         try { Directory.CreateDirectory(Home); File.WriteAllText(Path.Combine(Home, "selftest.txt"), report.ToString(), Encoding.UTF8); } catch { }

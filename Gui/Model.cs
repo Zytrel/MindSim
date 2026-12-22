@@ -120,9 +120,8 @@ partial class Reality
     }
 
     /// <summary>A new reality with random physics and a random life path. The mindset starts at the path's basic mood.</summary>
-    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, Stories stories, double practice = 0)
+    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, Stories stories, LifeCourse course)
     {
-        var course = LifeCourse.Pick(r, stories, practice);
         double mindset = Math.Round(Math.Clamp(course.Mood[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
         return new(name, Physics.Randomized(r), course, mindset, false, report, stories, r.Next(course.Endings.Length));
     }
@@ -139,7 +138,7 @@ partial class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, stories.Signal("Wake",r)); }
+            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, Signal("Wake",r)); }
             return false;
         }
 
@@ -151,7 +150,7 @@ partial class Reality
                 State = State.Sleeping;
                 sleepRest = r.Next(2, 5);
                 LastFeedback = null;
-                Report(Kind.Signal, stories.Signal("Sleep",r));
+                Report(Kind.Signal, Signal("Sleep",r));
             }
             return false;
         }
@@ -219,6 +218,9 @@ partial class Reality
         }
         return true;
     }
+
+    /// <summary>The line for falling asleep or waking up. Windows only: the local AI may have written one (see LocalAiPaths.cs).</summary>
+    Txt Signal(string name, Random r) => (Alien ? null : LocalAi.Signal(name, r)) ?? stories.Signal(name, r);
 
     /// <summary>Something happens. False: its text is not written yet (local AI at 100 %), it has to be asked for again.</summary>
     bool Happening(Random r)
@@ -355,10 +357,21 @@ partial class Mind
     /// <summary>Average practice of the minds (0 to 1): the more, the fewer dark life paths.</summary>
     public double Practice;
 
-    public void StartRandom()
+    // Windows only, local AI at a share of 100 %: the kind of life path the next reality is waiting for.
+    PathKind? owedKind;
+    /// <summary>A new reality is due, but the local AI has not written its life path yet.</summary>
+    public bool AwaitingPath => owedKind != null;
+
+    /// <summary>A new reality begins. False: it has to wait for its life path (only if it may: "mayWait").</summary>
+    public bool StartRandom(bool mayWait = false)
     {
+        var kind = owedKind ?? LifeCourse.DrawKind(r, Practice);
+        var course = LifeCourse.Pick(kind, r, stories, mayWait);
+        owedKind = course == null ? kind : null;
+        if (course == null) return false;
         int n = ++number;
-        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, Practice));
+        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, course));
+        return true;
     }
 
     int nextVoice, nextLifeId;
@@ -379,17 +392,31 @@ partial class Mind
     /// the mind only hands out computation steps, each reality at its own fluctuating rhythm.
     /// "rate" only determines how fast we watch as observers.
     /// </summary>
+    double flowDone, flowOffered;
+    /// <summary>The share of steps in which a life really moved on, lately (1: nobody has to wait).</summary>
+    public double Flow => flowOffered > .5 ? Math.Clamp(flowDone / flowOffered, 0, 1) : 1;
+
     public void Compute(double rate)
     {
+        // Windows only, local AI at a share of 100 %: how freely time flows right now, measured on the lives that
+        // may have to wait for a text. Alien realities need no text; they keep the pace of the others, so they
+        // neither run ahead nor fill the log alone.
+        bool sole = LocalAi.Sole;
+        flowDone *= .9995; flowOffered *= .9995;   // looks back over about half a minute
+        if (!sole) flowDone = flowOffered = 0;
+        double flow = Flow;
         foreach (var i in Active.ToList())
         {
-            account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4);
+            account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.Alien ? flow : 1);
             while (account[i] >= 1 && i.State is not (State.Completed or State.Aborted))
             {
                 account[i] -= 1;
                 var before = i.State;
+                bool counts = sole && !i.Alien && before == State.Awake;
                 // Only an awake reality is computed further and can send out quantum echoes.
-                if (i.Step(r))
+                bool moved = i.Step(r);
+                if (counts) { flowOffered++; if (moved) flowDone++; }
+                if (moved)
                 {
                     Computed?.Invoke(i);
                     if (i.State == State.Awake && r.NextDouble() < 0.04) SendEcho(i);
@@ -436,16 +463,14 @@ partial class Mind
     {
         if (!Awake) return;
         // Windows only, local AI at a share of 100 %: the world grows with its collection. A new reality takes the
-        // longer to come, the less is written yet and the more lives are standing still for their next text.
-        if (LocalAi.Sole)
-        {
-            int awake = Active.Count(a => a.State == State.Awake && !a.Alien), waiting = Active.Count(a => a.Waiting);
-            seconds *= LocalAi.Growth * (awake > 0 ? 1 - Math.Min(1, waiting / (double)awake) : 1);
-        }
+        // longer to come, the less is written yet and the more the lives have to wait for their texts: where
+        // they wait most of the time, hardly any new one comes, so the world stays as large as its texts allow.
+        if (LocalAi.Sole && owedKind == null) seconds *= LocalAi.Growth * Flow * Flow;
         NewRealityIn -= seconds;
         if (NewRealityIn > 0) return;
         int n = Active.Count;
-        if (n < MaxActive && (n < Equilibrium || r.NextDouble() < 0.4)) StartRandom();
+        // … and a new reality that is due waits until its life path is written: it asks again shortly.
+        if (n < MaxActive && (owedKind != null || n < Equilibrium || r.NextDouble() < 0.4) && !StartRandom(true)) { NewRealityIn = 1.5; return; }
         n = Active.Count;
         bool growing = CompletedCount == 0 && Aborts == 0;   // the first build-up after the supernova
         NewRealityIn = n < Equilibrium ? (growing ? 3.5 + r.NextDouble() * 3 : 5 + r.NextDouble() * 9) : 30 + r.NextDouble() * 40;

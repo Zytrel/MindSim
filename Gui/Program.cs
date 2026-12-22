@@ -16,7 +16,7 @@ for (int i = 0; i < args.Length - 1; i++)
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
-if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world")) return LocalAi.SelfTest(args);
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-memory")) return LocalAi.SelfTest(args);
 
 new View().Run(screenshot, warmup, focus);
 return 0;

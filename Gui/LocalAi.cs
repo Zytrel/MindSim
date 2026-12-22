@@ -106,8 +106,9 @@ static partial class LocalAi
     /// <summary>Lines waiting that nobody has seen yet, and all lines kept on this computer.</summary>
     public static (int Fresh, int Kept) Stock()
     {
-        lock (gate) return (pools.Values.Sum(p => p.Fresh.Count) + echoPools.Sum(p => p.Fresh.Count),
-                            pools.Values.Sum(p => p.Fresh.Count + p.Old.Count) + echoPools.Sum(p => p.Fresh.Count + p.Old.Count));
+        lock (gate) return (pools.Values.Sum(p => p.Fresh.Count) + echoPools.Sum(p => p.Fresh.Count) + signalPools.Values.Sum(p => p.Fresh.Count) + pathPools.Values.Sum(p => p.Fresh.Count),
+                            pools.Values.Sum(p => p.Fresh.Count + p.Old.Count) + echoPools.Sum(p => p.Fresh.Count + p.Old.Count)
+                            + signalPools.Values.Sum(p => p.Fresh.Count + p.Old.Count) + pathPools.Values.Sum(p => p.Fresh.Count + p.Old.Count));
     }
 
     // ---------------------------------------------------------------- Files
@@ -148,7 +149,7 @@ static partial class LocalAi
                 var o = json.RootElement;
                 bool Flag(string name, bool otherwise) => o.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : otherwise;
                 Enabled = Flag("enabled", false);
-                Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true);
+                Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true); Paths = Flag("paths", true);
                 Gpu = Flag("gpu", false);
                 if (o.TryGetProperty("collection", out var c) && c.TryGetInt32(out int number) && number > 0) Collection = number;
                 if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
@@ -172,7 +173,7 @@ static partial class LocalAi
                 w.WriteStartObject();
                 w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
                 w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
-                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("gpu", Gpu); w.WriteNumber("collection", Collection);
+                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("paths", Paths); w.WriteBoolean("gpu", Gpu); w.WriteNumber("collection", Collection);
                 w.WriteEndObject();
             }
             File.WriteAllBytes(SettingsFile, stream.ToArray());
@@ -202,14 +203,14 @@ static partial class LocalAi
         Interrupt();
     }
 
-    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null)
+    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null, bool? paths = null)
     {
         bool restart = (gentle is { } g && g != Gentle) || (gpu is { } c && c != Gpu);
         // Ticking the graphics card is also the yes to fetching its engine (about 37 MB) if the local AI is on.
         if (gpu == true && !Gpu && Enabled) mayFetch = true;
         if (gpu != null && gpu != Gpu) { Error = null; failures = 0; }
         Gpu = gpu ?? Gpu;
-        Events = events ?? Events; Echoes = echoes ?? Echoes; Gentle = gentle ?? Gentle; Mark = mark ?? Mark;
+        Events = events ?? Events; Echoes = echoes ?? Echoes; Gentle = gentle ?? Gentle; Mark = mark ?? Mark; Paths = paths ?? Paths;
         Share = Math.Clamp(share ?? Share, 0, 1);
         Save();
         if (restart) Interrupt();
@@ -360,6 +361,7 @@ static partial class LocalAi
         Interrupt();
         worker?.Join(3000);
         StopEngine();
+        if (started) WriteLibrary();   // which lines were shown when belongs to the collection as well
     }
 
     // ---------------------------------------------------------------- The worker
@@ -441,7 +443,9 @@ static partial class LocalAi
                 if (Awaited()) continue;
                 State = Step.Idle;
                 // Gentle: rest as long as the writing took, so the processor is busy at most half of the time.
-                token.WaitHandle.WaitOne(Gentle ? (int)Math.Clamp(lastWork - begun, 2000, 45_000) : 1500);
+                // The rest ends as soon as a life stands still for its text.
+                long rest = lastWork + (Gentle ? Math.Clamp(lastWork - begun, 2000, 45_000) : 1500);
+                while (Environment.TickCount64 < rest && !Awaited() && !token.WaitHandle.WaitOne(250)) { }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Again) { }
@@ -622,10 +626,12 @@ static partial class LocalAi
                                      "-c", "4096", "-np", "1", "-t", $"{Threads}", "--no-webui", "--reasoning-budget", "0" })
             info.ArgumentList.Add(a);
         // With the graphics card nothing more has to be said: that engine puts as much of the model onto the card
-        // as fits there (its "fit" is on by default) and leaves the rest to the processor.
+        // as fits there (its "fit" is on by default) and leaves the rest to the processor. It only tells how many
+        // layers that are when it is asked to tell a little more than usual.
         lock (engineLog) engineLog.Clear();
         GpuLayers = null;
         bool card = Gpu;
+        if (card) { info.ArgumentList.Add("-lv"); info.ArgumentList.Add("4"); }
         var p = new Process { StartInfo = info };
         void Keep(object _, DataReceivedEventArgs e)
         {

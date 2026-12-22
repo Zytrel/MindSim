@@ -65,7 +65,7 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
             3 => en ? "is now an adult" : "ist jetzt erwachsen",
             _ => e.Retirement ? (en ? "retires" : "geht in Rente")
                               : en ? $"spends the evening of life {e.Place.En}" : $"verbringt den Lebensabend {e.Place.De}",
-        }) + ": " + (en ? stage.En : stage.De));
+        }) + ": " + (en ? stage.En : stage.De)) with { Generated = Name.Generated };
     }
 
     /// <summary>The setting in phase p (youth and adulthood come from the path, the life evening from the drawn ending).</summary>
@@ -210,11 +210,29 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
     public static double DarkShare(double practice) => 0.01 + 0.39 * Math.Pow(1 - Math.Clamp(practice, 0, 1), 2);
 
     /// <summary>Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark (less with practice), the rest bright.</summary>
-    public static LifeCourse Pick(Random r, Stories stories, double practice = 0)
+    public static PathKind DrawKind(Random r, double practice = 0)
     {
         double w = r.NextDouble();
-        var pool = w < 0.10 ? AlienPaths : w < 0.25 ? TurnPaths : w < 0.25 + DarkShare(practice) ? DarkPaths : LightPaths;
-        return stories.Draw(pool,r);
+        return w < 0.10 ? PathKind.Alien : w < 0.25 ? PathKind.Turn : w < 0.25 + DarkShare(practice) ? PathKind.Dark : PathKind.Light;
+    }
+
+    /// <summary>The paths of the catalogue of one kind.</summary>
+    public static LifeCourse[] Catalogue(PathKind kind) => kind switch
+    {
+        PathKind.Alien => AlienPaths, PathKind.Turn => TurnPaths, PathKind.Dark => DarkPaths, _ => LightPaths,
+    };
+
+    /// <summary>
+    /// A life path of the given kind. Null only in the Windows version, with the local AI at a share of 100 %:
+    /// the model has not written the path yet, and the new reality waits for it (only if it may: "mayWait").
+    /// </summary>
+    public static LifeCourse? Pick(PathKind kind, Random r, Stories stories, bool mayWait = false)
+    {
+        var pool = Catalogue(kind);
+        // Windows only: the local AI contributes life paths of its own (see LocalAiPaths.cs).
+        var (written, wait) = LocalAi.LifePath(kind, pool.Length, r, mayWait);
+        if (written != null) return written;
+        return wait ? null : stories.Draw(pool,r);
     }
 
     /// <summary>Your own reality has no predetermined path and no life phases.</summary>
