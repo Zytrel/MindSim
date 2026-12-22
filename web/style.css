@@ -158,10 +158,12 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
 
 #log div, #side .hist div { color: var(--gray); }
 #log div { padding-left: 15px; position: relative; }
-#log div::before, #side .pnum::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--event); }
-#log div::before { position: absolute; top: 8px; left: 2px; }
+/* The dot stands in the line of its text, on the middle of the letters (0.6 of the height of an "x" above the
+   baseline lies halfway between the middle of the small letters and the middle of the capitals), in any font. */
+#log div::before, #side .pnum::after { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--event); vertical-align: calc(.6ex - 2.5px); }
+#log div::before { margin: 0 8px 0 -13px; }
 #log div:last-child { color: var(--ivory); }
-#side .pnum::after { display: inline-block; vertical-align: 3px; margin-left: 8px; }
+#side .pnum::after { margin-left: 8px; }
 #side { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; padding: 10px 14px; }
 #side[hidden] { display: none; }
 #side.empty { background: none; padding: 0; border: 0; box-shadow: none; pointer-events: none; }

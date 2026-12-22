@@ -15,8 +15,74 @@ partial class View
 
     void ToggleAi()
     {
-        ai = !ai;
+        ai = !(ai && !aiBook);
         if (ai) { help = false; aiBook = false; LocalAi.Start(); }
+    }
+
+    /// <summary>The sketchbook has a button of its own in the panel of the Mind; it opens in the same window.</summary>
+    void ToggleSketchbook()
+    {
+        ai = !(ai && aiBook);
+        if (ai) { help = false; aiBook = true; aiBookPage = 0; LocalAi.Start(); }
+    }
+
+    /// <summary>
+    /// The button of the sketchbook beside the numbers of the Mind: the drawing made last, how practised the hand
+    /// of the open collection is (the number and the line that fills), and its name. A click opens the sketchbook.
+    /// </summary>
+    void SketchbookButton(float x, float y, float w, float h)
+    {
+        var box = new Rectangle(x, y, w, h);
+        uiAreasNew.Add(box);
+        bool over = Raylib.CheckCollisionPointRec(Mouse, box), open = ai && aiBook;
+        if (over) pointerHand = true;
+        bool down = over && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, box);
+        float hover = Hover("sketchbook", over), lit = down ? 1 : hover;
+        var bg = open ? new Color(21, 67, 81, 255) : new Color(19, 43, 62, 255);
+        Raylib.DrawRectangleRounded(box, .3f, 8, Faded(Mix(bg, new Color(42, 78, 101, 255), lit)));
+        Raylib.DrawRectangleRoundedLinesEx(box, .3f, 8, 1, Faded(Mix(open ? Aqua : new Color(49, 87, 108, 255), Aqua, lit)));
+        float push = down ? 1 : 0;
+        double hand = LocalAi.Hand();
+        string percent = $"{hand * 100:0} %";
+        float mark = 26, gap = 7, row = mark + gap + TextWidth(percent, 16), left = x + (w - row) / 2;
+        var center = new Vector2(left + mark / 2, y + 8 + mark / 2 + push);
+        if (LocalAi.NewestSketch is { } drawing)
+        {
+            // The drawing made last, small: blue from its own idea, gold with the template beside it (as in the book).
+            float unit = mark / 19f;
+            var ink = Faded(Mix(drawing.Copied ? new Color(255, 220, 155, 255) : new Color(155, 205, 255, 255), Color.White, hover * .4f));
+            foreach (var path in drawing.Paths)
+            {
+                for (int j = 2; j + 1 < path.Length; j += 2)
+                    Raylib.DrawLineEx(center + new Vector2(path[j - 2], -path[j - 1]) * unit, center + new Vector2(path[j], -path[j + 1]) * unit, 1.3f, ink);
+                if (path.Length == 2) Raylib.DrawCircleV(center + new Vector2(path[0], -path[1]) * unit, 1.6f, ink);
+            }
+        }
+        else if (dockIcons.TryGetValue("bTheses", out var book))
+        {
+            // Nothing drawn yet: an open book, still empty.
+            var ink = Faded(Mix(Dim, Color.White, hover * .5f));
+            foreach (var line in book)
+                for (int j = 2; j < line.Length; j += 2)
+                    Raylib.DrawLineEx(center + new Vector2(line[j - 2] - 8, line[j - 1] - 8) * 1.5f, center + new Vector2(line[j] - 8, line[j + 1] - 8) * 1.5f, 1.3f, ink);
+        }
+        Text(percent, left + mark + gap, y + 12 + push, 16, Mix(Ivory, Color.White, hover));
+        string name = L("Skizzenbuch", "Sketchbook");
+        Text(name, x + (w - TextWidth(name, 13)) / 2, y + 36 + push, 13, open ? Aqua : Mix(new Color(150, 214, 222, 255), Color.White, hover));
+        // How practised the hand is, as a line that fills.
+        float bar = w - 18;
+        Raylib.DrawRectangleRec(new Rectangle(x + 9, y + h - 6, bar, 2), Faded(Frame));
+        Raylib.DrawRectangleRec(new Rectangle(x + 9, y + h - 6, bar * (float)Math.Clamp(hand, 0, 1), 2), Faded(Aqua));
+        if (hover > 0)
+        {
+            var (things, made) = LocalAi.SketchCount();
+            var stage = LocalAi.SketchStage();
+            Hint(x + w / 2, y, L($"Zeichenhand: {stage.De} · {things} {(things == 1 ? "Ding" : "Dinge")}, {made} {(made == 1 ? "Zeichnung" : "Zeichnungen")}",
+                                 $"Drawing hand: {stage.En} · {things} {(things == 1 ? "thing" : "things")}, {made} {(made == 1 ? "drawing" : "drawings")}"), hover);
+        }
+        if (!Clicked(box)) return;
+        audio.Play(Sfx.Click);
+        ToggleSketchbook();
     }
 
     /// <summary>A small sparkle marks what the local AI wrote (in the log and in the history of a reality).</summary>
@@ -48,19 +114,21 @@ partial class View
         if (hovered) pointerHand = true;
         float glow = Hover(("check", x, y), hovered);
         var edge = Faded(Mix(on ? Aqua : Frame, Color.White, glow * .5f));
-        var box = new Rectangle(x, y + 1, 17, 17);
+        // The box sits on the middle of the letters of its label.
+        float top = Midline(y, size) - 9.5f;
+        var box = new Rectangle(x, top + 1, 17, 17);
         if (round)
         {
-            Raylib.DrawRing(new Vector2(x + 8.5f, y + 9.5f), 7.2f, 8.5f, 0, 360, 32, edge);
-            if (on) Raylib.DrawCircleV(new Vector2(x + 8.5f, y + 9.5f), 4.2f, Faded(Aqua));
+            Raylib.DrawRing(new Vector2(x + 8.5f, top + 9.5f), 7.2f, 8.5f, 0, 360, 32, edge);
+            if (on) Raylib.DrawCircleV(new Vector2(x + 8.5f, top + 9.5f), 4.2f, Faded(Aqua));
         }
         else
         {
             Raylib.DrawRectangleRoundedLinesEx(box, .3f, 6, 1.3f, edge);
             if (on)
             {
-                Raylib.DrawLineEx(new Vector2(x + 3.8f, y + 9.8f), new Vector2(x + 7.4f, y + 13.4f), 2, Faded(Aqua));
-                Raylib.DrawLineEx(new Vector2(x + 7.4f, y + 13.4f), new Vector2(x + 13.4f, y + 5.6f), 2, Faded(Aqua));
+                Raylib.DrawLineEx(new Vector2(x + 3.8f, top + 9.8f), new Vector2(x + 7.4f, top + 13.4f), 2, Faded(Aqua));
+                Raylib.DrawLineEx(new Vector2(x + 7.4f, top + 13.4f), new Vector2(x + 13.4f, top + 5.6f), 2, Faded(Aqua));
             }
         }
         Text(label, x + 26, y, size, Mix(Ivory, Color.White, glow));
@@ -174,7 +242,7 @@ partial class View
             _ => Aqua,
         };
         float pulse = state is LocalAi.Step.Writing or LocalAi.Step.Loading or LocalAi.Step.Starting or LocalAi.Step.Checking ? .65f + .35f * MathF.Sin(viewTime * 4) : 1;
-        Raylib.DrawCircleV(new Vector2(x + 7, y + 15), 5, Faded(Alpha(lamp, pulse)));
+        Raylib.DrawCircleV(new Vector2(x + 7, Midline(y + 5, 16)), 5, Faded(Alpha(lamp, pulse)));
         float buttonWidth = 232;
         Text(Shorten(status, 16, inner - buttonWidth - 34), x + 22, y + 5, 16, Ivory);
         if (state == LocalAi.Step.Loading && LocalAi.Total > 0)
@@ -268,7 +336,7 @@ partial class View
         y += row;
         string mark = L("Ihre Texte im Protokoll mit einem Stern kennzeichnen", "Mark its texts in the log with a star");
         if (Check(x, y, mark, LocalAi.Mark)) LocalAi.Set(mark: !LocalAi.Mark);
-        Sparkle(new Vector2(x + 26 + TextWidth(mark, 15) + 16, y + 10), 5.3f, Faded(Gold));
+        Sparkle(new Vector2(x + 26 + TextWidth(mark, 15) + 16, Midline(y, 15)), 5.3f, Faded(Gold));
         y += row;
         // The child switch. Off: people swear now and then, and dark things may happen.
         string child = L("Kinderschalter: nichts Derbes, keine Gewalt", "Child switch: nothing crude, no violence");
@@ -278,13 +346,11 @@ partial class View
 
         // ---- Lately written
         Text(Caps(L("Zuletzt geschrieben", "Written lately")), x, y + 6, 13, Gold);
-        // What it draws is in its sketchbook.
-        if (Button(x + inner - 150, y + 1, 150, 24, L("Skizzenbuch", "Sketchbook"))) { aiBook = true; aiBookPage = 0; }
         y += head;
         if (lines.Length == 0) { Text(L("Noch nichts.", "Nothing yet."), x, y, 15, Dim); y += 20; }
         foreach (var line in lines)
         {
-            Sparkle(new Vector2(x + 6, y + 10), 4.6f, Faded(Gold));
+            Sparkle(new Vector2(x + 6, Midline(y, 15)), 4.6f, Faded(Gold));
             Text(Shorten(line, 15, inner - 22), x + 22, y, 15, Ivory);
             y += 20;
         }
@@ -378,7 +444,7 @@ partial class View
         }
 
         float foot = bottom - 30;
-        if (Button(x, foot, 150, 30, L("Zurück", "Back"))) aiBook = false;
+        if (Button(x, foot, 150, 30, L("Schließen", "Close"))) ai = false;
         if (sheets > 1)
         {
             string which = L($"Seite {aiBookPage + 1} von {sheets}", $"Page {aiBookPage + 1} of {sheets}");

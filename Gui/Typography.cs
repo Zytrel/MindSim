@@ -32,9 +32,21 @@ unsafe sealed class GlyphSet
     readonly Dictionary<long, int> kerningTable;
     readonly Glyph fallback;
 
+    /// <summary>
+    /// How far below the top of a line the middle of its letters lies, in pixels: halfway between the middle of
+    /// the small letters and the middle of the capitals. A dot or a star in front of a text belongs there.
+    /// </summary>
+    public float Middle { get; }
+
     GlyphSet(int pixelSize, Texture2D atlas, Dictionary<int, Glyph> glyphs, Dictionary<long, int> kerningTable)
     {
         Pixel = pixelSize; this.atlas = atlas; this.glyphs = glyphs; this.kerningTable = kerningTable;
+        Middle = pixelSize * .56f;
+        if (glyphs.TryGetValue('x', out var small) && glyphs.TryGetValue('H', out var capital))
+        {
+            float foot = small.Top + small.Source.Height;
+            Middle = foot - (small.Source.Height + (foot - capital.Top)) / 4;
+        }
         glyphs.TryGetValue('?', out fallback);
     }
 

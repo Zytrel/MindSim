@@ -1434,6 +1434,16 @@ namespace MindSim
             else Raylib.DrawTextEx(FontFor(pixel), s, new Vector2(sx / ui, sy / ui), pixel / ui, 0, color);
         }
 
+        /// <summary>
+        /// The height of the middle of the letters of a text drawn at y in that size. Marks in front of a text
+        /// (dot, star, lamp) are centred there, whatever the size of the interface.
+        /// </summary>
+        float Midline(float y, float size)
+        {
+            var glyphSet = GlyphSetFor(Pixel(size));
+            return glyphSet != null ? (MathF.Round(y * ui) + glyphSet.Middle) / ui : y + size * .56f;
+        }
+
         float TextWidth(string s, float size)
         {
             int pixel = Pixel(size);
@@ -1739,13 +1749,22 @@ namespace MindSim
             Text(Shorten(L("Das eigentliche Ich, das alle Realitäten rechnet.", "The actual being that computes all realities."), 14, inner), x + 16, y + 49, 14, Gray);
             string[] labels = { L("Aktiv", "Running"), L("Beendet", "Completed"), L("Erkenntnis", "Insight") };
             string[] values = { $"{mind.Active.Count}", $"{mind.CompletedCount}", $"{mind.TotalInsight:0.0}" };
+            // Windows only: the sketchbook of the local AI has its button beside the numbers, as soon as the AI is
+            // switched on or something has been drawn. Without it the three numbers share the whole row.
+            bool book = LocalAi.Enabled || LocalAi.SketchCount().Drawn > 0;
+            const float BookWidth = 86;
+            float numbers = book ? inner - BookWidth - 6 : inner;
             for (int k = 0; k < 3; k++)
             {
-                float cx = x + 16 + (k + .5f) * inner / 3;
-                if (k > 0) Rule(cx - inner / 6, y + 79, 1, 39);
-                Centered(values[k], cx, y + 70, 25, k == 0 ? Aqua : k == 1 ? Ivory : Gold);
-                Centered(labels[k], cx, y + 102, 14, Gray);
+                float cx = x + 16 + (k + .5f) * numbers / 3;
+                if (k > 0) Rule(cx - numbers / 6, y + 79, 1, 39);
+                // A long number gets a smaller size instead of running into its neighbours.
+                int size = 25;
+                while (size > 15 && TextWidth(values[k], size) > numbers / 3 - 8) size--;
+                Centered(values[k], cx, y + 70 + (25 - size) * .7f, size, k == 0 ? Aqua : k == 1 ? Ivory : Gold);
+                Centered(labels[k], cx, y + 102, book ? 13 : 14, Gray);
             }
+            if (book) SketchbookButton(x + 16 + numbers + 6, y + 66, BookWidth, 56);
             Text(L("Rückmeldungen vor dem Schlaf", "Feedback before sleep"), x + 16, y + 130, 15, Gray);
             Text(L("Suizide (Bluescreen)", "Suicides (blue screen)"), x + 16, y + 151, 15, Gray);
             RightText($"{mind.FeedbackCount}", x + w - 16, y + 130, 15, Ivory);
@@ -1812,7 +1831,7 @@ namespace MindSim
 
                 // Dot in the color of the mindset, then name and state.
                 zy += 3;
-                var dot = new Vector2(x + 20, zy + 10);
+                var dot = new Vector2(x + 20, Midline(zy, 15));
                 Raylib.DrawCircleV(dot, 8, Faded(Alpha(MindsetColor(i.Mindset), .2f)));
                 Raylib.DrawCircleV(dot, 4, Faded(MindsetColor(i.Mindset)));
                 string state = StateWord(i);
@@ -1948,7 +1967,7 @@ namespace MindSim
                 // A new entry fades in.
                 float old = drawFade;
                 drawFade = old * z.Fade;
-                if (!z.Next) EntryMark(z.Entry, new Vector2(left + 15, ty + 10), 2.8f);
+                if (!z.Next) EntryMark(z.Entry, new Vector2(left + 15, Midline(ty, 15)), 2.8f);
                 Text(z.Text, left + 27, ty, 15, z == lines[^1] ? Ivory : Gray);
                 drawFade = old;
                 ty += zh;
@@ -2050,7 +2069,7 @@ namespace MindSim
             if (DockButton("bOverview", Next(1), y + 38, room[1] + spare, wide, false, font)) Overview(zoomTarget == 95);
             if (DockButton("hideUi", Next(2), y + 38, room[2] + spare, hide, false, font)) cleanView = true;
             // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
-            if (DockButton("bAi", Next(3), y + 38, room[3] + spare, aiLabel, ai, font)) ToggleAi();
+            if (DockButton("bAi", Next(3), y + 38, room[3] + spare, aiLabel, ai && !aiBook, font)) ToggleAi();
 
             if (DockButton("bTheses", x + 14, y + 74, 130, L("Die Thesen", "The theses"))) ToggleTheses();
             if (DockButton("bProof", x + 151, y + 74, 130, L("Der Beweis", "The proof"))) proof = true;
@@ -2209,7 +2228,7 @@ namespace MindSim
             foreach (var e in i.History.TakeLast(space).Reverse())
             {
                 RightText($"{e.Section}", x + 36, ly, 14, Dim);
-                EntryMark(e, new Vector2(x + 49, ly + 10), 2.6f);
+                EntryMark(e, new Vector2(x + 49, Midline(ly, 14)), 2.6f);
                 Text(Shorten(e.Text, 14, inner - 46), x + 60, ly, 14, Gray);
                 ly += 21;
             }

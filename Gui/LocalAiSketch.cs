@@ -176,6 +176,10 @@ static partial class LocalAi
     /// <summary>How many things have a drawing, and how many drawings were made in all.</summary>
     public static (int Things, int Drawn) SketchCount() => (latest.Count, Volatile.Read(ref drawn));
 
+    /// <summary>The drawing made last (for the button of the sketchbook), or null while nothing is drawn.</summary>
+    internal static Drawing? NewestSketch => newest;
+    static volatile Drawing? newest;
+
     /// <summary>
     /// The pages of the sketchbook for the window: every thing that was drawn with all its kept drawings, the first
     /// one first, the thing drawn last in front.
@@ -340,6 +344,7 @@ static partial class LocalAi
         sketch.Versions.Add(drawing);
         if (sketch.Versions.Count > KeptVersions) sketch.Versions.RemoveAt(1);
         latest[thing] = drawing;
+        newest = drawing;
         kept[thing] = sketch.Versions.ToArray();
     }
 
@@ -397,6 +402,7 @@ static partial class LocalAi
         sketches.Clear(); unnamed.Clear(); thingOf.Clear(); latest.Clear(); kept.Clear(); asked.Clear();
         while (wanted.TryDequeue(out _)) { }
         Volatile.Write(ref drawn, 0);
+        newest = null;
         sinceSketch = 0;
     }
 
@@ -417,6 +423,8 @@ static partial class LocalAi
                 }
                 sketches[thing.Name] = sketch;
             }
+        // Read thing by thing, the last one read is not the one drawn last.
+        newest = sketches.Values.Where(s => s.Versions.Count > 0).OrderByDescending(s => s.At).FirstOrDefault()?.Versions[^1];
         if (book.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Object)
             foreach (var line in lines.EnumerateObject())
                 if (line.Value.GetString() is { Length: >= 2 } thing) Name(line.Name, thing);
