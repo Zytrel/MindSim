@@ -187,7 +187,7 @@ partial class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; if (Signal("Wake",r) is { } line) Report(Kind.Signal, line); }
+            if (--sleepRest <= 0) { State = State.Awake; Rest("Wake", r); }
             return false;
         }
 
@@ -199,7 +199,7 @@ partial class Reality
                 State = State.Sleeping;
                 sleepRest = r.Next(2, 5);
                 LastFeedback = null;
-                if (Signal("Sleep",r) is { } line) Report(Kind.Signal, line);
+                Rest("Sleep", r);
             }
             return false;
         }
@@ -272,7 +272,7 @@ partial class Reality
             // A day spent waiting for its text has nothing to tell: it falls asleep at once.
             State = State.Sleeping;
             sleepRest = r.Next(2, 5);
-            if (Signal("Sleep",r) is { } line) Report(Kind.Signal, line);
+            Rest("Sleep", r);
             return;
         }
         State = State.Reporting;
@@ -287,14 +287,17 @@ partial class Reality
     }
 
     /// <summary>
-    /// The line for falling asleep or waking up. Windows only: the local AI may have written one, and at a share
-    /// of 100 % there is none (null) while it has no new one ready (see LocalAiPaths.cs).
+    /// The reality falls asleep or wakes up, and the log says so. That line comes from the system, not from the
+    /// reality: it is always there, in plain words from the catalogue, it waits for nobody and need not be new.
+    /// Windows only: what the reality itself has to say to it stands beside it, if the local AI has such a line
+    /// ready (before it falls asleep, after it has woken up); otherwise it says nothing (see LocalAiPaths.cs).
     /// </summary>
-    Txt? Signal(string name, Random r)
+    void Rest(string name, Random r)
     {
-        if (Alien) return stories.Signal(name, r);
-        var written = LocalAi.Signal(name, r, out bool silent);
-        return written ?? (silent ? null : stories.Signal(name, r));
+        var own = Alien ? null : LocalAi.Signal(name, r);
+        if (own != null && name == "Sleep") Report(Kind.Signal, own);
+        Report(Kind.Signal, stories.Signal(name, r));
+        if (own != null && name == "Wake") Report(Kind.Signal, own);
     }
 
     /// <summary>Something happens. False: its text is not written yet (local AI at 100 %), it has to be asked for again.</summary>

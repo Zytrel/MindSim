@@ -22,16 +22,16 @@ static partial class LocalAi
     // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
 
     /// <summary>
-    /// A line of the model for falling asleep ("Sleep") or waking up ("Wake"), or null: then the catalogue speaks,
-    /// unless "silent" is set. At a share of 100 % nobody waits for such a line and none is said twice in a day:
-    /// if the model has none ready, the reality falls asleep or wakes up without a word.
+    /// What a reality itself says when it falls asleep ("Sleep") or wakes up ("Wake"), written by the model, or
+    /// null: then it says nothing (that it sleeps or wakes the system tells in any case, see Reality.Rest).
+    /// Nobody waits for such a line and none is said twice in a day; below a share of 100 % only that share
+    /// of the sleeps and wakings gets one.
     /// </summary>
-    public static Txt? Signal(string name, Random random, out bool silent)
+    public static Txt? Signal(string name, Random random)
     {
         double share = Share;
-        silent = false;
         if (!Enabled || !Paths || share <= 0 || !signalPools.TryGetValue(name, out var pool)) return null;
-        bool sole = silent = SolePaths;
+        bool sole = SolePaths;
         lock (gate)
         {
             double clock = Clock();
