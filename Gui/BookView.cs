@@ -113,6 +113,7 @@ partial class View
         proof = false; help = false; ai = false;
         bookTime = 0; bookCard = null; bookCardFade = 0;
         bookNewFrom = book.Seen;
+        galleryPick = null;   // the gallery begins with what was drawn last, and plays its story once
     }
 
     // ---- what the view itself sees for the first time: the Minds in the distance, the breath in unison, the local AI
@@ -166,9 +167,18 @@ partial class View
         // In a small window the stars lie closer together, so they are drawn finer.
         float fine = Math.Clamp(scale / 330, .5f, 1);
 
-        Text(Caps(L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
-        Text(L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time"), 30, 46, 22, Ivory);
+        // The book has two parts: the sky of the discoveries and the gallery of the drawings (GalleryView.cs).
+        bool gallery = bookPart == 1;
+        const float Tab = 112;
+        float tabs = w - 48 - 22 - 16 - 2 * Tab - 8;
+        Text(Caps(gallery ? L("Die Galerie des Geistes", "The gallery of the Mind") : L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
+        string about = gallery ? L("Wie der Geist seine Symbole zeichnen lernt", "How the Mind learns to draw its symbols") : L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time");
+        float aboutSize = TextWidth(about, 22) <= tabs - 46 ? 22 : 17;
+        Text(Shorten(about, aboutSize, tabs - 46), 30, 46 + (22 - aboutSize) * .7f, aboutSize, Ivory);
+        if (Button(tabs, 33, Tab, 30, L("Der Himmel", "The sky"), !gallery)) bookPart = 0;
+        if (Button(tabs + Tab + 8, 33, Tab, 30, L("Die Galerie", "The gallery"), gallery) && !gallery) { bookPart = 1; galleryPick = null; }
         if (RoundButton(w - 48, 48, Glyph.Close, L("Schließen", "Close"))) bookOpen = false;
+        if (gallery) { DrawGallery(); return; }
 
         var found = book.Found;
         if (found.Count == 0)

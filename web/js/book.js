@@ -10,6 +10,7 @@ import { pair } from './lang.js';
 import { plain } from './gift.js';
 import { symbolOf } from './dreams.js';
 import { Lights } from './lights.js';
+import { Gallery } from './gallery.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -59,6 +60,7 @@ export class Book {
     this.left = new Map();
     this.touched = new Map();
     this.trailChanges = 0;    // counts up when the trail changes: it is written down now and then, not with every life
+    this.gallery = new Gallery(this);   // the sheets of the symbols and the favourites (see gallery.js)
   }
 
   /** A life has ended. With a symbol: how many lives ago a life last left with it (0: never before). */
@@ -130,13 +132,16 @@ export class Book {
     const seen = this.seen + this.later.filter((l) => l.before < this.seen || (l.before === this.seen && l.seen)).length;
     return { version: 1, seen, found, ...this.more(), ...this.beside };
   }
-  /** The parts of the book beside the discoveries: the trail of the lights. */
+  /** The parts of the book beside the discoveries: the trail of the lights and the gallery. */
   more() {
-    if (!this.lives && !this.left.size && !this.touched.size) return {};
-    return { trail: { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) } };
+    const more = {}, gallery = this.gallery.toJSON();
+    if (this.lives || this.left.size || this.touched.size) more.trail = { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) };
+    if (gallery) more.gallery = gallery;
+    return more;
   }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
   readMore(name, value) {
+    if (name === 'gallery') { this.gallery.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
     if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
@@ -271,6 +276,7 @@ export class Scout {
     // every symbol becomes a star the first time a life leaves with it.
     const symbol = peak ? symbolOf(i, peak) : null;
     if (symbol) this.life('sym.' + symbol, i, core);
+    if (symbol) this.book.gallery.draw(symbol, i, core);   // the gallery: the Mind draws the symbol once more
     this.lights.ended(i, i.alien ? null : symbol, core);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);

@@ -5,17 +5,19 @@ import { L, str } from './lang.js';
 import { clamp, smooth, hsv } from './gfx.js';
 import { SKY, STARS, chance } from './book.js';
 import { symbolPaths } from './dreams.js';
+import { GalleryView } from './galleryview.js';
 
 const FADE = .6;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n) => String(n).padStart(2, '0');
 export const day = (t) => (L('', ' ') ? `${t.getDate()} ${MONTHS[t.getMonth()]} ${t.getFullYear()}` : `${two(t.getDate())}.${two(t.getMonth() + 1)}.${t.getFullYear()}`);
-const when = (t) => `${day(t)}, ${two(t.getHours())}:${two(t.getMinutes())}`;
-const mix = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
-const rgba = (c, a) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${clamp(a, 0, 1).toFixed(3)})`;
-const IVORY = [.92, .92, .96], GOLD = [1, .88, .745], WHITE = [1, 1, 1], GRAY = [.667, .686, .784];
+export const when = (t) => `${day(t)}, ${two(t.getHours())}:${two(t.getMinutes())}`;
+export const mix = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
+export const rgba = (c, a) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${clamp(a, 0, 1).toFixed(3)})`;
+export const IVORY = [.92, .92, .96], GOLD = [1, .88, .745], WHITE = [1, 1, 1];
+const GRAY = [.667, .686, .784];
 /** The pale colour of a constellation: each has its own, none is loud. */
-const tintOf = (group) => group.tint ??= mix(hsv(chance(group.id, 5) * 360, .42, 1), IVORY, .45);
+export const tintOf = (group) => group.tint ??= mix(hsv(chance(group.id, 5) * 360, .42, 1), IVORY, .45);
 
 export class BookView {
   constructor(view) {
@@ -26,6 +28,11 @@ export class BookView {
     this.card = document.getElementById('bookCard');
     this.open = false; this.time = 0; this.newFrom = 0; this.shownCard = null; this.pointer = null;
     document.getElementById('bkClose').onclick = () => this.close();
+    // The book has two parts: the sky of the discoveries and the gallery of the drawings (galleryview.js).
+    this.part = 0;
+    this.gallery = new GalleryView(view);
+    document.getElementById('bkSky').onclick = () => this.turnTo(0);
+    document.getElementById('bkGallery').onclick = () => this.turnTo(1);
     // The mouse shows the card of the star under it; a finger shows it with a tap and puts it away with a tap beside the stars.
     this.root.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.pointer = { x: e.clientX, y: e.clientY }; });
     this.root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.pointer = null; });
@@ -33,6 +40,16 @@ export class BookView {
   }
 
   toggle() { if (this.open) this.close(); else this.openView(); }
+  /** Turns to a part of the book: 0 the sky, 1 the gallery. */
+  turnTo(part) {
+    this.part = part;
+    this.root.classList.toggle('gallery', part === 1);
+    document.getElementById('bkSky').classList.toggle('active', part === 0);
+    document.getElementById('bkGallery').classList.toggle('active', part === 1);
+    this.gallery.show(part === 1);
+    this.pointer = null;
+    this.relabel();
+  }
   openView() {
     const v = this.view;
     if (!v.introDone || v.theses || v.proof || v.afterglow?.open) return;
@@ -44,7 +61,7 @@ export class BookView {
     void this.root.offsetWidth;   // start the transition from the hidden state
     this.root.classList.add('shown');
     clearTimeout(this.fadeTimer);
-    this.resize(); this.relabel();
+    this.resize(); this.turnTo(this.part);
   }
   close() {
     if (!this.open) return;
@@ -54,8 +71,12 @@ export class BookView {
     this.fadeTimer = setTimeout(() => { this.root.style.display = 'none'; }, FADE * 1000);
   }
   relabel() {
-    document.getElementById('bookTitle').textContent = L('Das Buch der Entdeckungen', 'The book of discoveries');
-    document.getElementById('bookSub').textContent = L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
+    const gallery = this.part === 1;
+    document.getElementById('bookTitle').textContent = gallery ? L('Die Galerie des Geistes', 'The gallery of the Mind') : L('Das Buch der Entdeckungen', 'The book of discoveries');
+    document.getElementById('bookSub').textContent = gallery ? L('Wie der Geist seine Symbole zeichnen lernt', 'How the Mind learns to draw its symbols') : L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
+    document.getElementById('bkSky').textContent = L('Der Himmel', 'The sky');
+    document.getElementById('bkGallery').textContent = L('Die Galerie', 'The gallery');
+    this.gallery.relabel(); this.gallery.footKey = null;
     document.getElementById('bookEmpty').textContent = L('Noch ist der Himmel leer. Was zum ersten Mal geschieht, wird hier ein Stern.', 'The sky is still empty. Whatever happens for the first time becomes a star here.');
     document.getElementById('bkClose').title = L('Schließen', 'Close');
     document.getElementById('bkClose').setAttribute('aria-label', L('Schließen', 'Close'));
@@ -76,7 +97,7 @@ export class BookView {
     if (!this.open && !this.root.classList.contains('shown') && this.root.style.display !== 'block') return;
     const v = this.view, book = v.book, found = book.found, ctx = this.ctx, w = this.w, h = this.h;
     if (this.open) { this.time += dt; book.look(); }
-    const top = w < 620 ? 104 : 92, bottom = 46;
+    const top = w < 620 ? 142 : 92, bottom = 46;
     this.upright = h > w * 1.15;
     this.scale = this.upright ? Math.min(w / 2.0, (h - top - bottom) / 3.5) : Math.min(w / 3.5, (h - top - bottom) / 1.92);
     this.midX = w / 2; this.midY = top + (h - top - bottom) / 2;
@@ -84,6 +105,13 @@ export class BookView {
     const fine = clamp(this.scale / 330, .5, 1);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    if (this.part === 1) {
+      document.getElementById('bookEmpty').classList.add('off');
+      this.root.style.cursor = '';
+      this.showCard(null);
+      this.gallery.update(dt, w, h);
+      return;
+    }
     document.getElementById('bookEmpty').classList.toggle('off', found.length > 0);
     const footKey = found.length + L('', ' ');
     if (footKey !== this.footKey) {

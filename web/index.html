@@ -142,11 +142,26 @@
   <canvas id="bookCanvas"></canvas>
   <header id="bookHeader">
     <div><h4 id="bookTitle"></h4><h3 id="bookSub"></h3></div>
+    <nav id="bookTabs"><button class="btn" id="bkSky"></button><button class="btn" id="bkGallery"></button></nav>
     <nav class="round-nav">
       <button id="bkClose" class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
     </nav>
   </header>
   <p id="bookEmpty"></p>
+  <section id="gallery" class="off">
+    <div id="galGrid"></div>
+    <div id="galDetail">
+      <canvas id="galSheet"></canvas>
+      <div id="galText">
+        <header><h5 id="galHead"></h5><button class="btn" id="galKeep"></button></header>
+        <h4 id="galName"></h4>
+        <p id="galWho"></p>
+        <p id="galLine"></p>
+        <p id="galWhen"></p>
+      </div>
+    </div>
+    <p id="galEmpty"></p>
+  </section>
   <footer id="bookFoot"><span id="bookCount"></span><span id="bookLatest"></span></footer>
   <section id="bookCard" class="off">
     <header><svg id="bookSketch" viewBox="-12 -12 24 24" aria-hidden="true"></svg><div><h5 id="bookFirst"></h5><h4 id="bookStar"></h4></div></header>

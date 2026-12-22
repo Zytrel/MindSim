@@ -162,6 +162,8 @@ export class View {
     if (q.has('light')) document.getElementById('skyGlow').classList.add('held');   // for checking: the sky at the height of its glow
     addEventListener('pagehide', () => this.book.keep(true));
     if (q.has('book')) { this.bookView.openView(); this.fixed = 'book'; this.bookView.newFrom = Math.max(0, this.book.found.length - 3); }
+    // ?gallery: the same for the gallery of the Mind, the second part of the book.
+    if (q.has('gallery')) { this.bookView.part = 1; this.bookView.openView(); this.fixed = 'book'; }
     if (q.has('help')) this.setHelp(true);
     // ?gift=40: for a trial the look back comes after 40 seconds without the mouse (20 seconds of running are enough).
     if (parseFloat(q.get('gift')) > 0) { this.GIFT_AWAY = parseFloat(q.get('gift')); this.GIFT_RUN = this.GIFT_AWAY / 2; }
