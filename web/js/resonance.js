@@ -1,6 +1,7 @@
 import { clamp, smooth, hsv } from './gfx.js';
 import { picture } from './dreams.js';
 import { Kind } from './model.js';
+import { plain } from './gift.js';
 import motifs from '../dreams.json' with { type: 'json' };
 
 const ramp=x=>smooth(clamp(x,0,1)), tau=2*Math.PI;
@@ -17,6 +18,7 @@ export function rememberSimilarity(v,b,e) {
     if (other===b || other.returning || !r || v.viewTime-r.time>7 || r.good!==good) continue;
     if (r.text!==e.text.en && (generic.has(shape) || r.shape!==shape)) continue;
     v.kinship={a:other,b,start:v.viewTime};
+    v.scout.life('bond.kin',b.reality,plain(e.text));
     v.nextKinship=v.viewTime+12;
     break;
   }

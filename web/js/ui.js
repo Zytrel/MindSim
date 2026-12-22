@@ -124,6 +124,7 @@ export class UI {
     document.addEventListener('click', () => { v.giftOpen = false; });
     on('bTheses', () => v.thesesView.toggle());
     on('bProof', () => v.proofView.openView());
+    on('bBook', () => v.bookView.toggle());
     this.soundIcons = document.querySelectorAll('.sound-icon');
     for (const icon of this.soundIcons) icon.onclick = () => v.details.toggleSound();
     this.volumes = [...document.querySelectorAll('.volume')];
@@ -188,6 +189,8 @@ export class UI {
     $('bHelp').textContent = L('Hilfe', 'Help');
     $('bTheses').textContent = L('Die Thesen', 'The theses');
     $('bProof').textContent = L('Der Beweis', 'The proof');
+    $('bBook').textContent = L('Das Buch', 'The book');
+    $('bBook').title = L('Das Buch der Entdeckungen', 'The book of discoveries');
     $('toggleUi').title = L('Anzeigen ein/aus', 'Show / hide panels');
     $('helpTitle').textContent = L("So geht's", 'How it works');
     $('helpHide').textContent = L('Ein Klick irgendwo schließt die Hilfe.', 'Click anywhere to close the help.');
@@ -251,6 +254,9 @@ export class UI {
     put('help2', v.help, (h) => $('bHelp').classList.toggle('active', h));
     put('aiNote', v.aiNote, (a) => { $('aiNote').classList.toggle('off', !a); $('bAi').classList.toggle('active', a); });
     put('gift', v.giftOpen + L('', ' '), () => this.showGift());
+    // A small star on the button of the book while it holds something you have not looked at, brighter just after a discovery.
+    put('bookNew', v.book.unseen > 0 && !v.bookOpen, (fresh) => $('bBook').classList.toggle('fresh', fresh));
+    put('bookGlow', v.bookGlow > .05, (glow) => $('bBook').classList.toggle('glow', glow));
     put('mine', v.selected?.reality.isThis === true, (m) => $('bMine').classList.toggle('active', m));
     const muted = v.audio.muted, level = Math.round(v.audio.level * 100);
     put('mute', muted + L('', ' '), () => {

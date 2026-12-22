@@ -55,6 +55,12 @@ partial class View
         // Every reality shows a thing the way its own hand draws it, or the way another reality passed it on.
         if (!alien && LocalAi.Sketched(e.Text))
             return LocalAi.SketchFor(e.Text.En, signs) is { } drawing ? Sketched(drawing) : blank;
+        return Symbol(alien, e) ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"];
+    }
+
+    /// <summary>The symbol that belongs to a line: the one it names, or the one its words point to. Null if it has none of its own.</summary>
+    static Motif? Symbol(bool alien, Moment e)
+    {
         if (e.Text.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
         string text = e.Text.En;
         if (!pictures.TryGetValue(text, out var shape))
@@ -66,8 +72,22 @@ partial class View
             shape = cues.FirstOrDefault(c => line.Contains(c.Token, StringComparison.Ordinal)).Shape;
             pictures[text] = shape;
         }
-        return shape ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"];
+        return shape;
     }
+
+    static readonly Dictionary<Motif, string> symbolNames = new(motifs.Select(m => KeyValuePair.Create(m.Value, m.Key)), ReferenceEqualityComparer.Instance);
+    /// <summary>The names of all symbols (see dreams.json).</summary>
+    internal static IEnumerable<string> Symbols => motifs.Keys;
+
+    /// <summary>
+    /// The name of the symbol a line shows, for the book of discoveries. Null where the line has no symbol of its
+    /// own (it then shows a bloom or a moon) or shows what the local AI drew for it.
+    /// </summary>
+    internal static string? SymbolOf(bool alien, Moment e) =>
+        !alien && LocalAi.Sketched(e.Text) ? null : Symbol(alien, e) is { } shape ? symbolNames[shape] : null;
+
+    /// <summary>The strokes of a symbol by its name (a 20 by 20 sheet, y pointing up), or null.</summary>
+    internal static int[][]? SymbolPaths(string name) => motifs.TryGetValue(name, out var shape) ? shape.Paths : null;
 
     // One short gesture for a strong new event, even when several arrive in a single frame.
     static void UpdateFigure(Bubble b, float dt)

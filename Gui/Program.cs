@@ -20,6 +20,8 @@ if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains
 
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
+// "--book-test" checks the book of discoveries (see Book.cs), without a window.
+if (args.Contains("--book-test")) return MindSim.Book.SelfTest();
 // "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
 if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 
@@ -197,6 +199,7 @@ namespace MindSim
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; b.NoteStep = 0; } };
             HookSounds();
             WatchMind();
+            WatchBook();
             foreach (var i in mind.Active) NewBubble(i);
         }
 
@@ -300,7 +303,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed" or "book" or "book-card") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai") LocalAi.Preview(focus is not ("ai-live" or "gift-ai"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -362,6 +365,15 @@ namespace MindSim
                 aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
+                // The book of discoveries with what the warm-up found; "book-card" also shows the card of a star.
+                if (focus is "book" or "book-card" or "book-empty")
+                {
+                    selected = null;
+                    if (focus == "book-empty") { book = new Book(); scout!.Book = book; }
+                    ToggleBook();
+                    bookNewFrom = Math.Max(0, book.Found.Count - 3);
+                    if (focus == "book-card") { bookCard = book.Found.LastOrDefault(d => d.Id.StartsWith("sym.") && d.Line != null); bookCardFade = 1; }
+                }
                 if (focus is "gift" or "gift-away" or "gift-ai") PreviewGift(focus);
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
                 // "thesis7" or "thesis7@5.5": thesis 7 at 5.5 seconds (for checking the pictures of the theses).
@@ -416,6 +428,7 @@ namespace MindSim
                 Update(FrameStep());
                 frameWatch.WorldMoved();
                 KeepWorld();
+                KeepBook(Math.Min(Raylib.GetFrameTime(), .1f));
                 frameWatch.Updated();
                 Draw();
                 if (++frames == 120)
@@ -431,6 +444,7 @@ namespace MindSim
             }
             KeepPlace();
             if (WorldKept) SaveWorld();
+            CloseBook();
             LocalAi.Close();
             audio.Close();
             CloseAtmosphere();
@@ -516,6 +530,7 @@ namespace MindSim
             if (Raylib.IsKeyPressed(KeyboardKey.Escape))
             {
                 if (giftOpen) giftOpen = false;
+                else if (bookOpen) bookOpen = false;
                 else if (theses) theses = false;
                 else if (proof) proof = false;
                 else if (help) help = false;
@@ -524,12 +539,12 @@ namespace MindSim
                 else exitRequested = true;
                 return;
             }
-            if (Raylib.IsKeyPressed(KeyboardKey.Tab) && !theses && !proof) cleanView = !cleanView;
+            if (Raylib.IsKeyPressed(KeyboardKey.Tab) && !theses && !proof && !bookOpen) cleanView = !cleanView;
             if (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
             {
                 clickStart = Raylib.GetMousePosition();
                 pressStart = Mouse;
-                pressOnUi = proof || theses || giftOpen || ((help || ai) && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
+                pressOnUi = proof || theses || bookOpen || giftOpen || ((help || ai) && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
                 giftOnPress = giftOpen;
                 draggingCamera = !pressOnUi;
                 if (draggingCamera) InterruptTour();
@@ -546,7 +561,7 @@ namespace MindSim
                 pitchGoal = Math.Clamp(pitchGoal + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
-            float wheel = giftOpen || ((help || ai) && !cleanView) ? 0 : Raylib.GetMouseWheelMove();
+            float wheel = giftOpen || bookOpen || ((help || ai) && !cleanView) ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
             else if (!proof && !theses && wheel != 0) { InterruptTour(); zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
@@ -560,6 +575,7 @@ namespace MindSim
             int target = selectedBall is int g && g > 0 && community.Balls[g].Present ? g : present.Count > 0 ? present[r.Next(present.Count)] : -1;
             if (target < 0 || !community.Balls[0].Present) return;
             StartFlight(community.Interact(community.Balls[0], community.Balls[target]));
+            scout?.Note("mind.you");
         }
 
 
@@ -667,6 +683,7 @@ namespace MindSim
                 if (f.T >= 1)
                 {
                     community.Arrive(f.Interaction);
+                    DiscoverInteraction(f.Interaction);
                     if (f.Interaction.Hit)
                     {
                         if (viewTime >= duetStart + 32 && Math.Abs(f.Interaction.Strength - 1) < .19)
@@ -1175,7 +1192,7 @@ namespace MindSim
                 if (IntroDone)
                 {
                     // Below an open window the interface stays visible while the window fades, but takes no input.
-                    inputOff = theses || proof || memoryFade > 0 || giftOpen;
+                    inputOff = theses || proof || memoryFade > 0 || giftOpen || bookOpen;
                     if (proofFade < 1 && thesesFade < 1)
                     {
                         drawFade = Smooth(1 - proofFade) * Smooth(1 - thesesFade);
@@ -1191,6 +1208,13 @@ namespace MindSim
                     {
                         drawFade = Smooth(proofFade); inputOff = !proof || theses;
                         DrawProof();
+                        drawFade = 1; inputOff = false;
+                    }
+                    // The book of discoveries lies over the world like the proof (see BookView.cs).
+                    if (bookFade > 0)
+                    {
+                        drawFade = Smooth(bookFade); inputOff = !bookOpen || giftOpen;
+                        DrawBook();
                         drawFade = 1; inputOff = false;
                     }
                     // The look back lies over everything else, also while the panels are hidden.
@@ -2098,9 +2122,15 @@ namespace MindSim
             // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
             if (DockButton("bAi", Next(3), y + 38, room[3] + spare, aiLabel, ai && !aiBook, font)) ToggleAi();
 
-            if (DockButton("bTheses", x + 14, y + 74, 130, L("Die Thesen", "The theses"))) ToggleTheses();
-            if (DockButton("bProof", x + 151, y + 74, 130, L("Der Beweis", "The proof"))) proof = true;
-            if (DockButton("bMemory", x + 288, y + 74, 130, L("Nachklang", "Afterglow"))) OpenMemory();
+            // The four places to go to share one size of label, like the row above.
+            string thesesLabel = L("Die Thesen", "The theses"), proofLabel = L("Der Beweis", "The proof"), memoryLabel = L("Nachklang", "Afterglow"), bookLabel = L("Das Buch", "The book");
+            float placeFont = new[] { thesesLabel, proofLabel, memoryLabel, bookLabel }.All(label => TextWidth(label, 14) + 26 <= 95) ? 0 : 13;
+            if (DockButton("bTheses", x + 14, y + 74, 96, thesesLabel, false, placeFont)) ToggleTheses();
+            if (DockButton("bProof", x + 117, y + 74, 96, proofLabel, false, placeFont)) proof = true;
+            if (DockButton("bMemory", x + 220, y + 74, 96, memoryLabel, false, placeFont)) OpenMemory();
+            // The book of discoveries (see Book.cs): a small star on the button while it holds something new.
+            if (DockButton("bBook", x + 323, y + 74, 95, bookLabel, false, placeFont)) ToggleBook();
+            BookMark(x + 323 + 95 - 9, y + 74 + 7);
 
             // The language button names the language you switch to.
             if (DockButton("bLang", x + 14, y + 110, 96, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;

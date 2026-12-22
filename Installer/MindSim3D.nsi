@@ -53,10 +53,14 @@ Section "Uninstall"
   Delete "$LOCALAPPDATA\MindSim\LocalAI\frames.txt"
   Delete "$LOCALAPPDATA\MindSim\LocalAI\engine.log"
   Delete "$LOCALAPPDATA\MindSim\LocalAI\selftest.txt"
-  IfFileExists "$LOCALAPPDATA\MindSim\LocalAI\collections\*.*" 0 allOfIt
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Sollen auch die Sammlungen der lokalen KI gelöscht werden (ihre Texte, Zeichnungen und Welten)?$\n$\nBei „Nein“ bleiben sie erhalten und sind nach einer neuen Installation wieder da." /SD IDNO IDNO keepThem
+  ; The book of discoveries (what happened for the first time, with its date) is kept or deleted with them.
+  IfFileExists "$LOCALAPPDATA\MindSim\LocalAI\collections\*.*" askFirst
+  IfFileExists "$LOCALAPPDATA\MindSim\book.json" askFirst allOfIt
+  askFirst:
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Sollen auch das Buch der Entdeckungen und die Sammlungen der lokalen KI gelöscht werden (ihre Texte, Zeichnungen und Welten)?$\n$\nBei „Nein“ bleiben sie erhalten und sind nach einer neuen Installation wieder da." /SD IDNO IDNO keepThem
   allOfIt:
     RMDir /r "$LOCALAPPDATA\MindSim\LocalAI"
+    Delete "$LOCALAPPDATA\MindSim\book.json"
   keepThem:
   RMDir "$LOCALAPPDATA\MindSim\LocalAI"
   ; Where the window stood, and whether the Afterglow shows all its echoes.

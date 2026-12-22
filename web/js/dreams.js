@@ -14,7 +14,8 @@ const cues = Object.values(motifs).flatMap(shape => [
 ].map(word => ({ token: ' ' + word + ' ', shape }))).sort((a, b) => b.token.length - a.token.length);
 const pictures = new Map();
 
-export function picture(reality, event) {
+/** The symbol that belongs to a line: the one it names, or the one its words point to. Undefined if it has none of its own. */
+function symbol(reality, event) {
   if (event.text.motif && motifs[event.text.motif]) return motifs[event.text.motif];
   const text = event.text.en;
   if (!pictures.has(text)) {
@@ -22,8 +23,18 @@ export function picture(reality, event) {
     const line = ' ' + outcome + ' ';
     pictures.set(text, cues.find(cue => line.includes(cue.token))?.shape);
   }
-  return pictures.get(text) ?? (reality.alien ? motifs.alien : event.good ? motifs.bloom : motifs.moon);
+  return pictures.get(text);
 }
+
+export function picture(reality, event) {
+  return symbol(reality, event) ?? (reality.alien ? motifs.alien : event.good ? motifs.bloom : motifs.moon);
+}
+
+const symbolNames = new Map(Object.entries(motifs).map(([name, shape]) => [shape, name]));
+/** The name of the symbol a line shows, for the book of discoveries. Null where the line has no symbol of its own (it then shows a bloom or a moon). */
+export const symbolOf = (reality, event) => symbolNames.get(symbol(reality, event)) ?? null;
+/** The strokes of a symbol by its name (a 20 by 20 sheet, y pointing up), or null. */
+export const symbolPaths = (name) => motifs[name]?.paths ?? null;
 
 // One short gesture for a strong new event, even when several arrive in a single frame.
 export function updateFigure(b, dt) {

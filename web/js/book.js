@@ -1,0 +1,201 @@
+// The book of discoveries (an idea of Ada's): the Mind keeps whatever it brought forth for the first time. Every
+// discovery becomes a small star in a sky that is almost empty at first, and over time the stars of one kind join
+// into constellations. Nothing is scored and nothing has to be completed: the sky only shows what really happened,
+// with the line, the reality and the moment it happened in. A sad life leaves its stars like a happy one.
+//
+// Mirrors Gui/Book.cs; the catalogue of what can be discovered (book.json) is shared with the Windows version.
+// The book is kept in the browser (localStorage), so it is still there the next time the page is opened.
+import catalogue from '../book.json' with { type: 'json' };
+import { pair } from './lang.js';
+import { plain } from './gift.js';
+import { symbolOf } from './dreams.js';
+
+/** A number from 0 to 1 that belongs to a name, the same in both versions. */
+export function chance(name, salt = 0) {
+  let h = (2166136261 + salt * 97) >>> 0;
+  for (let k = 0; k < name.length; k++) h = Math.imul(h ^ name.charCodeAt(k), 16777619) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13;
+  return (h & 0xffff) / 65536;
+}
+
+/** The constellations with their stars. A star has its place in the sky: x from −1.6 to 1.6, y from −0.9 to 0.9, y pointing down. */
+export const SKY = [];
+export const STARS = new Map();
+for (const [id, entry] of Object.entries(catalogue)) {
+  const n = entry.stars.length, group = { id, name: pair(entry.name), at: { x: entry.at[0], y: entry.at[1] }, radius: .065 * Math.sqrt(n), stars: [] };
+  // The stars of a constellation lie on a sunflower spiral, each a little off its place: no two overlap.
+  const turn = chance(id) * Math.PI * 2;
+  entry.stars.forEach(([star, title], k) => {
+    const radius = group.radius * Math.sqrt((k + .5) / n), angle = turn + k * 2.39996;
+    const s = { id: star, title: pair(title), group, size: .7 + .6 * chance(star, 3),
+      x: group.at.x + Math.cos(angle) * radius + (chance(star, 1) - .5) * .03, y: group.at.y + Math.sin(angle) * radius + (chance(star, 2) - .5) * .03 };
+    group.stars.push(s); STARS.set(star, s);
+  });
+  SKY.push(group);
+}
+
+const stamp = (t) => { const p = (n) => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`; };
+const saved = (t) => (t ? [t.de, t.en] : undefined);
+const text = (a) => (Array.isArray(a) && a.length >= 2 ? { de: String(a[0] ?? ''), en: String(a[1] ?? '') } : null);
+
+export class Book {
+  constructor() {
+    this.found = [];          // the discoveries in the order they were made: { id, at (Date), cycle, who, path, line }
+    this.byId = new Map();
+    this.seen = 0;            // so many of them you have looked at already: the ones after that are new to you
+    this.changes = 0;         // counts up with every change, so whoever keeps the book knows when to write it down
+  }
+  get unseen() { return this.found.length - this.seen; }
+  has(id) { return this.byId.has(id); }
+  of(id) { return this.byId.get(id) ?? null; }
+
+  /** Something happened for the first time. False if the book knows it already (or the catalogue does not). */
+  discover(id, cycle = 0, who = null, path = null, line = null) {
+    if (this.byId.has(id) || !STARS.has(id)) return false;
+    const d = { id, at: new Date(), cycle, who, path, line };
+    this.found.push(d); this.byId.set(id, d);
+    this.changes++;
+    return true;
+  }
+
+  /** You have opened the book: nothing in it is new to you any more. */
+  look() {
+    if (this.seen === this.found.length) return;
+    this.seen = this.found.length; this.changes++;
+  }
+
+  /** For every found star the earlier star of its constellation that lies nearest: the lines of the constellations. */
+  lines() {
+    const earlier = new Map(), lines = [];
+    for (const d of this.found) {
+      const star = STARS.get(d.id);
+      let list = earlier.get(star.group);
+      if (!list) earlier.set(star.group, list = []);
+      let best = null, bestAway = Infinity;
+      for (const o of list) {
+        const s = STARS.get(o.id), away = (s.x - star.x) ** 2 + (s.y - star.y) ** 2;
+        if (away < bestAway) { bestAway = away; best = o; }
+      }
+      if (best) lines.push([best, d]);
+      list.push(d);
+    }
+    return lines;
+  }
+
+  toJSON() {
+    return { version: 1, seen: this.seen, found: this.found.map((d) => ({ id: d.id, at: stamp(d.at), cycle: d.cycle, who: saved(d.who), path: saved(d.path), line: saved(d.line) })) };
+  }
+
+  /**
+   * Reads a book. Whatever another version wrote beside the discoveries is left alone, an entry that cannot be read
+   * is skipped, and a star the catalogue no longer knows is forgotten: a book always opens.
+   */
+  static read(data) {
+    const book = new Book();
+    if (!data || typeof data !== 'object' || !Array.isArray(data.found)) return book;
+    for (const entry of data.found) {
+      if (!entry || typeof entry.id !== 'string' || book.byId.has(entry.id) || !STARS.has(entry.id)) continue;
+      let at = new Date(entry.at);
+      if (Number.isNaN(at.getTime())) at = new Date();
+      const d = { id: entry.id, at, cycle: Number.isInteger(entry.cycle) ? entry.cycle : 0, who: text(entry.who), path: text(entry.path), line: text(entry.line) };
+      book.found.push(d); book.byId.set(d.id, d);
+    }
+    if (Number.isInteger(data.seen)) book.seen = Math.min(Math.max(data.seen, 0), book.found.length);
+    return book;
+  }
+
+  static KEY = 'mindsim-book';
+
+  /** The book kept in this browser, or a new one if there is none that can be read. */
+  static open() {
+    try { return Book.read(JSON.parse(localStorage.getItem(Book.KEY))); } catch (e) { return new Book(); }
+  }
+
+  /** Writes the book down if it has changed since the last time. */
+  keep() {
+    if (this.changes === this.written) return;
+    this.written = this.changes;
+    try { localStorage.setItem(Book.KEY, JSON.stringify(this)); } catch (e) { /* storage may be blocked: then the book lasts as long as the page */ }
+  }
+}
+
+const PHASES = ['', 'life.child', 'life.youth', 'life.adult', 'life.evening'];
+const PLACES = { Street: 'place.street', Prison: 'place.prison', Seclusion: 'place.seclusion', Power: 'place.power', Addiction: 'place.addiction', Criminal: 'place.criminal' };
+const KINDS = { light: 'life.light', dark: 'life.dark', turn: 'life.turn', alien: 'life.alien' };
+
+/** Watches a Mind and writes into the book what happens there for the first time. */
+export class Scout {
+  constructor(mind, book) {
+    this.book = book;
+    this.made = null;   // called for every new discovery (the view lets it glow)
+    this.lived = new Map();
+    const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
+    mind.onComputed = (i) => { computed?.(i); this.live(i); };
+    mind.onCompleted = (i) => { completed?.(i); this.ended(i); };
+    mind.onAborted = (i) => { aborted?.(i); this.lived.delete(i); };
+    mind.onReportedBack = (f) => {
+      reported?.(f);
+      this.life('life.feedback', f.sender);
+      // Whoever falls asleep with something on its mind dreams of it: of the strongest it has lived through.
+      const moments = f.sender.moments;
+      if (!f.sender.alien && moments.length) this.life('dream.first', f.sender, plain(moments[Math.min(f.sender.peak, moments.length - 1)].text));
+    };
+    mind.onEcho = (sender, target, hunch) => {
+      echo?.(sender, target, hunch);
+      this.life('echo.first', target, hunch.thought);
+      if (target.isThis) this.life('echo.you', target, hunch.thought);
+      if (sender.isThis) this.life('echo.yours', target, hunch.thought);
+    };
+  }
+
+  /** The discovery of a reality: it is told with the name and the life path of that reality. */
+  life(id, i, line = null, cycle = -1) {
+    if (this.book.discover(id, cycle >= 0 ? cycle : i.subjectiveTime, i.name, i.isThis ? null : i.lifePath, line)) this.made?.(this.book.found.at(-1));
+  }
+
+  /** Something that does not belong to a reality (the Minds in the distance, the breath in unison). */
+  note(id, who = null, line = null) {
+    if (this.book.discover(id, 0, who, null, line)) this.made?.(this.book.found.at(-1));
+  }
+
+  /** A reality has just lived through a cycle: what is new in it since the last look. */
+  live(i) {
+    const was = this.lived.get(i) ?? { moments: 0, phase: 0, night: false, setting: 'Settled' };
+    const now = { moments: i.moments.length, phase: i.phase, night: i.nightMode > 0, setting: i.setting }, moments = i.moments;
+    this.lived.set(i, now);
+    for (let k = Math.min(was.moments, moments.length); k < moments.length; k++) {
+      if (i.alien) continue;   // nobody can read what happens there
+      const m = moments[k], line = plain(m.text);
+      if (m.origin && m.origin.lifeId !== i.lifeId) {
+        this.life('echo.true', i, line, m.time);
+        if (m.text.motif) this.life('echo.shared', i, line, m.time);
+      }
+      if (!(m.storyStart >= 0) || m.storyStart >= k) continue;
+      // A story has gone on: count its parts back to the very first one.
+      let first = m.storyStart, parts = 2;
+      for (; parts < 9 && moments[first].storyStart >= 0 && moments[first].storyStart < first; parts++) first = moments[first].storyStart;
+      this.life('story.two', i, line, m.time);
+      if (parts >= 3) this.life('story.three', i, line, m.time);
+      if (parts >= 4) this.life('story.four', i, line, m.time);
+      if (!moments[first].good && m.good) this.life('story.mend', i, line, m.time);
+      if (m.time - moments[first].time >= 20) this.life('story.long', i, line, m.time);
+    }
+    if (now.phase !== was.phase && i.hasPhases && !i.alien && now.phase >= 1 && now.phase <= 4) this.life(PHASES[now.phase], i, i.stage);
+    if (now.night && !was.night) this.life('life.night', i);
+    if (now.setting !== was.setting && PLACES[now.setting]) this.life(PLACES[now.setting], i, i.stage);
+  }
+
+  /** A life has found its result. */
+  ended(i) {
+    this.lived.delete(i);
+    const peak = i.moments.length ? i.moments[Math.min(i.peak, i.moments.length - 1)] : null, core = peak ? plain(peak.text) : null;
+    this.life('life.first', i, core);
+    // The symbol of its strongest experience, the one its points of light gather into as it returns to the Mind:
+    // every symbol becomes a star the first time a life leaves with it.
+    const symbol = peak ? symbolOf(i, peak) : null;
+    if (symbol) this.life('sym.' + symbol, i, core);
+    if (i.isThis) { this.life('life.own', i, core); return; }
+    if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
+    if (i.subjectiveTime >= 85) this.life('life.long', i, core);
+  }
+}

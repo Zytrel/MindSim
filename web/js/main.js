@@ -19,6 +19,8 @@ import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
 import { Sfx } from './audio.js';
 import { Journal, Witness, giftOf } from './gift.js';
+import { Book, Scout } from './book.js';
+import { BookView } from './bookview.js';
 
 /** Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time). Returns [value, speed]. */
 function glide(value, speed, goal, stiffness, dt) {
@@ -73,6 +75,8 @@ export class View {
     this.GIFT_AWAY = 30 * 60; this.GIFT_RUN = 10 * 60;
     this.sinceSeen = new Journal(); this.gift = null; this.giftOpen = false; this.giftCall = false; this.giftWait = 0;
     this.lastActivity = performance.now();
+    // The book of discoveries (see book.js): what happened for the first time, kept in this browser.
+    this.book = Book.open(); this.bookGlow = 0; this.bookSoundAt = -100; this.discoverAt = 0;
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
     // Camera moves started by the controls glide softly in and out; what the hand does (drag, wheel, pinch) responds at once and only comes to rest softly.
@@ -120,6 +124,7 @@ export class View {
     this.overlay = new Overlay(this);
     this.thesesView = new ThesesView(this, chapters);
     this.proofView = new ProofView(this);
+    this.bookView = new BookView(this);
     this.panels = new UI(this);
     this.autoScale();
     this.bindInput();
@@ -153,6 +158,8 @@ export class View {
       this.thesesView.time = this.thesesView.pageTime = clamp(parseFloat(q.get('tt') || '6') || 0, 0, 15.99);
     }
     if (q.has('mine')) this.selectMine();
+    // ?book: the book of discoveries with everything fully shown (for checking pictures).
+    if (q.has('book')) { this.bookView.openView(); this.fixed = 'book'; this.bookView.newFrom = Math.max(0, this.book.found.length - 3); }
     if (q.has('help')) this.setHelp(true);
     // ?gift=40: for a trial the look back comes after 40 seconds without the mouse (20 seconds of running are enough).
     if (parseFloat(q.get('gift')) > 0) { this.GIFT_AWAY = parseFloat(q.get('gift')); this.GIFT_RUN = this.GIFT_AWAY / 2; }
@@ -179,6 +186,8 @@ export class View {
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; b.noteStep = 0; } };
     this.details.hook(m);
     this.witness = new Witness(m, [this.sinceSeen]);
+    this.scout = new Scout(m, this.book);
+    this.scout.made = () => this.discovered();
   }
 
   /** The mouse or a finger moved: you are here, or you have just come back after a long while (see gift.js). */
@@ -192,7 +201,7 @@ export class View {
   /** Once a frame: the journal counts the time the world runs, and a look back that is due is shown as soon as nothing else is open. */
   keepGift(dt) {
     if (this.introDone && !this.paused) this.sinceSeen.seconds += dt;
-    if (!this.giftCall || !this.introDone || this.giftOpen || this.theses || this.proof || this.help || this.aiNote) return;
+    if (!this.giftCall || !this.introDone || this.giftOpen || this.theses || this.proof || this.bookOpen || this.help || this.aiNote) return;
     if ((this.giftWait -= dt) > 0) return;
     this.giftCall = false;
     const made = giftOf(this.sinceSeen, true), ran = this.sinceSeen.seconds;
@@ -221,6 +230,7 @@ export class View {
   get introDone() { return this.introTime >= this.INTRO_END; }
   get proof() { return this.proofView.open; }
   get theses() { return this.thesesView.open; }
+  get bookOpen() { return this.bookView?.open === true; }
   closeProof() { if (this.proofView?.open) this.proofView.close(); }
   setHelp(v) {
     this.help = v;
@@ -262,7 +272,7 @@ export class View {
     lang.english = !lang.english; this.relabel();
     try { localStorage.setItem('mindsim-lang', lang.english ? 'en' : 'de'); } catch (e) { /* ignore */ }
   }
-  relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); }
+  relabel() { this.panels?.static(); this.thesesView?.relabel(); this.proofView?.relabel(); this.bookView?.relabel(); }
   autoScale() {
     this.setUiScale(this.preferredScale ?? (innerWidth < 850 ? 1 : clamp(Math.min(innerWidth / 1330, innerHeight / 800), .8, 1.25)), false);
   }
@@ -280,6 +290,7 @@ export class View {
     const target = g != null && g > 0 && balls[g].present ? g : present.length ? present[Math.floor(rnd() * present.length)] : -1;
     if (target < 0 || !balls[0].present) return;
     this.startFlight(this.community.interact(balls[0], balls[target]));
+    this.scout.note('mind.you');
   }
 
   startFlight(s) {
@@ -389,6 +400,7 @@ export class View {
       f.t += dt / f.duration;
       if (f.t >= 1) {
         this.community.arrive(f.interaction);
+        this.discoverInteraction(f.interaction);
         if (f.interaction.hit) {
           if (this.viewTime >= this.duetStart+32 && Math.abs(f.interaction.strength-1)<.19) {
             this.duetStart=this.viewTime; this.duet=[f.sender,f.target];
@@ -422,6 +434,7 @@ export class View {
   update(dt) {
     this.viewTime += dt;
     this.keepGift(dt);
+    this.keepBook(dt);
     this.updateIntro(dt);
     this.updateTour(dt);
     const wideView=smooth(clamp((this.tourTime-48)/6,0,1))*smooth(clamp((68-this.tourTime)/5,0,1));
@@ -891,7 +904,7 @@ export class View {
     this.updateSceneHover = () => {
       if (!mouse || pts.size) return;
       const { x, y } = mouse;
-      const hit = this.introDone && !this.proof && !this.theses && !this.help ? this.pickAt(x, y) : null, b = hit?.bubble ?? null;
+      const hit = this.introDone && !this.proof && !this.theses && !this.help && !this.bookOpen ? this.pickAt(x, y) : null, b = hit?.bubble ?? null;
       this.hoverScene = b?.reality ?? null;
       if (b) this.hoverScenePos = { x: x / this.ui + 18, y: y / this.ui + 14 };
       // A mind can be clicked just like a reality, so the pointer shows it too.
@@ -937,12 +950,47 @@ export class View {
 
   }
 
+  // ---------------------------------------------------------------- the book of discoveries (see book.js)
+
+  /** Something happened for the first time: the button of the book glows, and now and then a quiet note sounds. */
+  discovered() {
+    this.bookGlow = 1;
+    // Never in the first rush of a new world, never twice within a minute.
+    if (this.bookOpen || !this.introDone || this.fixed || this.viewTime < 90 || this.viewTime - this.bookSoundAt < 60) return;
+    this.bookSoundAt = this.viewTime;
+    if (this.audio.ready) this.audio.play(Sfx.Chime, .3, 0, .75);
+  }
+
+  /** Once a frame: what the view itself sees for the first time (the Minds in the distance, the breath in unison), and the book is kept. */
+  keepBook(dt) {
+    this.bookGlow = Math.max(0, this.bookGlow - dt / 6);
+    if (this.introDone && this.viewTime - this.discoverAt >= 1) {
+      this.discoverAt = this.viewTime;
+      const balls = this.community.balls, present = balls.filter((b) => b.present);
+      const arrived = balls.find((b, i) => i > 0 && b.present);
+      if (arrived) this.scout.note('mind.arrival', arrived.name);
+      if (present.length === balls.length) this.scout.note('mind.circle');
+      if (present.length > 1 && this.community.averageSkill >= .5) this.scout.note('mind.practised');
+      if (this.unison > .5) this.scout.note('bond.unison');
+    }
+    this.book.keep();
+  }
+
+  /** An interaction between two Minds has arrived. */
+  discoverInteraction(s) {
+    if (!s.hit) return;
+    this.scout.note('mind.hit', s.sender.subject, s.text);
+    if (s.strength >= .6 && s.strength <= 1.4) this.scout.note('mind.right', s.sender.subject, s.text);
+    if (s.sender.isYou) this.scout.note('mind.yours', s.target.name, s.text);
+    if (s.target.isYou) this.scout.note('mind.reached', s.sender.name, s.text);
+  }
+
   resize() {
     // Mobile browsers count the address bar into 100vh; innerWidth/innerHeight is what is really visible.
     const root = document.documentElement.style;
     root.setProperty('--vw', innerWidth + 'px'); root.setProperty('--vh', innerHeight + 'px');
     this.autoScale();
-    this.scene.resize(); this.overlay.resize(); this.thesesView.resize(); this.proofView.resize();
+    this.scene.resize(); this.overlay.resize(); this.thesesView.resize(); this.proofView.resize(); this.bookView.resize();
   }
 
   frame(now) {
@@ -957,6 +1005,7 @@ export class View {
       this.updateSceneHover();
       this.overlay.draw(dt);
       this.proofView.update();
+      this.bookView.update(dt);
       this.syncChrome();
       this.panels.update(dt);
     } catch (e) {

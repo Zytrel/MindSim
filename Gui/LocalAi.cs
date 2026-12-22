@@ -316,12 +316,12 @@ static partial class LocalAi
     public static void Forget()
     {
         Interrupt();
-        string file = LibraryFile, world = WorldFile;
+        string file = LibraryFile, world = WorldFile, book = Path.Combine(Home, "collections", $"book-{Collection}.json");   // its book of discoveries goes with it (see BookView.cs)
         int gone = Collection;
         lock (gate)
         {
             Empty();
-            try { File.Delete(file); File.Delete(world); } catch { }
+            try { File.Delete(file); File.Delete(world); File.Delete(book); } catch { }
             if (collections.Count > 1)
             {
                 int at = collections.IndexOf(gone);

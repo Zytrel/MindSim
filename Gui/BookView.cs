@@ -1,0 +1,310 @@
+// The book of discoveries on the screen: a sky that fills with stars (see Book.cs). It lies over the world like the
+// proof, the world goes on behind it, and a star that is discovered while the book is open appears at once.
+using System.Globalization;
+using System.Numerics;
+using Raylib_cs;
+
+namespace MindSim;
+
+partial class View
+{
+    Book book = new();
+    Scout? scout;
+    bool bookOpen;
+    float bookFade, bookTime, bookGlow, bookCardFade;
+    int bookNewFrom;                 // the discoveries from this one on were new when the book was opened
+    Discovery? bookCard;             // the star whose card is shown (it keeps it while it fades out)
+    double bookSoundAt = -100;
+
+    // Where the open book is kept: −1 nowhere yet, 0 with the app, N with collection N of the local AI.
+    int bookHome = -1, bookWritten;
+    Mind? bookMind;
+    Task bookWrite = Task.CompletedTask;
+
+    static string BookFile(int home) => home > 0
+        ? Path.Combine(LocalAi.Home, "collections", $"book-{home}.json")
+        : Path.Combine(Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } trial ? trial
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindSim"), "book.json");
+
+    /// <summary>A new Mind (or the one of a kept world) is watched from now on: what happens there for the first time goes into the book.</summary>
+    void WatchBook()
+    {
+        double begun = Raylib.GetTime();
+        scout = new Scout(mind, book)
+        {
+            Made = _ =>
+            {
+                bookGlow = 1;
+                // A quiet note, and only now and then: never in the first rush of a new world, never twice within a minute.
+                double now = Raylib.GetTime();
+                if (bookOpen || !IntroDone || now - begun < 90 || now - bookSoundAt < 60) return;
+                bookSoundAt = now;
+                audio.Play(Sfx.Chime, .3f, 0, .75f);
+            },
+        };
+    }
+
+    /// <summary>
+    /// Once a frame. The book follows the world: with the local AI on it is the book of the open collection, otherwise
+    /// the one of the app. A world that simply goes on under another roof (the local AI was just switched on and the
+    /// collection had no world yet) takes its book along. Every change is written down at once, beside the picture.
+    /// </summary>
+    void KeepBook(float dt)
+    {
+        bookGlow = MathF.Max(0, bookGlow - dt / 6);
+        if (bookOpen) { bookTime += dt; book.Look(); }
+        DiscoverAround();
+        if (!keepsWorld) return;   // a picture for checking keeps nothing
+        int home = WorldKept ? LocalAi.Collection : 0;
+        if (home != bookHome || mind != bookMind)
+        {
+            if (bookHome >= 0 && book.Changes != bookWritten) WriteBook();
+            bookWrite.Wait();
+            bool goesOn = mind == bookMind && bookHome == 0 && home > 0 && !File.Exists(BookFile(home));
+            if (!goesOn) { book = Book.Open(BookFile(home)); bookWritten = book.Changes; bookNewFrom = book.Found.Count; bookCard = null; }
+            else bookWritten = -1;
+            (bookHome, bookMind) = (home, mind);
+            if (scout != null) scout.Book = book;
+        }
+        if (book.Changes != bookWritten) WriteBook();
+    }
+
+    void WriteBook()
+    {
+        bookWritten = book.Changes;
+        byte[] data = book.Bytes();
+        string file = BookFile(bookHome);
+        bookWrite = bookWrite.ContinueWith(_ =>
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllBytes(file + ".new", data);
+                File.Move(file + ".new", file, true);
+            }
+            catch { /* then the book of the last time stays */ }
+        });
+    }
+
+    /// <summary>At the end of the app: whatever is still being written is finished first.</summary>
+    void CloseBook()
+    {
+        if (keepsWorld && bookHome >= 0 && book.Changes != bookWritten) WriteBook();
+        bookWrite.Wait();
+    }
+
+    void ToggleBook()
+    {
+        bookOpen = !bookOpen;
+        if (!bookOpen) return;
+        proof = false; help = false; ai = false;
+        bookTime = 0; bookCard = null; bookCardFade = 0;
+        bookNewFrom = book.Seen;
+    }
+
+    // ---- what the view itself sees for the first time: the Minds in the distance, the breath in unison, the local AI
+
+    double discoverAroundAt;
+
+    void DiscoverAround()
+    {
+        if (scout == null || !IntroDone || Raylib.GetTime() - discoverAroundAt < 1) return;
+        discoverAroundAt = Raylib.GetTime();
+        var balls = community.Balls;
+        if (balls.Skip(1).FirstOrDefault(b => b.Present) is { } arrived) scout.Note("mind.arrival", arrived.Name);
+        if (balls.All(b => b.Present)) scout.Note("mind.circle");
+        if (balls.Count(b => b.Present) > 1 && community.AverageSkill >= .5) scout.Note("mind.practised");
+        if (unison > .5f) scout.Note("bond.unison");
+        if (marksNow is { } marks)
+        {
+            for (int k = 1; k <= Math.Min(marks.Speech, 4); k++) scout.Note("ai.speech" + k);
+            if (marks.Drawn > 0) scout.Note("ai.drawing");
+            for (int k = 1; k <= Math.Min(marks.Hand, 3); k++) scout.Note("ai.hand" + k);
+        }
+    }
+
+    /// <summary>An interaction between two Minds has arrived.</summary>
+    void DiscoverInteraction(Interaction s)
+    {
+        if (scout == null || !s.Hit) return;
+        scout.Note("mind.hit", s.Sender.Subject, s.Text);
+        if (s.Strength is >= .6 and <= 1.4) scout.Note("mind.right", s.Sender.Subject, s.Text);
+        if (s.Sender.IsYou) scout.Note("mind.yours", s.Target.Name, s.Text);
+        if (s.Target.IsYou) scout.Note("mind.reached", s.Sender.Name, s.Text);
+    }
+
+    // ---- the sky of the book
+
+    static string When(DateTime t) => Lang.English ? t.ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture) : t.ToString("dd.MM.yyyy, HH:mm", CultureInfo.InvariantCulture);
+    static string Day(DateTime t) => Lang.English ? t.ToString("d MMM yyyy", CultureInfo.InvariantCulture) : t.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>The pale colour of a constellation: each has its own, none is loud.</summary>
+    static Color StarTint(Book.Constellation group) => Mix(Raylib.ColorFromHSV(Book.Chance(group.Id, 5) * 360, .42f, 1), Ivory, .45f);
+
+    void DrawBook()
+    {
+        int w = LogicalWidth, h = LogicalHeight;
+        Raylib.DrawRectangle(0, 0, w + 2, h + 2, new Color(3, 4, 12, (int)(249 * drawFade)));
+        uiAreasNew.Add(new Rectangle(0, 0, w, h));
+        const float Top = 92, Bottom = 46;
+        float scale = MathF.Min(w / 3.5f, (h - Top - Bottom) / 1.92f);
+        var middle = new Vector2(w / 2f, Top + (h - Top - Bottom) / 2f);
+        Vector2 At(Book.Star s) => middle + s.Place * scale;
+        // In a small window the stars lie closer together, so they are drawn finer.
+        float fine = Math.Clamp(scale / 330, .5f, 1);
+
+        Text(Caps(L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
+        Text(L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time"), 30, 46, 22, Ivory);
+        if (RoundButton(w - 48, 48, Glyph.Close, L("Schließen", "Close"))) bookOpen = false;
+
+        var found = book.Found;
+        if (found.Count == 0)
+        {
+            string empty = L("Noch ist der Himmel leer. Was zum ersten Mal geschieht, wird hier ein Stern.", "The sky is still empty. Whatever happens for the first time becomes a star here.");
+            Text(empty, (w - TextWidth(empty, 17)) / 2, middle.Y - 12, 17, Gray);
+            return;
+        }
+
+        // How far every star has appeared: the known ones quickly in the order they were found, the new ones after
+        // them one by one, and a star that is discovered while the book is open at that very moment.
+        var shown = new Dictionary<Discovery, float>(found.Count, ReferenceEqualityComparer.Instance);
+        var now = DateTime.Now;
+        int known = Math.Min(bookNewFrom, found.Count);
+        for (int j = 0; j < found.Count; j++)
+        {
+            float delay = j < known ? .15f + MathF.Min(j * .016f, 1.2f) : .15f + MathF.Min(known * .016f, 1.2f) + .5f + MathF.Min((j - known) * .22f, 3.5f);
+            float byBook = settled ? 1 : Smooth(Math.Clamp((bookTime - delay) / .7f, 0, 1));
+            float byAge = settled ? 1 : Smooth(Math.Clamp((float)(now - found[j].At).TotalSeconds / .9f, 0, 1));
+            shown[found[j]] = MathF.Min(byBook, byAge);
+        }
+
+        // The lines of the constellations: every star is joined to the nearest earlier one of its kind.
+        foreach (var (from, to) in book.Lines())
+        {
+            Book.Star a = Book.Stars[from.Id], b = Book.Stars[to.Id];
+            float light = MathF.Min(shown[from], shown[to]);
+            if (light <= 0) continue;
+            Vector2 pa = At(a), pb = At(b), dir = Vector2.Normalize(pb - pa);
+            if (Vector2.Distance(pa, pb) < 16 * fine) continue;
+            Raylib.DrawLineEx(pa + dir * 7 * fine, pb - dir * 7 * fine, 1, Faded(Alpha(StarTint(a.Group), .2f * light)));
+        }
+
+        // The name of a constellation appears below it once two of its stars are there.
+        foreach (var group in Book.Sky)
+        {
+            float light = 0; int stars = 0;
+            foreach (var s in group.Stars)
+                if (book.Of(s.Id) is { } d) { stars++; light = MathF.Max(light, shown[d]); }
+            if (stars < 2 || light <= 0) continue;
+            string name = Caps(group.Name);
+            var below = middle + (group.At + new Vector2(0, group.Radius + .035f)) * scale;
+            float half = TextWidth(name, 10.5f) / 2;
+            Text(name, Math.Clamp(below.X, half + 12, MathF.Max(half + 12, w - half - 12)) - half, below.Y, 10.5f, Alpha(Mix(StarTint(group), Gray, .5f), .5f * light));
+        }
+
+        Discovery? nearest = null;
+        float reach = 15;
+        for (int j = 0; j < found.Count; j++)
+        {
+            var d = found[j];
+            var star = Book.Stars[d.Id];
+            float light = shown[d];
+            if (light <= 0) continue;
+            var p = At(star);
+            bool fresh = j >= known;
+            var tint = fresh ? Mix(StarTint(star.Group), Gold, .6f) : StarTint(star.Group);
+            float twinkle = 1 + .13f * MathF.Sin(viewTime * (.5f + Book.Chance(d.Id, 7)) + Book.Chance(d.Id, 8) * 6.28f);
+            float size = (2.5f + (fresh ? .5f : 0)) * star.Size * (.55f + .45f * light) * (.4f + .6f * fine);
+            if (!inputOff && Vector2.Distance(Mouse, p) is float away && away < reach) { reach = away; nearest = d; }
+            float over = bookCard == d ? bookCardFade : 0;
+            Raylib.DrawCircleGradient(p, size * (5.5f + 2 * over) * twinkle * (.5f + .5f * fine), Faded(Alpha(tint, (.2f + .16f * over + (fresh ? .08f : 0)) * light)), Alpha(tint, 0));
+            Raylib.DrawCircleV(p, size, Faded(Alpha(Mix(tint, Color.White, .55f + .3f * over), light)));
+            // A new star is greeted by a ring that widens once and then stays as a faint halo breathing slowly.
+            if (fresh)
+            {
+                float ring = Smooth(Math.Clamp(light * 1.4f, 0, 1)), breath = .5f + .5f * MathF.Sin(viewTime * 1.1f + j);
+                Raylib.DrawRing(p, size + (5 + 4 * ring + breath) * fine, size + (5 + 4 * ring + breath) * fine + 1, 0, 360, 36, Faded(Alpha(Gold, (.16f + .14f * breath) * light)));
+            }
+        }
+
+        string count = found.Count == 1 ? L("Eine Entdeckung", "One discovery") : L($"{found.Count} Entdeckungen", $"{found.Count} discoveries");
+        string since = L($"{count} seit dem {Day(found[0].At)}", $"{count} since {Day(found[0].At)}");
+        Text(since, 30, h - 34, 13, Dim);
+        string latest = L("Zuletzt: ", "Latest: ") + Book.Stars[found[^1].Id].Title;
+        Text(latest, w - 30 - TextWidth(latest, 13), h - 34, 13, Dim);
+
+        // The card of the star under the mouse fades in; before it shows another star it fades out.
+        float step = Raylib.GetFrameTime() / .22f;
+        if (settled) { bookCard = nearest ?? bookCard; bookCardFade = bookCard != null && (nearest != null || bookCardFade > 0) ? 1 : 0; }
+        else if (nearest != null && (bookCard == nearest || bookCardFade <= 0)) { bookCard = nearest; bookCardFade = MathF.Min(1, bookCardFade + step); }
+        else bookCardFade = MathF.Max(0, bookCardFade - step);
+        if (nearest != null) pointerHand = true;
+        if (bookCard != null && bookCardFade > 0 && book.Has(bookCard.Id))
+        {
+            float old = drawFade;
+            drawFade = old * Smooth(bookCardFade);
+            DrawBookCard(bookCard, At(Book.Stars[bookCard.Id]));
+            drawFade = old;
+        }
+    }
+
+    void DrawBookCard(Discovery d, Vector2 p)
+    {
+        var star = Book.Stars[d.Id];
+        int[][]? sketch = d.Id.StartsWith("sym.", StringComparison.Ordinal) ? SymbolPaths(d.Id[4..]) : null;
+        const float Pad = 18, Sheet = 58;
+        float w = 348, inner = w - 2 * Pad - (sketch != null ? Sheet + 14 : 0);
+        var title = Wrap(star.Title, 17, inner);
+        var line = d.Line is { } l && l.De.Length > 0 ? Wrap(L($"„{l.De}“", $"“{l.En}”"), 14, w - 2 * Pad, 4) : new List<string>();
+        var who = new List<string>();
+        if (d.Who != null) who.Add(d.Who);
+        if (d.Path != null) who.Add(d.Path);
+        if (d.Cycle > 0) who.Add(L($"Zyklus {d.Cycle}", $"cycle {d.Cycle}"));
+        string from = string.Join(" · ", who);
+        float head = MathF.Max(20 + title.Count * 23, sketch != null ? Sheet : 0);
+        float h = 14 + head + (line.Count > 0 ? 10 + line.Count * 20 : 0) + (from.Length > 0 ? 8 + 18 : 0) + 6 + 18 + 12;
+        float x = Math.Clamp(p.X + 18, 10, LogicalWidth - w - 10), y = p.Y + 18;
+        if (y + h > LogicalHeight - 10) y = p.Y - 18 - h;
+        y = MathF.Max(10, y);
+        if (x < p.X + 18 && MathF.Abs(p.Y - (y + h / 2)) < h / 2 + 10) x = MathF.Max(10, p.X - 18 - w);   // never over its own star
+        Panel(x, y, w, h, 250 / 255f);
+        uiAreasNew.RemoveAt(uiAreasNew.Count - 1);   // the card takes no clicks
+        float tx = x + Pad, ty = y + 14;
+        if (sketch != null)
+        {
+            var center = new Vector2(x + Pad + Sheet / 2, ty + Sheet / 2);
+            float unit = Sheet / 24f;
+            Raylib.DrawCircleV(center, Sheet / 2, Faded(new Color(60, 110, 150, 30)));
+            var ink = Faded(Mix(StarTint(star.Group), Color.White, .35f));
+            foreach (var path in sketch)
+            {
+                for (int k = 2; k + 1 < path.Length; k += 2)
+                    Raylib.DrawLineEx(center + new Vector2(path[k - 2], -path[k - 1]) * unit, center + new Vector2(path[k], -path[k + 1]) * unit, 1.5f, ink);
+                if (path.Length == 2) Raylib.DrawCircleV(center + new Vector2(path[0], -path[1]) * unit, 2, ink);
+            }
+            tx += Sheet + 14;
+        }
+        Text(Caps(L("Zum ersten Mal", "For the first time")), tx, ty, 11, Gold);
+        float yy = ty + 20;
+        foreach (string row in title) { Text(row, tx, yy, 17, Ivory); yy += 23; }
+        yy = y + 14 + head;
+        if (line.Count > 0)
+        {
+            yy += 10;
+            foreach (string row in line) { Text(row, x + Pad, yy, 14, Ivory); yy += 20; }
+        }
+        if (from.Length > 0) { yy += 8; Text(Shorten(from, 13, w - 2 * Pad), x + Pad, yy, 13, Gray); yy += 18; }
+        yy += 6;
+        Text(When(d.At), x + Pad, yy, 13, Dim);
+    }
+
+    /// <summary>On the button of the book: a small star while it holds something you have not looked at, brighter just after a discovery.</summary>
+    void BookMark(float x, float y)
+    {
+        if (book.Unseen <= 0 || bookOpen) return;
+        float pulse = .5f + .5f * MathF.Sin(viewTime * 1.6f), glow = Smooth(bookGlow);
+        var p = new Vector2(x, y);
+        Raylib.DrawCircleGradient(p, 7 + 6 * glow, Faded(Alpha(Gold, .22f + .3f * glow)), Alpha(Gold, 0));
+        Raylib.DrawCircleV(p, 2.2f + .5f * pulse + glow, Faded(Alpha(Gold, .75f + .25f * pulse)));
+    }
+}

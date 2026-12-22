@@ -232,8 +232,8 @@ body.ui-hidden #ui > #gift:not(.off) { opacity: 1; visibility: visible; }
 }
 #buttons .row :is(#bMine, #bOverview) { --accent: var(--aqua); --base: #132b3e; --border: #31576c; }
 #buttons .row.settings .btn { --base: #0e1a2d; --border: transparent; color: #becde4; }
-/* Four buttons in the first row: each as wide as its label needs, the rest of the room shared out. */
-#buttons .row.places .btn { font-size:13px; flex:1 1 auto; }
+/* Four buttons in the first two rows: each as wide as its label needs, the rest of the room shared out. */
+#buttons .row:is(.places,.destinations) .btn { font-size:13px; flex:1 1 auto; }
 #buttons #bMemory { --accent: var(--gold); }
 #buttons .symbol::before { content:''; display:inline-block; width:1em; height:1em; margin-right:5px;
   vertical-align:-.15em; mask:var(--icon) center / contain no-repeat; background:var(--accent); }
@@ -365,6 +365,43 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 #thesisProgress { position: absolute; left: 50%; bottom: 21px; width: min(324px, 85%); transform: translateX(-50%); height: 2px; background: var(--frame); }
 #thesisProgress i { display: block; height: 100%; width: 0; background: var(--accent); }
 #proofView { cursor: pointer; }
+/* The book of discoveries (see js/bookview.js): a sky of stars over the world, which goes on faintly behind it. */
+#bookView { position: fixed; inset: 0; z-index: 50; display: none; background: #03040cf9; opacity: 0; transition: opacity .6s ease; touch-action: none; user-select: none; }
+#bookView.shown { opacity: 1; }
+#bookView canvas { z-index: 0; }
+#bookHeader { position: absolute; inset: 22px 26px auto 30px; display: flex; align-items: flex-start; gap: 16px; }
+#bookHeader > div { margin-right: auto; min-width: 0; }
+#bookTitle { margin: 0 0 5px; font-size: 13px; font-weight: 400; letter-spacing: 3.5px; text-transform: uppercase; color: var(--gold); }
+#bookSub { margin: 0; font-size: 22px; font-weight: 400; color: var(--ivory); }
+#bookEmpty { position: absolute; left: 0; right: 0; top: 50%; margin: 0; padding: 0 24px; text-align: center; font-size: 17px; color: var(--gray); }
+#bookEmpty.off { display: none; }
+#bookFoot { position: absolute; inset: auto 30px 16px; display: flex; justify-content: space-between; gap: 18px; font-size: 13px; color: var(--dim); }
+#bookFoot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bookCard { position: absolute; left: 0; top: 0; width: min(348px, calc(100% - 20px)); padding: 14px 18px 12px; border-radius: 22px; pointer-events: none;
+  background: #0a1325fa; border: 1px solid #71a6da42; box-shadow: 0 4px 0 #0105105f; transition: opacity .22s ease, visibility .22s; }
+#bookCard.off { opacity: 0; visibility: hidden; }
+#bookCard header { display: flex; gap: 14px; align-items: center; }
+#bookSketch { width: 58px; height: 58px; flex: none; border-radius: 50%; background: #3c6e961e; fill: none; stroke: currentColor; stroke-width: .62; stroke-linecap: round; stroke-linejoin: round; }
+#bookSketch circle { fill: currentColor; stroke: none; }
+#bookSketch.off, #bookLine.off, #bookWho.off { display: none; }
+#bookFirst { margin: 0 0 4px; font-size: 11px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
+#bookStar { margin: 0; font-size: 17px; line-height: 23px; font-weight: 400; color: var(--ivory); }
+#bookLine { margin: 10px 0 0; font-size: 14px; line-height: 20px; color: var(--ivory); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+#bookWho { margin: 8px 0 0; font-size: 13px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bookWhen { margin: 6px 0 0; font-size: 13px; color: var(--dim); }
+@media (max-width: 620px) {
+  #bookHeader { inset: 14px 14px auto 18px; }
+  #bookSub { font-size: 17px; }
+  #bookFoot { inset: auto 18px 12px; }
+  #bookLatest { display: none; }
+}
+/* The small star on the button of the book while it holds something new. */
+#bBook { position: relative; }
+#bBook::after { content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
+#bBook.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
+#bBook.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
+@keyframes bookStar { 50% { opacity: .72; } }
 #proofTitle { position: absolute; left: 0; right: 0; top: calc(50% - 305px); text-align: center; font-size: 30px; color: #ffe6c8; }
 #proofText { position: absolute; left: 0; right: 0; top: calc(50% + 226px); text-align: center; font-size: 18px; color: #bebed2; padding: 0 20px; }
 #proofHint { position: absolute; left: 0; right: 0; top: calc(50% + 276px); text-align: center; font-size: 15px; color: #8cd2ff; }
@@ -377,7 +414,7 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #right { width: 370px; }
   .bar { width: 170px; } .bar input { width: 186px; }
   #buttons .row:not(.speed) .btn { font-size: 13px; padding: 0 2px; }
-  #buttons .places .symbol::before { display:none; }
+  #buttons :is(.places,.destinations) .symbol::before { display:none; }
 }
 @container (width < 940px) or (height < 500px) {
   /* The list of realities and the right column swap places with a crossfade. */
@@ -402,10 +439,10 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #buttons .symbol::before { display:none; }
   #buttons .settings :is(#bFontMinus,#bFontPlus) { font-size:0; flex:.65; }
   #buttons .settings :is(#bFontMinus,#bFontPlus)::before { display:inline-block; font-size:18px; margin:0; vertical-align:middle; }
-  #buttons .row.places .btn { padding:0 3px; }
+  #buttons .row:is(.places,.destinations) .btn { padding:0 3px; }
 }
 @container (width < 365px) {
-  #buttons .row.places .btn { font-size:12px; }
+  #buttons .row:is(.places,.destinations) .btn { font-size:12px; }
 }
 @container (height < 560px) {
   #mindPanel { display: none; }

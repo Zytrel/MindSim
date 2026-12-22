@@ -24,6 +24,7 @@ partial class View
         helpFade = Approach(helpFade, help && !cleanView, step);
         aiFade = Approach(aiFade, ai && !cleanView, step);
         giftFade = Approach(giftFade, giftOpen, step);
+        bookFade = Approach(bookFade, bookOpen, step);
         uiFade = Approach(uiFade, !cleanView && IntroDone, step);
         // With the panels hidden the small bar at the top right stays faint (25 %) while the mouse is active,
         // fades out softly after 3 s without activity and shows fully when the mouse comes to it.
@@ -33,7 +34,7 @@ partial class View
         float barStep = dt / (barGoal > showUiFade ? .3f : 1.2f);
         showUiFade = showUiFade < barGoal ? MathF.Min(barGoal, showUiFade + barStep) : MathF.Max(barGoal, showUiFade - barStep);
         // Once the bar has gone, the mouse pointer goes too; any movement brings both back.
-        bool hidePointer = cleanView && IntroDone && barGoal == 0 && !theses && !proof && !inMemory;
+        bool hidePointer = cleanView && IntroDone && barGoal == 0 && !theses && !proof && !inMemory && !bookOpen;
         if (hidePointer != Raylib.IsCursorHidden())
         {
             if (hidePointer) Raylib.HideCursor();
@@ -47,7 +48,7 @@ partial class View
     /// <summary>For preview images: every window is already fully shown or hidden.</summary>
     void SettleFades()
     {
-        thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; aiFade = ai && !cleanView ? 1 : 0; giftFade = giftOpen ? 1 : 0; uiFade = cleanView || !IntroDone ? 0 : 1; captionFade = IntroDone ? 0 : 1; pageFade = 0;
+        thesesFade = theses ? 1 : 0; proofFade = proof ? 1 : 0; helpFade = help && !cleanView ? 1 : 0; aiFade = ai && !cleanView ? 1 : 0; giftFade = giftOpen ? 1 : 0; bookFade = bookOpen ? 1 : 0; uiFade = cleanView || !IntroDone ? 0 : 1; captionFade = IntroDone ? 0 : 1; pageFade = 0;
         foreach (var b in bubbles.Values) b.Selection = b==selected ? 1 : 0;
         for (int i=0;i<ballSelection.Length;i++) ballSelection[i]=i==selectedBall ? 1 : 0;
         shownBubble = selected; shownBall = selectedBall; sideFade = selected != null || selectedBall != null ? 1 : 0;

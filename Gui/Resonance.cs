@@ -29,6 +29,7 @@ partial class View
                 viewTime-other.RecentAt > 7 || other.RecentGood != b.RecentGood) continue;
             if (b.RecentText != other.RecentText && !(distinctive && b.RecentShape == other.RecentShape)) continue;
             kinship=(other,b,viewTime);
+            scout?.Note("bond.kin",b.Reality,Witness.Plain(e.Text));
             nextKinship=viewTime+12;
             break;
         }

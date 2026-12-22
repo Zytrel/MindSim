@@ -381,7 +381,7 @@ partial class View
             marksNow = Marks.Now();
             sinceGift.Mark(marksNow); sinceSeen.Mark(marksNow);
         }
-        if (giftCall == GiftCall.None || !giftsAllowed || !IntroDone || giftOpen || theses || proof || help || ai || inMemory || memoryFade > 0) return;
+        if (giftCall == GiftCall.None || !giftsAllowed || !IntroDone || giftOpen || theses || proof || bookOpen || help || ai || inMemory || memoryFade > 0) return;
         if ((giftWait -= dt) > 0) return;
         bool away = giftCall == GiftCall.Away;
         giftCall = GiftCall.None;
