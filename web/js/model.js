@@ -31,6 +31,8 @@ export const config = { abortChance: 0.001 };
 export const SWAY = 0.05, HOMING = 0.12;
 /** The most points of light a reality can develop. */
 export const MAX_POINTS = 72;
+// The Afterglow has this many stars: the childhood memories (the very first lives, kept for good) and the latest lives.
+export const AFTERGLOW_LIVES = 45, CHILDHOOD_LIVES = 5;
 
 export class Reality {
   constructor(name, physics, course, mindset, isThis, report, ending = 0, stories = new Stories()) {
@@ -276,10 +278,17 @@ export class Mind {
         const life = i.result();
         this.completedCount++;
         this.totalInsight += life.insight;
-        // Keep only the most recent complete tracks, without retaining any live realities.
+        // Keep only complete tracks, without retaining any live realities: the very first lives (the childhood
+        // memories) for good, and the most recent ones. When the Afterglow is full, the oldest of the others makes room.
         if (i.moments.length) {
-          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice, lifeId: i.lifeId, isThis: i.isThis });
-          if (this.archive.length > 24) this.archive.pop();
+          const number = this.completedCount;   // the how-manieth life to find its result
+          this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice, lifeId: i.lifeId, isThis: i.isThis,
+            number, childhood: number <= CHILDHOOD_LIVES });
+          while (this.archive.length > AFTERGLOW_LIVES) {
+            let oldest = this.archive.length - 1;
+            while (this.archive[oldest].childhood) oldest--;
+            this.archive.splice(oldest, 1);
+          }
         }
         this.onCompleted?.(i);
         // When your own reality has found its result, a new one begins. You take your mindset with you.

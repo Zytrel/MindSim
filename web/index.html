@@ -192,9 +192,11 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;strok
 .star.chosen:before{border-color:#fff6dd;box-shadow:0 0 0 1px #0a142768,0 0 9px var(--c);transform:scale(1.2)}
 .star.chosen:after{inset:-1px;opacity:.95;border-style:dotted;transform:scale(1.25);box-shadow:0 0 11px #0f173699}
 .own-orbit{position:absolute;width:52px;height:18px;border:1.4px solid #ffda95eb;border-radius:50%;transform:rotate(-22deg);pointer-events:none;box-shadow:0 0 6px #ffbd5b30}
+.cradle{position:absolute;width:25px;height:25px;border:2.2px solid transparent;border-bottom-color:#ffccd6f0;border-radius:50%;pointer-events:none}
 .own-orbit:after{content:"";position:absolute;right:-3px;top:50%;transform:translateY(-50%);width:5px;height:5px;border-radius:50%;background:#ffe5ae;box-shadow:0 0 7px 1px #ffba68bb}
 #network[aria-pressed=true]{color:#79e5df;border-color:#79e5dfaa;background:#66dcd522}
 .star span{font:500 13px "Segoe UI",sans-serif;position:absolute;bottom:calc(100% + 6px);color:#eaf7ff;background:#070c1eec;border:1px solid #d5faff33;border-radius:6px;padding:5px 9px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s}
+.star span small{display:block;font-size:11px;letter-spacing:.3px;color:#ffccd6;margin-bottom:1px}
 .star:focus-visible {z-index:5}
 @media (hover: hover) and (pointer: fine) { .star:hover {z-index:5} }
 .star:focus-visible span {opacity:1}
@@ -295,14 +297,14 @@ dialog h2{font:30px Georgia,serif;margin:0 0 14px;color:var(--gold)}
 dialog p{font-size:16px;color:#d4deed;margin:10px 0}
 dialog button{background:#b6e8ed;color:#081324;border-radius:20px;padding:10px 20px;font:600 15px "Segoe UI";margin:23px auto 0}
 @media(max-width:680px){
-.own-orbit{width:39px;height:14px}
+.own-orbit{width:39px;height:14px}.cradle{width:19px;height:19px;border-width:1.8px}
 header{inset:22px 18px auto}nav{gap:6px}.circle{width:37px;height:37px}h1{font-size:32px}.brand{font-size:10px}
 header p{font-size:12px;max-width:192px}
 footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1.4px}:is(#who,.past-who):before,:is(#who,.past-who):after{display:none}
 :is(#words,.past-words){margin:12px 37px;font-size:21px}:is(#words,.past-words).long{font-size:17px}
 #when{font-size:12px}#prev,#next{top:26px}#track{width:92%}.star{width:28px;height:28px;left:-14px;top:-14px}.star span{display:none}
 }
-@media(max-height:560px){header{inset:14px 20px auto}header p,.brand{display:none}h1{font-size:25px}footer{bottom:10px;width:90vw}:is(#words,.past-words),:is(#words,.past-words).long{margin:5px 48px;font-size:17px}#track{height:23px;width:70%;margin-top:14px}#when,:is(#who,.past-who){font-size:10px}.circle{height:33px;width:33px}}
+@media(max-height:560px){.star{width:28px;height:28px;left:-14px;top:-14px}.own-orbit{width:39px;height:14px}.cradle{width:19px;height:19px;border-width:1.8px}header{inset:14px 20px auto}header p,.brand{display:none}h1{font-size:25px}footer{bottom:10px;width:90vw}:is(#words,.past-words),:is(#words,.past-words).long{margin:5px 48px;font-size:17px}#track{height:23px;width:70%;margin-top:14px}#when,:is(#who,.past-who){font-size:10px}.circle{height:33px;width:33px}}
 @media(max-width:600px){
  #when{flex-direction:column;gap:5px}
  #transport #playStory{top:auto;bottom:0;transform:none}

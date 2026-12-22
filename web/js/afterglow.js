@@ -6,6 +6,7 @@ import {Sfx} from './audio.js';
 import {Constellation} from './constellation.js';
 import {picture} from './dreams.js';
 import {hueStep, thash} from './details.js';
+import {AFTERGLOW_LIVES, CHILDHOOD_LIVES} from './model.js';
 
 const TAU=Math.PI*2;
 const rand=Math.random, bell=()=>rand()+rand()+rand()+rand()-2;
@@ -86,13 +87,24 @@ for(let k=0;k<3;k++){
  }
  orbit.end();group.add(orbit.lines);
 }
+// The places on the three orbits, from the inside out: together AFTERGLOW_LIVES, and about equally far apart
+// on every orbit. The newest life stands innermost, the childhood memories at the end of the outer orbit.
+const places=[9,15,21];
+const childhoodMemory=()=>L('Kindheitserinnerung','Childhood memory');
 function makeNode(life,i){
- const lane=i<6?0:i<14?1:2, index=i-[0,6,14][lane],count=6+lane*2;
+ const lane=i<places[0]?0:i<places[0]+places[1]?1:2, index=i-[0,places[0],places[0]+places[1]][lane],count=places[lane];
  const angle=TAU*index/count+[.2,.39,.14][lane];
  const color=blend(lanes[lane].tint,hsv(life.hue,.59,1),.53);
  const pos=lanes[lane].path(angle), p=new T.Vector3(), btn=document.createElement('button');
- btn.className='star';btn.style.setProperty('--c',css(color));btn.setAttribute('aria-label',str(life.reality)+' · '+str(life.lifePath));
+ btn.className='star';btn.style.setProperty('--c',css(color));
+ btn.setAttribute('aria-label',(life.childhood?childhoodMemory()+' · ':'')+str(life.reality)+' · '+str(life.lifePath));
  const tip=document.createElement('span');tip.textContent=str(life.lifePath);btn.append(tip);$('stars').append(btn);
+ if(life.childhood){
+   // A childhood memory lies in a small cradle: a pale crescent below the star.
+   const early=document.createElement('small');early.textContent=childhoodMemory();tip.prepend(early);
+   const cradle=document.createElement('i');cradle.className='cradle';cradle.setAttribute('aria-hidden','true');
+   btn.append(cradle);
+ }
  if(life.isThis){
    const orbit=document.createElement('i');orbit.className='own-orbit';orbit.setAttribute('aria-hidden','true');
    btn.append(orbit);
@@ -394,7 +406,7 @@ function choose(index,at=null){
  const life=archive[selected];
  nodes.forEach(({btn},k)=>{btn.classList.toggle('chosen',k===selected);btn.setAttribute('aria-pressed',String(k===selected));});
  host.style.setProperty('--accent',life.isThis?'#ffdfaa':css(blend(nodes[selected].color,white,.33)));
- $('who').textContent=str(life.reality)+'  ·  '+str(life.lifePath);
+ $('who').textContent=(life.childhood?childhoodMemory()+'  ·  ':'')+str(life.reality)+'  ·  '+str(life.lifePath);
  $('ticks').replaceChildren();$('seek').max=life.events.length-1;
  life.events.forEach((e,j)=>{
   const tick=document.createElement('i');
@@ -575,7 +587,9 @@ function labels(){
  $('strongest').querySelector('span').textContent=L('Prägendster Moment','Strongest memory');
  const guide=$('guide'),p=guide.querySelectorAll('p');
  guide.querySelector('h2').textContent=L('Was bleibt?','What remains?');
- p[0].textContent=L('Die letzten 24 abgeschlossenen Leben erscheinen als Sterne. Eine goldene Umlaufbahn kennzeichnet deine eigenen. Ziehe am Himmel, um ihn zu drehen.','Stars show up to 24 completed lives. A gold orbit marks each of yours. Drag the sky to turn it.');
+ const latest=AFTERGLOW_LIVES-CHILDHOOD_LIVES;
+ p[0].textContent=L('Die letzten '+latest+' abgeschlossenen Leben erscheinen als Sterne, dazu die '+CHILDHOOD_LIVES+' allerersten: Diese Kindheitserinnerungen liegen in einer kleinen Wiege und bleiben für immer. Eine goldene Umlaufbahn kennzeichnet deine eigenen Leben. Ziehe am Himmel, um ihn zu drehen.',
+   'Stars show the last '+latest+' completed lives and the very first '+CHILDHOOD_LIVES+': these childhood memories lie in a small cradle and stay for good. A gold orbit marks each of your own lives. Drag the sky to turn it.');
  p[1].textContent=L('Ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten. Lila Bögen verbinden die Teile einer Geschichte. Tippe auf einen Bogen zum Springen oder auf die lila Play-Taste für die ganze Geschichte.','Drag along the track or press play. Brighter marks show stronger moments. Gold marks the strongest. Lilac arcs link parts of a story. Tap an arc to jump between parts or the lilac play button to watch the whole story.');
  p[2].textContent=L('Türkise Bögen führen zu anderen Leben. Der aktuelle Bogen leuchtet auf. Tippe darauf, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen oder nur die des gewählten Sterns.','Teal arcs lead to other lives. The current arc lights up. Tap it to follow it. The network button shows all connections or just those of the selected star.');
  guide.querySelector('button').textContent=L('Zurück zu den Sternen','Back to the stars');
@@ -586,7 +600,7 @@ function updatePause(){
  $('pause').querySelector('path').setAttribute('d',stopped?'M7 5L18 12 7 19Z':'M8 5V19M16 5V19');
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
-const links=[],teal=[.45,.89,.87],steps=40;
+const links=[],teal=[.45,.89,.87],steps=40,quietSteps=16;
 const networkKey='mindsim-afterglow-network';
 let allEchoes=true,networkFade=0,arcs=null;
 try { allEchoes=localStorage.getItem(networkKey)!=='false'; } catch { /* Storage may be blocked. */ }
@@ -679,9 +693,11 @@ function drawEchoes(dt){
    const base=T.MathUtils.lerp(.2*field,.4,local);
    const tint=blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
    const light=T.MathUtils.lerp(base,.81+.13*smooth(l.preview),weight)+.29*l.hover;
+   // Only an arc that carries the moving light needs fine steps: the quiet ones of the network look the same with few.
    let px=a.x,py=a.y;
-   for(let k=1;k<=steps;k++){
-     const u=k/steps,f=l.bend*u*(1-u),qx=a.x+dx*u+dy*f,qy=a.y+dy*u-dx*f;
+   const fine=weight>0?steps:quietSteps;
+   for(let k=1;k<=fine;k++){
+     const u=k/fine,f=l.bend*u*(1-u),qx=a.x+dx*u+dy*f,qy=a.y+dy*u-dx*f;
      const pulse=weight>0?.29*weight*Math.exp(-100*(u-phase)**2):0;
      arcs.add(px,py,0,qx,qy,0,...tint,light+pulse);
      px=qx;py=qy;

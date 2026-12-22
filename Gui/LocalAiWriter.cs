@@ -1122,7 +1122,59 @@ static partial class LocalAi
             long before = world.CompletedCount;
             Live(world, minds, 6000);
             Say($"the world that was read lived on: {world.CompletedCount - before} more realities completed, {world.Active.Count} running");
-            return same && world.CompletedCount > before ? 0 : 1;
+
+            // The Afterglow: the very first lives stay for good (the childhood memories), the others make room for newer ones.
+            static string Childhood(Mind m) => string.Join(" ", m.Archive.Where(star => star.Childhood).Select(star => star.Number));
+            string first5 = string.Join(" ", Enumerable.Range(1, Mind.ChildhoodLives).Reverse());
+            for (int k = 0; k < 60 && world.CompletedCount < Mind.AfterglowLives + 30; k++) Live(world, minds, 1000);
+            bool full = world.Archive.Count == Mind.AfterglowLives && Childhood(world) == first5
+                && world.Archive.TakeLast(Mind.ChildhoodLives).All(star => star.Childhood)
+                && world.Archive[Mind.AfterglowLives - Mind.ChildhoodLives - 1].Number == world.Archive[0].Number - (Mind.AfterglowLives - Mind.ChildhoodLives - 1);
+            Say($"after {world.CompletedCount} lives the Afterglow has {world.Archive.Count} stars, childhood memories: lives {Childhood(world)}, the others: lives {world.Archive[Mind.AfterglowLives - Mind.ChildhoodLives - 1].Number} to {world.Archive[0].Number} · {(full ? "as it should be" : "WRONG")}");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            byte[] fullWorld = Write(world, minds);
+            double writing = watch.Elapsed.TotalMilliseconds;
+            using (var doc = System.Text.Json.JsonDocument.Parse(fullWorld))
+            {
+                var mindKept = doc.RootElement.GetProperty("mind");
+                var again = Mind.Read(mindKept, 11);
+                bool equal = fullWorld.AsSpan().SequenceEqual(Write(again, Community.Read(doc.RootElement.GetProperty("minds"), new Random(5), 6)));
+                // Versions up to 1.1.0-Alpha1 have room for 24 stars and read the list "archive" only.
+                int forOld = mindKept.GetProperty("archive").GetArrayLength();
+                full &= equal && forOld == 24 && Childhood(again) == first5;
+                Say($"the full Afterglow written down: {fullWorld.Length / 1024} KB in {writing:0.0} ms, {forOld} stars where older versions look · read and written again: {(equal ? "identical" : "DIFFERENT")}");
+            }
+
+            // A world kept by version 1.1.0-Alpha1: at most 24 stars, the lives not numbered yet.
+            static Mind Old(byte[] world, int lives)
+            {
+                var root = System.Text.Json.Nodes.JsonNode.Parse(world)!;
+                var mind = root["mind"]!.AsObject();
+                var stars = mind["archive"]!.AsArray();
+                if (mind["older"] is System.Text.Json.Nodes.JsonArray more) foreach (var star in more.ToArray()) { more.Remove(star); stars.Add(star); }
+                mind.Remove("older");
+                // Back to the moment when this many lives had found their result.
+                while (stars.Count > 0 && stars[0]!["nr"]!.GetValue<long>() > lives) stars.RemoveAt(0);
+                while (stars.Count > 0 && stars[^1]!["nr"]!.GetValue<long>() <= lives - 24) stars.RemoveAt(stars.Count - 1);
+                foreach (var star in stars) star!.AsObject().Remove("nr");
+                mind["completed"] = lives;
+                using var doc = System.Text.Json.JsonDocument.Parse(root.ToJsonString());
+                return Mind.Read(doc.RootElement.GetProperty("mind"), 11);
+            }
+            // A world of 40 lives, all of them still in the Afterglow: the worlds of the old version are cut from it.
+            var all = new Mind(7);
+            var far = new Community(new Random(3), 6);
+            all.Awaken();
+            while (all.CompletedCount < 40) Live(all, far, 100);
+            byte[] long40 = Write(all, far);
+            var young = Old(long40, 8);       // eight lives so far: all of them are still there
+            var middle = Old(long40, 27);     // 27 lives: the first three have gone, the fourth and fifth are still there
+            var old = Old(long40, 40);        // 40 lives: nothing of the childhood is left
+            bool olden = young.Archive.Count == 8 && Childhood(young) == first5
+                && middle.Archive.Count == 24 && Childhood(middle) == "5 4"
+                && old.Archive.Count == 24 && Childhood(old) == "";
+            Say($"worlds kept by 1.1.0-Alpha1: after 8 lives the childhood memories are lives {Childhood(young)}, after 27 lives {Childhood(middle)}, after 40 lives none ({Childhood(old).Length}) · {(olden ? "as it should be" : "WRONG")}");
+            return same && world.CompletedCount > before && full && olden ? 0 : 1;
         }
 
         if (args.Contains("--ai-collections"))

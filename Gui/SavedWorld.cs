@@ -256,21 +256,28 @@ partial class Mind
         w.WriteStartArray("active");
         foreach (var i in Active) i.Write(w, clock[i], account[i]);
         w.WriteEndArray();
-        w.WriteStartArray("archive");
-        foreach (var star in Archive)
+        // Versions up to 1.1.0-Alpha1 have a sky of 24 stars and read "archive" only: the lives beyond that stand in a list of their own.
+        void Stars(string name, IEnumerable<MemoryStar> stars)
         {
-            w.WriteStartObject();
-            var l = star.Life;
-            Saved.Text(w, "name", l.Reality); Saved.Text(w, "path", l.LifePath); Saved.Text(w, "core", l.CoreExperience);
-            w.WriteNumber("time", l.SubjectiveTime); w.WriteNumber("insight", l.Insight); w.WriteNumber("mindset", l.MindsetAtEnd);
-            w.WriteNumber("good", l.GoodCount); w.WriteNumber("bad", l.BadCount);
-            w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
-            w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
-            Saved.Given(w, star.Signs);
-            Saved.Moments(w, "moments", star.Events);
-            w.WriteEndObject();
+            w.WriteStartArray(name);
+            foreach (var star in stars)
+            {
+                w.WriteStartObject();
+                var l = star.Life;
+                Saved.Text(w, "name", l.Reality); Saved.Text(w, "path", l.LifePath); Saved.Text(w, "core", l.CoreExperience);
+                w.WriteNumber("time", l.SubjectiveTime); w.WriteNumber("insight", l.Insight); w.WriteNumber("mindset", l.MindsetAtEnd);
+                w.WriteNumber("good", l.GoodCount); w.WriteNumber("bad", l.BadCount);
+                w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
+                w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
+                w.WriteNumber("nr", star.Number);
+                Saved.Given(w, star.Signs);
+                Saved.Moments(w, "moments", star.Events);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
         }
-        w.WriteEndArray();
+        Stars("archive", Archive.Take(24));
+        if (Archive.Count > 24) Stars("older", Archive.Skip(24));
         // The log, as far as it tells of lives that are still running.
         w.WriteStartArray("log");
         foreach (var e in Log.Skip(Math.Max(0, Log.Count - 60)))
@@ -298,16 +305,24 @@ partial class Mind
             mind.clock[life] = Math.Clamp(clock, .3, 2); mind.account[life] = Math.Clamp(account, 0, 2);
         }
         if (mind.Active.Count(i => i.IsThis) != 1) throw new InvalidDataException("this reality");
-        foreach (var s in e.GetProperty("archive").EnumerateArray())
+        var stars = e.GetProperty("archive").EnumerateArray().AsEnumerable();
+        if (e.TryGetProperty("older", out var older)) stars = stars.Concat(older.EnumerateArray());
+        int place = 0;
+        foreach (var s in stars)
         {
+            // A world kept before lives were numbered: the newest star is the life that finished last, and so on back.
+            // Where a life left no star the numbers come out too high, so nothing becomes a childhood memory by mistake.
+            long number = s.TryGetProperty("nr", out var nr) ? nr.GetInt64() : Math.Max(0, mind.CompletedCount - place);
+            place++;
             var moments = Saved.Moments(s.GetProperty("moments"));
             if (moments.Count == 0) continue;
             var result = new Result(Saved.Text(s.GetProperty("name")), Saved.Text(s.GetProperty("path")), s.GetProperty("time").GetInt32(), s.GetProperty("insight").GetDouble(),
                                     s.GetProperty("mindset").GetDouble(), s.GetProperty("good").GetInt32(), s.GetProperty("bad").GetInt32(), Saved.Text(s.GetProperty("core")));
             mind.Archive.Add(new(result, s.GetProperty("hue").GetSingle(), moments, Math.Clamp(s.GetProperty("peak").GetInt32(), 0, moments.Count - 1),
-                                 s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()));
+                                 s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()) { Number = number });
             Saved.Given(s, mind.Archive[^1].Signs);
         }
+        mind.MakeRoom();
         foreach (var l in e.GetProperty("log").EnumerateArray())
             if (mind.Active.FirstOrDefault(i => i.LifeId == l[0].GetInt32()) is { } source)
                 mind.Log.Add(new Entry(source, l[1].GetInt32(), (Kind)l[2].GetInt32(), Saved.Text(l[3])));
