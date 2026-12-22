@@ -12,11 +12,11 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
-if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-memory")) return LocalAi.SelfTest(args);
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
 new View().Run(screenshot, warmup, focus);
 return 0;
@@ -264,7 +264,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
-                if (focus is "ai-live" or "ai-log" or "ai-only") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
+                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -305,7 +305,8 @@ namespace MindSim
                     keepsWorld = false;
                 }
                 help = focus == "help";
-                ai = focus is "ai" or "ai-live" or "ai-only";
+                ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book";
+                aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
@@ -2017,6 +2018,7 @@ namespace MindSim
             PathKind.Dark => new Color(255, 155, 146, 255),
             PathKind.Turn => new Color(120, 220, 200, 255),
             PathKind.Alien => new Color(200, 150, 255, 255),
+            PathKind.Belief => new Color(196, 202, 226, 255),   // pale, like something that stands still
             _ => new Color(255, 215, 140, 255),
         };
 

@@ -20,7 +20,7 @@ partial class View
         b.RecentAt=viewTime;
         b.RecentShape=shape.Points;
         if (viewTime < nextKinship || theses || proof) return;
-        bool distinctive = shape != motifs["moon"] && shape != motifs["storm"] && shape != motifs["star"];
+        bool distinctive = shape != motifs["moon"] && shape != motifs["storm"] && shape != motifs["star"] && shape != blank;
         foreach (var other in bubbles.Values)
         {
             if (other == b || other.Returning || other.RecentText == null ||

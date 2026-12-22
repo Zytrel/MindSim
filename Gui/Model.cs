@@ -76,7 +76,20 @@ partial class Reality
     public Txt PhaseName => HasPhases ? Course.PhaseName(Phase, Ending) : Txt.Empty;
     public Txt Stage => HasPhases ? Course.Stage(Phase, Ending) : Txt.Empty;
     /// <summary>The surroundings this life is in right now (prison, street …). This reality is always settled.</summary>
-    public Setting Setting => HasPhases ? Course.SettingAt(Phase, Ending) : Setting.Settled;
+    public Setting Setting
+    {
+        get
+        {
+            if (!HasPhases) return Setting.Settled;
+            var where = Course.SettingAt(Phase, Ending);
+            return where == Setting.Belief && Freed ? Setting.Settled : where;
+        }
+    }
+    /// <summary>
+    /// A life that had lost its way in a faith (see PathKind.Belief) has found out of the circle: a premonition
+    /// that reached it from another reality came true. From then on it lives an ordinary life.
+    /// </summary>
+    public bool Freed { get; internal set; }
     public Physics Physics { get; }
     public bool IsThis { get; }               // the reality that is "you" right now
     public State State { get; private set; } = State.Awake;
@@ -309,15 +322,25 @@ partial class Reality
         }
 
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }
-        insightSinceSleep += strength;
+        // Whoever goes round in circles in a faith gets nowhere: what happens adds next to nothing to what is
+        // learned, and hardly a new point of light develops.
+        bool circling = Setting == Setting.Belief;
+        double learned = circling ? strength * .1 : strength;
+        insightSinceSleep += learned;
         // What happens also colors the mindset in return. You steer "this reality" yourself with the mindset slider in its panel.
         if (!IsThis) Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
-        Insight += strength;
-        if (Points < MaxPoints && r.NextDouble() < strength * (good ? 0.25 + 1.6 * Math.Pow(Math.Max(0, Mindset), 1.5) : 0.05)) Points++;
+        Insight += learned;
+        if (Points < MaxPoints && r.NextDouble() < (circling ? .1 : 1) * strength * (good ? 0.25 + 1.6 * Math.Pow(Math.Max(0, Mindset), 1.5) : 0.05)) Points++;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
         Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart));
         Report(good ? Kind.Good : Kind.Bad, text);
+        // The way out of the circle: something that another reality had a hunch of really happens here.
+        if (circling && origin != null && r.NextDouble() < .12)
+        {
+            Freed = true;
+            Report(Kind.Signal, new("lässt die eine Frage los und sieht sich um", "lets go of the one question and looks around"));
+        }
         return true;
     }
 

@@ -9,12 +9,14 @@ partial class View
 {
     bool ai;                    // the window is open
     float aiFade;
+    bool aiBook;                // the window shows the sketchbook of the collection instead of the settings
+    int aiBookPage;
     (string Key, double Until) aiSure;   // a button that deletes asks once more: the second click within a few seconds does it
 
     void ToggleAi()
     {
         ai = !ai;
-        if (ai) { help = false; LocalAi.Start(); }
+        if (ai) { help = false; aiBook = false; LocalAi.Start(); }
     }
 
     /// <summary>A small sparkle marks what the local AI wrote (in the log and in the history of a reality).</summary>
@@ -127,9 +129,15 @@ partial class View
         var frame = new Rectangle(hx, hy, w, h);
 
         float x = hx + pad, y = hy + 16;
-        Text(L("Lokale KI", "Local AI"), x, y, 22, Ivory);
+        Text(aiBook ? L($"Skizzenbuch · Sammlung {LocalAi.Collection}", $"Sketchbook · collection {LocalAi.Collection}") : L("Lokale KI", "Local AI"), x, y, 22, Ivory);
         if (RoundButton(hx + w - 32, hy + 30, Glyph.Close, L("Schließen", "Close"), true, 32)) ai = false;
         y += 32;
+        if (aiBook)
+        {
+            DrawSketchbook(x, y, inner, hy + h - 18);
+            if (!Raylib.CheckCollisionPointRec(Mouse, frame) && !inputOff && Raylib.IsMouseButtonReleased(MouseButton.Left) && UiPress && !Raylib.CheckCollisionPointRec(pressStart, frame)) ai = false;
+            return;
+        }
         foreach (string line in intro) { Text(line, x, y, 14, Gray); y += 18; }
         y += 14;
 
@@ -214,8 +222,9 @@ partial class View
         Text(Caps(L("Was sie schreibt", "What it writes")), x, y + 6, 13, Gold);
         y += 34;
         if (Check(x, y, L("Ereignisse", "Events"), LocalAi.Events)) LocalAi.Set(events: !LocalAi.Events);
-        if (Check(x + inner * .27f, y, L("Vorahnungen", "Premonitions"), LocalAi.Echoes)) LocalAi.Set(echoes: !LocalAi.Echoes);
-        if (Check(x + inner * .56f, y, L("Lebenswege und Schlaf", "Life paths and sleep"), LocalAi.Paths)) LocalAi.Set(paths: !LocalAi.Paths);
+        if (Check(x + inner * .215f, y, L("Vorahnungen", "Premonitions"), LocalAi.Echoes)) LocalAi.Set(echoes: !LocalAi.Echoes);
+        if (Check(x + inner * .47f, y, L("Lebenswege, Schlaf", "Life paths, sleep"), LocalAi.Paths)) LocalAi.Set(paths: !LocalAi.Paths);
+        if (Check(x + inner * .82f, y, L("Symbole", "Symbols"), LocalAi.Sketches)) LocalAi.Set(sketches: !LocalAi.Sketches);
         y += 28;
         string shareLabel = L("Anteil ihrer Texte", "Share of its texts");
         Text(shareLabel, x, y, 15, Ivory);
@@ -250,6 +259,8 @@ partial class View
 
         // ---- Lately written
         Text(Caps(L("Zuletzt geschrieben", "Written lately")), x, y + 6, 13, Gold);
+        // What it draws is in its sketchbook.
+        if (Button(x + inner - 150, y + 1, 150, 24, L("Skizzenbuch", "Sketchbook"))) { aiBook = true; aiBookPage = 0; }
         y += 34;
         if (lines.Length == 0) { Text(L("Noch nichts.", "Nothing yet."), x, y, 15, Dim); y += 20; }
         foreach (var line in lines)
@@ -294,5 +305,64 @@ partial class View
 
         if (Raylib.CheckCollisionPointRec(Mouse, frame)) { }
         else if (!inputOff && Raylib.IsMouseButtonReleased(MouseButton.Left) && UiPress && !Raylib.CheckCollisionPointRec(pressStart, frame)) ai = false;
+    }
+
+    /// <summary>
+    /// The sketchbook of the open collection: one row for every thing the model has drawn, from its first drawing
+    /// (left) to its latest (right), the thing drawn last on top. Blue: drawn from its own idea. Gold: the symbol
+    /// drawn by hand lay beside it. Nothing here is tidied by the app.
+    /// </summary>
+    void DrawSketchbook(float x, float y, float inner, float bottom)
+    {
+        var pages = LocalAi.Sketchbook();
+        var (things, made) = LocalAi.SketchCount();
+        var stage = LocalAi.SketchStage();
+        Text(Shorten(L($"Stufe: {stage.De} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "Ding" : "Dinge")}, {made} {(made == 1 ? "Zeichnung" : "Zeichnungen")}",
+                       $"Stage: {stage.En} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "thing" : "things")}, {made} {(made == 1 ? "drawing" : "drawings")}"), 15, inner - 40), x, y, 15, Aqua);
+        y += 24;
+        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden lag die Vorlage daneben. Nichts wird nachgebessert.",
+                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold with the template beside it. Nothing is touched up."), 14, inner))
+        { Text(line, x, y, 14, Gray); y += 18; }
+        y += 10;
+
+        const int Columns = 6;
+        const float Names = 104;
+        float cell = (inner - Names) / Columns, rowHeight = MathF.Min(cell, 82);
+        int rows = Math.Max(1, (int)((bottom - 44 - y) / rowHeight));
+        int sheets = Math.Max(1, (pages.Length + rows - 1) / rows);
+        aiBookPage = Math.Clamp(aiBookPage, 0, sheets - 1);
+        if (pages.Length == 0) Text(L("Noch nichts gezeichnet.", "Nothing drawn yet."), x, y + 6, 15, Dim);
+        for (int row = 0; row < rows && aiBookPage * rows + row < pages.Length; row++)
+        {
+            var (thing, versions) = pages[aiBookPage * rows + row];
+            float top = y + row * rowHeight;
+            Raylib.DrawLineEx(new Vector2(x, top), new Vector2(x + inner, top), 1, Faded(Alpha(Frame, .5f)));
+            Text(Shorten(thing, 15, Names - 8), x, top + rowHeight / 2 - 8, 15, Ivory);
+            for (int k = 0; k < versions.Length && k < Columns; k++)
+            {
+                var drawing = versions[k];
+                var center = new Vector2(x + Names + (k + .5f) * cell, top + rowHeight / 2 + 4);
+                float unit = (rowHeight - 22) / 19f;
+                var ink = Faded(drawing.Copied ? new Color(255, 220, 155, 255) : new Color(155, 205, 255, 255));
+                Text($"{drawing.Hand * 100:0} %", x + Names + k * cell + 4, top + 4, 11, Dim);
+                foreach (var path in drawing.Paths)
+                {
+                    for (int j = 2; j + 1 < path.Length; j += 2)
+                        Raylib.DrawLineEx(center + new Vector2(path[j - 2], -path[j - 1]) * unit, center + new Vector2(path[j], -path[j + 1]) * unit, 1.5f, ink);
+                    if (path.Length == 2) Raylib.DrawCircleV(center + new Vector2(path[0], -path[1]) * unit, 2.2f, ink);
+                }
+            }
+        }
+
+        float foot = bottom - 30;
+        if (Button(x, foot, 150, 30, L("Zurück", "Back"))) aiBook = false;
+        if (sheets > 1)
+        {
+            string which = L($"Seite {aiBookPage + 1} von {sheets}", $"Page {aiBookPage + 1} of {sheets}");
+            float width = TextWidth(which, 15);
+            if (RoundButton(x + inner - width - 61, foot + 15, Glyph.Previous, L("Vorherige Seite", "Previous page"), false, 30) && aiBookPage > 0) aiBookPage--;
+            Text(which, x + inner - width - 38, foot + 6, 15, Ivory);
+            if (RoundButton(x + inner - 15, foot + 15, Glyph.Next, L("Nächste Seite", "Next page"), false, 30) && aiBookPage < sheets - 1) aiBookPage++;
+        }
     }
 }

@@ -155,7 +155,7 @@ static partial class LocalAi
                 bool Flag(string name, bool otherwise) => o.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : otherwise;
                 Enabled = Flag("enabled", false);
                 Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true); Paths = Flag("paths", true);
-                Gpu = Flag("gpu", false); Child = Flag("child", true);
+                Gpu = Flag("gpu", false); Child = Flag("child", true); Sketches = Flag("sketches", true);
                 if (o.TryGetProperty("collection", out var c) && c.TryGetInt32(out int number) && number > 0) Collection = number;
                 if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
                 if (o.TryGetProperty("model", out var m) && m.GetString() is { } id) Model = Math.Max(0, Array.FindIndex(Models, x => x.Id == id));
@@ -178,7 +178,7 @@ static partial class LocalAi
                 w.WriteStartObject();
                 w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
                 w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
-                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("paths", Paths); w.WriteBoolean("gpu", Gpu); w.WriteBoolean("child", Child); w.WriteNumber("collection", Collection);
+                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("paths", Paths); w.WriteBoolean("gpu", Gpu); w.WriteBoolean("child", Child); w.WriteBoolean("sketches", Sketches); w.WriteNumber("collection", Collection);
                 w.WriteEndObject();
             }
             File.WriteAllBytes(SettingsFile, stream.ToArray());
@@ -208,8 +208,9 @@ static partial class LocalAi
         Interrupt();
     }
 
-    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null, bool? paths = null, bool? child = null)
+    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null, bool? paths = null, bool? child = null, bool? sketches = null)
     {
+        Sketches = sketches ?? Sketches;
         bool sift = child == true && !Child;
         Child = child ?? Child;
         bool restart = (gentle is { } g && g != Gentle) || (gpu is { } c && c != Gpu);

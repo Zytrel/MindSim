@@ -1,0 +1,485 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+
+namespace MindSim;
+
+// The sketchbook of a collection: the model draws the pictures that stand for its own lines, in dreams and in the
+// figures of the points. It cannot see, so it draws the way it speaks at first: blindly. What changes with practice
+// is what it is given to look at, exactly like at school. At first nothing (scribbles), then a few of the symbols
+// drawn by hand for other things (first shapes), then more and more often the symbol of the very thing it is to
+// draw, which it copies with a hand that is left less and less to chance. A thing nobody ever drew for it stays its
+// own drawing for good. Nothing is smoothed afterwards: every drawing is shown as the model made it, and the first
+// one of every thing is kept.
+static partial class LocalAi
+{
+    /// <summary>
+    /// One drawing: strokes on the grid of the dream symbols (x, y, x, y … from -9 to 9), how practised the hand was
+    /// when it was made (0 to 1) and whether the symbol of that very thing lay beside it.
+    /// </summary>
+    internal sealed record Drawing(int[][] Paths, double Hand, bool Copied);
+
+    sealed class Sketch
+    {
+        public readonly List<Drawing> Versions = new();
+        public int Lines;      // how many lines of the collection it stands for
+        public int At;         // the count of drawings when its last one was made: the latest come first in the book
+    }
+
+    /// <summary>So many drawings until the hand is practised. Blind before "Shapes", copying from "Copies" on.</summary>
+    const int Practised = 120;
+    static int practised = Practised;   // shorter only in the self-test
+    const double Shapes = .1, Copies = .35, Redraw = .2;
+    const int NameBatch = 12, KeptVersions = 6, MostLines = 20_000;
+
+    /// <summary>The model also draws the symbols of its lines (switch in the window).</summary>
+    public static bool Sketches { get; private set; } = true;
+    /// <summary>The lines of the model show its own drawings: only while it is switched on, otherwise the symbols drawn by hand.</summary>
+    public static bool Sketching => Sketches && Enabled;
+
+    static readonly Dictionary<string, Sketch> sketches = new();   // thing → its drawings (under "gate")
+    static readonly List<string> unnamed = new();                  // lines whose thing nobody named yet, the newest last (under "gate")
+    static readonly ConcurrentDictionary<string, string> thingOf = new();   // English text of a line → its thing
+    static readonly ConcurrentDictionary<string, Drawing> latest = new();   // thing → its newest drawing
+    // Lines the view wanted a drawing for although nobody has named their thing: they are named before the others.
+    static readonly ConcurrentQueue<string> wanted = new();
+    static readonly ConcurrentDictionary<string, byte> asked = new();
+    static int drawn;          // drawings made in this collection: the practice of its hand
+    static int sinceSketch;    // batches of text since the sketchbook last had its turn
+
+    // The symbols drawn by hand (the same file the dreams use): what can be put beside the model to copy.
+    static readonly string[] templateNames;
+    static readonly Dictionary<string, int[][]> templates = ReadTemplates(out templateNames);
+
+    static Dictionary<string, int[][]> ReadTemplates(out string[] names)
+    {
+        var all = new Dictionary<string, int[][]>();
+        var also = new List<(string Word, int[][] Paths)>();
+        names = Array.Empty<string>();
+        using var stream = typeof(LocalAi).Assembly.GetManifestResourceStream("dreams.json");
+        if (stream == null) return all;
+        using var data = JsonDocument.Parse(stream);
+        foreach (var item in data.RootElement.EnumerateObject())
+        {
+            if (item.Name == "alien") continue;
+            var paths = item.Value.GetProperty("paths").EnumerateArray().Select(p => p.EnumerateArray().Select(n => n.GetInt32()).ToArray()).ToArray();
+            all[item.Name.ToLowerInvariant()] = paths;
+            // A symbol also answers to the single words it is known by ("lock" is drawn as the key).
+            foreach (var word in item.Value.GetProperty("words").EnumerateArray())
+                if (word.GetString() is { } w && w.All(c => c is >= 'a' and <= 'z')) also.Add((w, paths));
+        }
+        names = all.Keys.ToArray();
+        foreach (var (word, paths) in also) all.TryAdd(word, paths);
+        return all;
+    }
+
+    // ---------------------------------------------------------------- What the view asks
+
+    /// <summary>
+    /// The drawing that stands for a line right now, or null: nobody has drawn its thing yet. A line whose thing has
+    /// no name either (one of the catalogue, a station of a life path) is noted, so that it gets one soon.
+    /// </summary>
+    internal static Drawing? SketchFor(string english)
+    {
+        // An event that proved a premonition right carries the thought behind it in brackets.
+        int end = english.IndexOf(" (", StringComparison.Ordinal);
+        if (end > 0) english = english[..end];
+        if (thingOf.TryGetValue(english, out var thing)) return latest.TryGetValue(thing, out var drawing) ? drawing : null;
+        if (asked.Count < 4000 && asked.TryAdd(english, 0)) wanted.Enqueue(english);
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a line shows the drawing of the model instead of a symbol drawn by hand: every line it wrote, and
+    /// with a share of 100 % every line there is. Then no finished symbol stands in for a drawing that is missing.
+    /// </summary>
+    internal static bool Sketched(Txt text) => Sketching && (text.Generated || Share >= 1);
+
+    /// <summary>How practised the hand of the open collection is, from 0 to 1.</summary>
+    public static double Hand() => Math.Min(1, Volatile.Read(ref drawn) / (double)practised);
+
+    /// <summary>The name of that stage, for the window.</summary>
+    public static Txt SketchStage()
+    {
+        double hand = Hand();
+        return hand < Shapes ? new("Gekritzel", "scribbles") : hand < Copies ? new("erste Formen", "first shapes")
+             : hand < 1 ? new("Abzeichnen", "copying") : new("sichere Hand", "a steady hand");
+    }
+
+    /// <summary>How many things have a drawing, and how many drawings were made in all.</summary>
+    public static (int Things, int Drawn) SketchCount() => (latest.Count, Volatile.Read(ref drawn));
+
+    /// <summary>
+    /// The pages of the sketchbook for the window: every thing that was drawn with all its kept drawings, the first
+    /// one first, the thing drawn last in front.
+    /// </summary>
+    internal static (string Thing, Drawing[] Versions)[] Sketchbook()
+    {
+        lock (gate)
+            return sketches.Where(s => s.Value.Versions.Count > 0).OrderByDescending(s => s.Value.Versions.Count).ThenByDescending(s => s.Value.At)
+                .Select(s => (s.Key, s.Value.Versions.ToArray())).ToArray();
+    }
+
+    // ---------------------------------------------------------------- What the writer does
+
+    /// <summary>A line was kept: somebody has to say which thing stands for it. (Under "gate".)</summary>
+    static void Unnamed(string english)
+    {
+        if (!thingOf.ContainsKey(english)) unnamed.Add(english);
+    }
+
+    /// <summary>
+    /// The next piece of work in the sketchbook, or null: to name the things of new lines, or to draw a thing. The
+    /// thing most lines wait for comes first; one that was drawn with a much less practised hand is drawn again.
+    /// (Under "gate".)
+    /// </summary>
+    static Job? SketchJob()
+    {
+        // What is on the screen right now comes first.
+        bool urgent = false;
+        while (wanted.TryDequeue(out var line)) { Unnamed(line); urgent = true; }
+        double hand = Hand(), most = 0;
+        string? thing = null;
+        foreach (var (name, sketch) in sketches)
+        {
+            if (sketch.Lines == 0) continue;
+            double need;
+            if (sketch.Versions.Count == 0) need = 8;   // a first drawing before most second ones
+            else
+            {
+                var last = sketch.Versions[^1];
+                need = hand - last.Hand >= Redraw ? 1 + 4 * (hand - last.Hand)
+                     : hand >= 1 && last.Hand < 1 && templates.ContainsKey(name) ? 1 : 0;
+            }
+            need *= Math.Min(sketch.Lines, 12) * (.8 + .4 * dice.NextDouble());
+            if (need > most) { most = need; thing = name; }
+        }
+        if (unnamed.Count > 0 && (urgent || unnamed.Count >= NameBatch || thing == null)) return new("", false, false, "name");
+        return thing == null ? null : new(thing, false, false, "draw");
+    }
+
+    /// <summary>Asks the model which thing could stand for each of a few lines as a small picture.</summary>
+    static void NameThings(CancellationToken token)
+    {
+        string[] lines;
+        string[] own;
+        lock (gate)
+        {
+            int count = Math.Min(NameBatch, unnamed.Count);
+            lines = unnamed.GetRange(unnamed.Count - count, count).ToArray();
+            unnamed.RemoveRange(unnamed.Count - count, count);
+            own = sketches.Where(s => !templates.ContainsKey(s.Key)).OrderByDescending(s => s.Value.Lines).Take(40).Select(s => s.Key).ToArray();
+        }
+        if (lines.Length == 0) return;
+        string system = "For every event you name the one thing that could stand for it as a small picture: a single concrete English noun in lower case, " +
+                        "something one can draw with a few lines. If one of the known things fits even roughly, use it; otherwise name your own. " +
+                        "Known things: " + string.Join(", ", templateNames.Concat(own)) + ". Answer only with JSON.";
+        string events = "Events:\n" + string.Join("\n", lines.Select((line, i) => $"{i + 1}. {line}"));
+        string schema = Json(w =>
+        {
+            w.WriteStartObject(); w.WriteString("type", "object");
+            w.WriteStartObject("properties"); w.WriteStartObject("things");
+            w.WriteString("type", "array"); w.WriteNumber("minItems", lines.Length); w.WriteNumber("maxItems", lines.Length);
+            w.WriteStartObject("items"); w.WriteString("type", "string"); w.WriteString("pattern", "^[a-z]{2,14}$"); w.WriteEndObject();
+            w.WriteEndObject(); w.WriteEndObject();
+            w.WriteStartArray("required"); w.WriteStringValue("things"); w.WriteEndArray();
+            w.WriteBoolean("additionalProperties", false);
+            w.WriteEndObject();
+        });
+        string content = Converse(new[] { ("system", system), ("user", events) }, schema, lines.Length * 8 + 40, token, .3);
+        try
+        {
+            using var answer = JsonDocument.Parse(content);
+            var things = answer.RootElement.GetProperty("things").EnumerateArray().Select(t => t.GetString() ?? "").ToArray();
+            if (things.Length != lines.Length) throw new JsonException();
+            lock (gate)
+                for (int i = 0; i < lines.Length; i++)
+                    if (things[i].Length >= 2) Name(lines[i], things[i]);
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            // Not this time: the lines wait for another turn, behind the newer ones.
+            lock (gate) unnamed.InsertRange(0, lines);
+        }
+        WriteLibrary();
+    }
+
+    /// <summary>This thing stands for that line. (Under "gate".)</summary>
+    static void Name(string english, string thing)
+    {
+        if (thingOf.Count >= MostLines || !thingOf.TryAdd(english, thing)) return;
+        if (!sketches.TryGetValue(thing, out var sketch)) sketches[thing] = sketch = new Sketch();
+        sketch.Lines++;
+    }
+
+    /// <summary>
+    /// Lets the model draw a thing. How practised its hand is decides what lies beside it and how much is left to
+    /// chance: nothing and a loose hand at first, then symbols of other things, then now and then (in the end
+    /// always) the symbol of the thing itself, if there is one.
+    /// </summary>
+    static void Draw(string thing, CancellationToken token)
+    {
+        double hand = Hand();
+        bool known = templates.TryGetValue(thing, out var template);
+        bool copy = known && hand >= Copies && (hand >= 1 || dice.NextDouble() < (hand - Copies) / (1 - Copies));
+        var board = hand < Shapes ? new List<string>()
+            : templateNames.Where(n => n != thing && (!known || templates[n] != template)).OrderBy(_ => dice.Next()).Take(copy ? 2 : 3).ToList();
+        if (copy) board.Insert(dice.Next(board.Count + 1), thing);
+        double ease = copy ? (hand - Copies) / (1 - Copies) : hand < Shapes ? 0 : Math.Min(1, (hand - Shapes) / (Copies - Shapes));
+        // Copying with nothing held back in the choice of every number: at first the copy wanders off after a few
+        // points, later it wobbles, in the end it is true. (Tried with Gemma 4 E2B: loose at 1.3, exact from about
+        // 1.0 down, and from 1.8 up it loses the form altogether. So the hand stays loose for most of this stage.)
+        double temperature = copy ? 1.45 - .8 * ease * ease : hand < Shapes ? 1.3 : 1.1 - .3 * ease;
+
+        var turns = new List<(string, string)>
+        {
+            ("system", "You draw simple line symbols on a grid. x runs from -9 (left) to 9 (right), y from -9 (bottom) to 9 (top). " +
+                       "A drawing is a list of strokes; a stroke is a list of whole numbers x, y, x, y, … whose points are joined by straight lines in that order. " +
+                       "Draw large, filling most of the grid, with few strokes. Answer only with JSON."),
+        };
+        foreach (string shown in board)
+        {
+            turns.Add(("user", "Draw: " + shown));
+            turns.Add(("assistant", Json(w => { w.WriteStartObject(); WriteStrokes(w, "strokes", templates[shown]); w.WriteEndObject(); })));
+        }
+        turns.Add(("user", "Draw: " + thing));
+        string content = Converse(turns, StrokeSchema, 420, token, temperature, copy);
+        int[][]? paths = null;
+        try
+        {
+            using var answer = JsonDocument.Parse(content);
+            paths = Strokes(answer.RootElement.GetProperty("strokes"));
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { }
+        lock (gate)
+        {
+            if (!sketches.TryGetValue(thing, out var sketch)) return;   // the collection was changed meanwhile
+            if (paths == null)
+            {
+                // Nothing that can be shown. A thing that keeps failing is not asked for again and again.
+                Interlocked.Increment(ref dropped);
+                sketch.Lines = Math.Max(0, sketch.Lines - 2);
+                return;
+            }
+            Add(thing, sketch, new Drawing(paths, hand, copy));
+            sketch.At = Interlocked.Increment(ref drawn);
+        }
+        WriteLibrary();
+    }
+
+    /// <summary>A new drawing of a thing: the first one is kept for good, of the later ones only the latest. (Under "gate".)</summary>
+    static void Add(string thing, Sketch sketch, Drawing drawing)
+    {
+        sketch.Versions.Add(drawing);
+        if (sketch.Versions.Count > KeptVersions) sketch.Versions.RemoveAt(1);
+        latest[thing] = drawing;
+    }
+
+    static readonly string StrokeSchema = Json(w =>
+    {
+        w.WriteStartObject(); w.WriteString("type", "object");
+        w.WriteStartObject("properties"); w.WriteStartObject("strokes");
+        w.WriteString("type", "array"); w.WriteNumber("minItems", 1); w.WriteNumber("maxItems", 6);
+        w.WriteStartObject("items"); w.WriteString("type", "array"); w.WriteNumber("minItems", 4); w.WriteNumber("maxItems", 28);
+        w.WriteStartObject("items"); w.WriteString("type", "integer"); w.WriteNumber("minimum", -9); w.WriteNumber("maximum", 9); w.WriteEndObject();
+        w.WriteEndObject();
+        w.WriteEndObject(); w.WriteEndObject();
+        w.WriteStartArray("required"); w.WriteStringValue("strokes"); w.WriteEndArray();
+        w.WriteBoolean("additionalProperties", false);
+        w.WriteEndObject();
+    });
+
+    static void WriteStrokes(Utf8JsonWriter w, string? name, int[][] paths)
+    {
+        if (name != null) w.WriteStartArray(name); else w.WriteStartArray();
+        foreach (var path in paths)
+        {
+            w.WriteStartArray();
+            foreach (int n in path) w.WriteNumberValue(n);
+            w.WriteEndArray();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// What can be shown of the strokes somebody wrote: whole points on the grid, no point twice in a row, at most
+    /// six strokes of at most fourteen points. A stroke that is a single point is a dot. Null if nothing is left.
+    /// </summary>
+    static int[][]? Strokes(JsonElement list)
+    {
+        var paths = new List<int[]>();
+        if (list.ValueKind != JsonValueKind.Array) return null;
+        foreach (var stroke in list.EnumerateArray())
+        {
+            if (stroke.ValueKind != JsonValueKind.Array) continue;
+            var numbers = stroke.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Number && n.TryGetDouble(out _))
+                .Select(n => (int)Math.Clamp(Math.Round(n.GetDouble()), -9, 9)).ToArray();
+            var path = new List<int>();
+            for (int i = 0; i + 1 < numbers.Length && path.Count < 28; i += 2)
+                if (path.Count < 2 || path[^2] != numbers[i] || path[^1] != numbers[i + 1]) { path.Add(numbers[i]); path.Add(numbers[i + 1]); }
+            if (path.Count >= 2 && paths.Count < 6) paths.Add(path.ToArray());
+        }
+        return paths.Count == 0 ? null : paths.ToArray();
+    }
+
+    // ---------------------------------------------------------------- Kept with the collection
+
+    static void EmptySketchbook()
+    {
+        sketches.Clear(); unnamed.Clear(); thingOf.Clear(); latest.Clear(); asked.Clear();
+        while (wanted.TryDequeue(out _)) { }
+        Volatile.Write(ref drawn, 0);
+        sinceSketch = 0;
+    }
+
+    /// <summary>Before the lines are read: then every line knows whether its thing has a name already.</summary>
+    static void ReadSketchbook(JsonElement root)
+    {
+        if (!root.TryGetProperty("sketchbook", out var book) || book.ValueKind != JsonValueKind.Object) return;
+        if (book.TryGetProperty("drawn", out var count) && count.TryGetInt32(out int made)) Volatile.Write(ref drawn, Math.Max(0, made));
+        if (book.TryGetProperty("things", out var things) && things.ValueKind == JsonValueKind.Object)
+            foreach (var thing in things.EnumerateObject())
+            {
+                var sketch = new Sketch();
+                foreach (var version in thing.Value.EnumerateArray())
+                {
+                    if (version.ValueKind != JsonValueKind.Array || version.GetArrayLength() < 4 || Strokes(version[3]) is not { } paths) continue;
+                    Add(thing.Name, sketch, new Drawing(paths, version[0].TryGetDouble(out double hand) ? Math.Clamp(hand, 0, 1) : 0, version[1].ValueKind == JsonValueKind.True));
+                    if (version[2].TryGetInt32(out int at)) sketch.At = at;
+                }
+                sketches[thing.Name] = sketch;
+            }
+        if (book.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Object)
+            foreach (var line in lines.EnumerateObject())
+                if (line.Value.GetString() is { Length: >= 2 } thing) Name(line.Name, thing);
+    }
+
+    static void WriteSketchbook(Utf8JsonWriter w)
+    {
+        if (sketches.Count == 0 && thingOf.IsEmpty) return;
+        w.WriteStartObject("sketchbook");
+        w.WriteNumber("drawn", Volatile.Read(ref drawn));
+        w.WriteStartObject("things");
+        foreach (var (thing, sketch) in sketches)
+        {
+            if (sketch.Versions.Count == 0) continue;
+            w.WriteStartArray(thing);
+            foreach (var version in sketch.Versions)
+            {
+                // How practised the hand was, whether the symbol lay beside it, when the thing was last drawn, the strokes.
+                w.WriteStartArray();
+                w.WriteNumberValue(Math.Round(version.Hand, 3)); w.WriteBooleanValue(version.Copied); w.WriteNumberValue(sketch.At);
+                WriteStrokes(w, null, version.Paths);
+                w.WriteEndArray();
+            }
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+        w.WriteStartObject("lines");
+        foreach (var (line, thing) in thingOf) w.WriteString(line, thing);
+        w.WriteEndObject();
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// "--ai-sketch": the sketchbook without a model. What somebody wrote as strokes is tidied, a drawing is found
+    /// through its line, the book comes back from the file as it was written, and the work is chosen in the right order.
+    /// </summary>
+    static bool SketchSelfTest(Action<string> say)
+    {
+        bool fine = true;
+        void Expect(bool right, string what) { say((right ? "ok   " : "WRONG ") + what); fine &= right; }
+        NewCollection();
+        using (var strokes = JsonDocument.Parse("[[0,0,0,0,3,4,12,-30,5],[7],[1,1],\"x\",[2,2,2,2]]"))
+        {
+            var paths = Strokes(strokes.RootElement);
+            Expect(paths != null && paths.Length == 3 && paths[0].SequenceEqual(new[] { 0, 0, 3, 4, 9, -9 }) && paths[1].SequenceEqual(new[] { 1, 1 }) && paths[2].SequenceEqual(new[] { 2, 2 }),
+                "strokes are tidied: whole points on the grid, none twice in a row");
+        }
+        using (var nothing = JsonDocument.Parse("[[5],[]]")) Expect(Strokes(nothing.RootElement) == null, "strokes without a point are no drawing");
+        Expect(templates.ContainsKey("key") && templates.ContainsKey("lock") && templates["lock"] == templates["key"] && !templates.ContainsKey("alien") && templateNames.Length >= 50,
+            $"the symbols drawn by hand are known ({templateNames.Length}), also by their other words");
+        Expect(Accept("Child+", "Der Schlüssel passt ins alte Schloss", "The key fits the old lock", true) && Accept("Child-", "Ein Brief geht im Regen auf", "A letter comes apart in the rain", true),
+            "two lines are kept");
+        Job? job;
+        lock (gate) job = SketchJob();
+        Expect(job?.What == "name", "first of all somebody has to name their things");
+        lock (gate) { unnamed.Clear(); Name("The key fits the old lock", "key"); Name("A letter comes apart in the rain", "raincloud"); }
+        Expect(SketchFor("The key fits the old lock") == null && SketchStage().En == "scribbles", "a thing nobody has drawn has no drawing");
+        bool wasOn = Enabled; double share = Share;
+        Enabled = true; Share = 1;
+        bool all = Sketched(new Txt("Der Bus wartet", "The bus waits")) && Sketched(new Txt("a", "b") { Generated = true });
+        Share = .5;
+        bool own = !Sketched(new Txt("Der Bus wartet", "The bus waits")) && Sketched(new Txt("a", "b") { Generated = true });
+        Enabled = false;
+        bool none = !Sketched(new Txt("a", "b") { Generated = true });
+        Enabled = wasOn; Share = share;
+        Expect(all && own && none, "with a share of 100 % every line shows a drawing of the model, below that its own lines, switched off none");
+        Expect(SketchFor("The bus waits") == null, "a line of the catalogue has no drawing at first");
+        lock (gate) job = SketchJob();
+        Expect(job?.What == "name" && unnamed.Contains("The bus waits"), "but it is noted, so that somebody names its thing");
+        lock (gate) unnamed.Clear();
+        lock (gate) job = SketchJob();
+        Expect(job is { What: "draw" }, "then a thing is drawn");
+        var first = new Drawing(new[] { new[] { 0, 0, 1, 1 } }, 0, false);
+        lock (gate) { Add("key", sketches["key"], first); sketches["key"].At = Interlocked.Increment(ref drawn); }
+        Expect(SketchFor("The key fits the old lock") == first && SketchFor("The key fits the old lock (the premonition was: \"Where is it?\")") == first, "its lines show the drawing, with a premonition behind them too");
+        lock (gate) job = SketchJob();
+        Expect(job is { What: "draw", Group: "raincloud" }, "the thing without a drawing comes before a second drawing of the other");
+        lock (gate) { Add("raincloud", sketches["raincloud"], new Drawing(new[] { new[] { -2, 0, 2, 0 }, new[] { 0, -3 } }, 0, false)); sketches["raincloud"].At = Interlocked.Increment(ref drawn); }
+        lock (gate) job = SketchJob();
+        Expect(job == null, "nothing is drawn again as long as the hand is no more practised");
+        Volatile.Write(ref drawn, practised / 2);
+        lock (gate) job = SketchJob();
+        Expect(job is { What: "draw" } && SketchStage().En == "copying", "with a more practised hand the things are drawn again");
+        for (int k = 1; k <= KeptVersions + 2; k++)
+            lock (gate) Add("key", sketches["key"], new Drawing(new[] { new[] { 0, 0, k, k } }, Math.Min(1, k / 8.0), k > 4));
+        string before, after;
+        WriteLibrary();
+        before = File.ReadAllText(LibraryFile);
+        lock (gate) { Empty(); ReadLibrary(); }
+        WriteLibrary();
+        after = File.ReadAllText(LibraryFile);
+        var book = Sketchbook();
+        var key = book.FirstOrDefault(p => p.Thing == "key").Versions;
+        Expect(before == after && book.Length == 2, "the sketchbook comes back from the file as it was written");
+        Expect(key is { Length: KeptVersions } && key[0].Paths[0].SequenceEqual(first.Paths[0]) && key[^1].Paths[0][2] == KeptVersions + 2 && key[^1].Copied,
+            "the first drawing of a thing is kept for good, of the later ones the latest");
+        Expect(SketchFor("The key fits the old lock") == key![^1] && Volatile.Read(ref drawn) == practised / 2, "and the lines find their drawings again");
+        Forget();
+        return fine;
+    }
+
+    /// <summary>
+    /// The sketchbook as a picture file (SVG) beside the collection, for the self-test: one row for every thing with
+    /// all its kept drawings from the first to the latest, the more practised the hand the brighter.
+    /// </summary>
+    static string SketchSheet()
+    {
+        var pages = Sketchbook().OrderBy(p => p.Thing, StringComparer.Ordinal).ToArray();
+        const int cell = 110, left = 150;
+        var svg = new StringBuilder();
+        svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{left + KeptVersions * cell}\" height=\"{Math.Max(1, pages.Length) * cell}\" style=\"background:#0a1224\">\n");
+        for (int row = 0; row < pages.Length; row++)
+        {
+            svg.Append($"<text x=\"12\" y=\"{row * cell + cell / 2 + 5}\" fill=\"#96aac8\" font-family=\"sans-serif\" font-size=\"15\">{pages[row].Thing}</text>\n");
+            for (int k = 0; k < pages[row].Versions.Length; k++)
+            {
+                var drawing = pages[row].Versions[k];
+                double cx = left + k * cell + cell / 2.0, cy = row * cell + cell / 2.0, unit = cell / 22.0;
+                string ink = drawing.Copied ? "#ffdc9b" : "#9bcdff";
+                svg.Append($"<text x=\"{cx - cell / 2.0 + 4:0}\" y=\"{cy - cell / 2.0 + 14:0}\" fill=\"#55688a\" font-family=\"sans-serif\" font-size=\"11\">{drawing.Hand * 100:0} %</text>\n");
+                foreach (var path in drawing.Paths)
+                {
+                    string points = string.Join(" ", Enumerable.Range(0, path.Length / 2).Select(i =>
+                        FormattableString.Invariant($"{cx + path[2 * i] * unit:0.#},{cy - path[2 * i + 1] * unit:0.#}")));
+                    svg.Append(path.Length == 2
+                        ? $"<circle cx=\"{points.Split(',')[0]}\" cy=\"{points.Split(',')[1]}\" r=\"2.5\" fill=\"{ink}\"/>\n"
+                        : $"<polyline points=\"{points}\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n");
+                }
+            }
+        }
+        svg.Append("</svg>\n");
+        return svg.ToString();
+    }
+}

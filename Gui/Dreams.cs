@@ -29,8 +29,31 @@ partial class View
                 item.Value.GetProperty("points").EnumerateArray().Select(n => n.GetInt32()).ToArray()));
     }
 
+    // Windows version only: a line written by the local AI shows what the AI itself drew for it (see
+    // LocalAiSketch.cs), however clumsy; with a share of 100 % every line does. As long as nobody has drawn its
+    // thing, there is a single point of light: no symbol drawn by hand stands in for it.
+    static readonly Motif blank = new(Array.Empty<string>(), new[] { new[] { 0, 0 } }, new[] { 0, 0 });
+    static readonly Dictionary<LocalAi.Drawing, Motif> sketched = new(ReferenceEqualityComparer.Instance);
+
+    static Motif Sketched(LocalAi.Drawing drawing)
+    {
+        if (sketched.TryGetValue(drawing, out var motif)) return motif;
+        // The points of light gather on the corners of the strokes, and on the middle of the long lines.
+        var points = new List<(int X, int Y)>();
+        void Point(int x, int y) { if (points.Count < 36 && !points.Contains((x, y))) points.Add((x, y)); }
+        foreach (var path in drawing.Paths)
+            for (int j = 0; j + 1 < path.Length; j += 2) Point(path[j], path[j + 1]);
+        foreach (var path in drawing.Paths)
+            for (int j = 2; j + 1 < path.Length; j += 2)
+                if (Math.Abs(path[j] - path[j - 2]) + Math.Abs(path[j + 1] - path[j - 1]) >= 6)
+                    Point((path[j] + path[j - 2]) / 2, (path[j + 1] + path[j - 1]) / 2);
+        return sketched[drawing] = new Motif(Array.Empty<string>(), drawing.Paths, points.SelectMany(p => new[] { p.X, p.Y }).ToArray());
+    }
+
     static Motif Picture(bool alien, Moment e)
     {
+        if (!alien && LocalAi.Sketched(e.Text))
+            return LocalAi.SketchFor(e.Text.En) is { } drawing ? Sketched(drawing) : blank;
         if (e.Text.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
         string text = e.Text.En;
         if (!pictures.TryGetValue(text, out var shape))

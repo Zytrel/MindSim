@@ -99,6 +99,7 @@ static partial class LocalAi
         ["Addiction"] = "a life with an addiction (craving, relapse, clear days, money, people who help or turn away)",
         ["Power"] = "the life of a powerful person (followers, rivals, deals, speeches, trust and betrayal)",
         ["Seclusion"] = "a secluded life, far from other people (the hut, the seasons, animals, silence, rare visitors)",
+        ["Belief"] = "a life that has lost its way in a faith and goes round in circles (waiting for signs, praying, fasting, doubting, reading everything as a message, the same unanswered question every day)",
     };
 
     // Things the model may pick from, for every setting. Without such ideas a small model keeps writing
@@ -117,6 +118,7 @@ static partial class LocalAi
         ["Addiction"] = "a clear morning, a relapse, a support group, an empty wallet, a hidden bottle, a promise, a lie, a trembling hand, a debt, a lost job, a friend who stays, a doctor, a clinic, a sleepless night, a craving, a day without, a week without, an old drinking mate, a slot machine, a pawned ring, a family dinner, an apology, a phone that stays silent, a walk, a counsellor, a mirror, a missed appointment, a small win, a dream of relapsing, a kept appointment".Split(", "),
         ["Power"] = "a speech, a rival, a loyal aide, a deal, a betrayal, a vote, applause, a scandal, a secret meeting, a contract, a bodyguard, a newspaper headline, an adviser, a rumour, a gala, a signature, a protest, a threat, an alliance, a resignation, a portrait, a private plane, a flatterer, an old friend, an interview, a leaked letter, a handshake, a campaign, a favour called in, a sleepless night".Split(", "),
         ["Seclusion"] = "the hut, firewood, a well, a vegetable patch, snow, a fox, a deer, the stove, a storm, a hiker, a letter, the silence, a leaking roof, a path through the woods, a candle, a book, a mountain stream, the first thaw, a visitor, a dog, a broken axe, mushrooms, a bird's nest, a long winter, a clear night sky, a radio, a fever alone, a beehive, a fishing rod, fog in the valley".Split(", "),
+        ["Belief"] = "a sign, a prayer, a candle, fasting, a doubt, a verse, a dream, thunder, a rainbow, a coincidence, a pilgrimage, a congregation, a vow, kneeling, an offering, the same question, silence, a bell, an answer that does not come, a stranger's remark".Split(", "),
     };
 
     static readonly string[] everyday = (
@@ -187,7 +189,12 @@ static partial class LocalAi
     /// voice, which is at first left almost to chance (a very high "temperature") and then more and more to its
     /// knowledge. What it babbled stays in the collection.
     /// </summary>
-    public static double Speech() => Math.Min(1, Fullness() / Fluent);
+    public static double Speech() => eloquent ? 1 : Math.Min(1, Fullness() / Fluent);
+
+    // For the self tests "belief" and "fluent": only the groups whose name begins like this are written, and
+    // fluently from the start.
+    static string? only;
+    static bool eloquent;
 
     /// <summary>With so much of the catalogue's size the collection is fluent; "Speaks": from here on the lines are language and have to pass all the filters.</summary>
     const double Fluent = .6, Speaks = .5;
@@ -299,6 +306,7 @@ static partial class LocalAi
             void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int target = Target) where T : class
             {
                 if (pool.Fresh.Count >= target || pool.RestUntil > now) return;
+                if (only != null && !group.StartsWith(only, StringComparison.Ordinal)) return;
                 double need = (pool.Asked + 1.0) / (pool.Fresh.Count + 1) * (.8 + .4 * dice.NextDouble());
                 // A life is standing still for this one (it asks again every few seconds): first of all, and the
                 // one that has been waiting longest before the others, so that no reality falls behind.
@@ -315,6 +323,10 @@ static partial class LocalAi
                 if (speaks) foreach (var (name, pool) in signalPools) Look(pool, name, false, "signal");
                 foreach (var (kind, pool) in pathPools) Look(pool, kind.ToString(), false, "path", PathTarget);
             }
+            // The sketchbook has its turn when nothing is to be written, and otherwise after every third batch of
+            // text: drawing is slower than waiting lives would like, but it is part of what a collection learns.
+            if (Sketches && (best == null || sinceSketch >= 3) && SketchJob() is { } sketch) { sinceSketch = 0; return sketch; }
+            if (best != null) sinceSketch++;
             return best;
         }
     }
@@ -323,6 +335,10 @@ static partial class LocalAi
         "Every text is given twice with the same meaning: \"de\" in natural, grammatically correct German and \"en\" in natural English. " +
         "Never use I, we, you, he, she or names. No full stop at the end. No religion, nothing supernatural. " +
         "Each one is about a different thing. Answer only with JSON.";
+    // A life that has lost its way in a faith: its events may speak of belief in general words, and they keep
+    // circling the same few things on purpose. No religion is named.
+    const string BeliefRules = "The faith is spoken of only in general words (a prayer, a sign, doubt, heaven): never name a real religion, a holy book, a house of worship, a god or a prophet. " +
+        "Nothing supernatural really happens: there are only everyday things that are read as signs, and questions that stay open.";
 
     // With the child switch off people swear the way people do. The model hardly ever does so by itself, and a small
     // one does not when it is merely told to or shown one such line among calm ones: so now and then a whole batch
@@ -367,6 +383,8 @@ static partial class LocalAi
 
     static void Write(Job job, CancellationToken token)
     {
+        if (job.What == "name") { NameThings(token); return; }
+        if (job.What == "draw") { Draw(job.Group, token); return; }
         if (job.What == "signal") { WriteSignal(job, token); return; }
         if (job.What == "path") { WritePath(job, token); return; }
         var catalogue = job.Echo ? null : Stories.Catalogue[job.Group];
@@ -382,7 +400,8 @@ static partial class LocalAi
         {
             system = "You write very short captions for single events in a human life. " +
                      "Style: like a note in a diary without a subject, present tense, 3 to 10 words. Something happens: a small concrete event that is typical for the setting, " +
-                     "not a description of weather or light. " + Rules;
+                     "not a description of weather or light. " +
+                     (job.Group.StartsWith("Belief", StringComparison.Ordinal) ? Rules.Replace("No religion, nothing supernatural. ", BeliefRules + " ") : Rules);
             var curses = (job.Good ? cursesGood : cursesBad).OrderBy(_ => dice.Next()).Take(5).ToArray();
             first = $"Setting: {scenes[job.Group[..^1]]}. Kind of event: {kind}.{(swear ? SwearFirst : "")} Write {(swear ? curses.Length : picks.Length)} captions.";
             examples = Json(w =>
@@ -440,7 +459,7 @@ static partial class LocalAi
         double speech = Speech();
         var voice = Voice(speech);
         bool early = speech < Speaks;
-        if (!job.Echo && early) schema = Schema("events", Babble(voice.MinWords, voice.MaxWords, voice.Letters), "de", "en");
+        if (!job.Echo && early) schema = Form("events", Babble(voice.MinWords, voice.MaxWords, voice.Letters), "de", "en");
         string content = Converse(system, first, examples, more, schema, job.Echo ? Batch * 110 + 40 : early ? Batch * (24 + 12 * voice.MaxWords) + 100 : Batch * 60 + 40, token, job.Echo ? .6 : voice.Temperature);
         int kept = 0;
         try
@@ -478,13 +497,17 @@ static partial class LocalAi
     /// Asks the model: what it is to do, a first request with the examples as its own earlier answer, then the
     /// request for more. The engine only lets it write what fits the form ("schema"). Returns its answer.
     /// </summary>
-    static string Converse(string system, string first, string examples, string more, string schema, int maxTokens, CancellationToken token, double temperature = .6)
+    static string Converse(string system, string first, string examples, string more, string schema, int maxTokens, CancellationToken token, double temperature = .6) =>
+        Converse(new[] { ("system", system), ("user", first), ("assistant", examples), ("user", more) }, schema, maxTokens, token, temperature);
+
+    /// <summary>The same with any course of the conversation: who says what, in turn.</summary>
+    static string Converse(IEnumerable<(string Role, string Text)> turns, string schema, int maxTokens, CancellationToken token, double temperature, bool? open = null)
     {
         string body = Json(w =>
         {
             w.WriteStartObject();
             w.WriteStartArray("messages");
-            foreach (var (role, text) in new[] { ("system", system), ("user", first), ("assistant", examples), ("user", more) })
+            foreach (var (role, text) in turns)
             {
                 w.WriteStartObject(); w.WriteString("role", role); w.WriteString("content", text); w.WriteEndObject();
             }
@@ -492,7 +515,7 @@ static partial class LocalAi
             // Rather calm than wild: at a higher temperature a small model starts to make mistakes in German.
             // A collection that is still learning to speak is left to chance on purpose, with nothing held back.
             w.WriteNumber("temperature", temperature);
-            if (temperature > 1.6) { w.WriteNumber("top_p", 1); w.WriteNumber("top_k", 0); w.WriteNumber("min_p", 0); }
+            if (open ?? temperature > 1.6) { w.WriteNumber("top_p", 1); w.WriteNumber("top_k", 0); w.WriteNumber("min_p", 0); }
             else w.WriteNumber("top_p", .95);
             w.WriteNumber("max_tokens", maxTokens);
             w.WriteNumber("seed", dice.Next());
@@ -524,9 +547,14 @@ static partial class LocalAi
         maxWords <= 1 ? $"^[a-zäöüß]{{5,{letters}}}$"
                       : $"^[A-ZÄÖÜa-zäöüß][a-zäöüß]{{1,{letters - 1}}}( [A-ZÄÖÜa-zäöüß][a-zäöüß]{{1,{letters - 1}}}){{{minWords - 1},{maxWords - 1}}}$";
 
-    static string Schema(string list, params string[] fields) => Schema(list, null, fields);
+    static string Schema(string list, params string[] fields) => Form(list, null, fields);
 
-    static string Schema(string list, string? pattern, params string[] fields) => Json(w =>
+    /// <summary>
+    /// The form of an answer: a list of so many entries, each with these fields. With a pattern every field has to
+    /// fit it (the babble of a collection that is learning to speak). It has a name of its own on purpose: as a
+    /// second "Schema" with one more text in front, it took the first field of every plain call for the pattern.
+    /// </summary>
+    static string Form(string list, string? pattern, params string[] fields) => Json(w =>
     {
         w.WriteStartObject(); w.WriteString("type", "object");
         w.WriteStartObject("properties"); w.WriteStartObject(list);
@@ -557,10 +585,8 @@ static partial class LocalAi
     // (a life does not know what it is); computer jargon.
     static readonly Regex never = new(
         @"selbst|self|" +
-        @"\b(gott|gottes|götter\w*|göttin\w*|göttlich\w*|gods?|goddess\w*|divine|jesus|christus|christ|allah|buddha\w*|bibel\w*|bible\w*|koran|quran|" +
-        @"gebet\w*|bete[tn]?|betend\w*|pray\w*|priester\w*|priest\w*|pfarrer\w*|pastor\w*|kirch\w*|church\w*|engel\w*|angels?|heilig\w*|holy|sacred|" +
-        @"segen\w*|segnet|bless\w*|sünde\w*|sinful|heaven\w*|paradies\w*|paradise|teufel\w*|devil\w*|satan\w*|dämon\w*|demon\w*|seelen?|souls?|religi\w*|" +
-        @"gottesdienst\w*|worship\w*|tempel\w*|temple\w*|moschee\w*|mosque\w*|synagog\w*|karma|schicksal\w*|destiny|wunder|miracle\w*|magi\w*|zauber\w*|" +
+        @"\b(jesus|christus|christ|allah|buddha\w*|bibel\w*|bible\w*|koran|quran|kirch\w*|church\w*|tempel\w*|temple\w*|moschee\w*|mosque\w*|synagog\w*|" +
+        @"pfarrer\w*|pastor\w*|teufel\w*|devil\w*|satan\w*|dämon\w*|demon\w*|karma|magi\w*|zauber\w*|" +
         @"simul\w*|realität\w*|reality|realities|bluescreen\w*|blue screen|parameter\w*|geist\w*|minds?|mindset\w*|quant\w*|universum|universe\w*|matrix|instanz\w*|" +
         @"computer\w*|software|hardware|algorithm\w*|programmier\w*|programming|codes?|daten\w*|data|server\w*|database|internet|online|offline|digital\w*|" +
         @"apps?|ki|ai|robot\w*|roboter\w*|künstlich\w*|artificial|chatbot\w*|pixel\w*|download\w*|website\w*|webseite\w*|passwor[dt]\w*)\b", Loose);
@@ -582,8 +608,17 @@ static partial class LocalAi
         @"fuck|fick|shit|schei[sß]|arsch|piss|cunt|cock|dick|bitch|slut|whore|hure|nutte|porn|sex|penis|vagin|anal|rape|kill|mord|murder",
         Loose);
     // Words that are harmless in one language and not in the other ("hell" is bright in German, "war" is "was").
-    static readonly Regex neverDe = new(@"\b(hölle\w*|krieg\w*|glaube[ns]?|messe)\b", Loose);
-    static readonly Regex neverEn = new(@"\b(hell|wars?|sins?|faith\w*|fate|mass)\b", Loose);
+    static readonly Regex neverDe = new(@"\b(hölle\w*|krieg\w*)\b", Loose);
+    static readonly Regex neverEn = new(@"\b(hell|wars?)\b", Loose);
+    // The words of belief in general: gods, prayer, heaven. They are kept out of every line, with one exception:
+    // a life that has lost its way in a faith (the setting "Belief") may speak of them. A religion, its books, its
+    // houses and its figures are never named, there neither (they are in "never").
+    static readonly Regex devout = new(
+        @"\b(gott|gottes|götter\w*|göttin\w*|göttlich\w*|gods?|goddess\w*|divine|gebet\w*|bete[tn]?|betend\w*|pray\w*|priester\w*|priest\w*|" +
+        @"engel\w*|angels?|heilig\w*|holy|sacred|segen\w*|segnet|bless\w*|sünde\w*|sinful|heaven\w*|paradies\w*|paradise|seelen?|souls?|religi\w*|" +
+        @"gottesdienst\w*|worship\w*|schicksal\w*|destiny|wunder|miracle\w*)\b", Loose);
+    static readonly Regex devoutDe = new(@"\b(glaube[ns]?|messe)\b", Loose);
+    static readonly Regex devoutEn = new(@"\b(sins?|faith\w*|fate|mass)\b", Loose);
     // An event has no subject: nobody says "I" or "she" there. (A circling thought may.)
     static readonly Regex personDe = new(@"\b(ich|wir|du|er|mich|mir|dich|dir|uns|euch|mein\w*|dein\w*|unser\w*)\b", Loose);
     static readonly Regex personEn = new(@"\b(i|we|he|she|me|us|my|our|i’m)\b", Loose);
@@ -607,7 +642,7 @@ static partial class LocalAi
     }
 
     /// <summary>Why a line may not appear, or null if it may. "thought": a circling thought, which may say "I" and ask.</summary>
-    static string? Refuse(string de, string en, bool thought, bool early = false)
+    static string? Refuse(string de, string en, bool thought, bool early = false, bool belief = false)
     {
         if (early)
         {
@@ -629,8 +664,10 @@ static partial class LocalAi
             if (!allowed.IsMatch(s)) return "signs";
             if (!thought && (s.Contains('?') || s.Contains('!'))) return "signs";
             if (never.IsMatch(s) || hateful.IsMatch(s) || (LocalAi.Child && rough.IsMatch(s))) return "word";
+            if (!belief && devout.IsMatch(s)) return "word";
         }
         if (neverDe.IsMatch(de) || neverEn.IsMatch(en)) return "word";
+        if (!belief && (devoutDe.IsMatch(de) || devoutEn.IsMatch(en))) return "word";
         if (!thought && (personDe.IsMatch(de) || personEn.IsMatch(en))) return "person";
         if (string.Equals(de, en, StringComparison.OrdinalIgnoreCase)) return "not translated";
         if (en.Any(c => "äöüßÄÖÜ".Contains(c)) || (onlyDe.IsMatch(en) && !onlyEn.IsMatch(en))) return "not English";
@@ -653,6 +690,7 @@ static partial class LocalAi
         pathNames.Clear();
         recent.Clear();
         known.Clear(); wordsOf.Clear(); knownRead = false;
+        EmptySketchbook();
     }
 
     static string Plain(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
@@ -714,11 +752,12 @@ static partial class LocalAi
         {
             ReadKnown();
             if (!pools.TryGetValue(group, out var pool)) return false;
-            string? why = Refuse(de, en, false, early) ?? (Repeats(group, de, en) ? "repeats" : null);
+            string? why = Refuse(de, en, false, early, group.StartsWith("Belief", StringComparison.Ordinal)) ?? (Repeats(group, de, en) ? "repeats" : null);
             if (why != null) { if (fresh) Drop($"{de} | {en}", why); return false; }
             Remember(group, de, en);
             var line = new Stories.Scene(new Txt(de, en) { Generated = true }, null);
             if (early) pool.Early.Add(line);
+            Unnamed(en);
             if (fresh) { pool.Fresh.Enqueue(line); Noted(line.Text); } else pool.Old.Add(line);
             if (shown >= 0) pool.Shown[line] = shown;
             while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) { pool.Shown.Remove(pool.Old[0]); pool.Early.Remove(pool.Old[0]); pool.Old.RemoveAt(0); }
@@ -738,6 +777,7 @@ static partial class LocalAi
             Remember(group, thoughtDe, thoughtEn);
             Remember(group, outcomeDe, outcomeEn);
             var pool = echoPools[good ? 1 : 0];
+            Unnamed(outcomeEn);
             var line = new Premonition(new Txt(thoughtDe, thoughtEn) { Generated = true }, new Txt(outcomeDe, outcomeEn) { Generated = true }, good);
             if (fresh) { pool.Fresh.Enqueue(line); Noted(Txt.Both(en => en ? $"“{thoughtEn}” → {outcomeEn}" : $"„{thoughtDe}“ → {outcomeDe}")); } else pool.Old.Add(line);
             if (shown >= 0) pool.Shown[line] = shown;
@@ -801,6 +841,7 @@ static partial class LocalAi
             earlier = !json.RootElement.TryGetProperty("clock", out _);
             earlierAge = json.RootElement.TryGetProperty("age", out var age) && age.TryGetDouble(out double ran) ? ran : -1;
             fileTime = new DateTimeOffset(File.GetLastWriteTimeUtc(LibraryFile)).ToUnixTimeSeconds();
+            ReadSketchbook(json.RootElement);
             // Every line passes the filters again: they may have become stricter since it was written.
             // After the texts of a row comes the moment it was last shown (missing: never).
             if (json.RootElement.TryGetProperty("events", out var events))
@@ -878,6 +919,7 @@ static partial class LocalAi
                     }
                     w.WriteEndObject();
                     WritePaths(w);
+                    WriteSketchbook(w);
                     w.WriteEndObject();
                 });
             }
@@ -908,7 +950,7 @@ static partial class LocalAi
                 {
                     if (group.StartsWith("Alien", StringComparison.Ordinal) || !scenes.ContainsKey(group[..^1])) continue;
                     all++;
-                    if (Refuse(Clean(line.Text.De), Clean(line.Text.En), false) is { } why) { refused++; Say($"{group} {why}: {line.Text.De} | {line.Text.En}"); }
+                    if (Refuse(Clean(line.Text.De), Clean(line.Text.En), false, false, group.StartsWith("Belief", StringComparison.Ordinal)) is { } why) { refused++; Say($"{group} {why}: {line.Text.De} | {line.Text.En}"); }
                 }
             foreach (var e in Stories.Echoes)
             {
@@ -947,6 +989,67 @@ static partial class LocalAi
             }
             Child = before;
             Say(fine ? "the child switch keeps out what it should, and nothing else" : "the child switch FAILED");
+            // The forms of the answers ask for every one of their fields.
+            foreach (var (form, list, fields) in new[]
+                     {
+                         (Schema("events", "de", "en"), "events", 2), (Schema("lines", "de", "en"), "lines", 2),
+                         (Schema("pairs", "thought_de", "thought_en", "outcome_de", "outcome_en"), "pairs", 4),
+                         (Form("events", Babble(1, 3, 12), "de", "en"), "events", 2),
+                     })
+            {
+                using var read = JsonDocument.Parse(form);
+                var items = read.RootElement.GetProperty("properties").GetProperty(list).GetProperty("items");
+                int asked = items.GetProperty("required").GetArrayLength(), known = items.GetProperty("properties").EnumerateObject().Count();
+                if (asked != fields || known != fields) { fine = false; Say($"the form for \"{list}\" asks for {asked} of {fields} fields"); }
+            }
+            Say(fine ? "every answer is asked for all its fields" : "a form of the answers is WRONG");
+            return fine ? 0 : 1;
+        }
+
+        if (args.Contains("--ai-sketch"))
+        {
+            bool fine = SketchSelfTest(Say);
+            Say(fine ? "the sketchbook works" : "the sketchbook FAILED");
+            return fine ? 0 : 1;
+        }
+
+        if (args.Contains("--ai-belief"))
+        {
+            // Lives that lose their way in a faith exist only while the local AI is on. They hardly add to what is
+            // learned, hardly develop points of light, and a quantum echo that comes true can lead them out.
+            static (List<Reality> Done, int Freed) Live(int seed, int steps)
+            {
+                var world = new Mind(seed);
+                var done = new List<Reality>();
+                var freed = new HashSet<Reality>();
+                world.Completed += done.Add;
+                world.Awaken();
+                for (int k = 0; k < steps; k++)
+                {
+                    world.Compute(.24 / 60 * 8); world.Spawn(8 / 60.0);
+                    foreach (var life in world.Active) if (life.Freed) freed.Add(life);
+                }
+                return (done, freed.Count);
+            }
+            bool was = Enabled;
+            Enabled = false;
+            var (without, _) = Live(7, 60000);
+            Enabled = true;
+            var (with, out_) = Live(7, 240000);
+            Enabled = was;
+            var lost = with.Where(l => l.Course.Kind == PathKind.Belief).ToList();
+            var others = with.Where(l => l.Course.Kind is PathKind.Light or PathKind.Dark or PathKind.Turn).ToList();
+            static double Mean(IEnumerable<double> v) => v.DefaultIfEmpty().Average();
+            double lostInsight = Mean(lost.Where(l => !l.Freed).Select(l => l.Insight / Math.Max(1, l.GoodCount + l.BadCount)));
+            double otherInsight = Mean(others.Select(l => l.Insight / Math.Max(1, l.GoodCount + l.BadCount)));
+            double lostPoints = Mean(lost.Where(l => !l.Freed).Select(l => (double)l.Points));
+            double otherPoints = Mean(others.Select(l => (double)l.Points));
+            Say($"local AI off: {without.Count} lives, {without.Count(l => l.Course.Kind == PathKind.Belief)} of them lost in a faith");
+            Say($"local AI on: {with.Count} lives, {lost.Count} of them lost in a faith ({100.0 * lost.Count / Math.Max(1, with.Count):0.#} %), {out_} found out through an echo");
+            Say($"learned per event: {lostInsight:0.###} while circling, {otherInsight:0.###} in other lives · points of light at the end: {lostPoints:0.#} against {otherPoints:0.#}");
+            bool fine = without.All(l => l.Course.Kind != PathKind.Belief) && lost.Count > 0 && lost.Count < with.Count * .12
+                && lostInsight < otherInsight * .5 && lostPoints < otherPoints * .6 && out_ > 0;
+            Say(fine ? "the lives lost in a faith behave as described" : "the lives lost in a faith do NOT behave as described");
             return fine ? 0 : 1;
         }
 
@@ -1078,6 +1181,19 @@ static partial class LocalAi
         if (args.Contains("gpu")) Gpu = true;   // with the graphics card (its engine is fetched like the other one)
         if (args.Contains("swear")) Child = false;   // the child switch off: now and then somebody swears
         if (args.Contains("paths")) Events = Echoes = false;   // only life paths and the lines for falling asleep and waking up
+        if (args.Contains("fluent")) { eloquent = true; Gentle = false; }   // whole sentences from the start, as a grown collection writes
+        // Only the events of the lives that lose their way in a faith, and in whole sentences from the start.
+        if (args.Contains("belief")) { Echoes = Paths = Sketches = false; only = "Belief"; eloquent = true; Gentle = false; }
+        if (args.Contains("sketch"))
+        {
+            // Only the sketchbook, with lines of the catalogue standing in for written ones and a hand that is
+            // practised after 24 drawings instead of 120: all its stages within a few minutes.
+            Events = Echoes = Paths = false; Sketches = true; practised = 24; Gentle = false;
+            lock (gate)
+                foreach (var line in Stories.Catalogue.Where(g => !g.Key.StartsWith("Alien", StringComparison.Ordinal) && scenes.ContainsKey(g.Key[..^1]))
+                             .SelectMany(g => g.Value).OrderBy(_ => dice.Next()).Take(36))
+                    Unnamed(line.Text.En);
+        }
         Say($"Local AI self test · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } given ? "model file " + Path.GetFileName(given) : Chosen.Name)} · engine {EngineTag} · {Threads} threads · folder {Home}");
         Awake();
         var clock = Stopwatch.StartNew();
@@ -1139,6 +1255,14 @@ static partial class LocalAi
             if (!Child) Say($"with swearing or violence: {told.Keys.Count(t => rough.IsMatch(t))} of {told.Count} different lines");
             Say($"lines of the lives: {told.Values.Sum()}, of them a repeat: {told.Values.Sum(n => n - 1)}{(told.Any(t => t.Value > 1) ? " (" + string.Join("; ", told.Where(t => t.Value > 1).Take(8).Select(t => $"{t.Value}× {t.Key}")) + ")" : "")}");
             foreach (var (life, (lines, cycle)) in perLife.OrderBy(p => p.Key)) Say($"  {life,-22} {lines,4} lines, last in cycle {cycle}");
+        }
+        if (Sketches)
+        {
+            var book = Sketchbook();
+            Say($"sketchbook: {SketchStage().En} ({Hand() * 100:0} %), {SketchCount().Drawn} drawings of {book.Length} things, {thingOf.Count} lines have a thing");
+            foreach (var (thing, versions) in book.OrderBy(p => p.Thing, StringComparer.Ordinal).Take(60))
+                Say($"  {thing,-14} " + string.Join("  ", versions.Select(v => $"{v.Hand * 100:0}%{(v.Copied ? "c" : "")}:{string.Join("|", v.Paths.Select(p => string.Join(",", p)))}")));
+            try { File.WriteAllText(Path.Combine(Home, "sketchbook.svg"), SketchSheet(), Encoding.UTF8); } catch { }
         }
         var (fresh, kept) = Stock();
         Say($"written {Written}, dropped {Dropped}, in stock {fresh}, kept {kept}, pace {Pace:0.0} words/s");

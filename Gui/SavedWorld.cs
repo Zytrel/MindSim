@@ -104,6 +104,7 @@ partial class Reality
         w.WriteNumber("ending", Ending); w.WriteNumber("phase", Phase); w.WriteNumber("state", (int)State);
         w.WriteNumber("mindset", Mindset); w.WriteNumber("time", SubjectiveTime); w.WriteNumber("insight", Insight);
         w.WriteNumber("good", GoodCount); w.WriteNumber("bad", BadCount); w.WriteNumber("points", Points);
+        if (Freed) w.WriteBoolean("freed", true);
         w.WriteNumber("fixation", Fixation); w.WriteNumber("night", NightMode); w.WriteNumber("peak", Peak);
         w.WriteNumber("strongest", strongest);
         Saved.Text(w, "core", coreExperience);
@@ -177,6 +178,7 @@ partial class Reality
         life.GoodCount = e.GetProperty("good").GetInt32(); life.BadCount = e.GetProperty("bad").GetInt32();
         // A world kept by an earlier version did not count the points yet: about what such a life would have by now.
         life.Points = Math.Clamp(e.TryGetProperty("points", out var points) ? points.GetInt32() : 2 + life.GoodCount / 4, 1, MaxPoints);
+        life.Freed = e.TryGetProperty("freed", out var freed) && freed.ValueKind == JsonValueKind.True;
         life.Fixation = e.GetProperty("fixation").GetDouble(); life.NightMode = e.GetProperty("night").GetInt32();
         life.strongest = e.GetProperty("strongest").GetDouble();
         life.coreExperience = Saved.Text(e.GetProperty("core"));

@@ -91,7 +91,7 @@ static partial class LocalAi
     static readonly string[] settingFields = { "youth_setting", "adult_setting", "late_setting" };
     static readonly string[] settingWords = { "settled", "street", "criminal", "prison", "addiction", "power", "seclusion" };
 
-    static string SettingWord(Setting s) => s is Setting.Alien ? "settled" : settingWords[(int)s];
+    static string SettingWord(Setting s) => s is Setting.Alien or Setting.Belief ? "settled" : settingWords[(int)s];
 
     static LifeCourse[] PathCatalogue(PathKind kind) => LifeCourse.Catalogue(kind);
 
