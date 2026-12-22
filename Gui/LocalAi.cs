@@ -640,9 +640,21 @@ static partial class LocalAi
     static int Threads => int.TryParse(Environment.GetEnvironmentVariable("MINDSIM_AI_THREADS"), out int n) && n > 0 ? n
         : Gentle ? Math.Clamp(Environment.ProcessorCount / 4, 1, 4) : Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
 
+    /// <summary>The engine has answered: only then it may be asked.</summary>
+    static volatile bool engineReady;
+
     static void EnsureEngine(ModelInfo model, CancellationToken token)
     {
-        if (engine is { HasExited: false } && engineModel == model.Id && engineGentle == Gentle && engineGpu == Gpu) return;
+        bool running = engine is { HasExited: false } && engineModel == model.Id && engineGentle == Gentle && engineGpu == Gpu;
+        if (running && engineReady) return;
+        // Still starting (the wait for it was interrupted, say by a change of the settings): it is waited for
+        // again, not started anew and not asked before it listens.
+        if (!running) StartEngine(model);
+        AwaitEngine(engine!, engineGpu, token);
+    }
+
+    static void StartEngine(ModelInfo model)
+    {
         StopEngine();
         State = Step.Starting;
         string program = EnginePath() ?? throw new Trouble("Die KI-Engine fehlt.", "The AI engine is missing.");
@@ -667,14 +679,16 @@ static partial class LocalAi
         if (card) { info.ArgumentList.Add("-lv"); info.ArgumentList.Add("4"); }
         // For trying things out: more arguments for the engine (say "-ub 32 -ngl 20"), and everything it says in a file.
         EngineExtra = Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_ARGS") ?? "";
-        // On the graphics card the model reads what it is given in small portions. In one large portion (the engine
-        // takes 512 words at once) the card is busy for up to a second without a break, and the picture stands
-        // still for as long: measured on a GTX 970, pictures up to 1070 ms apart, with portions of 32 at most 42 ms.
+        // On the graphics card the model reads what it is given in small portions. The card cannot break off a
+        // piece of work it has begun, so the picture waits for as long as one portion takes. Measured on a GTX 970
+        // with Gemma 4 E4B and prompts of about 400 tokens: in one large portion (the engine takes 512 at once)
+        // pictures up to 1070 ms apart, with portions of 32 about 90 pictures a minute longer than 50 ms, with
+        // portions of 4 none longer than 30 ms. Reading a prompt then takes 22 s instead of 13 s.
         if (card && !EngineExtra.Split(' ').Contains("-ub")) { info.ArgumentList.Add("-ub"); info.ArgumentList.Add($"{CardPortion}"); }
         foreach (string a in EngineExtra.Split(' ', StringSplitOptions.RemoveEmptyEntries)) info.ArgumentList.Add(a);
         StreamWriter? said = null;
         if (Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_LOG") is { Length: > 0 })
-            try { said = new StreamWriter(Path.Combine(Home, "engine.log"), false) { AutoFlush = true }; } catch (IOException) { }
+            try { said = new StreamWriter(Path.Combine(Home, "engine.log"), true) { AutoFlush = true }; said.WriteLine($"==== engine started {DateTime.Now:HH:mm:ss}: {string.Join(' ', info.ArgumentList.Where(a => a != key))}"); } catch (IOException) { }
         var p = new Process { StartInfo = info };
         void Keep(object _, DataReceivedEventArgs e)
         {
@@ -693,8 +707,13 @@ static partial class LocalAi
         TieToApp(p);
         CardPriority = null;
         if (card) YieldCard(p);
+        engineReady = false;
         engine = p; engineModel = model.Id; engineGentle = Gentle; engineGpu = card; address = $"http://127.0.0.1:{port}";
+    }
 
+    static void AwaitEngine(Process p, bool card, CancellationToken token)
+    {
+        State = Step.Starting;
         long until = Environment.TickCount64 + 240_000;
         while (true)
         {
@@ -718,6 +737,7 @@ static partial class LocalAi
             if (Healthy(token)) break;
             token.WaitHandle.WaitOne(300);
         }
+        engineReady = true;
         if (card) { GpuTrouble = null; YieldCard(p); }   // once more: only now the engine has opened the graphics card for certain
     }
 
@@ -741,7 +761,7 @@ static partial class LocalAi
     static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priorityClass);
 
     /// <summary>So many words at once the model reads on the graphics card (the engine's "-ub").</summary>
-    public const int CardPortion = 32;
+    public const int CardPortion = 4;
 
     /// <summary>What the engine was told in addition (MINDSIM_AI_ENGINE_ARGS), for the frame log.</summary>
     public static string EngineExtra { get; private set; } = "";
@@ -752,7 +772,7 @@ static partial class LocalAi
         string card = !Gpu ? "processor only"
             : $"graphics card{(GpuLayers is { } l ? $" ({l.On} of {l.Of} layers)" : "")}, its turn on the card: " +
               (CardPriority == 0 ? "behind everything else" : CardPriority == null ? "like everything else" : $"could not be lowered (0x{CardPriority:X8})");
-        return FormattableString.Invariant($"local AI {(Enabled ? State.ToString() : "off")} · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } file ? Path.GetFileName(file) : Chosen.Name)} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {Written} written since the start");
+        return FormattableString.Invariant($"local AI {(Enabled ? State + (State == Step.Failed && Error is { } trouble ? $" ({trouble.En})" : "") : "off")} · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } file ? Path.GetFileName(file) : Chosen.Name)} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {Written} written since the start");
     }
 
     /// <summary>Why the graphics card was given up the last time, for the window.</summary>
@@ -782,6 +802,7 @@ static partial class LocalAi
     {
         var p = engine;
         engine = null;
+        engineReady = false;
         if (p == null) return;
         try { if (!p.HasExited) { p.Kill(true); p.WaitForExit(3000); } } catch { }
         p.Dispose();

@@ -20,6 +20,7 @@ partial class View
 
     List<(string Label, string Value, Color Colour)> DebugLines()
     {
+        const float size = 13;
         static string N(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
         static string P(double share) => N($"{share * 100:0} %");
         var lines = new List<(string, string, Color)>();
@@ -40,9 +41,6 @@ partial class View
         else Line(L("Bild", "Picture"), L("wird gemessen", "being measured"), Dim);
         Line(L("Fenster", "Window"), N($"{Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · ") + L(N($"Maßstab {ui:0.00}"), N($"scale {ui:0.00}"))
                                      + $" · {L("Tempo", "speed")} {SpeedText}");
-        if (pictureBeat != 1) Line(L("Takt", "Beat"), L($"ein neues Bild mit jedem {pictureBeat}. Bild des Bildschirms ({RefreshRate() / pictureBeat}/s), solange die KI auf der Karte rechnet",
-                                                 $"a new picture with every {pictureBeat}nd refresh of the screen ({RefreshRate() / pictureBeat}/s) while the AI computes on the card")
-                                               + (pictureBeatHeld ? "" : L(" · vom Treiber nicht angenommen", " · not taken by the driver")), pictureBeatHeld ? Ivory : Gold);
 
         // The world.
         int waiting = mind.Active.Count(r => r.Waiting);
@@ -61,6 +59,7 @@ partial class View
                 ? L($"schreibt {d.What} „{d.Group}“ seit {(Environment.TickCount64 - d.Since) / 1000} s", $"writing {d.What} \"{d.Group}\" for {(Environment.TickCount64 - d.Since) / 1000} s")
                 : LocalAi.State.ToString();
             Line(L("KI", "AI"), state + L($" · Anteil {P(LocalAi.Share)}", $" · share {P(LocalAi.Share)}"), LocalAi.Error != null ? Gold : Ivory);
+            if (LocalAi.Error is { } trouble) Line("", Shorten(trouble, size, 620), Gold);
             string card = !LocalAi.Gpu ? L("nur Prozessor", "processor only")
                 : (LocalAi.GpuLayers is { } l ? L($"{l.On} von {l.Of} Ebenen auf der Karte", $"{l.On} of {l.Of} layers on the card") : L("Grafikkarte", "graphics card"))
                   + " · " + (LocalAi.CardPriority == 0 ? L("Vorrang gesenkt", "priority lowered") : LocalAi.CardPriority == null ? L("Vorrang normal", "priority normal")

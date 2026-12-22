@@ -390,8 +390,7 @@ namespace MindSim
                     while (LocalAi.Askeds.TryDequeue(out var turn))
                         frameWatch.Request((Environment.TickCount64 - turn.EndTick) / 1000.0, turn.PromptMs / 1000, turn.AnswerMs / 1000,
                             FormattableString.Invariant($"prompt {turn.PromptTokens} tokens new, {turn.Known} known, in {turn.PromptMs / 1000:0.0} s · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s"));
-                if (frameWatch.LogDone) { frameWatch.EndLog($"{LocalAi.Report()} · picture: {BeatReport}"); break; }
-                KeepBeat();
+                if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
                 FitPanels();
                 Input();
                 frameWatch.InputRead();
