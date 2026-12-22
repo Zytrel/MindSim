@@ -608,12 +608,13 @@ partial class Community
     public List<Interaction> History { get; } = new();
     public double AverageSkill => Balls.Where(b => b.Present).Select(b => b.Skill).DefaultIfEmpty(0).Average();
 
+    /// <summary>Every mind begins unpractised: all of the practice is earned by interacting.</summary>
     public Community(Random r, int others)
     {
         this.r = r;
-        Balls.Add(new LightBall { Name = new("dein Geist", "your mind"), Hue = 35, IsYou = true, Skill = 0.15 });
+        Balls.Add(new LightBall { Name = new("dein Geist", "your mind"), Hue = 35, IsYou = true });
         for (int i = 1; i <= others; i++)
-            Balls.Add(new LightBall { Name = new($"Geist {i}", $"Mind {i}"), Hue = r.Next(0, 360), Skill = r.NextDouble() * 0.3 });
+            Balls.Add(new LightBall { Name = new($"Geist {i}", $"Mind {i}"), Hue = r.Next(0, 360) });
     }
 
     /// <summary>From time to time a light ball tries to interact with another one (only among those already present).</summary>

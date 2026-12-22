@@ -85,6 +85,26 @@ sealed class FrameWatch
         }
     }
 
+    /// <summary>For the hidden overlay, the last ten seconds in full: the usual time between two pictures, how a picture
+    /// spends it on average, the longest one with its parts, and how many were late or hitches.</summary>
+    public (float Usual, float Compute, float Draw, float Show, float Longest, float LongCompute, float LongDraw, float LongShow, bool LongWriting, int Late, int Hitches) Detail
+    {
+        get
+        {
+            double now = clock.Elapsed.TotalSeconds;
+            if (now - detailAt < .5) return detail;
+            detailAt = now;
+            float usual = Usual();
+            if (usual <= 0) return detail = default;
+            var worst = recent.MaxBy(f => f.Interval);
+            return detail = (usual, recent.Average(f => f.Update), recent.Average(f => f.Draw), recent.Average(f => f.Present),
+                             worst.Interval, worst.Update, worst.Draw, worst.Present, worst.Writing,
+                             recent.Count(f => f.Interval > Late * usual), recent.Count(f => f.Interval > Hitch(usual)));
+        }
+    }
+    (float, float, float, float, float, float, float, float, bool, int, int) detail;
+    double detailAt = -1;
+
     public bool Logging => log != null;
     public bool LogDone => log != null && clock.Elapsed.TotalSeconds >= logUntil;
 

@@ -288,7 +288,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
-                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
+                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -341,6 +341,7 @@ namespace MindSim
                     keepsWorld = false;
                 }
                 help = focus == "help";
+                debug = focus == "debug";
                 ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book";
                 aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
@@ -476,6 +477,7 @@ namespace MindSim
 
         void Input()
         {
+            DebugKey();
             if (Raylib.GetMouseDelta() != Vector2.Zero || Raylib.GetMouseWheelMove() != 0 || Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
                 lastActivity = Raylib.GetTime();
             // Hover delays auto-start but leaves an active camera path untouched.
@@ -964,6 +966,7 @@ namespace MindSim
             {
                 DrawMemory();
                 (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+                DrawDebug();
                 frameWatch.Presenting();
                 Raylib.EndDrawing();
                 return;
@@ -1167,6 +1170,7 @@ namespace MindSim
             if (IntroDone && thesesFade > 0) DrawThesesLayer();
             if (memoryFade > 0) DrawMemory();   // Afterglow fading in or out over the frozen world
             (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+            DrawDebug();
             frameWatch.Presenting();
             Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();

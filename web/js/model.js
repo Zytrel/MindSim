@@ -326,10 +326,11 @@ export class Interaction {
 }
 
 export class Community {
+  /** Every mind begins unpractised: all of the practice is earned by interacting. */
   constructor(others) {
     this.nextAttempt = 2; this.history = [];
-    this.balls = [new LightBall(txt('dein Geist', 'your mind'), 35, true, 0.15)];
-    for (let i = 1; i <= others; i++) this.balls.push(new LightBall(txt(`Geist ${i}`, `Mind ${i}`), randInt(0, 360), false, rnd() * 0.3));
+    this.balls = [new LightBall(txt('dein Geist', 'your mind'), 35, true, 0)];
+    for (let i = 1; i <= others; i++) this.balls.push(new LightBall(txt(`Geist ${i}`, `Mind ${i}`), randInt(0, 360), false, 0));
   }
   get averageSkill() {
     const p = this.balls.filter((b) => b.present);

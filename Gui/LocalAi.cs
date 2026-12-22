@@ -99,6 +99,18 @@ static partial class LocalAi
     public static int Dropped => dropped;
     /// <summary>Words per second of the last batch (0 until the first one is done).</summary>
     public static volatile float Pace;
+    /// <summary>What is being written right now (kind, group of the catalogue, begun at this tick), for the hidden overlay.</summary>
+    public sealed record Piece(string What, string Group, long Since);
+    public static volatile Piece? Doing;
+    /// <summary>Main memory the engine holds (bytes), 0 when it is not running. What lies on the graphics card is not in it.</summary>
+    public static long EngineMemory
+    {
+        get
+        {
+            try { if (engine is { HasExited: false } e) { e.Refresh(); return e.WorkingSet64; } } catch { }
+            return 0;
+        }
+    }
 
     static readonly object gate = new();
     static readonly List<Txt> recent = new();
@@ -456,7 +468,8 @@ static partial class LocalAi
                 EnsureEngine(model, token);
                 State = Step.Writing;
                 long begun = Environment.TickCount64;
-                Write(job, token);
+                Doing = new(job.What, job.Group, begun);
+                try { Write(job, token); } finally { Doing = null; }
                 lastWork = Environment.TickCount64;
                 failures = 0; Error = null;
                 // While a life stands still for its text (share of 100 %), the next batch follows at once.
@@ -728,7 +741,7 @@ static partial class LocalAi
     static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priorityClass);
 
     /// <summary>So many words at once the model reads on the graphics card (the engine's "-ub").</summary>
-    const int CardPortion = 32;
+    public const int CardPortion = 32;
 
     /// <summary>What the engine was told in addition (MINDSIM_AI_ENGINE_ARGS), for the frame log.</summary>
     public static string EngineExtra { get; private set; } = "";
