@@ -18,6 +18,9 @@ for (int i = 0; i < args.Length - 1; i++)
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
 if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
+// "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
+if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
+
 // "--frame-log [seconds] [ai] [gpu]": shows the app as usual, writes every late picture to frames.txt in the folder
 // of the local AI and ends by itself. With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
 // on the graphics card as well (both are kept as settings: use a folder of its own, MINDSIM_AI_HOME).
@@ -270,7 +273,11 @@ namespace MindSim
             Raylib.SetTargetFPS(60);
             fontPath = FindFont();
             FitToScreen();
-            Raylib.SetWindowMinSize(660, 426);
+            Raylib.SetWindowMinSize(MinWidth, MinHeight);
+            // The window comes back where it was (see WindowPlace.cs); pictures for checking and measuring runs
+            // keep the usual size and leave the kept place alone.
+            keepsPlace = screenshot == null && FrameLog <= 0;
+            RestorePlace();
             preferredUi = ui;
             FitPanels();
             BakeAtmosphere();
@@ -377,6 +384,7 @@ namespace MindSim
             // transparent and let it fade in once a few frames have been drawn.
             Raylib.SetWindowOpacity(0);
             Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
+            RestoreFull();
             int shownFrames = 0;
             float windowFade = 0;
             // The screen's vertical sync paces the frames. An extra 60 fps limiter would run on its own clock and
@@ -397,6 +405,7 @@ namespace MindSim
                             FormattableString.Invariant($"prompt {turn.PromptTokens} tokens new, {turn.Known} known, in {turn.PromptMs / 1000:0.0} s · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s"));
                 if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
                 FitPanels();
+                NotePlace();
                 Input();
                 frameWatch.InputRead();
                 Update(FrameStep());
@@ -415,6 +424,7 @@ namespace MindSim
                     Raylib.SetWindowOpacity(Smooth(windowFade));
                 }
             }
+            KeepPlace();
             if (WorldKept) SaveWorld();
             LocalAi.Close();
             audio.Close();

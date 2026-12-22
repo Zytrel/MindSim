@@ -44,6 +44,7 @@ Alles geht mit der Maus:
 - Im Feld eines Geistes: Knopf **Mit diesem Geist interagieren**
 - Knöpfe unten rechts: Geschwindigkeit (stufenloser Regler, davor das Pause-Symbol, dahinter der Faktor, ein Klick darauf stellt 1× ein), Lautstärke, darunter Meine Realität, Übersicht, Ausblenden und Lokale KI (siehe [Lokale KI](#lokale-ki)), dann Die Thesen, Der Beweis und Nachklang, zuletzt English/Deutsch für die Sprache, Schrift −/+ und Hilfe
 - **Ausblenden** blendet die Bedienfelder und Beschriftungen aus. Oben rechts holt **Anzeigen** sie zurück.
+- Das Fenster merkt sich, wo es stand, wie groß es war und ob es den Bildschirm füllte, und kommt beim nächsten Start genau so wieder. Fehlt der Bildschirm von damals oder ist er kleiner geworden, rückt es auf einen vorhandenen und passt sich an (gemerkt in `%LOCALAPPDATA%\MindSim\window.txt`; `--window-test` prüft die Regeln dafür).
 - **Die Thesen** öffnet die zwölf Thesen. **Zurück** und **Weiter** blättern, die Punkte springen direkt zur gewünschten Seite. Die Animation läuft beim Lesen weiter.
 - Jede These hat ein eigenes Klangmotiv. Die Thesenansicht hat dieselben runden Knöpfe wie der Nachklang: Klang an/aus, Anhalten/automatisch weiterblättern, Schließen.
 - Die Oberfläche passt sich der Windows-Skalierung und der Fenstergröße an. Die maximale Schriftgröße hängt vom verfügbaren Platz ab.

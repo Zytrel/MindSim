@@ -44,6 +44,7 @@ Everything works with the mouse:
 - In the panel of a mind: button **Mit diesem Geist interagieren**
 - Buttons at the bottom right: speed (a continuous slider with a pause symbol before it and the multiplier after it; click the multiplier to return to 1×), volume, below them My reality, Overview, Hide UI and Local AI (see [Local AI](#local-ai)), then The theses, The proof and Afterglow, and last English/Deutsch for the language, Font −/+ and Help
 - **Hide UI** hides the panels and labels. **Show UI** at the top right brings them back.
+- The window remembers where it stood, how large it was and whether it filled the screen, and comes back just so at the next start. If the screen of that time is missing or has become smaller, it moves onto one that is there and fits itself in (kept in `%LOCALAPPDATA%\MindSim\window.txt`; `--window-test` checks the rules for it).
 - **The theses** opens the twelve theses. **Back** and **Next** turn the page, or click a dot to jump to a specific thesis. The animation continues while you read.
 - Each thesis has its own musical motif. The thesis view has the same round controls as Afterglow: sound on/off, hold/turn pages automatically, close.
 - The interface adapts to Windows display scaling and the window size. The maximum font size depends on the available space.

@@ -59,6 +59,8 @@ Section "Uninstall"
     RMDir /r "$LOCALAPPDATA\MindSim\LocalAI"
   keepThem:
   RMDir "$LOCALAPPDATA\MindSim\LocalAI"
+  ; Where the window stood.
+  Delete "$LOCALAPPDATA\MindSim\window.txt"
   RMDir "$LOCALAPPDATA\MindSim"
   Delete "$DESKTOP\${NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${NAME}"
