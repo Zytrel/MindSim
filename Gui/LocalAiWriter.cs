@@ -14,6 +14,7 @@ static partial class LocalAi
         public readonly Queue<T> Fresh = new();
         public readonly List<T> Old = new();
         public int Asked;        // how often the lives wanted such a line since the last batch
+        public long Wanted;      // when a life last waited for such a line (share of 100 %)
         public int Barren;       // batches in a row of which nothing could be kept
         public long RestUntil;
     }
@@ -78,33 +79,60 @@ static partial class LocalAi
     // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
 
     /// <summary>
-    /// A line of the model for this kind of event, or null: then the catalogue is asked as always.
+    /// A line of the model for this kind of event, or none: then the catalogue is asked as always.
     /// "Share" decides how often the model gets its turn. Lines from earlier come up no more often than a line
     /// of the catalogue would.
+    /// At a share of 100 % everything comes from the model: if it has no line yet, "Wait" is true and the life
+    /// stands still until it has one ("again" is that life asking once more). The more lines are collected, the more
+    /// often one of them is taken instead, so time runs faster and faster, up to the pace of the catalogue.
     /// </summary>
-    public static Stories.Scene? Event(string group, int catalogue, Random random, HashSet<Stories.Scene> seen)
+    public static (Stories.Scene? Line, bool Wait) Event(string group, int catalogue, Random random, HashSet<Stories.Scene> seen, bool again = false)
     {
         double share = Share;
-        if (!Enabled || !Events || share <= 0 || !pools.TryGetValue(group, out var pool)) return null;
+        if (!Enabled || !Events || share <= 0 || !pools.TryGetValue(group, out var pool)) return (null, false);
+        bool sole = SoleEvents;
         lock (gate)
         {
-            pool.Asked++;
+            long now = Environment.TickCount64;
+            if (!again) pool.Asked++;
             if (pool.Fresh.Count > 0)
             {
-                if (random.NextDouble() >= share) return null;
+                if (!again && random.NextDouble() >= share) return (null, false);
                 var line = pool.Fresh.Dequeue();
                 pool.Old.Add(line);
-                return line;
+                return (line, false);
             }
-            if (pool.Old.Count == 0 || random.NextDouble() >= share * Math.Min(1, pool.Old.Count / (double)Math.Max(1, catalogue))) return null;
-            var old = pool.Old[random.Next(pool.Old.Count)];
-            return seen.Contains(old) ? null : old;
+            if (!again && pool.Old.Count > 0 && random.NextDouble() < share * Math.Min(1, pool.Old.Count / (double)Math.Max(1, catalogue)))
+            {
+                var old = pool.Old[random.Next(pool.Old.Count)];
+                if (!seen.Contains(old)) return (old, false);
+            }
+            // The model owes this line. Only if it cannot write right now, a collected line or the catalogue steps in.
+            if (sole && pool.RestUntil <= now) { pool.Wanted = now; return (null, true); }
+            if (again && pool.Old.Count > 0) return (pool.Old[random.Next(pool.Old.Count)], false);
+            return (null, false);
         }
     }
 
-    /// <summary>The share is 100 % ("only its texts") and this kind of event is one the model writes (so not an alien one):
-    /// the catalogue is not asked, the event waits for the model.</summary>
-    public static bool Silent(string group) => SoleEvents && pools.ContainsKey(group);
+    /// <summary>A life is standing still right now because the model has not written its next text yet.</summary>
+    static bool Awaited()
+    {
+        long now = Environment.TickCount64;
+        lock (gate) return SoleEvents && pools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now);
+    }
+
+    /// <summary>How large the collection is compared with the catalogue (0 to 1): at 100 % this is about how often
+    /// a life finds its next text without waiting.</summary>
+    public static double Fullness()
+    {
+        lock (gate)
+        {
+            double sum = 0;
+            foreach (var (group, pool) in pools)
+                sum += Math.Min(1, (pool.Old.Count + pool.Fresh.Count) / (double)Math.Max(1, Stories.Catalogue[group].Length));
+            return pools.Count > 0 ? sum / pools.Count : 0;
+        }
+    }
 
     /// <summary>A premonition with its outcome written by the model, or null: then the catalogue is asked.</summary>
     public static Premonition? Echo(Random random)
@@ -143,6 +171,8 @@ static partial class LocalAi
             {
                 if (pool.Fresh.Count >= Target || pool.RestUntil > now) return;
                 double need = (pool.Asked + 1.0) / (pool.Fresh.Count + 1) * (.8 + .4 * dice.NextDouble());
+                // A life is standing still for this one (it asks again every few seconds): first of all.
+                if (pool.Wanted > 0 && now - pool.Wanted < 20_000) need += 1000;
                 if (need > most) { most = need; best = new(group, echo, group.EndsWith('+')); }
             }
             if (Events) foreach (var (group, pool) in pools) Look(pool, group, false);
@@ -546,7 +576,7 @@ static partial class LocalAi
     // ---------------------------------------------------------------- Trying it out without a window
 
     /// <summary>
-    /// "MindSim3D --ai-test [seconds] [fetch]": runs the local AI without a window for a while and reports what it
+    /// "MindSim3D --ai-test [seconds] [fetch] [live] [remove]": runs the local AI without a window for a while and reports what it
     /// wrote and what the filters dropped, to the console and to selftest.txt in its folder. With "fetch" it may
     /// download what is missing. "--ai-filters" only sends the catalogue through the filters.
     /// </summary>
@@ -585,13 +615,38 @@ static partial class LocalAi
         var clock = Stopwatch.StartNew();
         Step last = (Step)(-1);
         long shown = -1;
+        // "live": a mind computes its realities meanwhile, at normal speed and with a share of 100 %, as in the app.
+        Mind? mind = null;
+        int logged = 0;
+        double lastLook = 0, lastCount = 0;
+        Entry? lastEntry = null;
+        if (args.Contains("live")) { Share = 1; mind = new Mind(7); mind.Awaken(); }
         while (clock.Elapsed.TotalSeconds < seconds)
         {
+            if (mind != null)
+            {
+                double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.5, now - lastLook);
+                lastLook = now;
+                mind.Spawn(dt);
+                mind.Compute(.24 * dt);
+                // The log of a mind only keeps its last 200 lines: go on after the last one seen.
+                int from = lastEntry == null ? 0 : mind.Log.LastIndexOf(lastEntry) + 1;
+                for (logged = from; logged < mind.Log.Count; logged++)
+                {
+                    var e = lastEntry = mind.Log[logged];
+                    if (e.Kind is Kind.Good or Kind.Bad) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: {(e.Source.Alien ? "(alien)" : e.Text.De)}");
+                }
+                if (now - lastCount >= 30)
+                {
+                    lastCount = now;
+                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
+                }
+            }
             var state = State;
             if (state != last) { Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  {state}{(state == Step.Failed ? ": " + Error?.En : "")}"); last = state; }
             if (state == Step.Loading && Loaded >> 27 != shown) { shown = Loaded >> 27; Say($"{clock.Elapsed.TotalSeconds,6:0.0}s  {Size(Loaded)} of {Size(Total)}"); }
             if (state is Step.Missing || (state == Step.Failed && failures >= 3)) break;
-            Thread.Sleep(250);
+            Thread.Sleep(mind != null ? 50 : 250);
         }
         if (args.Contains("remove"))
         {

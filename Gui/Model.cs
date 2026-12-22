@@ -93,6 +93,14 @@ class Reality
     public int Peak { get; private set; }
     public List<Entry> History { get; } = new();
 
+    // Windows only, local AI at a share of 100 %: the event the model has not written a text for yet.
+    // The life stands still until it has one, in the middle of its cycle ("todo" events are still to come).
+    (bool Good, double Strength, string Group)? owed;
+    bool midCycle;
+    int todo;
+    /// <summary>Stands still: the local AI has not written the text of the next event yet.</summary>
+    public bool Waiting => owed != null;
+
     Txt coreExperience = new("noch keine", "none yet");
     double strongest;
     int sleepRest, awakeSinceSleep, feedbackRest;
@@ -148,20 +156,27 @@ class Reality
             return false;
         }
 
-        SubjectiveTime++;
-        if (NightMode > 0) NightMode--;
-
-        // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
-        int phase = LifeCourse.PhaseAt(SubjectiveTime, Physics.Lifespan);
-        if (HasPhases && phase != Phase)
+        if (!midCycle)
         {
-            Phase = phase;
-            Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
-            Report(Kind.Signal, Course.Transition(phase, Ending));
-        }
+            SubjectiveTime++;
+            if (NightMode > 0) NightMode--;
 
-        int count = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
-        for (int i = 0; i < count; i++) Happening(r);
+            // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
+            int phase = LifeCourse.PhaseAt(SubjectiveTime, Physics.Lifespan);
+            if (HasPhases && phase != Phase)
+            {
+                Phase = phase;
+                Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
+                Report(Kind.Signal, Course.Transition(phase, Ending));
+            }
+
+            todo = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
+            midCycle = true;
+        }
+        // An event that has to wait for its text holds the whole cycle: no subjective time passes meanwhile.
+        for (; todo > 0; todo--)
+            if (!Happening(r)) return false;
+        midCycle = false;
 
         // "The light control goes straight into night mode when I cling to something for too long."
         if (Fixation >= 1 && NightMode == 0)
@@ -205,18 +220,26 @@ class Reality
         return true;
     }
 
-    void Happening(Random r)
+    /// <summary>Something happens. False: its text is not written yet (local AI at 100 %), it has to be asked for again.</summary>
+    bool Happening(Random r)
     {
-        // "The mindset is connected to what happens, even for things I have no influence on."
-        double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
-        bool good = r.NextDouble() < chanceGood;
-        double strength = 0.2 + r.NextDouble() * 0.8;
+        bool good, again = owed != null;
+        double strength;
+        string? group = null;
+        if (owed is { } held) (good, strength, group) = held;
+        else
+        {
+            // "The mindset is connected to what happens, even for things I have no influence on."
+            double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
+            good = r.NextDouble() < chanceGood;
+            strength = 0.2 + r.NextDouble() * 0.8;
+        }
         Txt text;
 
         // A premonition (perhaps via the quantum channel of another reality) comes true.
         EchoOrigin? origin = null;
         int storyStart = -1;
-        if (Premonition != null && Premonition.Good == good)
+        if (!again && Premonition != null && Premonition.Good == good)
         {
             var p = Premonition;
             origin = p.Origin;
@@ -228,15 +251,21 @@ class Reality
             Stories.Scene scene;
             // Windows only: with a share of 100 % for the local AI (only its texts) no story of the catalogue is continued either.
             if (LocalAi.SoleEvents && !Alien) sequel = null;
-            if (good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
+            if (!again && good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
             {
                 scene = next.Scene;
                 storyStart = next.Start;
                 sequel = null;
             }
-            // … and an event the model has no text for yet does not happen at all (see LocalAi.cs).
-            else if (stories.Event(Setting,HasPhases ? Phase : -1,good,r,seen) is { } drawn) scene = drawn;
-            else return;
+            else
+            {
+                // … and an event the model has no text for yet waits until it has one (see LocalAi.cs).
+                int phase = HasPhases ? Phase : -1;
+                group ??= stories.Group(Setting,phase,r);
+                if (stories.Event(Setting,phase,group,good,r,seen,again) is { } drawn) scene = drawn;
+                else { owed = (good,strength,group); return false; }
+                owed = null;
+            }
             // Each arc starts at the preceding part, even in a four-part story.
             text = scene.Text;
             if (sequel == null && scene.Later != null)
@@ -252,6 +281,7 @@ class Reality
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
         Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart));
         Report(good ? Kind.Good : Kind.Bad, text);
+        return true;
     }
 
     void Report(Kind kind, Txt text)

@@ -349,6 +349,8 @@ static partial class LocalAi
                 Write(job, token);
                 lastWork = Environment.TickCount64;
                 failures = 0; Error = null;
+                // While a life stands still for its text (share of 100 %), the next batch follows at once.
+                if (Awaited()) continue;
                 State = Step.Idle;
                 // Gentle: rest as long as the writing took, so the processor is busy at most half of the time.
                 token.WaitHandle.WaitOne(Gentle ? (int)Math.Clamp(lastWork - begun, 2000, 45_000) : 1500);

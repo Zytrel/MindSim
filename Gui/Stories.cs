@@ -76,20 +76,26 @@ sealed class Stories
 
     public Txt Signal(string name, Random random) => Draw(scenes[name],random).Text;
 
-    public Scene? Event(Setting setting, int phase, bool good, Random random, HashSet<Scene> seen)
+    /// <summary>The kind of event a life gets next: from its surroundings, its phase of life or plain everyday life.</summary>
+    public string Group(Setting setting, int phase, Random random) => setting != Setting.Settled ? setting.ToString()
+        : phase<0 || (phase>0 && random.NextDouble()>=.55) ? "Everyday" : phases[phase];
+
+    /// <summary>
+    /// An event of the given kind. Null only in the Windows version, with the local AI at a share of 100 %:
+    /// the model has not written the text yet, and the life waits for it ("again" asks once more for the same event).
+    /// </summary>
+    public Scene? Event(Setting setting, int phase, string group, bool good, Random random, HashSet<Scene> seen, bool again = false)
     {
-        string group = setting != Setting.Settled ? setting.ToString()
-            : phase<0 || (phase>0 && random.NextDouble()>=.55) ? "Everyday" : phases[phase];
         string sign = good ? "+" : "-";
-        // Windows only: now and then the local AI contributes a line of its own (see LocalAi.cs).
+        // Windows only: the local AI contributes lines of its own (see LocalAi.cs).
         // While it is off, nothing here changes, not even the order of the random numbers.
-        if (LocalAi.Event(group+sign,scenes[group+sign].Length,random,seen) is { } written)
+        var (written,wait) = LocalAi.Event(group+sign,scenes[group+sign].Length,random,seen,again);
+        if (written != null)
         {
             seen.Add(written);
             return written;
         }
-        // A share of 100 %, only its texts: the catalogue stays silent, nothing happens until the model has written something.
-        if (LocalAi.Silent(group+sign)) return null;
+        if (wait) return null;
         var scene = Draw(scenes[group+sign],random,seen);
         // Keep specialist settings coherent. A quiet sensory moment can happen
         // anywhere, but infants and alien lives always stay in their own pools.

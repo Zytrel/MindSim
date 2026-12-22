@@ -116,7 +116,7 @@ partial class View
                   + 44 + error.Count * 18                   // state and the main button
                   + 34 + LocalAi.Models.Length * 28 + 22    // model
                   + 34 + 4 * 28                             // what it writes
-                  + 34 + Math.Max(1, lines.Length) * 20 + 26 // lately written
+                  + 34 + Math.Max(1, lines.Length) * 20 + 44 // lately written
                   + 14 + 30 + 18;                           // buttons
         float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
         Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .4f * drawFade));
@@ -135,13 +135,15 @@ partial class View
         // ---- State and the one button that switches it on or off
         var (fresh, kept) = LocalAi.Stock();
         var disk = LocalAi.Disk();
+        int waiting = mind.Active.Count(i => i.Waiting);
         long missing = LocalAi.Missing(model);
         string status = state switch
         {
             LocalAi.Step.Loading => L($"Lädt herunter: {LocalAi.Size(LocalAi.Loaded)} von {LocalAi.Size(LocalAi.Total)}", $"Downloading: {LocalAi.Size(LocalAi.Loaded)} of {LocalAi.Size(LocalAi.Total)}"),
             LocalAi.Step.Checking => L("Prüft die geladene Datei", "Checking the downloaded file"),
             LocalAi.Step.Starting => L("Das Modell wird geladen", "The model is being loaded"),
-            LocalAi.Step.Writing => L("Schreibt gerade", "Writing right now"),
+            LocalAi.Step.Writing => waiting > 0 ? L($"Schreibt gerade · {waiting} {(waiting == 1 ? "Realität wartet" : "Realitäten warten")} darauf", $"Writing right now · {waiting} {(waiting == 1 ? "reality is" : "realities are")} waiting for it")
+                : L("Schreibt gerade", "Writing right now"),
             LocalAi.Step.Idle => fresh > 0 ? L("Ruht, neue Texte liegen bereit", "Resting, new texts are ready") : L("Bereit", "Ready"),
             LocalAi.Step.Failed => L("Es klappt gerade nicht", "It does not work right now"),
             _ when missing > 0 && File.Exists(LocalAi.ModelPath(model)) => L($"Aus · die KI-Engine fehlt noch ({LocalAi.Size(missing)})", $"Off · the AI engine is still missing ({LocalAi.Size(missing)})"),
@@ -209,8 +211,8 @@ partial class View
         double share = ShareSlider(x + 150, y + 6, 150, LocalAi.Share);
         if (share != LocalAi.Share) LocalAi.Set(share: share);
         Text($"{LocalAi.Share * 100:0} %", x + 316, y, 15, Aqua);
-        // At 100 % the catalogue stays silent: an event only happens once the model has written a text for it.
-        string rest = LocalAi.Share >= 1 ? L("nur sie, der Katalog schweigt", "only its own, the catalogue is silent")
+        // At 100 % everything comes from the model: a life waits until the text of its next event is written.
+        string rest = LocalAi.Share >= 1 ? L("alles von ihr, die Zeit wartet", "all from it, time waits for it")
             : LocalAi.Share <= 0 ? L("alles kommt aus dem Katalog", "everything comes from the catalogue")
             : L("der Rest kommt aus dem Katalog", "the rest comes from the catalogue");
         Text(Shorten(rest, 14, inner - 366), x + 366, y + 1, 14, LocalAi.Share >= 1 ? Gold : Gray);
@@ -233,9 +235,13 @@ partial class View
             y += 20;
         }
         string pace = LocalAi.Pace > 0 ? L($" · etwa {LocalAi.Pace:0.0} Wörter pro Sekunde", $" · about {LocalAi.Pace:0.0} words a second") : "";
-        Text(Shorten(L($"Seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen · {fresh} ungelesen · {kept} gesammelt{pace}",
-                       $"Since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped · {fresh} unread · {kept} collected{pace}"), 14, inner), x, y + 4, 14, Gray);
-        y += 26 + 14;
+        Text(Shorten(L($"Seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen{pace}",
+                       $"Since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped{pace}"), 14, inner), x, y + 4, 14, Gray);
+        // The collection stays on this computer. The larger it is, the less a life has to wait at 100 %.
+        double full = LocalAi.Fullness() * 100;
+        Text(Shorten(L($"Vorrat: {kept} Texte, {fresh} davon ungelesen · {full:0} % vom Umfang des Katalogs",
+                       $"Collection: {kept} texts, {fresh} of them unread · {full:0} % of the size of the catalogue"), 14, inner), x, y + 22, 14, Gray);
+        y += 44 + 14;
 
         // ---- Clearing up
         float half = (inner - 10) / 2;

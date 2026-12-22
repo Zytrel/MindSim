@@ -15,7 +15,7 @@ for (int i = 0; i < args.Length - 1; i++)
         focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log" or "german" for preview images
     }
 
-// Windows only: "--ai-test [seconds] [fetch]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
+// Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
 if (args.Contains("--ai-test") || args.Contains("--ai-filters")) return LocalAi.SelfTest(args);
 
 new View().Run(screenshot, warmup, focus);
@@ -1445,7 +1445,7 @@ namespace MindSim
         {
             State.Sleeping => Say(i, "schläft", "asleep"),
             State.Reporting => Say(i, "meldet zurück", "reporting back"),
-            _ => i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
+            _ => i.Waiting ? Say(i, "wartet", "waiting") : i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
         };
 
         // The panel of the selected reality (or mind) and the help let the scene shine through.
@@ -2039,7 +2039,8 @@ namespace MindSim
                 State.Reporting => Say(i, "wird müde, meldet sich beim Geist zurück", "getting tired, reporting back to the Mind"),
                 State.Completed => Say(i, "abgeschlossen", "completed"),
                 State.Aborted => Say(i, "Suizid, Bluescreen ohne Ergebnis", "suicide, blue screen without a result"),
-                _ => i.NightMode > 0 ? Say(i, "wach, Licht im Nachtmodus", "awake, light in night mode") : Say(i, "wach", "awake"),
+                _ => i.Waiting ? Say(i, "wartet, bis die lokale KI weitergeschrieben hat", "waiting until the local AI has written on")
+                    : i.NightMode > 0 ? Say(i, "wach, Licht im Nachtmodus", "awake, light in night mode") : Say(i, "wach", "awake"),
             };
             Text(Shorten($"{L("Zustand", "State")}: {state}", 16, inner), x + 14, y + 86, 16, Ivory);
             Text(Shorten(L($"Subjektive Zeit: {i.SubjectiveTime} von {i.Physics.Lifespan} Zyklen", $"Subjective time: {i.SubjectiveTime} of {i.Physics.Lifespan} cycles"), 16, inner), x + 14, y + 108, 16, Ivory);
