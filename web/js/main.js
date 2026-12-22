@@ -485,7 +485,7 @@ export class View {
 
   happening(e) {
     const b = this.bubbles.get(e.source);
-    if (!b || e.kind === Kind.Signal) return;
+    if (!b || (e.kind !== Kind.Good && e.kind !== Kind.Bad)) return;
     if (b.returning) return;
     rememberSimilarity(this,b,e);
     this.details.event(b, e);

@@ -1252,7 +1252,7 @@ static partial class LocalAi
                         perLife[life] = (perLife.GetValueOrDefault(life).Lines + 1, e.Section);
                         if (!e.Source.Alien) told[e.Text.De] = told.GetValueOrDefault(e.Text.De) + 1;
                     }
-                    if (e.Kind == Kind.Signal && !e.Source.Alien) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: ~ {e.Text.De}");
+                    if (e.Kind is Kind.Signal or Kind.System && !e.Source.Alien) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: ~ {e.Text.De}");
                     if (e.Kind is Kind.Good or Kind.Bad) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: {(e.Source.Alien ? "(alien)" : e.Text.De)}");
                 }
                 if (now - lastCount >= 30)

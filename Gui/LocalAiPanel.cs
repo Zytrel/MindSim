@@ -98,11 +98,20 @@ partial class View
         for (int k = 0; k < 8; k++) Raylib.DrawTriangle(c, points[(k + 1) % 8], points[k], color);
     }
 
-    /// <summary>The dot in front of a line of the log, or the sparkle if the local AI wrote the line.</summary>
+    /// <summary>
+    /// The mark in front of a line of the log: a dot for what happens in a reality, the sparkle if the local AI wrote
+    /// the line, and a ring with a point in its middle for a note of the system (sleep, feedback, phase of life, end).
+    /// </summary>
     void EntryMark(Entry e, Vector2 c, float r)
     {
-        if (e.Text.Generated && LocalAi.Mark) Sparkle(c, r * 1.9f, Faded(EntryColor(e.Kind)));
-        else Raylib.DrawCircleV(c, r, Faded(EntryColor(e.Kind)));
+        var color = Faded(EntryColor(e.Kind));
+        if (e.Text.Generated && LocalAi.Mark) Sparkle(c, r * 1.9f, color);
+        else if (e.Kind == Kind.System)
+        {
+            Raylib.DrawRing(c, r * 1.2f, r * 1.6f, 0, 360, 28, color);
+            Raylib.DrawCircleV(c, r * .45f, color);
+        }
+        else Raylib.DrawCircleV(c, r, color);
     }
 
     bool Check(float x, float y, string label, bool on, bool round = false, float size = 15)

@@ -34,7 +34,11 @@ record Physics(
         Hue: r.Next(0, 360));
 }
 
-enum Kind { Good, Bad, Signal }
+/// <summary>
+/// What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo, its own
+/// word on falling asleep), or a note of the system about it (sleep, waking, feedback, night mode, phase of life, end).
+/// </summary>
+enum Kind { Good, Bad, Signal, System }
 
 // Keep only the identity and time of the sending life, never a reference
 // back to a reality that may already have left the archive.
@@ -217,7 +221,7 @@ partial class Reality
             {
                 Phase = phase;
                 Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
-                Report(Kind.Signal, Course.Transition(phase, Ending));
+                Report(Kind.System, Course.Transition(phase, Ending));
             }
 
             todo = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
@@ -239,7 +243,7 @@ partial class Reality
         {
             NightMode = 3;
             Fixation = 0;
-            Report(Kind.Signal, stories.Signal("Night",r));
+            Report(Kind.System, stories.Signal("Night",r));
         }
 
         // "Suicide is a blue screen": rarely, a reality aborts before it has found its result.
@@ -247,7 +251,7 @@ partial class Reality
         if (!IsThis && Phase >= 2 && r.NextDouble() < AbortChance)
         {
             State = State.Aborted;
-            Report(Kind.Signal, new("Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist", "Suicide: blue screen, the reality ends without a result and without feedback to the Mind"));
+            Report(Kind.System, new("Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist", "Suicide: blue screen, the reality ends without a result and without feedback to the Mind"));
             return true;
         }
 
@@ -255,7 +259,7 @@ partial class Reality
         if (SubjectiveTime >= Physics.Lifespan)
         {
             State = State.Completed;
-            Report(Kind.Signal, new("hat ihr Ergebnis gefunden und ist abgeschlossen", "has found its result and is complete"));
+            Report(Kind.System, new("hat ihr Ergebnis gefunden und ist abgeschlossen", "has found its result and is complete"));
             return true;
         }
 
@@ -280,7 +284,7 @@ partial class Reality
         LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
         int good = goodSinceSleep, bad = badSinceSleep;
         var feedback = stories.Signal("Feedback",r);
-        Report(Kind.Signal, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
+        Report(Kind.System, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
                                 $"{feedback.En}: {good}× good, {bad}× bad"));
         goodSinceSleep = badSinceSleep = 0;
         insightSinceSleep = 0;
@@ -296,7 +300,7 @@ partial class Reality
     {
         var own = Alien ? null : LocalAi.Signal(name, r);
         if (own != null && name == "Sleep") Report(Kind.Signal, own);
-        Report(Kind.Signal, stories.Signal(name, r));
+        Report(Kind.System, stories.Signal(name, r));
         if (own != null && name == "Wake") Report(Kind.Signal, own);
     }
 

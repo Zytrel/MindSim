@@ -4,7 +4,9 @@ import { Stories, ECHOES } from './stories.js';
 import { LifeCourse, pickCourse, YOU } from './lifepaths.js';
 
 export const State = { Awake: 'Awake', Reporting: 'Reporting', Sleeping: 'Sleeping', Completed: 'Completed', Aborted: 'Aborted' };
-export const Kind = { Good: 'Good', Bad: 'Bad', Signal: 'Signal' };
+// What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo),
+// or a note of the system about it (sleep, waking, feedback, night mode, phase of life, end).
+export const Kind = { Good: 'Good', Bad: 'Bad', Signal: 'Signal', System: 'System' };
 
 const rnd = Math.random;
 const randInt = (a, b) => a + Math.floor(rnd() * (b - a));   // a ≤ x < b
@@ -78,14 +80,14 @@ export class Reality {
 
     // "As soon as I sleep, the reality pauses." No subjective time passes.
     if (this.state === State.Sleeping) {
-      if (--this.sleepRest <= 0) { this.state = State.Awake; this.say(Kind.Signal, this.stories.signal('Wake',rnd)); }
+      if (--this.sleepRest <= 0) { this.state = State.Awake; this.say(Kind.System, this.stories.signal('Wake',rnd)); }
       return false;
     }
     // Before falling asleep: the feedback flows to the mind. Then the reality falls asleep.
     if (this.state === State.Reporting) {
       if (--this.feedbackRest <= 0) {
         this.state = State.Sleeping; this.sleepRest = randInt(2, 5); this.lastFeedback = null;
-        this.say(Kind.Signal, this.stories.signal('Sleep',rnd));
+        this.say(Kind.System, this.stories.signal('Sleep',rnd));
       }
       return false;
     }
@@ -100,7 +102,7 @@ export class Reality {
     if (this.hasPhases && phase !== this.phase) {
       this.phase = phase;
       this.mindset = clamp(this.mindset * 0.5 + this.course.mood[phase] * 0.5, -1, 1);
-      this.say(Kind.Signal, this.course.transition(phase, this.ending));
+      this.say(Kind.System, this.course.transition(phase, this.ending));
     }
 
     const ed = this.physics.eventDensity;
@@ -110,20 +112,20 @@ export class Reality {
     // "The light control goes straight into night mode when I cling to something for too long."
     if (this.fixation >= 1 && this.nightMode === 0) {
       this.nightMode = 3; this.fixation = 0;
-      this.say(Kind.Signal, this.stories.signal('Night',rnd));
+      this.say(Kind.System, this.stories.signal('Night',rnd));
     }
 
     // "Suicide is a blue screen": rarely, a reality aborts before it has found its result.
     if (!this.isThis && this.phase >= 2 && rnd() < config.abortChance) {
       this.state = State.Aborted;
-      this.say(Kind.Signal, txt('Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist', 'Suicide: blue screen, the reality ends without a result and without feedback to the Mind'));
+      this.say(Kind.System, txt('Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist', 'Suicide: blue screen, the reality ends without a result and without feedback to the Mind'));
       return true;
     }
 
     // "Death is not an end, it means that the reality has found its result."
     if (this.subjectiveTime >= this.physics.lifespan) {
       this.state = State.Completed;
-      this.say(Kind.Signal, txt('hat ihr Ergebnis gefunden und ist abgeschlossen', 'has found its result and is complete'));
+      this.say(Kind.System, txt('hat ihr Ergebnis gefunden und ist abgeschlossen', 'has found its result and is complete'));
       return true;
     }
 
@@ -133,7 +135,7 @@ export class Reality {
       this.lastFeedback = { sender: this, good: this.goodSinceSleep, bad: this.badSinceSleep, insight: round(this.insightSinceSleep, 1) };
       const good = this.goodSinceSleep, bad = this.badSinceSleep;
       const feedback = this.stories.signal('Feedback',rnd);
-      this.say(Kind.Signal, txt(`${feedback.de}: ${good}-mal Gutes, ${bad}-mal Schlechtes`,
+      this.say(Kind.System, txt(`${feedback.de}: ${good}-mal Gutes, ${bad}-mal Schlechtes`,
         `${feedback.en}: ${good}× good, ${bad}× bad`));
       this.goodSinceSleep = this.badSinceSleep = 0; this.insightSinceSleep = 0;
     }

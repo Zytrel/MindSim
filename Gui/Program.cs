@@ -829,7 +829,7 @@ namespace MindSim
 
         void Happening(Entry e)
         {
-            if (!bubbles.TryGetValue(e.Source, out var b) || e.Kind == Kind.Signal) return;
+            if (!bubbles.TryGetValue(e.Source, out var b) || e.Kind is not (Kind.Good or Kind.Bad)) return;
             if (b.Returning) return;
             RememberSimilarity(b, e);
             EventDetails(b, e);
@@ -1778,7 +1778,7 @@ namespace MindSim
         static Color EntryColor(Kind k) => k switch { Kind.Good => Gold, Kind.Bad => new Color(255, 143, 143, 255), _ => Aqua };
 
         /// <summary>The most recent event of a reality (not counting the sleep messages), for the overviews.</summary>
-        static Entry? LastEvent(Reality i) => i.History.LastOrDefault(e => e.Kind != Kind.Signal) ?? i.History.LastOrDefault();
+        static Entry? LastEvent(Reality i) => i.History.LastOrDefault(e => e.Kind is Kind.Good or Kind.Bad) ?? i.History.LastOrDefault();
 
         // Scrolling of the list of running realities (in logical pixels), and the dragged scroll bar.
         float listScroll;
@@ -1891,7 +1891,7 @@ namespace MindSim
         void DrawRealityCard(Reality i, float x, float y)
         {
             float w = 340, inner = w - 24;
-            var events = i.History.Where(e => e.Kind != Kind.Signal).TakeLast(3).Reverse().ToList();
+            var events = i.History.Where(e => e.Kind is Kind.Good or Kind.Bad).TakeLast(3).Reverse().ToList();
             var stage = i.HasPhases ? Wrap($"{i.PhaseName}: {i.Stage}", 14, inner, 2) : new List<string>();
             float h = 12 + 24 + 20 + stage.Count * 18 + 22 + 22 + 20 + 22 + events.Count * 18 + 10;
             x = MathF.Min(x, LogicalWidth - w - 6);
@@ -1995,6 +1995,7 @@ namespace MindSim
                 (new("Lichtpunkte zum Geist", "Light towards the Mind"), new("Rückmeldung vor dem Schlaf", "Feedback before sleep")),
                 (new("Aufsteigende „z“", "Rising “z”"), new("Die Realität schläft", "The reality sleeps")),
                 (new("Violette Zeichen", "Violet glyphs"), new("Eine fremdartige Realität", "An alien reality")),
+                (new("Ring mit Punkt im Protokoll", "Ring with a dot in the log"), new("Meldung des Systems: Schlaf, Rückmeldung, Lebensphase, Ende", "Note of the system: sleep, feedback, phase of life, end")),
             }),
         };
 

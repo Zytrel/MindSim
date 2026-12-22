@@ -25,7 +25,9 @@ export const entryColor = (k) => (k === Kind.Good ? [255, 225, 190] : k === Kind
 export const say = (i, de, en) => (i.alien ? cryptic(de) : L(de, en));
 export const stateWord = (i) => i.state === State.Sleeping ? say(i, 'schläft', 'asleep') : i.state === State.Reporting ? say(i, 'meldet zurück', 'reporting back')
   : i.nightMode > 0 ? say(i, 'Nachtmodus', 'night mode') : say(i, 'wach', 'awake');
-export const lastEvent = (i) => [...i.history].reverse().find((e) => e.kind !== Kind.Signal) ?? i.history[i.history.length - 1];
+/** Something that happens in a reality, good or bad (not a signal and not a note of the system). */
+export const isEvent = (e) => e.kind === Kind.Good || e.kind === Kind.Bad;
+export const lastEvent = (i) => [...i.history].reverse().find(isEvent) ?? i.history[i.history.length - 1];
 
 /** A bar from the middle (−1 … +1) or from the left (0 … 1). */
 function makeBar(centered) {
@@ -69,6 +71,7 @@ const HELP = [
     [['Lichtpunkte zum Geist', 'Light towards the Mind'], ['Rückmeldung vor dem Schlaf', 'Feedback before sleep']],
     [['Aufsteigende „z“', 'Rising “z”'], ['Die Realität schläft', 'The reality sleeps']],
     [['Violette Zeichen', 'Violet glyphs'], ['Eine fremdartige Realität', 'An alien reality']],
+    [['Ring mit Punkt im Protokoll', 'Ring with a dot in the log'], ['Meldung des Systems: Schlaf, Rückmeldung, Lebensphase, Ende', 'Note of the system: sleep, feedback, phase of life, end']],
   ]],
 ];
 
@@ -316,7 +319,7 @@ export class UI {
     $('log').hidden = n === 0; box.textContent = '';
     for (let k = Math.max(0, n - 6); k < n; k++) {
       const e = v.mind.log[k];
-      const d = el('div', '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
+      const d = el('div', e.kind === Kind.System ? 'sys' : '', `${str(e.source.name)}, ${L('Zyklus', 'cycle')} ${e.section}: ${str(e.text)}`);
       d.style.setProperty('--event', css(entryColor(e.kind))); fresh(d, e); box.appendChild(d);
     }
   }
@@ -414,7 +417,7 @@ export class UI {
     const space = Math.max(3, Math.floor((this.side.clientHeight - r.hist.offsetTop - 8) / 21));
     r.hist.textContent = '';
     for (const e of i.history.slice(-space).reverse()) {
-      const d = el('div'); d.style.setProperty('--event', css(entryColor(e.kind)));
+      const d = el('div', e.kind === Kind.System ? 'sys' : ''); d.style.setProperty('--event', css(entryColor(e.kind)));
       d.append(el('span', 'pnum', String(e.section)), document.createTextNode(str(e.text))); r.hist.appendChild(d);
     }
   }
@@ -489,7 +492,7 @@ export class UI {
     this.cardLife=i;
     card.classList.remove('switching');
     const at = v.hoverFromList ? v.hoverAt : v.hoverScenePos;
-    const events = i.history.filter((e) => e.kind !== Kind.Signal).slice(-3).reverse();
+    const events = i.history.filter(isEvent).slice(-3).reverse();
     card.textContent = '';
     const t = el('div', 't'), nm = el('b', '', str(i.name)); nm.style.color = i.isThis ? '#8cd2ff' : '';
     t.append(nm, el('span', '', stateWord(i))); card.appendChild(t);
