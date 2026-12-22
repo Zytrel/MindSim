@@ -1609,7 +1609,8 @@ namespace MindSim
         }
 
         /// <summary>A slider from -1 to +1 that can be dragged with the mouse.</summary>
-        double Slider(float x, float y, float w, double value, Color color)
+        /// <summary>"shown": the bar shows this value instead of the knob's (the mindset of the moment around the attitude you set).</summary>
+        double Slider(float x, float y, float w, double value, Color color, double? shown = null)
         {
             var f = new Rectangle(x - 8, y - 8, w + 16, 24);
             uiAreasNew.Add(f);
@@ -1620,8 +1621,15 @@ namespace MindSim
                 value = Math.Clamp((Mouse.X - x) / w * 2 - 1, -1, 1);
                 pointerHand = true;
             }
-            Bar(x, y, w, value, color);
+            Bar(x, y, w, shown ?? value, color);
             float kx = x + (float)(value + 1) / 2 * w;
+            if (shown is { } now)
+            {
+                // Two things at once: an open ring where you set it, and a bright line where it is right now.
+                Raylib.DrawRing(new Vector2(kx, y + 4), hovered ? 6 : 5, hovered ? 9 : 8, 0, 360, 32, Color.White);
+                Raylib.DrawRectangleRec(new Rectangle(x + (float)(now + 1) / 2 * w - 1, y - 6, 2, 20), Color.White);
+                return value;
+            }
             Raylib.DrawCircleV(new Vector2(kx, y + 4), hovered ? 9 : 8, Color.White);
             Raylib.DrawCircleV(new Vector2(kx, y + 4), hovered ? 6 : 5, color);
             return value;
@@ -1944,6 +1952,7 @@ namespace MindSim
                 (new("Ziehen", "Drag"), new("Ansicht drehen · Mausrad: zoomen", "Turn the view · mouse wheel: zoom")),
                 (new("Klick", "Click"), new("Realität oder Geist auswählen · ins Leere: Fenster zu", "Choose a reality or a mind · into the void: close the panel")),
                 (new("„1.0×“", "“1.0×”"), new("Zurück zum normalen Tempo", "Back to normal speed")),
+                (new("Mindset-Regler", "Mindset slider"), new("Deine Grundhaltung · dein Mindset schwankt mit dem, was geschieht, und kehrt dorthin zurück", "Your basic attitude · your mindset sways with what happens and returns to it")),
                 (new("Übersicht", "Overview"), new("Zweiter Klick: Unendlichkeit", "Second click: infinity")),
                 (new("Lokale KI", "Local AI"), new("Ein Sprachmodell auf diesem Rechner schreibt zusätzliche Ereignisse", "A language model on this computer writes additional events")),
             }),
@@ -2144,7 +2153,7 @@ namespace MindSim
 
             Text($"Mindset {i.Mindset:+0.00;-0.00; 0.00}", x + 14, y + 134, 16, Ivory);
             // You can move the mindset of your own reality with the mouse. During sleep it rests.
-            if (i.IsThis && !i.Resting) i.Mindset = Slider(x + 150, y + 140, 220, i.Mindset, MindsetColor(i.Mindset));
+            if (i.IsThis && !i.Resting) i.Steer(Slider(x + 150, y + 140, 220, i.Attitude, MindsetColor(i.Mindset), i.Mindset));
             else Bar(x + 150, y + 140, 220, i.Mindset, MindsetColor(i.Mindset));
             Text(L("Festhängen", "Stuck"), x + 14, y + 156, 16, Ivory);
             Rule(x + 150, y + 162, 220, 8);

@@ -29,14 +29,15 @@ export const lastEvent = (i) => [...i.history].reverse().find((e) => e.kind !== 
 
 /** A bar from the middle (−1 … +1) or from the left (0 … 1). */
 function makeBar(centered) {
-  const b = el('div', 'bar'), fill = el('i'), mid = el('b'), knob = el('span', 'knob');
-  b.append(fill, mid, knob);
-  if (!centered) mid.remove();
-  const set = (v, color) => {
+  const b = el('div', 'bar'), fill = el('i'), mid = el('b'), knob = el('span', 'knob'), now = el('u');
+  b.append(fill, mid, now, knob);
+  if (!centered) { mid.remove(); now.remove(); }
+  // "set": the knob may stand somewhere else than the bar ends (the attitude you set, and the mindset of the moment).
+  const set = (v, color, knobAt = v) => {
     if (centered) { const w = Math.abs(v) * 50; fill.style.left = (v >= 0 ? 50 : 50 - w) + '%'; fill.style.width = w + '%'; }
     else { fill.style.left = '0'; fill.style.width = clamp(v, 0, 1) * 100 + '%'; }
     fill.style.background = color; b.style.setProperty('--c', color);
-    knob.style.left = ((v + 1) / 2) * 100 + '%';
+    knob.style.left = ((knobAt + 1) / 2) * 100 + '%'; now.style.left = ((v + 1) / 2) * 100 + '%';
   };
   return { el: b, set, knob };
 }
@@ -57,6 +58,7 @@ const HELP = [
     [['Ziehen', 'Drag'], ['Ansicht drehen · Mausrad oder zwei Finger: zoomen', 'Turn the view · mouse wheel or two fingers: zoom']],
     [['Klick', 'Click'], ['Realität oder Geist auswählen · ins Leere: Fenster zu', 'Choose a reality or a mind · into the void: close the panel']],
     [['„1.0×“', '“1.0×”'], ['Zurück zum normalen Tempo', 'Back to normal speed']],
+    [['Mindset-Regler', 'Mindset slider'], ['Deine Grundhaltung · dein Mindset schwankt mit dem, was geschieht, und kehrt dorthin zurück', 'Your basic attitude · your mindset sways with what happens and returns to it']],
     [['Übersicht', 'Overview'], ['Zweiter Klick: Unendlichkeit', 'Second click: infinity']],
   ]],
   [['Was du siehst', 'What you see'], [
@@ -346,7 +348,7 @@ export class UI {
     r.state = ln(); r.time = ln();
     const mrow = el('div', 'rowbar'); r.mLabel = el('span'); r.mBar = makeBar(true);
     r.slider = el('input'); r.slider.type = 'range'; r.slider.setAttribute('aria-label', 'Mindset'); r.slider.min = -1000; r.slider.max = 1000;
-    r.slider.oninput = () => { i.mindset = clamp(r.slider.value / 1000, -1, 1); };
+    r.slider.oninput = () => { i.steer(r.slider.value / 1000); };
     r.mBar.el.appendChild(r.slider); mrow.append(r.mLabel, r.mBar.el); side.appendChild(mrow);
     const frow = el('div', 'rowbar'); r.fLabel = el('span'); r.fBar = makeBar(false); frow.append(r.fLabel, r.fBar.el); side.appendChild(frow);
     r.counts = ln('s15');
@@ -376,11 +378,12 @@ export class UI {
     r.time.textContent = L(`Subjektive Zeit: ${i.subjectiveTime} von ${p.lifespan} Zyklen`, `Subjective time: ${i.subjectiveTime} of ${p.lifespan} cycles`);
     r.mLabel.textContent = `Mindset ${signed(i.mindset)}`;
     const col = css(mindsetColor(i.mindset));
-    r.mBar.set(i.mindset, col);
+    r.mBar.set(i.mindset, col, i.isThis ? i.attitude : i.mindset);
     // You can move the mindset of your own reality with the mouse. During sleep it rests.
     const editable = i.isThis && !i.resting;
     r.mBar.el.classList.toggle('edit', editable); r.slider.style.display = editable ? '' : 'none';
-    if (editable && document.activeElement !== r.slider) r.slider.value = Math.round(i.mindset * 1000);
+    // The knob is the basic attitude you set, the bar the mindset of the moment around it.
+    if (editable && document.activeElement !== r.slider) r.slider.value = Math.round(i.attitude * 1000);
     r.fLabel.textContent = L('Festhängen', 'Stuck'); r.fBar.set(i.fixation, 'rgb(120,140,255)');
     r.counts.textContent = L(`Gute Ereignisse: ${i.goodCount}   Schlechte: ${i.badCount}   Erkenntnis: ${num(i.insight, 1)}`, `Good events: ${i.goodCount}   Bad: ${i.badCount}   Insight: ${num(i.insight, 1)}`);
     r.physTitle.textContent = i.isThis ? L('Physik (fest, unsere Naturkonstanten)', 'Physics (fixed, our constants of nature)') : L('Physik (fest, nur in dieser Realität)', 'Physics (fixed, only in this reality)');

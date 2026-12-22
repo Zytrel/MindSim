@@ -119,6 +119,7 @@ partial class Reality
         }
         w.WriteNumber("ending", Ending); w.WriteNumber("phase", Phase); w.WriteNumber("state", (int)State);
         w.WriteNumber("mindset", Mindset); w.WriteNumber("time", SubjectiveTime); w.WriteNumber("insight", Insight);
+        if (IsThis) w.WriteNumber("attitude", Attitude);
         w.WriteNumber("good", GoodCount); w.WriteNumber("bad", BadCount); w.WriteNumber("points", Points);
         if (Freed) w.WriteBoolean("freed", true);
         if (Open is { } story)
@@ -205,6 +206,8 @@ partial class Reality
         // A world kept by an earlier version did not count the points yet: about what such a life would have by now.
         life.Points = Math.Clamp(e.TryGetProperty("points", out var points) ? points.GetInt32() : 2 + life.GoodCount / 4, 1, MaxPoints);
         life.Freed = e.TryGetProperty("freed", out var freed) && freed.ValueKind == JsonValueKind.True;
+        // The attitude you set; a world saved before it existed takes the mindset of that moment for it.
+        if (e.TryGetProperty("attitude", out var attitude) && attitude.ValueKind == JsonValueKind.Number) life.Attitude = Math.Clamp(attitude.GetDouble(), -1, 1);
         if (e.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.Object)
             life.Open = new OpenStory
             {
