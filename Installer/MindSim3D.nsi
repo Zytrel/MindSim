@@ -1,4 +1,4 @@
-; NSIS script for the MindSim 3D installer.
+﻿; NSIS script for the MindSim 3D installer.
 ; Build: makensis Installer/MindSim3D.nsi  (expects Release\MindSim3D.exe, build it with the Windows-x64 publish profile, see README)
 Unicode true
 !define VERSION "1.1.0-Alpha1"
@@ -45,8 +45,20 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
-  ; The local AI keeps its model (several GB), its engine and its texts here.
-  RMDir /r "$LOCALAPPDATA\MindSim\LocalAI"
+  ; The local AI: what it downloaded (the model, several GB, and its engine) goes with the app. Its collections
+  ; (what the model wrote and drew and the worlds that grew from it, like saved games) go only if the person says
+  ; so; kept ones are there again after a new installation. A silent uninstall keeps them.
+  RMDir /r "$LOCALAPPDATA\MindSim\LocalAI\models"
+  RMDir /r "$LOCALAPPDATA\MindSim\LocalAI\engine"
+  Delete "$LOCALAPPDATA\MindSim\LocalAI\frames.txt"
+  Delete "$LOCALAPPDATA\MindSim\LocalAI\engine.log"
+  Delete "$LOCALAPPDATA\MindSim\LocalAI\selftest.txt"
+  IfFileExists "$LOCALAPPDATA\MindSim\LocalAI\collections\*.*" 0 allOfIt
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Sollen auch die Sammlungen der lokalen KI gelöscht werden (ihre Texte, Zeichnungen und Welten)?$\n$\nBei „Nein“ bleiben sie erhalten und sind nach einer neuen Installation wieder da." /SD IDNO IDNO keepThem
+  allOfIt:
+    RMDir /r "$LOCALAPPDATA\MindSim\LocalAI"
+  keepThem:
+  RMDir "$LOCALAPPDATA\MindSim\LocalAI"
   RMDir "$LOCALAPPDATA\MindSim"
   Delete "$DESKTOP\${NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${NAME}"
