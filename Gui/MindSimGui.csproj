@@ -7,9 +7,9 @@
     <RootNamespace>MindSim</RootNamespace>
     <AssemblyName>MindSim3D</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.1.0-Alpha1</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.1.1-Alpha1</Version>
+    <AssemblyVersion>1.1.1.0</AssemblyVersion>
+    <FileVersion>1.1.1.0</FileVersion>
     <Product>MindSim 3D</Product>
     <ApplicationIcon>MindSim.ico</ApplicationIcon>
     <Copyright>Copyright (C) 2026 Tobias (Zytrel)</Copyright>
