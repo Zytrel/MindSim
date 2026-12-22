@@ -254,8 +254,9 @@ partial class View
             y += 20;
         }
         string pace = LocalAi.Pace > 0 ? L($" · etwa {LocalAi.Pace:0.0} Wörter pro Sekunde", $" · about {LocalAi.Pace:0.0} words a second") : "";
-        Text(Shorten(L($"Seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen{pace}",
-                       $"Since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped{pace}"), 14, inner), x, y + 4, 14, Gray);
+        var stage = LocalAi.SpeechStage();
+        Text(Shorten(L($"Sprache: {stage.De} · seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen{pace}",
+                       $"Speech: {stage.En} · since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped{pace}"), 14, inner), x, y + 4, 14, Gray);
         y += 26;
 
         // ---- The collection: everything written stays on this computer. There can be several, like saved games;

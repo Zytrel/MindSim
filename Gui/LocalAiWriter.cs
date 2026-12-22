@@ -15,6 +15,8 @@ static partial class LocalAi
         public readonly List<T> Old = new();
         /// <summary>When each line was last shown (see Clock).</summary>
         public readonly Dictionary<T, double> Shown = new(ReferenceEqualityComparer.Instance);
+        /// <summary>Lines from the time the collection was still learning to speak: they need not be proper language.</summary>
+        public readonly HashSet<T> Early = new(ReferenceEqualityComparer.Instance);
         public int Asked;        // how often the lives wanted such a line since the last batch
         public long Wanted;      // when a life last waited for such a line (share of 100 %)
         public long Since;       // since when lives have been waiting for such a line without a break
@@ -59,7 +61,7 @@ static partial class LocalAi
 
         public void Clear()
         {
-            Fresh.Clear(); Old.Clear(); Shown.Clear();
+            Fresh.Clear(); Old.Clear(); Shown.Clear(); Early.Clear();
             Asked = Barren = 0; RestUntil = Wanted = Since = 0;
         }
 
@@ -178,6 +180,37 @@ static partial class LocalAi
                         || (SolePaths && pathPools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now));
     }
 
+    /// <summary>
+    /// How well the collection speaks (0 to 1). A new collection has to learn it: its very first lines are a salad
+    /// of letters, then comes babble, then words that begin like a sentence and lose their way, then simple
+    /// sentences, and with as many lines as the catalogue has it is fluent. Nothing is acted: it is the model's own
+    /// voice, which is at first left almost to chance (a very high "temperature") and then more and more to its
+    /// knowledge. What it babbled stays in the collection.
+    /// </summary>
+    public static double Speech() => Math.Min(1, Fullness());
+
+    /// <summary>From here on the lines are language and have to pass all the filters.</summary>
+    const double Speaks = .6;
+
+    /// <summary>How the model is left to speak at this point: how much chance, and how many words of what length (0: as it likes).</summary>
+    static (double Temperature, int MinWords, int MaxWords, int Letters) Voice(double speech)
+    {
+        static double Between(double from, double to, double x, double a, double b) => from + (to - from) * Math.Clamp((x - a) / (b - a), 0, 1);
+        if (speech < .05) return (8, 1, 1, 14);
+        if (speech < .15) return (Between(8, 4, speech, .05, .15), 1, 3, 12);
+        if (speech < .30) return (Between(4, 2.6, speech, .15, .30), 2, 5, 12);
+        if (speech < Speaks) return (Between(2.6, 1.8, speech, .30, Speaks), 3, 6, 12);
+        return (Between(1.5, .6, speech, Speaks, 1), 0, 0, 0);
+    }
+
+    /// <summary>The name of the stage, for the window: [German, English].</summary>
+    public static Txt SpeechStage()
+    {
+        double speech = Speech();
+        return speech < .05 ? new("erste Laute", "first sounds") : speech < .30 ? new("Gebrabbel", "babble")
+             : speech < Speaks ? new("erste Worte", "first words") : speech < 1 ? new("einfache Sätze", "simple sentences") : new("fließend", "fluent");
+    }
+
     /// <summary>How large the collection of events is compared with the catalogue (1 = as many lines; it can grow far beyond).</summary>
     public static double Fullness()
     {
@@ -272,11 +305,14 @@ static partial class LocalAi
                 if (pool.Wanted > 0 && now - pool.Wanted < 20_000) need = 1000 + (now - pool.Since) / 1000.0;
                 if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
             }
+            // A collection that is still learning to speak only babbles about what happens: premonitions and the
+            // lines for falling asleep and waking up come once it has words (until then they pass without a word).
+            bool speaks = Speech() >= Speaks;
             if (Events) foreach (var (group, pool) in pools) Look(pool, group, false);
-            if (Echoes) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
+            if (Echoes && speaks) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
             if (Paths)
             {
-                foreach (var (name, pool) in signalPools) Look(pool, name, false, "signal");
+                if (speaks) foreach (var (name, pool) in signalPools) Look(pool, name, false, "signal");
                 foreach (var (kind, pool) in pathPools) Look(pool, kind.ToString(), false, "path", PathTarget);
             }
             return best;
@@ -341,7 +377,13 @@ static partial class LocalAi
             schema = Schema("pairs", "thought_de", "thought_en", "outcome_de", "outcome_en");
         }
 
-        string content = Converse(system, first, examples, more, schema, Batch * (job.Echo ? 110 : 60) + 40, token);
+
+        // How well the collection speaks by now decides how the model is left to speak (see Speech).
+        double speech = Speech();
+        var voice = Voice(speech);
+        bool early = speech < Speaks;
+        if (!job.Echo && early) schema = Schema("events", Babble(voice.MinWords, voice.MaxWords, voice.Letters), "de", "en");
+        string content = Converse(system, first, examples, more, schema, job.Echo ? Batch * 110 + 40 : early ? Batch * (24 + 12 * voice.MaxWords) + 100 : Batch * 60 + 40, token, job.Echo ? .6 : voice.Temperature);
         int kept = 0;
         try
         {
@@ -349,7 +391,7 @@ static partial class LocalAi
             foreach (var item in lines.RootElement.GetProperty(job.Echo ? "pairs" : "events").EnumerateArray())
             {
                 string Field(string name) => Clean(item.GetProperty(name).GetString() ?? "");
-                if (!job.Echo) kept += Accept(job.Group, Field("de"), Field("en"), true) ? 1 : 0;
+                if (!job.Echo) kept += Accept(job.Group, Field("de"), Field("en"), true, -1, early) ? 1 : 0;
                 else kept += AcceptEcho(job.Good, Field("thought_de"), Field("thought_en"), Field("outcome_de"), Field("outcome_en"), true) ? 1 : 0;
             }
         }
@@ -378,7 +420,7 @@ static partial class LocalAi
     /// Asks the model: what it is to do, a first request with the examples as its own earlier answer, then the
     /// request for more. The engine only lets it write what fits the form ("schema"). Returns its answer.
     /// </summary>
-    static string Converse(string system, string first, string examples, string more, string schema, int maxTokens, CancellationToken token)
+    static string Converse(string system, string first, string examples, string more, string schema, int maxTokens, CancellationToken token, double temperature = .6)
     {
         string body = Json(w =>
         {
@@ -390,7 +432,10 @@ static partial class LocalAi
             }
             w.WriteEndArray();
             // Rather calm than wild: at a higher temperature a small model starts to make mistakes in German.
-            w.WriteNumber("temperature", .6); w.WriteNumber("top_p", .95);
+            // A collection that is still learning to speak is left to chance on purpose, with nothing held back.
+            w.WriteNumber("temperature", temperature);
+            if (temperature > 1.6) { w.WriteNumber("top_p", 1); w.WriteNumber("top_k", 0); w.WriteNumber("min_p", 0); }
+            else w.WriteNumber("top_p", .95);
             w.WriteNumber("max_tokens", maxTokens);
             w.WriteNumber("seed", dice.Next());
             // The engine only lets the model write what fits this form.
@@ -416,14 +461,26 @@ static partial class LocalAi
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    static string Schema(string list, params string[] fields) => Json(w =>
+    /// <summary>The form of a babbled line: so many words of letters only, each of them not too long.</summary>
+    static string Babble(int minWords, int maxWords, int letters) =>
+        maxWords <= 1 ? $"^[a-zäöüß]{{5,{letters}}}$"
+                      : $"^[A-ZÄÖÜa-zäöüß][a-zäöüß]{{1,{letters - 1}}}( [A-ZÄÖÜa-zäöüß][a-zäöüß]{{1,{letters - 1}}}){{{minWords - 1},{maxWords - 1}}}$";
+
+    static string Schema(string list, params string[] fields) => Schema(list, null, fields);
+
+    static string Schema(string list, string? pattern, params string[] fields) => Json(w =>
     {
         w.WriteStartObject(); w.WriteString("type", "object");
         w.WriteStartObject("properties"); w.WriteStartObject(list);
         w.WriteString("type", "array"); w.WriteNumber("minItems", Batch); w.WriteNumber("maxItems", Batch);
         w.WriteStartObject("items"); w.WriteString("type", "object");
         w.WriteStartObject("properties");
-        foreach (string f in fields) { w.WriteStartObject(f); w.WriteString("type", "string"); w.WriteNumber("maxLength", 90); w.WriteEndObject(); }
+        foreach (string f in fields)
+        {
+            w.WriteStartObject(f); w.WriteString("type", "string");
+            if (pattern != null) w.WriteString("pattern", pattern); else w.WriteNumber("maxLength", 90);
+            w.WriteEndObject();
+        }
         w.WriteEndObject();
         w.WriteStartArray("required"); foreach (string f in fields) w.WriteStringValue(f); w.WriteEndArray();
         w.WriteBoolean("additionalProperties", false);
@@ -454,6 +511,11 @@ static partial class LocalAi
         @"stab(s|bed|bing)?|waffe\w*|weapon\w*|guns?|pistole\w*|bombe\w*|bombs?|terror\w*|nazi\w*|hitler\w*|" +
         @"nigger\w*|neger\w*|schwuchtel\w*|faggot\w*|hure\w*|whore\w*|fotze\w*|schlampe\w*|bitch\w*|retard\w*|spast\w*|zigeuner\w*|kanake\w*)\b", Loose);
     // Words that are harmless in one language and not in the other ("hell" is bright in German, "war" is "was").
+    // A salad of letters has no words with a beginning and an end: there these are looked for anywhere in the line.
+    static readonly Regex neverInside = new(
+        @"gott|gött|god|jesus|christ|allah|buddh|bibel|bible|koran|satan|teufel|devil|kirch|church|pray|gebet|heilig|holy|" +
+        @"fuck|fick|shit|schei[sß]|arsch|piss|cunt|cock|dick|bitch|slut|whore|hure|nutte|porn|sex|penis|vagin|anal|rape|vergewalt|nazi|hitler|nigg|kill|mord|murder",
+        Loose);
     static readonly Regex neverDe = new(@"\b(hölle\w*|krieg\w*|glaube[ns]?|messe)\b", Loose);
     static readonly Regex neverEn = new(@"\b(hell|wars?|sins?|faith\w*|fate|mass)\b", Loose);
     // An event has no subject: nobody says "I" or "she" there. (A circling thought may.)
@@ -470,14 +532,29 @@ static partial class LocalAi
     static string Clean(string s)
     {
         s = spaces.Replace(s, " ").Trim().Trim('"', '„', '“', '”', '\'', '‘', '«', '»').Trim();
+        // Now and then the name of the field slips into the text ("de schläft ein …").
+        if (s.Length > 4 && !s.StartsWith("en route", StringComparison.OrdinalIgnoreCase) && (s.StartsWith("de ", StringComparison.OrdinalIgnoreCase) || s.StartsWith("en ", StringComparison.OrdinalIgnoreCase) || s.StartsWith("de:", StringComparison.OrdinalIgnoreCase) || s.StartsWith("en:", StringComparison.OrdinalIgnoreCase)))
+            s = s[3..].TrimStart();
         s = s.Replace('\'', '’').Replace("...", "…").Replace('—', '–');
         s = s.TrimEnd('.', ';', ',', ':').TrimEnd();
         return s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s[1..] : s;
     }
 
     /// <summary>Why a line may not appear, or null if it may. "thought": a circling thought, which may say "I" and ask.</summary>
-    static string? Refuse(string de, string en, bool thought)
+    static string? Refuse(string de, string en, bool thought, bool early = false)
     {
+        if (early)
+        {
+            // A line of a collection that is still learning to speak need not be language. The rules about what
+            // must never be said hold all the same.
+            foreach (string s in new[] { de, en })
+            {
+                if (s.Length < 3 || s.Length > 110 || s.Count(c => c == ' ') > 11) return "length";
+                if (!allowed.IsMatch(s)) return "signs";
+                if (never.IsMatch(s) || neverInside.IsMatch(s)) return "word";
+            }
+            return neverDe.IsMatch(de) || neverEn.IsMatch(en) ? "word" : null;
+        }
         foreach (string s in new[] { de, en })
         {
             int words = s.Count(c => c == ' ') + 1;
@@ -564,19 +641,20 @@ static partial class LocalAi
     }
 
     /// <summary>Checks a line and, if it may appear, puts it into its pool. "fresh": just written (otherwise read from the file).</summary>
-    static bool Accept(string group, string de, string en, bool fresh, double shown = -1)
+    static bool Accept(string group, string de, string en, bool fresh, double shown = -1, bool early = false)
     {
         lock (gate)
         {
             ReadKnown();
             if (!pools.TryGetValue(group, out var pool)) return false;
-            string? why = Refuse(de, en, false) ?? (Repeats(group, de, en) ? "repeats" : null);
+            string? why = Refuse(de, en, false, early) ?? (Repeats(group, de, en) ? "repeats" : null);
             if (why != null) { if (fresh) Drop($"{de} | {en}", why); return false; }
             Remember(group, de, en);
             var line = new Stories.Scene(new Txt(de, en) { Generated = true }, null);
+            if (early) pool.Early.Add(line);
             if (fresh) { pool.Fresh.Enqueue(line); Noted(line.Text); } else pool.Old.Add(line);
             if (shown >= 0) pool.Shown[line] = shown;
-            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) { pool.Shown.Remove(pool.Old[0]); pool.Old.RemoveAt(0); }
+            while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) { pool.Shown.Remove(pool.Old[0]); pool.Early.Remove(pool.Old[0]); pool.Old.RemoveAt(0); }
             return true;
         }
     }
@@ -661,7 +739,8 @@ static partial class LocalAi
             if (json.RootElement.TryGetProperty("events", out var events))
                 foreach (var group in events.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
-                        if (row.GetArrayLength() >= 2) Accept(group.Name, Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), false, ShownIn(row, 2));
+                        if (row.GetArrayLength() >= 2)
+                            Accept(group.Name, Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), false, ShownIn(row, 2), row.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.True));
             if (json.RootElement.TryGetProperty("echoes", out var echoes))
                 foreach (var group in echoes.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
@@ -673,8 +752,11 @@ static partial class LocalAi
     }
 
     /// <summary>When a kept row was last shown: the number after its texts, or -1 if there is none.</summary>
-    static double ShownIn(JsonElement row, int at) =>
-        ShownAt(row.GetArrayLength() > at && row[at].ValueKind == JsonValueKind.Number ? row[at].GetDouble() : -1);
+    static double ShownIn(JsonElement row, int at)
+    {
+        for (int k = at; k < row.GetArrayLength(); k++) if (row[k].ValueKind == JsonValueKind.Number) return ShownAt(row[k].GetDouble());
+        return ShownAt(-1);
+    }
 
     static bool earlier;
     static double earlierAge = -1, fileTime;
@@ -706,7 +788,10 @@ static partial class LocalAi
                         w.WriteStartArray(group);
                         foreach (var line in pool.Old.Concat(pool.Fresh))
                         {
-                            w.WriteStartArray(); w.WriteStringValue(line.Text.De); w.WriteStringValue(line.Text.En); ShownOut(w, pool, line); w.WriteEndArray();
+                            // After the two texts: "true" for a line from the time of learning to speak, then the moment it was last shown.
+                            w.WriteStartArray(); w.WriteStringValue(line.Text.De); w.WriteStringValue(line.Text.En);
+                            if (pool.Early.Contains(line)) w.WriteBooleanValue(true);
+                            ShownOut(w, pool, line); w.WriteEndArray();
                         }
                         w.WriteEndArray();
                     }
@@ -895,7 +980,7 @@ static partial class LocalAi
         mayFetch = args.Contains("fetch");
         if (args.Contains("gpu")) Gpu = true;   // with the graphics card (its engine is fetched like the other one)
         if (args.Contains("paths")) Events = Echoes = false;   // only life paths and the lines for falling asleep and waking up
-        Say($"Local AI self test · {Chosen.Name} · engine {EngineTag} · {Threads} threads · folder {Home}");
+        Say($"Local AI self test · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } given ? "model file " + Path.GetFileName(given) : Chosen.Name)} · engine {EngineTag} · {Threads} threads · folder {Home}");
         Awake();
         var clock = Stopwatch.StartNew();
         Step last = (Step)(-1);
