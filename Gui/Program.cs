@@ -66,7 +66,9 @@ namespace MindSim
     }
 
     record struct LightPulse(Bubble Target, float T, bool Outbound);
-    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0);
+    // Forth and Back: how many drawings pass along it to the target and to the sender. Gift: the figure the points of
+    // the target form when it arrives, the thing it draws more clearly from now on (Windows version, local AI).
+    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0, int Forth = 0, int Back = 0, int[]? Gift = null);
     record struct InteractionFlight(Interaction Interaction, int Sender, int Target, Vector3 Deflection, float T, float Duration);
     record struct ReturnFlow(Bubble Sender, float T, float Duration, float Rotation, Color Color);
     record struct SleepMark(Bubble Sender, Vector3 Offset, float T);
@@ -79,6 +81,7 @@ namespace MindSim
         readonly List<Spark> sparks = new();
         readonly List<LightPulse> pulses = new();
         readonly List<QuantumPair> quantum = new();
+        readonly List<(Vector3 At, Color Tint)> trades = new();   // drawings on their way along the quantum threads, this frame
         float nextQuantum;
         readonly List<(Vector3 Pos, float Size)> stars = new();
         Community community = null!;
@@ -167,6 +170,13 @@ namespace MindSim
                     b.EchoStep = sender.Physics.Hue < target.Physics.Hue ? 1.5f : 1;
                     quantum.Add(new(a, b, 0));
                 }
+            };
+            mind.Traded += (sender, target, toSender, toTarget) =>
+            {
+                int k = quantum.FindLastIndex(q => q.Sender.Reality == sender && q.Target.Reality == target);
+                if (k < 0) return;
+                var gift = toTarget.Length > 0 && LocalAi.SketchOf(toTarget[0], target.Signs) is { } drawing ? Sketched(drawing).Points : null;
+                quantum[k] = quantum[k] with { Forth = toTarget.Length, Back = toSender.Length, Gift = gift };
             };
             // Before falling asleep: the first light point of the feedback stream starts immediately.
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; b.NoteStep = 0; } };
@@ -284,8 +294,17 @@ namespace MindSim
                 bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
+                // Two realities passing drawings along a quantum thread (for the picture: two to the target, one back).
+                if (focus == "trade" && bubbles.Values.Where(b => !b.Returning && !b.Reality.Alien && b.Size > .9f).Take(2).ToArray() is { Length: 2 } pair)
+                {
+                    quantum.Add(new(pair[0], pair[1], .5f, 0, 2, 1));
+                    selected = null; focusBubble = null;
+                    camera.Target = (pair[0].Position + pair[1].Position) / 2;
+                    zoomTarget = distance = Vector3.Distance(pair[0].Position, pair[1].Position) * .9f + 8;
+                    Update(0);
+                }
                 showCard = focus == "card";
-                cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind";
+                cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind" or "trade";
                 if (focus == "tour") showUiFade = 1;
                 if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; echoAge = 1.15f; }
                 if (focus == "afterglow-info") guideOpen = true;
@@ -727,6 +746,9 @@ namespace MindSim
                 if (q.T >= 1)
                 {
                     if (q.Reply > 0) QuantumNote(q.Target, q.Reply, .83f);
+                    // What arrived shows at once: the points of the target gather as the thing it now draws more clearly.
+                    if (q.Gift is { Length: > 0 } gift && q.Target.Reality.State == State.Awake && !q.Target.Returning)
+                    { q.Target.Figure = gift; q.Target.FigureAge = 0; q.Target.FigureFade = 1; }
                     quantum.RemoveAt(k);
                 }
                 else quantum[k] = q;
@@ -997,11 +1019,21 @@ namespace MindSim
                 Vector3 a = q.Sender.Position, z = q.Target.Position;
                 var cross = Vector3.Normalize(Vector3.Cross(z - a, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
                 Vector3 old = a;
+                Vector3 Along(float u) => Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
+                                        + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
+                // Drawings that pass along the thread: warm points of light, to the target and back to the sender.
+                for (int g = 0; g < q.Forth + q.Back; g++)
+                {
+                    bool back = g >= q.Forth;
+                    float u = q.T * 1.15f - (back ? g - q.Forth : g) * .07f - (back ? .12f : 0);
+                    if (u is <= 0 or >= 1) continue;
+                    var gold = new Color(255, 214, 140, (int)(200 * fade * MathF.Sin(u * MathF.PI)));
+                    trades.Add((Along(back ? 1 - u : u), gold));
+                }
                 for (int s = 1; s <= 40; s++)
                 {
                     float u = s / 40f;
-                    var fresh = Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
-                              + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
+                    var fresh = Along(u);
                     float bright = MathF.Max(0, 1 - MathF.Abs(u - q.T) * 4);
                     Raylib.DrawLine3D(old, fresh, new Color(80, 240, 255, (int)((40 + 215 * bright) * fade)));
                     old = fresh;
@@ -1009,6 +1041,13 @@ namespace MindSim
             }
 
             if (quantum.Count > 0) Rlgl.DrawRenderBatchActive();
+            if (trades.Count > 0)
+            {
+                Raylib.BeginBlendMode(BlendMode.Additive);
+                foreach (var (at, gold) in trades) { SoftDot(at, .85f, gold); Disc(at, .2f, gold); }
+                Raylib.EndBlendMode();
+                trades.Clear();
+            }
             Rlgl.EnableDepthMask();
 
             DrawAccents();

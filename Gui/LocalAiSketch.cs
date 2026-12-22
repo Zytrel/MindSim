@@ -11,6 +11,32 @@ namespace MindSim;
 // draw, which it copies with a hand that is left less and less to chance. A thing nobody ever drew for it stays its
 // own drawing for good. Nothing is smoothed afterwards: every drawing is shown as the model made it, and the first
 // one of every thing is kept.
+//
+// Every reality has a hand of its own (see Signs): of the drawings kept of a thing, a clumsy one shows an early one
+// and a sure one the latest. Along a quantum echo two realities pass each other the things they draw more clearly.
+
+/// <summary>
+/// What one reality makes of the drawings of the collection. Its hand, from clumsy (0) to sure (1), is its own from
+/// the start and decides which of the kept drawings of a thing it shows, from the first scribble to the latest. What
+/// another reality gave it along a quantum echo is remembered thing by thing.
+/// </summary>
+sealed class Signs
+{
+    public double Hand { get; }
+    /// <summary>Thing → how clearly it is drawn since another reality passed it on (0 to 1, like the hand).</summary>
+    public SortedDictionary<string, double> Given { get; } = new(StringComparer.Ordinal);
+
+    public Signs(int lifeId)
+    {
+        // The hand belongs to the life: the same again after loading, and without touching the dice of the model.
+        uint h = (uint)lifeId * 2654435761u;
+        h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+        Hand = Math.Sqrt((h & 0xFFFFFF) / (double)0x1000000);   // more sure hands than clumsy ones
+    }
+
+    public double Level(string thing) => Given.TryGetValue(thing, out double given) ? Math.Max(given, Hand) : Hand;
+}
+
 static partial class LocalAi
 {
     /// <summary>
@@ -41,6 +67,7 @@ static partial class LocalAi
     static readonly List<string> unnamed = new();                  // lines whose thing nobody named yet, the newest last (under "gate")
     static readonly ConcurrentDictionary<string, string> thingOf = new();   // English text of a line → its thing
     static readonly ConcurrentDictionary<string, Drawing> latest = new();   // thing → its newest drawing
+    static readonly ConcurrentDictionary<string, Drawing[]> kept = new();   // thing → all its kept drawings, the first one first
     // Lines the view wanted a drawing for although nobody has named their thing: they are named before the others.
     static readonly ConcurrentQueue<string> wanted = new();
     static readonly ConcurrentDictionary<string, byte> asked = new();
@@ -79,14 +106,54 @@ static partial class LocalAi
     /// The drawing that stands for a line right now, or null: nobody has drawn its thing yet. A line whose thing has
     /// no name either (one of the catalogue, a station of a life path) is noted, so that it gets one soon.
     /// </summary>
-    internal static Drawing? SketchFor(string english)
+    internal static Drawing? SketchFor(string english, Signs? signs = null)
     {
-        // An event that proved a premonition right carries the thought behind it in brackets.
-        int end = english.IndexOf(" (", StringComparison.Ordinal);
-        if (end > 0) english = english[..end];
-        if (thingOf.TryGetValue(english, out var thing)) return latest.TryGetValue(thing, out var drawing) ? drawing : null;
+        english = Bare(english);
+        if (thingOf.TryGetValue(english, out var thing)) return SketchOf(thing, signs);
         if (asked.Count < 4000 && asked.TryAdd(english, 0)) wanted.Enqueue(english);
         return null;
+    }
+
+    /// <summary>An event that proved a premonition right carries the thought behind it in brackets.</summary>
+    static string Bare(string english) => english.IndexOf(" (", StringComparison.Ordinal) is > 0 and int end ? english[..end] : english;
+
+    /// <summary>The drawing of a thing as one reality shows it (with its hand, or as it was given), without one the latest.</summary>
+    internal static Drawing? SketchOf(string thing, Signs? signs = null)
+    {
+        if (!kept.TryGetValue(thing, out var versions) || versions.Length == 0) return null;
+        return versions[signs == null ? versions.Length - 1 : Which(signs.Level(thing), versions.Length)];
+    }
+
+    static int Which(double level, int versions) => (int)Math.Round(Math.Clamp(level, 0, 1) * (versions - 1));
+
+    /// <summary>So many things at most pass from one reality to the other along one quantum echo.</summary>
+    const int Passed = 2;
+
+    /// <summary>
+    /// Along a quantum echo: each of the two takes from the other up to two of the things the other has met in its
+    /// life and draws more clearly, and draws them like that from now on. Only what makes a difference that can be
+    /// seen counts. Answers the things each one got.
+    /// </summary>
+    internal static (string[] ToSender, string[] ToTarget) Trade(Reality sender, Reality target)
+    {
+        if (!Sketching || sender.Alien || target.Alien) return (Array.Empty<string>(), Array.Empty<string>());
+        return (Pass(target, sender), Pass(sender, target));
+    }
+
+    static string[] Pass(Reality giver, Reality taker)
+    {
+        var better = new List<(string Thing, double Level, double Gap)>();
+        var seen = new HashSet<string>();
+        for (int k = giver.Moments.Count - 1; k >= 0 && k >= giver.Moments.Count - 60; k--)
+        {
+            if (!thingOf.TryGetValue(Bare(giver.Moments[k].Text.En), out var thing) || !seen.Add(thing)) continue;
+            if (!kept.TryGetValue(thing, out var versions)) continue;
+            double has = giver.Signs.Level(thing), had = taker.Signs.Level(thing);
+            if (Which(has, versions.Length) > Which(had, versions.Length)) better.Add((thing, has, has - had));
+        }
+        var passed = better.OrderByDescending(b => b.Gap).ThenBy(b => b.Thing, StringComparer.Ordinal).Take(Passed).ToArray();
+        foreach (var (thing, level, _) in passed) taker.Signs.Given[thing] = level;
+        return passed.Select(p => p.Thing).ToArray();
     }
 
     /// <summary>
@@ -273,6 +340,7 @@ static partial class LocalAi
         sketch.Versions.Add(drawing);
         if (sketch.Versions.Count > KeptVersions) sketch.Versions.RemoveAt(1);
         latest[thing] = drawing;
+        kept[thing] = sketch.Versions.ToArray();
     }
 
     static readonly string StrokeSchema = Json(w =>
@@ -326,7 +394,7 @@ static partial class LocalAi
 
     static void EmptySketchbook()
     {
-        sketches.Clear(); unnamed.Clear(); thingOf.Clear(); latest.Clear(); asked.Clear();
+        sketches.Clear(); unnamed.Clear(); thingOf.Clear(); latest.Clear(); kept.Clear(); asked.Clear();
         while (wanted.TryDequeue(out _)) { }
         Volatile.Write(ref drawn, 0);
         sinceSketch = 0;
@@ -446,6 +514,62 @@ static partial class LocalAi
         Expect(key is { Length: KeptVersions } && key[0].Paths[0].SequenceEqual(first.Paths[0]) && key[^1].Paths[0][2] == KeptVersions + 2 && key[^1].Copied,
             "the first drawing of a thing is kept for good, of the later ones the latest");
         Expect(SketchFor("The key fits the old lock") == key![^1] && Volatile.Read(ref drawn) == practised / 2, "and the lines find their drawings again");
+
+        // Every reality has a hand of its own, and along a quantum echo the clearer drawing passes on.
+        int clumsyId = Enumerable.Range(1, 5000).First(id => new Signs(id).Hand < .08), sureId = Enumerable.Range(1, 5000).First(id => new Signs(id).Hand > .95);
+        var hands = Enumerable.Range(1, 2000).Select(id => new Signs(id).Hand).ToArray();
+        Expect(new Signs(clumsyId).Hand == new Signs(clumsyId).Hand && hands.Average() is > .6 and < .72 && hands.Min() >= 0 && hands.Max() <= 1,
+            $"the hand of a life is its own and stays the same (on average {hands.Average() * 100:0} %)");
+        var world = new Mind(7);
+        world.Awaken();
+        for (int k = 0; k < 20000 && world.Active.Count(a => !a.Alien) < 2; k++) { world.Compute(.24 / 60 * 8); world.Spawn(8 / 60.0); }
+        var two = world.Active.Where(a => !a.Alien).Take(2).ToArray();
+        if (two.Length == 2)
+        {
+            Reality clumsy = two[0], sure = two[1];
+            clumsy.LifeId = clumsyId; sure.LifeId = sureId;
+            var line = new Txt("Der Schlüssel passt ins alte Schloss", "The key fits the old lock");
+            sure.Moments.Add(new(1, line, .5, true)); clumsy.Moments.Add(new(1, line, .5, true));
+            Expect(SketchFor(line.En, clumsy.Signs) == key[0] && SketchFor(line.En, sure.Signs) == key[^1],
+                "a clumsy reality shows the first scribble of a thing, a sure one the latest drawing");
+            Enabled = false;
+            var (none1, none2) = Trade(sure, clumsy);
+            Enabled = true;
+            var (toSender, toTarget) = Trade(sure, clumsy);
+            Expect(none1.Length + none2.Length == 0 && toSender.Length == 0 && toTarget is ["key"] && SketchFor(line.En, clumsy.Signs) == key[^1],
+                "along an echo the clumsy one takes over the clearer drawing, and only while the local AI draws");
+            var (again1, again2) = Trade(clumsy, sure);
+            Expect(again1.Length + again2.Length == 0, "what both draw alike is not passed on again");
+            using var stream = new MemoryStream();
+            using (var w = new Utf8JsonWriter(stream)) { w.WriteStartObject(); Saved.Given(w, clumsy.Signs); w.WriteEndObject(); }
+            using var saved = JsonDocument.Parse(stream.ToArray());
+            var read = new Signs(clumsyId);
+            Saved.Given(saved.RootElement, read);
+            Expect(read.Given.Count == 1 && read.Level("key") == clumsy.Signs.Level("key") && read.Level("door") == read.Hand, "and what it was given comes back from the file");
+            Enabled = wasOn;
+        }
+        else Expect(false, "two realities for the exchange");
+
+        // A whole world: every line of the catalogue stands for one of a dozen things with four drawings each.
+        string[] dozen = { "key", "door", "letter", "bus", "cat", "sun", "boat", "book", "cup", "star", "hand", "phone" };
+        lock (gate)
+        {
+            int n = 0;
+            foreach (var entry in Stories.Catalogue.Where(g => !g.Key.StartsWith("Alien", StringComparison.Ordinal)).SelectMany(g => g.Value))
+                Name(entry.Text.En, dozen[n++ % dozen.Length]);
+            foreach (string thing in dozen)
+                for (int k = sketches[thing].Versions.Count; k < 4; k++) Add(thing, sketches[thing], new Drawing(new[] { new[] { 0, 0, k, k } }, k / 3.0, k > 1));
+        }
+        Enabled = true;
+        int echoes = 0, trades = 0, things = 0;
+        var grown = new Mind(11);
+        grown.Echo += (_, _, _) => echoes++;
+        grown.Traded += (_, _, back, forth) => { trades++; things += back.Length + forth.Length; };
+        grown.Awaken();
+        for (int k = 0; k < 60000; k++) { grown.Compute(.24 / 60 * 8); grown.Spawn(8 / 60.0); }
+        Enabled = wasOn;
+        say($"     in a world of {grown.CompletedCount + grown.Active.Count} lives: {echoes} echoes, along {trades} of them {things} drawings were passed on");
+        Expect(trades > 0 && trades <= echoes && things <= trades * 2 * Passed, "in a running world drawings pass along the quantum echoes");
         Forget();
         return fine;
     }

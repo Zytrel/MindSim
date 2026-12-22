@@ -11,6 +11,22 @@ static class Saved
 {
     public const int Version = 1;
 
+    /// <summary>What a life was given of the drawings of others (see Signs): only if there is something.</summary>
+    public static void Given(Utf8JsonWriter w, Signs signs)
+    {
+        if (signs.Given.Count == 0) return;
+        w.WriteStartObject("signs");
+        foreach (var (thing, level) in signs.Given) w.WriteNumber(thing, level);
+        w.WriteEndObject();
+    }
+
+    public static void Given(JsonElement e, Signs signs)
+    {
+        if (!e.TryGetProperty("signs", out var given) || given.ValueKind != JsonValueKind.Object) return;
+        foreach (var thing in given.EnumerateObject())
+            if (thing.Value.TryGetDouble(out double level)) signs.Given[thing.Name] = Math.Clamp(level, 0, 1);
+    }
+
     public static void Text(Utf8JsonWriter w, string? name, Txt t)
     {
         if (name != null) w.WriteStartArray(name); else w.WriteStartArray();
@@ -105,6 +121,7 @@ partial class Reality
         w.WriteNumber("mindset", Mindset); w.WriteNumber("time", SubjectiveTime); w.WriteNumber("insight", Insight);
         w.WriteNumber("good", GoodCount); w.WriteNumber("bad", BadCount); w.WriteNumber("points", Points);
         if (Freed) w.WriteBoolean("freed", true);
+        Saved.Given(w, Signs);
         w.WriteNumber("fixation", Fixation); w.WriteNumber("night", NightMode); w.WriteNumber("peak", Peak);
         w.WriteNumber("strongest", strongest);
         Saved.Text(w, "core", coreExperience);
@@ -179,6 +196,7 @@ partial class Reality
         // A world kept by an earlier version did not count the points yet: about what such a life would have by now.
         life.Points = Math.Clamp(e.TryGetProperty("points", out var points) ? points.GetInt32() : 2 + life.GoodCount / 4, 1, MaxPoints);
         life.Freed = e.TryGetProperty("freed", out var freed) && freed.ValueKind == JsonValueKind.True;
+        Saved.Given(e, life.Signs);
         life.Fixation = e.GetProperty("fixation").GetDouble(); life.NightMode = e.GetProperty("night").GetInt32();
         life.strongest = e.GetProperty("strongest").GetDouble();
         life.coreExperience = Saved.Text(e.GetProperty("core"));
@@ -228,6 +246,7 @@ partial class Mind
             w.WriteNumber("good", l.GoodCount); w.WriteNumber("bad", l.BadCount);
             w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
             w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
+            Saved.Given(w, star.Signs);
             Saved.Moments(w, "moments", star.Events);
             w.WriteEndObject();
         }
@@ -267,6 +286,7 @@ partial class Mind
                                     s.GetProperty("mindset").GetDouble(), s.GetProperty("good").GetInt32(), s.GetProperty("bad").GetInt32(), Saved.Text(s.GetProperty("core")));
             mind.Archive.Add(new(result, s.GetProperty("hue").GetSingle(), moments, Math.Clamp(s.GetProperty("peak").GetInt32(), 0, moments.Count - 1),
                                  s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()));
+            Saved.Given(s, mind.Archive[^1].Signs);
         }
         foreach (var l in e.GetProperty("log").EnumerateArray())
             if (mind.Active.FirstOrDefault(i => i.LifeId == l[0].GetInt32()) is { } source)

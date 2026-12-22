@@ -14,6 +14,8 @@ partial class View
     void RememberSimilarity(Bubble b, Entry e)
     {
         if (b.Reality.Alien || e.Text.En.Contains(" (") || b.Size < .8f) return;
+        // Two realities are alike when they meet the same thing, however differently each of them draws it:
+        // so here the picture is the latest drawing of the collection, not the one of this reality's hand.
         var shape = Picture(false,new(e.Section,e.Text,0,e.Kind == Kind.Good));
         b.RecentText=e.Text.En;
         b.RecentGood=e.Kind == Kind.Good;

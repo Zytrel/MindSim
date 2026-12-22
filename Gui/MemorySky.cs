@@ -486,7 +486,7 @@ partial class View
         if (age >= 4.8f) return;
         var life = Tracks[index];
         var e = life.Events[moment];
-        var shape = Picture(life.Alien,e);
+        var shape = Picture(life.Alien,e,life.Signs);
         var star = starPoints[index];
         float scale = Math.Clamp(unit*.078f,2.1f,4.4f);
         float side = star.Y < center.Y ? -1 : 1;
@@ -733,7 +733,7 @@ partial class View
         if (hoverTrack)
         {
             pointerHand=true;
-            previewShape=Picture(life.Alien,life.Events[previewMoment]);
+            previewShape=Picture(life.Alien,life.Events[previewMoment],life.Signs);
             previewX=X(previewMoment);
             previewTint=Mix(color,Ivory,.43f);
         }

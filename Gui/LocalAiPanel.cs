@@ -320,8 +320,8 @@ partial class View
         Text(Shorten(L($"Stufe: {stage.De} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "Ding" : "Dinge")}, {made} {(made == 1 ? "Zeichnung" : "Zeichnungen")}",
                        $"Stage: {stage.En} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "thing" : "things")}, {made} {(made == 1 ? "drawing" : "drawings")}"), 15, inner - 40), x, y, 15, Aqua);
         y += 24;
-        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden lag die Vorlage daneben. Nichts wird nachgebessert.",
-                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold with the template beside it. Nothing is touched up."), 14, inner))
+        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden lag die Vorlage daneben. Nichts wird nachgebessert. Jede Realität hat ihre eigene Hand, von ungelenk bis sicher; über Quantenechos geben sie einander ihre klareren Zeichnungen weiter.",
+                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold with the template beside it. Nothing is touched up. Every reality has a hand of its own, from clumsy to sure; along quantum echoes they pass each other their clearer drawings."), 14, inner))
         { Text(line, x, y, 14, Gray); y += 18; }
         y += 10;
 

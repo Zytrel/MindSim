@@ -50,10 +50,11 @@ partial class View
         return sketched[drawing] = new Motif(Array.Empty<string>(), drawing.Paths, points.SelectMany(p => new[] { p.X, p.Y }).ToArray());
     }
 
-    static Motif Picture(bool alien, Moment e)
+    static Motif Picture(bool alien, Moment e, Signs? signs = null)
     {
+        // Every reality shows a thing the way its own hand draws it, or the way another reality passed it on.
         if (!alien && LocalAi.Sketched(e.Text))
-            return LocalAi.SketchFor(e.Text.En) is { } drawing ? Sketched(drawing) : blank;
+            return LocalAi.SketchFor(e.Text.En, signs) is { } drawing ? Sketched(drawing) : blank;
         if (e.Text.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
         string text = e.Text.En;
         if (!pictures.TryGetValue(text, out var shape))
@@ -81,7 +82,7 @@ partial class View
             if (life.Moments[j].Strength > strongest.Strength) strongest = life.Moments[j];
         b.SeenMoments = life.Moments.Count;
         if (life.State != State.Awake || b.FigureAge < 12f || strongest.Strength < .73) return;
-        b.Figure = Picture(life.Alien, strongest).Points;
+        b.Figure = Picture(life.Alien, strongest, life.Signs).Points;
         b.FigureAge = 0;
         b.FigureFade = 1;
     }
@@ -110,11 +111,11 @@ partial class View
         // once more as its successor clears the Mind. Physics runs throughout.
         var life = b.Reality;
         var last = b.Returning && !b.Bluescreen && life.Moments.Count > 0
-            ? Picture(life.Alien, life.Moments[life.Peak]) : null;
+            ? Picture(life.Alien, life.Moments[life.Peak], life.Signs) : null;
         float gather = last == null ? 0 : Ramp(b.ReturnT/.17f);
         if (!b.Returning && b.Heirloom is { } memory && b.Rebirth > 4)
         {
-            last = Picture(false, memory);
+            last = Picture(false, memory, life.Signs);
             gather = Ramp((b.Rebirth-4)/.94f) * Ramp((7-b.Rebirth)/1.28f);
         }
         if (last != null && gather > .5f)
@@ -204,7 +205,7 @@ partial class View
         var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
         var up = Vector3.Cross(right, forward);
         var center = b.Position + radius * (up * (.21f + .035f * Sin(t * 1.3f)) - forward * .24f);
-        var shape = Picture(b.Reality.Alien, e);
+        var shape = Picture(b.Reality.Alien, e, b.Reality.Signs);
         var tint=e.Good ? new Color(255,220,155,255) : new Color(155,205,255,255);
         float scale=.76f*radius*(.061f+.009f*(float)e.Strength)*(1+.045f*Sin(t+b.Phase));
         foreach(var path in shape.Paths)

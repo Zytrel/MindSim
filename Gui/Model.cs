@@ -40,7 +40,11 @@ enum Kind { Good, Bad, Signal }
 // back to a reality that may already have left the archive.
 readonly record struct EchoOrigin(int LifeId, int Cycle);
 record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null, int StoryStart = -1);
-record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis);
+record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis)
+{
+    /// <summary>Windows version, local AI: how this life drew its things (see Signs in LocalAiSketch.cs).</summary>
+    public Signs Signs { get; init; } = new(LifeId);
+}
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
@@ -90,6 +94,10 @@ partial class Reality
     /// that reached it from another reality came true. From then on it lives an ordinary life.
     /// </summary>
     public bool Freed { get; internal set; }
+
+    /// <summary>Windows version, local AI: the hand of this life for the drawings of the collection, and what it was given (see LocalAiSketch.cs).</summary>
+    public Signs Signs => signs ??= new Signs(LifeId);
+    Signs? signs;
     public Physics Physics { get; }
     public bool IsThis { get; }               // the reality that is "you" right now
     public State State { get; private set; } = State.Awake;
@@ -389,6 +397,8 @@ partial class Mind
     public event Action<Reality>? Started, Computed, Completed, Aborted;
     public event Action<Feedback>? ReportedBack;
     public event Action<Reality, Reality, Premonition>? Echo;
+    /// <summary>Along an echo the two passed each other drawings: the things the sender got, and those the target got.</summary>
+    public event Action<Reality, Reality, string[], string[]>? Traded;
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
     public Mind(int seed) => r = new Random(seed);
@@ -494,7 +504,7 @@ partial class Mind
                 TotalInsight += life.Insight;
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis));
+                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs });
                     if (Archive.Count > 24) Archive.RemoveAt(24);
                 }
                 Completed?.Invoke(i);
@@ -550,6 +560,14 @@ partial class Mind
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
             Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})") with { Generated = v.Thought.Generated }));
         Echo?.Invoke(sender, target, v);
+        // Windows only, while the local AI draws: along the echo each of the two takes over what the other draws more clearly.
+        var (toSender, toTarget) = LocalAi.Trade(sender, target);
+        static Txt Clearer(int things, Txt like) => Txt.Both(en => en
+            ? $"now draws {(things == 1 ? "one thing" : things + " things")} as clearly as {like.En}"
+            : $"zeichnet {(things == 1 ? "ein Ding" : things + " Dinge")} jetzt so klar wie {like.De}");
+        if (toTarget.Length > 0) AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal, Clearer(toTarget.Length, from)));
+        if (toSender.Length > 0) AddToLog(new Entry(sender, sender.SubjectiveTime, Kind.Signal, Clearer(toSender.Length, target.Name)));
+        if (toTarget.Length + toSender.Length > 0) Traded?.Invoke(sender, target, toSender, toTarget);
     }
 }
 
