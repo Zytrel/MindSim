@@ -34,7 +34,7 @@ MindSim runs on two platforms, with the same content and controls (the only exce
 
 ## Usage
 
-Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. There are no keyboard controls. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
+Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, your own reality, overview, proof, theses, language, font size and help. There are no keyboard controls. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
 
 Click **Hide UI** to see the scene without panels or labels. While the panels are hidden, a faint bar appears at the top right when you move the mouse and fades out again after 3 seconds, together with the mouse pointer. Point at it and click **Show UI** to bring the panels back. In a narrow browser window, use **Realities** to open the list. A click on a reality in the list opens its info panel, a second click on the same reality, in the list or in the scene, closes it again. The same goes for the Mind and the minds in the distance.
 
@@ -50,7 +50,7 @@ To see **Infinity**, zoom out past the overview or click **Overview** followed b
 
 ## Local AI (Windows only)
 
-The Windows version can let a small language model on your own computer write additional events for the realities, on the fly. The button **Local AI** at the bottom right opens its window. Nothing is downloaded before you click **Download and switch on** there (about 3.1 GB for the default model), and nothing the model writes ever leaves the computer. Every line has to pass a set of filters before it appears, and the built-in catalogue always remains the base. Details are in [`Gui/README.md`](Gui/README.md#local-ai).
+The Windows version can let a small language model on your own computer write additional events for the realities, on the fly. The button **Local AI** at the bottom right opens its window, and its sign shows what the AI is doing. In the web version the same button only says that the local AI belongs to the desktop version. Nothing is downloaded before you click **Download and switch on** there (about 3.1 GB for the default model), and nothing the model writes ever leaves the computer. Every line has to pass a set of filters before it appears, and the built-in catalogue always remains the base. Details are in [`Gui/README.md`](Gui/README.md#local-ai).
 
 ## License
 

@@ -345,6 +345,8 @@ namespace MindSim
                 }
                 help = focus == "help";
                 debug = focus == "debug";
+                // Only for the preview image: the sign on the button of the local AI in a given state ("ai-state-Writing").
+                if (focus?.StartsWith("ai-state-") == true && Enum.TryParse<LocalAi.Step>(focus[9..], out var shown)) LocalAi.State = shown;
                 ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book";
                 aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
@@ -539,7 +541,6 @@ namespace MindSim
             StartFlight(community.Interact(community.Balls[0], community.Balls[target]));
         }
 
-        void NewReality() { if (mind.Awake && mind.Active.Count < mind.MaxActive) mind.StartRandom(); }
 
         void SelectReality(Bubble? bubble)
         {
@@ -2019,29 +2020,37 @@ namespace MindSim
                 else StartTour();
             }
 
-            if (DockButton("bNew", x + 14, y + 38, 130, L("Neue Realität", "New reality"))) NewReality();
+            // The first row: where you are, the wide view, the bare picture, and the local AI with its state.
+            // Each button gets the room its label needs, and what is left over is shared out evenly.
             bool youActive = selected?.Reality.IsThis == true;
-            if (DockButton("bMine", x + 151, y + 38, 130, L("Meine Realität", "My reality"), youActive))
+            string mine = L("Meine Realität", "My reality"), wide = zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview");
+            string hide = L("Ausblenden", "Hide UI"), aiLabel = L("Lokale KI", "Local AI");
+            float[] room = { TextWidth(mine, 13) + 25, TextWidth(L("Übersicht", "Overview"), 13) + 25, TextWidth(hide, 13) + 25, TextWidth(aiLabel, 13) + 25 };
+            float spare = (ButtonWidth - 28 - 3 * 7 - room.Sum()) / 4, bx = x + 14;
+            float Next(int k) { float at = bx; bx += room[k] + spare + 7; return at; }
+            // One size for the whole row: the usual one where every label fits with its icon, otherwise the small one.
+            float font = TextWidth(mine, 14.5f) + 26 <= room[0] + spare && TextWidth(wide, 14.5f) + 26 <= room[1] + spare
+                      && TextWidth(hide, 14) + 26 <= room[2] + spare && TextWidth(aiLabel, 14) + 26 <= room[3] + spare ? 0 : 13;
+            if (DockButton("bMine", Next(0), y + 38, room[0] + spare, mine, youActive, font))
             {
                 // A second click closes the panel again (the camera stays).
                 if (youActive) selected = null;
                 else SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
             }
-            if (DockButton("bOverview", x + 288, y + 38, 130, zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview")))
-                Overview(zoomTarget == 95);
+            if (DockButton("bOverview", Next(1), y + 38, room[1] + spare, wide, false, font)) Overview(zoomTarget == 95);
+            if (DockButton("hideUi", Next(2), y + 38, room[2] + spare, hide, false, font)) cleanView = true;
+            // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
+            if (DockButton("bAi", Next(3), y + 38, room[3] + spare, aiLabel, ai, font)) ToggleAi();
 
-            if (DockButton("bTheses", x + 14, y + 74, 96, L("Die Thesen", "The theses"))) ToggleTheses();
-            if (DockButton("bProof", x + 117, y + 74, 96, L("Der Beweis", "The proof"))) proof = true;
-            if (DockButton("bMemory", x + 220, y + 74, 96, L("Nachklang", "Afterglow"))) OpenMemory();
-            if (DockButton("hideUi", x + 323, y + 74, 95, L("Ausblenden", "Hide UI"))) cleanView = true;
+            if (DockButton("bTheses", x + 14, y + 74, 130, L("Die Thesen", "The theses"))) ToggleTheses();
+            if (DockButton("bProof", x + 151, y + 74, 130, L("Der Beweis", "The proof"))) proof = true;
+            if (DockButton("bMemory", x + 288, y + 74, 130, L("Nachklang", "Afterglow"))) OpenMemory();
 
             // The language button names the language you switch to.
-            if (DockButton("bLang", x + 14, y + 110, 88, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (DockButton("bFontMinus", x + 109, y + 110, 70, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (DockButton("bFontPlus", x + 186, y + 110, 70, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bHelp", x + 263, y + 110, 62, L("Hilfe", "Help"), help)) { help = !help; ai = false; }
-            // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
-            if (DockButton("bAi", x + 332, y + 110, 86, L("Lokale KI", "Local AI"), ai)) ToggleAi();
+            if (DockButton("bLang", x + 14, y + 110, 96, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
+            if (DockButton("bFontMinus", x + 117, y + 110, 96, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (DockButton("bFontPlus", x + 220, y + 110, 96, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; ai = false; }
         }
 
         enum Icon { Pause, Play, Camera }

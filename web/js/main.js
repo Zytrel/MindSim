@@ -66,7 +66,7 @@ export class View {
     this.GLIMMER_AT = 0.8; this.IGNITE_AT = 2.6; this.AWAKEN_AT = 6; this.INTRO_END = 6.6;
     this.introTime = 0; this.viewTime = 0; this.heartbeat = this.unison = this.nextKinship = 0;
     this.speed = this.SPEED_DEFAULT; this.paused = false;
-    this.help = false; this.ui = 1;
+    this.help = false; this.aiNote = false; this.ui = 1;
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
     // Camera moves started by the controls glide softly in and out; what the hand does (drag, wheel, pinch) responds at once and only comes to rest softly.
@@ -194,9 +194,13 @@ export class View {
   closeProof() { if (this.proofView?.open) this.proofView.close(); }
   setHelp(v) {
     this.help = v;
-    if (v) document.body.classList.remove('list-open', 'ui-hidden');
+    if (v) { this.aiNote = false; document.body.classList.remove('list-open', 'ui-hidden'); }
   }
-  newReality() { if (this.mind.awake && this.mind.active.length < this.mind.maxActive) this.mind.startRandom(); }
+  /** The note that the local AI belongs to the desktop version. */
+  setAiNote(v) {
+    this.aiNote = v;
+    if (v) { this.help = false; document.body.classList.remove('list-open'); }
+  }
   selectReality(b) {
     // A reality picked in a panel leaves a running tour alone (a touch on the scene has already ended it).
     if (b && b !== this.selected) this.audio.signature(b.reality.voice, this.details.place(b.position).pan, true);

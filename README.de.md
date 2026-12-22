@@ -32,7 +32,7 @@ MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung 
 
 ## Bedienung
 
-Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
+Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, die eigene Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 
@@ -50,7 +50,7 @@ Für die **Unendlichkeit** zoome über die Übersicht hinaus oder klicke erst au
 
 ## Lokale KI (nur Windows)
 
-Die Windows-Version kann ein kleines Sprachmodell auf dem eigenen Rechner zusätzliche Ereignisse für die Realitäten schreiben lassen, während die Simulation läuft. Der Knopf **Lokale KI** unten rechts öffnet das Fenster dazu. Geladen wird erst, wenn du dort auf **Herunterladen und einschalten** klickst (etwa 3,1 GB für das Standardmodell), und nichts von dem, was das Modell schreibt, verlässt den Rechner. Jede Zeile muss durch mehrere Filter, bevor sie erscheint, und der eingebaute Katalog bleibt immer die Grundlage. Einzelheiten stehen in [`Gui/README.de.md`](Gui/README.de.md#lokale-ki).
+Die Windows-Version kann ein kleines Sprachmodell auf dem eigenen Rechner zusätzliche Ereignisse für die Realitäten schreiben lassen, während die Simulation läuft. Der Knopf **Lokale KI** unten rechts öffnet das Fenster dazu und zeigt mit seinem Zeichen, was sie gerade tut. In der Web-Version sagt derselbe Knopf nur, dass es die lokale KI in der Desktop-Version gibt. Geladen wird erst, wenn du dort auf **Herunterladen und einschalten** klickst (etwa 3,1 GB für das Standardmodell), und nichts von dem, was das Modell schreibt, verlässt den Rechner. Jede Zeile muss durch mehrere Filter, bevor sie erscheint, und der eingebaute Katalog bleibt immer die Grundlage. Einzelheiten stehen in [`Gui/README.de.md`](Gui/README.de.md#lokale-ki).
 
 ## Lizenz
 

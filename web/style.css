@@ -128,12 +128,15 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
   background: linear-gradient(to right, var(--aqua) var(--practice), var(--frame) var(--practice)); }
 #skillLines div { font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-#help { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(580px, 94%); max-height: 90%;
+#help, #aiNote { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(580px, 94%); max-height: 90%;
   overflow: auto; z-index: 6; cursor: pointer; background: var(--help-see-through); box-shadow: 0 0 0 200vmax #03091366; }
-#help { transition: opacity .6s ease, visibility .6s; }
-#help.off { opacity: 0; visibility: hidden; pointer-events: none; }
+#help, #aiNote { transition: opacity .6s ease, visibility .6s; }
+#help.off, #aiNote.off { opacity: 0; visibility: hidden; pointer-events: none; }
 #help { width: min(720px, 94%); padding: 16px 22px 14px; }
-#helpTitle { font-size: 22px; margin-bottom: 2px; }
+#aiNote { width: min(520px, 94%); padding: 16px 22px 14px; }
+#helpTitle, #aiNoteTitle { font-size: 22px; margin-bottom: 2px; }
+#aiNoteText { margin: 10px 0 0; font-size: 15px; line-height: 21px; color: var(--ivory); }
+#aiNoteHide { margin-top: 14px; font-size: 14px; }
 #helpLines h4 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
 #helpLines dl { display: grid; grid-template-columns: 12.5em 1fr; column-gap: 18px; row-gap: 5px; margin: 0; }
 #helpLines dt { color: var(--aqua); font-size: 15px; line-height: 20px; }
@@ -196,9 +199,10 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
   border-radius: 9px; font-size: 14px; padding: 0 2px;
   background: linear-gradient(180deg,#ffffff06,transparent),var(--base); border-color: var(--border);
 }
-#buttons .row:nth-child(2) .btn { --accent: var(--aqua); --base: #132b3e; --border: #31576c; }
+#buttons .row :is(#bMine, #bOverview) { --accent: var(--aqua); --base: #132b3e; --border: #31576c; }
 #buttons .row.settings .btn { --base: #0e1a2d; --border: transparent; color: #becde4; }
-#buttons .row.destinations .btn { font-size:13px; }
+/* Four buttons in the first row: each as wide as its label needs, the rest of the room shared out. */
+#buttons .row.places .btn { font-size:13px; flex:1 1 auto; }
 #buttons #bMemory { --accent: var(--gold); }
 #buttons .symbol::before { content:''; display:inline-block; width:1em; height:1em; margin-right:5px;
   vertical-align:-.15em; mask:var(--icon) center / contain no-repeat; background:var(--accent); }
@@ -342,7 +346,7 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #right { width: 370px; }
   .bar { width: 170px; } .bar input { width: 186px; }
   #buttons .row:not(.speed) .btn { font-size: 13px; padding: 0 2px; }
-  #buttons .destinations .symbol::before { display:none; }
+  #buttons .places .symbol::before { display:none; }
 }
 @container (width < 940px) or (height < 500px) {
   /* The list of realities and the right column swap places with a crossfade. */
@@ -367,11 +371,10 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #buttons .symbol::before { display:none; }
   #buttons .settings :is(#bFontMinus,#bFontPlus) { font-size:0; flex:.65; }
   #buttons .settings :is(#bFontMinus,#bFontPlus)::before { display:inline-block; font-size:18px; margin:0; vertical-align:middle; }
-  #buttons .row.destinations .btn { padding:0 1px; }
-  #buttons #hideUi { flex:1.12; }
+  #buttons .row.places .btn { padding:0 3px; }
 }
 @container (width < 365px) {
-  #buttons .row.destinations .btn { font-size:12px; }
+  #buttons .row.places .btn { font-size:12px; }
 }
 @container (height < 560px) {
   #mindPanel { display: none; }
