@@ -104,6 +104,7 @@ partial class Reality
     Txt coreExperience = new("noch keine", "none yet");
     double strongest;
     int sleepRest, awakeSinceSleep, feedbackRest;
+    int waitedSinceSleep;   // steps it stood still for a text since its last sleep (local AI at 100 %)
     int goodSinceSleep, badSinceSleep;
     double insightSinceSleep;
 
@@ -138,7 +139,7 @@ partial class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, Signal("Wake",r)); }
+            if (--sleepRest <= 0) { State = State.Awake; if (Signal("Wake",r) is { } line) Report(Kind.Signal, line); }
             return false;
         }
 
@@ -150,7 +151,7 @@ partial class Reality
                 State = State.Sleeping;
                 sleepRest = r.Next(2, 5);
                 LastFeedback = null;
-                Report(Kind.Signal, Signal("Sleep",r));
+                if (Signal("Sleep",r) is { } line) Report(Kind.Signal, line);
             }
             return false;
         }
@@ -174,7 +175,13 @@ partial class Reality
         }
         // An event that has to wait for its text holds the whole cycle: no subjective time passes meanwhile.
         for (; todo > 0; todo--)
-            if (!Happening(r)) return false;
+            if (!Happening(r))
+            {
+                // Its day takes its course all the same, at almost the usual pace: after a while the reality
+                // falls asleep, and the text is still owed when it wakes up.
+                if (awakeSinceSleep + ++waitedSinceSleep * 3 / 4 >= 6 && r.NextDouble() < 0.3) EndDay(r);
+                return false;
+            }
         midCycle = false;
 
         // "The light control goes straight into night mode when I cling to something for too long."
@@ -202,25 +209,43 @@ partial class Reality
             return true;
         }
 
-        if (++awakeSinceSleep >= 6 && r.NextDouble() < 0.3)
-        {
-            // Before falling asleep, it tells the mind what it has experienced since its last sleep.
-            State = State.Reporting;
-            feedbackRest = 1;
-            awakeSinceSleep = 0;
-            LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
-            int good = goodSinceSleep, bad = badSinceSleep;
-            var feedback = stories.Signal("Feedback",r);
-            Report(Kind.Signal, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
-                                    $"{feedback.En}: {good}× good, {bad}× bad"));
-            goodSinceSleep = badSinceSleep = 0;
-            insightSinceSleep = 0;
-        }
+        if (++awakeSinceSleep >= 6 && r.NextDouble() < 0.3) EndDay(r);
         return true;
     }
 
-    /// <summary>The line for falling asleep or waking up. Windows only: the local AI may have written one (see LocalAiPaths.cs).</summary>
-    Txt Signal(string name, Random r) => (Alien ? null : LocalAi.Signal(name, r)) ?? stories.Signal(name, r);
+    /// <summary>Before falling asleep, the reality tells the mind what it has experienced since its last sleep.</summary>
+    void EndDay(Random r)
+    {
+        awakeSinceSleep = waitedSinceSleep = 0;
+        if (goodSinceSleep + badSinceSleep == 0)
+        {
+            // A day spent waiting for its text has nothing to tell: it falls asleep at once.
+            State = State.Sleeping;
+            sleepRest = r.Next(2, 5);
+            if (Signal("Sleep",r) is { } line) Report(Kind.Signal, line);
+            return;
+        }
+        State = State.Reporting;
+        feedbackRest = 1;
+        LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
+        int good = goodSinceSleep, bad = badSinceSleep;
+        var feedback = stories.Signal("Feedback",r);
+        Report(Kind.Signal, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
+                                $"{feedback.En}: {good}× good, {bad}× bad"));
+        goodSinceSleep = badSinceSleep = 0;
+        insightSinceSleep = 0;
+    }
+
+    /// <summary>
+    /// The line for falling asleep or waking up. Windows only: the local AI may have written one, and at a share
+    /// of 100 % there is none (null) while it has no new one ready (see LocalAiPaths.cs).
+    /// </summary>
+    Txt? Signal(string name, Random r)
+    {
+        if (Alien) return stories.Signal(name, r);
+        var written = LocalAi.Signal(name, r, out bool silent);
+        return written ?? (silent ? null : stories.Signal(name, r));
+    }
 
     /// <summary>Something happens. False: its text is not written yet (local AI at 100 %), it has to be asked for again.</summary>
     bool Happening(Random r)

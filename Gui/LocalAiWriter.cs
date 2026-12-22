@@ -13,7 +13,7 @@ static partial class LocalAi
     {
         public readonly Queue<T> Fresh = new();
         public readonly List<T> Old = new();
-        /// <summary>When each line was last shown, in seconds of the collection's own time (see Age).</summary>
+        /// <summary>When each line was last shown (see Clock).</summary>
         public readonly Dictionary<T, double> Shown = new(ReferenceEqualityComparer.Instance);
         public int Asked;        // how often the lives wanted such a line since the last batch
         public long Wanted;      // when a life last waited for such a line (share of 100 %)
@@ -33,7 +33,7 @@ static partial class LocalAi
 
         /// <summary>
         /// A kept line that may come up again: one that was not shown for a long while ("memory" seconds), the one
-        /// shown longest ago first. Nothing is to repeat within what one can still remember. Null if there is none.
+        /// shown longest ago first. Nobody is to meet the same line twice in a day. Null if there is none.
         /// </summary>
         public T? Again(double now, double memory, Func<T, bool>? known = null)
         {
@@ -47,6 +47,14 @@ static partial class LocalAi
             }
             if (best != null) { Shown[best] = now; Wanted = Since = 0; }
             return best;
+        }
+
+        /// <summary>Lines that could be shown right now: the new ones and the kept ones that have rested long enough.</summary>
+        public int Ready(double now, double memory)
+        {
+            int n = Fresh.Count;
+            foreach (var line in Old) if (!Shown.TryGetValue(line, out double at) || now - at >= memory) n++;
+            return n;
         }
 
         public void Clear()
@@ -64,14 +72,13 @@ static partial class LocalAi
     }
 
     /// <summary>
-    /// So long a line that was shown stays away, in seconds of the collection's own time: half an hour. The larger
-    /// the collection, the more lines are ready again at any moment, and the faster time can run without a repeat.
+    /// So long a line that was shown stays away: twelve hours. No exact repeat matters more than the waiting: a
+    /// text comes at most once in an evening, and what one day wrote makes time run faster on the next.
     /// </summary>
-    const double Memory = 30 * 60;
-    static double ageBefore;
-    static long ageSince = Environment.TickCount64;
-    /// <summary>The collection's own time: the seconds the app has been running with it, over all sessions.</summary>
-    static double Age() => ageBefore + (Environment.TickCount64 - ageSince) / 1000.0;
+    const double Memory = 12 * 3600;
+    /// <summary>The time of day and date in seconds, by which the collection remembers when a line was shown.</summary>
+    static double Clock() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0 + clockShift;
+    static double clockShift;   // only the self-test lets hours pass in a moment
 
     // The settings a life can be in, as the model is told them. Alien realities are missing on purpose:
     // our language has no words for what happens there, so no model can write it either.
@@ -127,7 +134,7 @@ static partial class LocalAi
 
     const int Target = 6;      // so many unseen lines of each kind are kept ready
     const int Batch = 5;       // lines per question
-    const int Keep = 1000;     // at most so many lines of each kind stay on this computer (the catalogue has 14 to 69)
+    const int Keep = 3000;     // at most so many lines of each kind stay on this computer (the catalogue has 14 to 69)
     static readonly Random dice = new();
 
     // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
@@ -138,8 +145,8 @@ static partial class LocalAi
     /// of the catalogue would.
     /// At a share of 100 % everything comes from the model: if it has no line yet, "Wait" is true and the life
     /// stands still until it has one ("again" is that life asking once more). A collected line only comes up again
-    /// when it was not shown for a long while (see Memory), so events do not repeat; the more lines are collected,
-    /// the more of them are ready, and time runs faster and faster, up to the pace of the catalogue.
+    /// when it was not shown for twelve hours (see Memory), so no event repeats; the more lines earlier days have
+    /// collected, the more of them are ready, and time runs faster and faster, up to the pace of the catalogue.
     /// </summary>
     public static (Stories.Scene? Line, bool Wait) Event(string group, int catalogue, Random random, HashSet<Stories.Scene> seen, bool again = false)
     {
@@ -149,17 +156,16 @@ static partial class LocalAi
         lock (gate)
         {
             long now = Environment.TickCount64;
-            double age = Age();
+            double clock = Clock();
             if (!again) pool.Asked++;
             if (pool.Fresh.Count > 0)
             {
                 if (!again && random.NextDouble() >= share) return (null, false);
-                return (pool.Take(age), false);
+                return (pool.Take(clock), false);
             }
-            if ((sole || random.NextDouble() < share) && pool.Again(age, Memory, seen.Contains) is { } old) return (old, false);
-            // The model owes this line. Only if it cannot write right now, a collected line or the catalogue steps in.
+            if ((sole || random.NextDouble() < share) && pool.Again(clock, Memory, seen.Contains) is { } old) return (old, false);
+            // The model owes this line. Only if it cannot write right now, the catalogue steps in.
             if (sole && pool.RestUntil <= now) { pool.Want(now); return (null, true); }
-            if (again && pool.Again(age, 0, seen.Contains) is { } any) return (any, false);
             return (null, false);
         }
     }
@@ -179,23 +185,34 @@ static partial class LocalAi
     }
 
     /// <summary>
-    /// How far the collection has grown towards the size at which time can run at the pace of the catalogue without
-    /// showing a line twice within half an hour (0 to 1): about six times the catalogue, for every kind of event.
+    /// How much the collection has ready right now (0 to 1): 1 means that every kind of event has about six times
+    /// its catalogue of lines that were not shown for twelve hours, enough for half an hour at the pace of the catalogue.
     /// </summary>
     public static double Maturity()
     {
         lock (gate)
         {
-            double sum = 0;
+            double sum = 0, now = Clock();
             foreach (var (group, pool) in pools)
-                sum += Math.Min(1, (pool.Old.Count + pool.Fresh.Count) / (6.0 * Math.Max(1, Stories.Catalogue[group].Length)));
+                sum += Math.Min(1, pool.Ready(now, Memory) / (6.0 * Math.Max(1, Stories.Catalogue[group].Length)));
             return pools.Count > 0 ? sum / pools.Count : 0;
+        }
+    }
+
+    /// <summary>Texts of the open collection that could be shown right now (new, or not shown for twelve hours).</summary>
+    public static int Ready()
+    {
+        lock (gate)
+        {
+            double now = Clock();
+            return pools.Values.Sum(p => p.Ready(now, Memory)) + echoPools.Sum(p => p.Ready(now, Memory))
+                 + signalPools.Values.Sum(p => p.Ready(now, Memory)) + pathPools.Values.Sum(p => p.Ready(now, Memory));
         }
     }
 
     /// <summary>
     /// How fast new realities come into being (0.04 to 1). At a share of 100 % a young collection has little to
-    /// give, so its world grows slowly; with every text that is kept, realities follow each other more quickly,
+    /// give, so its world grows slowly; the more texts are ready, the more quickly realities follow each other,
     /// up to the usual rhythm. Below 100 % nothing waits for the model, and nothing changes here.
     /// </summary>
     public static double Growth
@@ -225,11 +242,11 @@ static partial class LocalAi
         lock (gate)
         {
             var pool = echoPools[random.Next(2)];
-            double age = Age();
+            double clock = Clock();
             pool.Asked++;
-            if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(age) : null;
+            if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(clock) : null;
             // A premonition that was told before only comes again after a long while.
-            return random.NextDouble() < share ? pool.Again(age, Memory) : null;
+            return random.NextDouble() < share ? pool.Again(clock, Memory) : null;
         }
     }
 
@@ -489,7 +506,6 @@ static partial class LocalAi
         foreach (var p in echoPools) p.Clear();
         foreach (var p in signalPools.Values) p.Clear();
         foreach (var p in pathPools.Values) p.Clear();
-        ageBefore = 0; ageSince = Environment.TickCount64;
         pathNames.Clear();
         recent.Clear();
         known.Clear(); wordsOf.Clear(); knownRead = false;
@@ -522,7 +538,7 @@ static partial class LocalAi
         }
     }
 
-    /// <summary>The same text again, or nearly the same words as another line of its kind.</summary>
+    /// <summary>The same text again, or the very same words as another line of its kind. Similar events are welcome.</summary>
     static bool Repeats(string group, string de, string en)
     {
         if (known.Contains(Plain(de)) || known.Contains(Plain(en))) return true;
@@ -535,7 +551,7 @@ static partial class LocalAi
             {
                 if (other.Count < 2) continue;
                 int shared = words.Count(other.Contains);
-                if (shared >= 2 && shared >= .6 * (words.Count + other.Count - shared)) return true;
+                if (shared >= 2 && shared == words.Count && shared == other.Count) return true;
             }
         }
         return false;
@@ -635,13 +651,13 @@ static partial class LocalAi
         {
             if (!File.Exists(LibraryFile)) return;
             using var json = JsonDocument.Parse(File.ReadAllText(LibraryFile));
-            lock (gate)
-            {
-                ageBefore = json.RootElement.TryGetProperty("age", out var age) && age.TryGetDouble(out double seconds) ? Math.Max(0, seconds) : 0;
-                ageSince = Environment.TickCount64;
-            }
+            // A file of an earlier version does not say when its lines were shown (or says it in the seconds the app
+            // had run, "age"): they count as shown when the file was written, so none of them repeats too early.
+            earlier = !json.RootElement.TryGetProperty("clock", out _);
+            earlierAge = json.RootElement.TryGetProperty("age", out var age) && age.TryGetDouble(out double ran) ? ran : -1;
+            fileTime = new DateTimeOffset(File.GetLastWriteTimeUtc(LibraryFile)).ToUnixTimeSeconds();
             // Every line passes the filters again: they may have become stricter since it was written.
-            // After the texts of a row comes the moment it was last shown (missing: never, or kept by an earlier version).
+            // After the texts of a row comes the moment it was last shown (missing: never).
             if (json.RootElement.TryGetProperty("events", out var events))
                 foreach (var group in events.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
@@ -658,7 +674,13 @@ static partial class LocalAi
 
     /// <summary>When a kept row was last shown: the number after its texts, or -1 if there is none.</summary>
     static double ShownIn(JsonElement row, int at) =>
-        row.GetArrayLength() > at && row[at].ValueKind == JsonValueKind.Number ? row[at].GetDouble() : -1;
+        ShownAt(row.GetArrayLength() > at && row[at].ValueKind == JsonValueKind.Number ? row[at].GetDouble() : -1);
+
+    static bool earlier;
+    static double earlierAge = -1, fileTime;
+    /// <summary>The moment a line of the file was last shown, from what the file says about it (-1: nothing).</summary>
+    static double ShownAt(double said) =>
+        !earlier ? said : said >= 0 && earlierAge >= 0 ? fileTime - Math.Max(0, earlierAge - said) : fileTime;
 
     /// <summary>Writes the moment a line was last shown behind its texts (nothing for a line never shown).</summary>
     static void ShownOut<T>(Utf8JsonWriter w, Pool<T> pool, T line) where T : class
@@ -676,7 +698,7 @@ static partial class LocalAi
                 text = Json(w =>
                 {
                     w.WriteStartObject();
-                    w.WriteNumber("age", Math.Round(Age()));
+                    w.WriteNumber("clock", 1);   // the moments of showing are times of day (see Clock)
                     w.WriteStartObject("events");
                     foreach (var (group, pool) in pools)
                     {
@@ -802,6 +824,7 @@ static partial class LocalAi
             ReadLibrary();
             started = true;
             int first = Collection, before = Stock().Kept, count = Collections().Length;
+            int readyFirst = Ready();
             NewCollection();
             int second = Collection, empty = Stock().Kept;
             bool taken = Accept("Everyday+", "Der Probetext liegt nur in der neuen Sammlung", "The trial text lies only in the new collection", true);
@@ -811,14 +834,14 @@ static partial class LocalAi
             Open(second);
             int again = Stock().Kept;
             Forget();
-            Say($"collection {first}: {before} texts · new collection {second}: {empty} texts, one added ({taken}) · back in {first}: {back} · in {second} again: {again} · after deleting it: collection {Collection} with {Stock().Kept}, {Collections().Length} of {count} collections left");
+            Say($"collection {first}: {before} texts ({readyFirst} of them ready) · new collection {second}: {empty} texts, one added ({taken}) · back in {first}: {back} · in {second} again: {again} · after deleting it: collection {Collection} with {Stock().Kept}, {Collections().Length} of {count} collections left");
             return before == back && empty == 0 && again == 1 && Collection == first && Stock().Kept == before && Collections().Length == count ? 0 : 1;
         }
 
         if (args.Contains("--ai-memory"))
         {
-            // Nothing repeats within what one can still remember: a kept line stays away for "Memory" seconds of the
-            // collection's own time, the one shown longest ago returns first, and the moments survive the file.
+            // No exact repeat: a kept line stays away for "Memory" seconds (twelve hours), the one shown longest ago
+            // returns first, and the moments survive the file. The test lets the hours pass in a moment.
             // It happens in a collection of its own, which is deleted again: the open one is not touched.
             FindCollections();
             ReadLibrary();
@@ -836,28 +859,30 @@ static partial class LocalAi
             var shownLines = new List<string>();
             string Ask(bool again = false) { var (scene, wait) = Event(group, 30, random, seen, again); return scene?.Text.De ?? (wait ? "wait" : "catalogue"); }
             bool sole = Enabled; Enabled = true; State = Step.Idle;
-            // Asked every five minutes: three new lines, then nothing is left that was not just shown.
-            for (int k = 0; k < 4; k++) { shownLines.Add(Ask()); lock (gate) ageBefore += 300; }
-            Say($"{accepted} lines kept · asked every five minutes: {string.Join(" / ", shownLines)}");
+            // Asked every two hours: three new lines, then nothing is left that was not shown today.
+            double unit = Memory / 6;
+            for (int k = 0; k < 4; k++) { shownLines.Add(Ask()); clockShift += unit; }
+            Say($"{accepted} lines kept · asked every two hours: {string.Join(" / ", shownLines)}");
             bool once = shownLines.Take(3).Distinct().Count() == 3 && shownLines[3] == "wait";
-            lock (gate) ageBefore += 540;
+            clockShift += 1.8 * unit;
             string early = Ask();
-            lock (gate) ageBefore += 120;
+            clockShift += .4 * unit;
             string late = Ask(), next = Ask();
-            Say($"a minute before the first half hour is over: {early} · a minute after it: {late} / {next}");
+            Say($"shortly before the first twelve hours are over: {early} · shortly after: {late} / {next}");
             bool memory = early == "wait" && late == shownLines[0] && next == "wait";
             WriteLibrary();
             Empty();
             ReadLibrary();
             string back = Ask();
-            lock (gate) ageBefore += Memory;
+            clockShift += Memory + 60;
             string order = string.Join(" / ", Enumerable.Range(0, 3).Select(_ => Ask()));
-            Say($"written and read again: {back} · half an hour later: {order}");
+            Say($"written and read again: {back} · twelve hours later: {order}");
             bool stays = back == "wait" && order == $"{shownLines[1]} / {shownLines[2]} / {shownLines[0]}";
             Enabled = sole; State = Step.Off;
             Forget();
             if (Collection != open) Open(open);
-            Say(once && memory && stays ? "no line came twice within half an hour" : "NOT as expected");
+            clockShift = 0;
+            Say(once && memory && stays ? "no line came twice within twelve hours" : "NOT as expected");
             return once && memory && stays ? 0 : 1;
         }
 
@@ -902,6 +927,7 @@ static partial class LocalAi
                         perLife[life] = (perLife.GetValueOrDefault(life).Lines + 1, e.Section);
                         if (!e.Source.Alien) told[e.Text.De] = told.GetValueOrDefault(e.Text.De) + 1;
                     }
+                    if (e.Kind == Kind.Signal && !e.Source.Alien) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: ~ {e.Text.De}");
                     if (e.Kind is Kind.Good or Kind.Bad) Say($"{now,6:0.0}s  {(e.Text.Generated ? "*" : " ")} {e.Source.Name.En}, cycle {e.Section}: {(e.Source.Alien ? "(alien)" : e.Text.De)}");
                 }
                 if (now - lastCount >= 30)

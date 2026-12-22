@@ -276,8 +276,9 @@ partial class View
         var born = chronicle.Born;
         int lives = mind.Active.Count;
         string since = L($"begonnen am {born.Day}.{born.Month}.", $"begun on {born.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)}");
-        Text(Shorten(L($"{kept} Texte, {fresh} ungelesen · {full:0} % des Katalogs · {lives} {(lives == 1 ? "Realität" : "Realitäten")} · {since}",
-                       $"{kept} texts, {fresh} unread · {full:0} % of the catalogue · {lives} {(lives == 1 ? "reality" : "realities")} · {since}"), 14, inner), x, y, 14, Gray);
+        int ready = LocalAi.Ready();
+        Text(Shorten(L($"{kept} Texte, {ready} bereit · {full:0} % des Katalogs · {lives} {(lives == 1 ? "Realität" : "Realitäten")} · {since}",
+                       $"{kept} texts, {ready} ready · {full:0} % of the catalogue · {lives} {(lives == 1 ? "reality" : "realities")} · {since}"), 14, inner), x, y, 14, Gray);
         y += 22 + 14;
 
         // ---- Clearing up

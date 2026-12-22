@@ -21,20 +21,24 @@ static partial class LocalAi
 
     // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
 
-    /// <summary>A line of the model for falling asleep ("Sleep") or waking up ("Wake"), or null: then the catalogue speaks.</summary>
-    public static Txt? Signal(string name, Random random)
+    /// <summary>
+    /// A line of the model for falling asleep ("Sleep") or waking up ("Wake"), or null: then the catalogue speaks,
+    /// unless "silent" is set. At a share of 100 % nobody waits for such a line and none is said twice in a day:
+    /// if the model has none ready, the reality falls asleep or wakes up without a word.
+    /// </summary>
+    public static Txt? Signal(string name, Random random, out bool silent)
     {
         double share = Share;
+        silent = false;
         if (!Enabled || !Paths || share <= 0 || !signalPools.TryGetValue(name, out var pool)) return null;
-        bool sole = SolePaths;
+        bool sole = silent = SolePaths;
         lock (gate)
         {
-            double age = Age();
+            double clock = Clock();
             pool.Asked++;
-            if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(age) : null;
-            // Nobody waits for such a line. Of the collected ones the one that was not heard for the longest time
-            // comes next; below 100 % only after a long while, so that the catalogue keeps its part.
-            return sole ? pool.Again(age, 0) : random.NextDouble() < share ? pool.Again(age, Memory) : null;
+            if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(clock) : null;
+            // Of the collected ones only one that was not heard for a long while comes again.
+            return sole || random.NextDouble() < share ? pool.Again(clock, Memory) : null;
         }
     }
 
@@ -50,16 +54,15 @@ static partial class LocalAi
         lock (gate)
         {
             long now = Environment.TickCount64;
-            double age = Age();
+            double clock = Clock();
             pool.Asked++;
-            if (pool.Fresh.Count > 0) return (random.NextDouble() < share ? pool.Take(age) : null, false);
+            if (pool.Fresh.Count > 0) return (random.NextDouble() < share ? pool.Take(clock) : null, false);
             // A path that was lived before only comes again after a long while.
-            if ((sole || random.NextDouble() < share) && pool.Again(age, Memory) is { } old) return (old, false);
+            if ((sole || random.NextDouble() < share) && pool.Again(clock, Memory) is { } old) return (old, false);
             if (sole && pool.RestUntil <= now)
             {
                 pool.Want(now);
                 if (mayWait) return (null, true);
-                return (pool.Again(age, 0), false);
             }
             return (null, false);
         }
@@ -337,7 +340,7 @@ static partial class LocalAi
                         AcceptPath(kind, p.GetProperty("texts").EnumerateArray().Select(x => x.GetString() ?? "").ToArray(),
                                    p.GetProperty("settings").EnumerateArray().Select(x => x.GetString() ?? "").ToArray(),
                                    p.GetProperty("mood").EnumerateArray().Select(x => x.GetDouble()).ToArray(), false,
-                                   p.TryGetProperty("shown", out var at) && at.TryGetDouble(out double shown) ? shown : -1);
+                                   ShownAt(p.TryGetProperty("shown", out var at) && at.TryGetDouble(out double shown) ? shown : -1));
     }
 
     static void WritePaths(Utf8JsonWriter w)
