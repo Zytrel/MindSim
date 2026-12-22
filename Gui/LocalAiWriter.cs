@@ -1076,6 +1076,7 @@ static partial class LocalAi
         Enabled = true;                       // only for this run, nothing is saved
         mayFetch = args.Contains("fetch");
         if (args.Contains("gpu")) Gpu = true;   // with the graphics card (its engine is fetched like the other one)
+        if (args.Contains("swear")) Child = false;   // the child switch off: now and then somebody swears
         if (args.Contains("paths")) Events = Echoes = false;   // only life paths and the lines for falling asleep and waking up
         Say($"Local AI self test · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } given ? "model file " + Path.GetFileName(given) : Chosen.Name)} · engine {EngineTag} · {Threads} threads · folder {Home}");
         Awake();
@@ -1135,6 +1136,7 @@ static partial class LocalAi
         Close();
         if (mind != null)
         {
+            if (!Child) Say($"with swearing or violence: {told.Keys.Count(t => rough.IsMatch(t))} of {told.Count} different lines");
             Say($"lines of the lives: {told.Values.Sum()}, of them a repeat: {told.Values.Sum(n => n - 1)}{(told.Any(t => t.Value > 1) ? " (" + string.Join("; ", told.Where(t => t.Value > 1).Take(8).Select(t => $"{t.Value}× {t.Key}")) + ")" : "")}");
             foreach (var (life, (lines, cycle)) in perLife.OrderBy(p => p.Key)) Say($"  {life,-22} {lines,4} lines, last in cycle {cycle}");
         }
