@@ -40,6 +40,9 @@ partial class View
         else Line(L("Bild", "Picture"), L("wird gemessen", "being measured"), Dim);
         Line(L("Fenster", "Window"), N($"{Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · ") + L(N($"Maßstab {ui:0.00}"), N($"scale {ui:0.00}"))
                                      + $" · {L("Tempo", "speed")} {SpeedText}");
+        if (pictureBeat != 1) Line(L("Takt", "Beat"), L($"ein neues Bild mit jedem {pictureBeat}. Bild des Bildschirms ({RefreshRate() / pictureBeat}/s), solange die KI auf der Karte rechnet",
+                                                 $"a new picture with every {pictureBeat}nd refresh of the screen ({RefreshRate() / pictureBeat}/s) while the AI computes on the card")
+                                               + (pictureBeatHeld ? "" : L(" · vom Treiber nicht angenommen", " · not taken by the driver")), pictureBeatHeld ? Ivory : Gold);
 
         // The world.
         int waiting = mind.Active.Count(r => r.Waiting);
@@ -66,6 +69,9 @@ partial class View
             Line(L("Modell", "Model"), $"{LocalAi.Chosen.Name} · {card}" + (LocalAi.EngineExtra.Length > 0 ? $" · {LocalAi.EngineExtra}" : ""));
             Line(L("Schreiben", "Writing"), L(N($"{LocalAi.Pace:0.0} Wörter/s · seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen"),
                                               N($"{LocalAi.Pace:0.0} words/s · since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped")));
+            if (LocalAi.LastAsked is { } turn)
+                Line(L("zuletzt", "last"), L(N($"Vorgabe {turn.PromptTokens} Token gelesen in {turn.PromptMs / 1000:0.0} s ({turn.Known} bekannt) · Antwort {turn.AnswerTokens} Token in {turn.AnswerMs / 1000:0.0} s"),
+                                             N($"prompt {turn.PromptTokens} tokens read in {turn.PromptMs / 1000:0.0} s ({turn.Known} known) · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s")));
             var (fresh, kept) = LocalAi.Stock();
             Line(L($"Sammlung {LocalAi.Collection}", $"Collection {LocalAi.Collection}"),
                  L($"{fresh} neu, {kept} gezeigt · Fülle {P(LocalAi.Fullness())} · Reife {P(LocalAi.Maturity())} · Wachstum {P(LocalAi.Growth)}",

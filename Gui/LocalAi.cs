@@ -799,6 +799,7 @@ static partial class LocalAi
             using var response = local.Send(request, limit.Token);
             using var reader = new StreamReader(response.Content.ReadAsStream(limit.Token), Encoding.UTF8);
             string text = reader.ReadToEnd();
+            if (response.IsSuccessStatusCode) NoteTurn(text);
             if (!response.IsSuccessStatusCode)
                 throw new Trouble($"Die KI-Engine meldet einen Fehler ({(int)response.StatusCode}).", $"The AI engine reports an error ({(int)response.StatusCode}): {(text.Length > 200 ? text[..200] : text)}");
             return text;
@@ -807,6 +808,28 @@ static partial class LocalAi
         {
             throw new Trouble("Die KI-Engine hat zu lange für eine Antwort gebraucht.", "The AI engine took too long to answer.");
         }
+    }
+
+    /// <summary>One request to the engine: when it ended, how many tokens of the prompt it had to read and how long that
+    /// took, how many it wrote and how long that took, and how many tokens of the prompt it still knew from before.</summary>
+    public sealed record Asked(long EndTick, int PromptTokens, double PromptMs, int AnswerTokens, double AnswerMs, int Known);
+    public static volatile Asked? LastAsked;
+    /// <summary>The last requests, for the frame log (which sets them against the pictures of that time).</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<Asked> Askeds = new();
+
+    static void NoteTurn(string answer)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(answer);
+            if (!doc.RootElement.TryGetProperty("timings", out var t)) return;
+            double Number(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+            var turn = new Asked(Environment.TickCount64, (int)Number("prompt_n"), Number("prompt_ms"), (int)Number("predicted_n"), Number("predicted_ms"), (int)Number("cache_n"));
+            LastAsked = turn;
+            Askeds.Enqueue(turn);
+            while (Askeds.Count > 64) Askeds.TryDequeue(out _);
+        }
+        catch (JsonException) { }
     }
 
     // Windows: a job object ends the engine together with the app, even if the app is ended the hard way.

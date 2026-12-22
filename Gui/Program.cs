@@ -385,8 +385,13 @@ namespace MindSim
                 frameWatch.Begin(LocalAi.State == LocalAi.Step.Writing);
                 if (FrameLog > 0 && IntroDone && !frameWatch.Logging)
                     frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameLog,
-                        $"MindSim {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {LocalAi.Report()}");
-                if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
+                        $"MindSim {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · {LocalAi.Report()}");
+                if (frameWatch.Logging)
+                    while (LocalAi.Askeds.TryDequeue(out var turn))
+                        frameWatch.Request((Environment.TickCount64 - turn.EndTick) / 1000.0, turn.PromptMs / 1000, turn.AnswerMs / 1000,
+                            FormattableString.Invariant($"prompt {turn.PromptTokens} tokens new, {turn.Known} known, in {turn.PromptMs / 1000:0.0} s · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s"));
+                if (frameWatch.LogDone) { frameWatch.EndLog($"{LocalAi.Report()} · picture: {BeatReport}"); break; }
+                KeepBeat();
                 FitPanels();
                 Input();
                 frameWatch.InputRead();

@@ -32,6 +32,8 @@ sealed class FrameWatch
     StreamWriter? log;
     double logUntil, blockAt;
     readonly List<float>[] all = { new(), new() };
+    readonly List<(double At, float Interval)> logged = new();
+    readonly List<(double From, double Until, bool Reading)> phases = new();
     readonly int[] hitches = new int[2], lates = new int[2], byPart = new int[3];
     readonly double[] seconds = new double[2];
     int blockFrames, blockHitches, blockLate;
@@ -128,6 +130,7 @@ sealed class FrameWatch
         float usual = Usual();
         if (usual <= 0) return;   // the first half second has no measure yet
         int w = f.Writing ? 1 : 0;
+        logged.Add((f.At, f.Interval));
         all[w].Add(f.Interval);
         seconds[w] += f.Interval / 1000;
         blockFrames++;
@@ -146,9 +149,35 @@ sealed class FrameWatch
         }
     }
 
+    /// <summary>A request to the model has ended: so many seconds ago it began to read its prompt, so many seconds ago it began to write.</summary>
+    public void Request(double endedAgo, double readingSeconds, double writingSeconds, string what)
+    {
+        if (log == null) return;
+        double end = clock.Elapsed.TotalSeconds - endedAgo, wrote = end - writingSeconds, read = wrote - readingSeconds;
+        phases.Add((read, wrote, true));
+        phases.Add((wrote, end, false));
+        Say($"   request: read its prompt from {N(read)} to {N(wrote)} s, wrote from {N(wrote)} to {N(end)} s · {what}");
+    }
+
+    string Measure(IEnumerable<float> intervals)
+    {
+        var sorted = intervals.OrderBy(v => v).ToArray();
+        if (sorted.Length == 0) return "no pictures";
+        double seconds = sorted.Sum() / 1000.0;
+        string Over(float ms) => $"{sorted.Count(v => v > ms)} ({N(sorted.Count(v => v > ms) / Math.Max(1, seconds) * 60)} a minute)";
+        return $"{N(seconds)} s, {sorted.Length} pictures, half within {N(sorted[sorted.Length / 2])} ms, 99 of 100 within {N(sorted[(int)(sorted.Length * .99)])} ms, " +
+               $"the longest {N(sorted[^1])} ms · longer than 20 ms: {Over(20)}, than 30 ms: {Over(30)}, than 50 ms: {Over(50)}, than 100 ms: {Over(100)}";
+    }
+
     public void EndLog(string closing)
     {
         if (log == null) return;
+        Say("in fixed measures (they compare runs with a different beat of the picture):");
+        Say($"all pictures: {Measure(logged.Select(f => f.Interval))}");
+        foreach (bool reading in new[] { true, false })
+            Say($"while the model was {(reading ? "reading its prompt" : "writing its answer")}: " +
+                Measure(logged.Where(f => phases.Any(p => p.Reading == reading && f.At > p.From && f.At <= p.Until)).Select(f => f.Interval)));
+        Say($"outside of finished requests: {Measure(logged.Where(f => !phases.Any(p => f.At > p.From && f.At <= p.Until)).Select(f => f.Interval))}");
         for (int w = 1; w >= 0; w--)
         {
             var sorted = all[w].OrderBy(v => v).ToArray();
