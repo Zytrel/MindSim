@@ -261,9 +261,17 @@ static partial class LocalAi
             need *= Math.Min(sketch.Lines, 12) * (.8 + .4 * dice.NextDouble());
             if (need > most) { most = need; thing = name; }
         }
-        if (unnamed.Count > 0 && (urgent || unnamed.Count >= NameBatch || thing == null)) return new("", false, false, "name");
+        // Naming comes first, but never twice in a row while a thing waits to be drawn: in a young world at a share
+        // of 100 % new lines come onto the screen all the time, and nothing would ever be drawn.
+        if (unnamed.Count > 0 && (thing == null || (!namedLast && (urgent || unnamed.Count >= NameBatch))))
+        {
+            namedLast = true;
+            return new("", false, false, "name");
+        }
+        namedLast = false;
         return thing == null ? null : new(thing, false, false, "draw");
     }
+    static bool namedLast;   // the last piece of work in the sketchbook was naming (under "gate")
 
     /// <summary>Asks the model which thing could stand for each of a few lines as a small picture.</summary>
     static void NameThings(CancellationToken token)
@@ -440,6 +448,7 @@ static partial class LocalAi
         Volatile.Write(ref drawn, 0);
         newest = null;
         sinceSketch = 0;
+        namedLast = false;
     }
 
     /// <summary>Before the lines are read: then every line knows whether its thing has a name already.</summary>
@@ -516,7 +525,7 @@ static partial class LocalAi
         Job? job;
         lock (gate) job = SketchJob();
         Expect(job?.What == "name", "first of all somebody has to name their things");
-        lock (gate) { unnamed.Clear(); Name("The key fits the old lock", "key"); Name("A letter comes apart in the rain", "raincloud"); }
+        lock (gate) { unnamed.Clear(); namedLast = false; Name("The key fits the old lock", "key"); Name("A letter comes apart in the rain", "raincloud"); }
         Expect(SketchFor("The key fits the old lock") == null && SketchStage().En == "scribbles", "a thing nobody has drawn has no drawing");
         bool wasOn = Enabled; double share = Share;
         Enabled = true; Share = 1;
@@ -530,7 +539,15 @@ static partial class LocalAi
         Expect(SketchFor("The bus waits") == null, "a line of the catalogue has no drawing at first");
         lock (gate) job = SketchJob();
         Expect(job?.What == "name" && unnamed.Contains("The bus waits"), "but it is noted, so that somebody names its thing");
-        lock (gate) unnamed.Clear();
+        // A young world: a new line comes onto the screen before every turn of the sketchbook. Drawing gets its turn all the same.
+        var turns = new List<string>();
+        for (int k = 0; k < 6; k++)
+        {
+            SketchFor($"A new line {k}");
+            lock (gate) turns.Add(SketchJob()?.What ?? "nothing");
+        }
+        Expect(turns.SequenceEqual(new[] { "draw", "name", "draw", "name", "draw", "name" }), "while new lines keep coming, naming and drawing take turns: " + string.Join(", ", turns));
+        lock (gate) { unnamed.Clear(); namedLast = false; }
         lock (gate) job = SketchJob();
         Expect(job is { What: "draw" }, "then a thing is drawn");
         var first = new Drawing(new[] { new[] { 0, 0, 1, 1 } }, 0, false);
