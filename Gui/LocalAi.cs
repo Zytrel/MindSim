@@ -354,8 +354,10 @@ static partial class LocalAi
     }
 
     /// <summary>What lies on the drive, for the window. Looked up at most twice a second, not in every frame.</summary>
-    public sealed record Shelf(long[] Bytes, bool[] Whole, long Used, bool Engine);
-    static Shelf shelf = new(new long[Models.Length], new bool[Models.Length], 0, false);
+    /// <param name="Saved">The open collection with its world, as it lies on the drive.</param>
+    /// <param name="AllSaved">All collections with their worlds together.</param>
+    public sealed record Shelf(long[] Bytes, bool[] Whole, long Used, bool Engine, long Saved, long AllSaved);
+    static Shelf shelf = new(new long[Models.Length], new bool[Models.Length], 0, false, 0, 0);
     static long shelfRead = -1;
 
     public static Shelf Disk()
@@ -380,7 +382,15 @@ static partial class LocalAi
             foreach (string folder in new[] { Path.Combine(Home, "models"), Path.Combine(Home, "engine") })
                 if (Directory.Exists(folder))
                     sum += new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
-            shelf = new(bytes, whole, sum, EnginePath() != null);
+            long saved = 0, allSaved = 0;
+            string kept = Path.Combine(Home, "collections");
+            if (Directory.Exists(kept))
+                foreach (var f in new DirectoryInfo(kept).EnumerateFiles("*.json"))
+                {
+                    allSaved += f.Length;
+                    if (f.Name == Path.GetFileName(LibraryFile) || f.Name == Path.GetFileName(WorldFile)) saved += f.Length;
+                }
+            shelf = new(bytes, whole, sum, EnginePath() != null, saved, allSaved);
         }
         catch { /* a file that vanishes while it is counted: the next look is right again */ }
         return shelf;
@@ -627,6 +637,11 @@ static partial class LocalAi
     public static string Size(long bytes) => bytes >= 1_000_000_000
         ? (bytes / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', Lang.English ? '.' : ',') + " GB"
         : $"{(bytes > 0 ? Math.Max(1, bytes / 1_000_000) : 0)} MB";
+
+    /// <summary>The size of something small (a collection): kB below one MB, then MB with one decimal.</summary>
+    public static string Small(long bytes) => bytes >= 100_000_000 ? Size(bytes)
+        : bytes >= 1_000_000 ? (bytes / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', Lang.English ? '.' : ',') + " MB"
+        : $"{(bytes > 0 ? Math.Max(1, bytes / 1000) : 0)} kB";
 
     // ---------------------------------------------------------------- The engine (a process of its own)
 

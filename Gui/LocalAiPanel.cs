@@ -114,13 +114,21 @@ partial class View
                            "A small language model on this computer writes additional events for the realities. It works only here: none of it leaves the computer."), 14, inner - 40);
         var error = state == LocalAi.Step.Failed && LocalAi.Error is { } trouble ? Wrap(trouble, 14, inner, 3) : new List<string>();
         var lines = LocalAi.Recent(2);
-        float h = 16 + 32 + intro.Count * 18 + 14           // title and introduction
-                  + 44 + error.Count * 18                   // state and the main button
-                  + 34 + LocalAi.Models.Length * 28 + 22    // model
-                  + 34 + 6 * 28                             // what it writes
-                  + 34 + Math.Max(1, lines.Length) * 20 + 26 // lately written
-                  + 34 + 36 + 22                            // collection
-                  + 14 + 30 + 18;                           // buttons
+        // The window has grown line by line. Where it would be taller than the view, its headings and rows move
+        // closer together (as far as they can), so that the buttons at the bottom stay reachable.
+        float head = 34, row = 28, h;
+        for (int step = 0; ; step++)
+        {
+            h = 16 + 32 + intro.Count * 18 + 14                 // title and introduction
+                + 44 + error.Count * 18                         // state and the main button
+                + head + LocalAi.Models.Length * row + 22       // model
+                + head + 6 * row                                // what it writes
+                + head + Math.Max(1, lines.Length) * 20 + 26    // lately written
+                + head + 36 + 20 + 22                           // collection
+                + 14 + 30 + 18;                                 // buttons
+            if (h <= LogicalHeight - 2 * Margin || step == 7) break;
+            head--; if (step % 2 == 0) row--;
+        }
         float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
         Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .4f * drawFade));
         // The whole view belongs to the window while it is open: a click beside it closes it.
@@ -197,7 +205,7 @@ partial class View
 
         // ---- Model
         Text(Caps(L("Modell", "Model")), x, y + 6, 13, Gold);
-        y += 34;
+        y += head;
         for (int k = 0; k < LocalAi.Models.Length; k++)
         {
             var m = LocalAi.Models[k];
@@ -213,19 +221,19 @@ partial class View
             string note = $"{LocalAi.Size(m.Bytes)} · {m.Note}" + (there ? L(" · geladen", " · downloaded")
                 : part ? L($" · {LocalAi.Size(disk.Bytes[k])} geladen", $" · {LocalAi.Size(disk.Bytes[k])} downloaded") : "");
             Text(Shorten(note, 14, room), x + 146, y + 1, 14, there ? Gray : Dim);
-            y += 28;
+            y += row;
         }
         Text(Shorten(LocalAi.ModelsNote, 13, inner), x, y - 3, 13, Dim);
         y += 22;
 
         // ---- What it writes
         Text(Caps(L("Was sie schreibt", "What it writes")), x, y + 6, 13, Gold);
-        y += 34;
+        y += head;
         if (Check(x, y, L("Ereignisse", "Events"), LocalAi.Events)) LocalAi.Set(events: !LocalAi.Events);
         if (Check(x + inner * .215f, y, L("Vorahnungen", "Premonitions"), LocalAi.Echoes)) LocalAi.Set(echoes: !LocalAi.Echoes);
         if (Check(x + inner * .47f, y, L("Lebenswege, Schlaf", "Life paths, sleep"), LocalAi.Paths)) LocalAi.Set(paths: !LocalAi.Paths);
         if (Check(x + inner * .82f, y, L("Symbole", "Symbols"), LocalAi.Sketches)) LocalAi.Set(sketches: !LocalAi.Sketches);
-        y += 28;
+        y += row;
         string shareLabel = L("Anteil ihrer Texte", "Share of its texts");
         Text(shareLabel, x, y, 15, Ivory);
         double share = ShareSlider(x + 150, y + 6, 150, LocalAi.Share);
@@ -236,7 +244,7 @@ partial class View
             : LocalAi.Share <= 0 ? L("alles kommt aus dem Katalog", "everything comes from the catalogue")
             : L("der Rest kommt aus dem Katalog", "the rest comes from the catalogue");
         Text(Shorten(rest, 14, inner - 366), x + 366, y + 1, 14, LocalAi.Share >= 1 ? Gold : Gray);
-        y += 28;
+        y += row;
         string gently = L("Schonend rechnen: wenige Prozessorkerne, mit Pausen", "Go gently: few processor cores, with rests");
         if (Check(x, y, gently, LocalAi.Gentle)) LocalAi.Set(gentle: !LocalAi.Gentle);
         // How evenly the picture runs meanwhile (see FrameWatch.cs): the model must never be bought with a picture that hitches.
@@ -247,7 +255,7 @@ partial class View
             float width = TextWidth(even, 13);
             if (x + inner - width > x + 26 + TextWidth(gently, 15) + 14) Text(even, x + inner - width, y + 2, 13, run.Hitches > 0 ? Gold : Dim);
         }
-        y += 28;
+        y += row;
         // The graphics card: several times faster where it works, but it also draws this picture.
         string card = L("Grafikkarte mitrechnen lassen: schneller, das Bild kann ruckeln", "Let the graphics card help: faster, the picture may stutter");
         if (Check(x, y, card, LocalAi.Gpu)) LocalAi.Set(gpu: !LocalAi.Gpu);
@@ -257,22 +265,22 @@ partial class View
             : !LocalAi.Gpu && LocalAi.GpuTrouble != null ? L("ging hier nicht", "did not work here")
             : LocalAi.Gpu && !disk.Engine ? LocalAi.Size(LocalAi.EngineBytes) : "";
         Text(cardNote, x + 26 + TextWidth(card, 15) + 14, y + 1, 14, LocalAi.GpuTrouble != null && !LocalAi.Gpu ? new Color(255, 170, 160, 255) : Gray);
-        y += 28;
+        y += row;
         string mark = L("Ihre Texte im Protokoll mit einem Stern kennzeichnen", "Mark its texts in the log with a star");
         if (Check(x, y, mark, LocalAi.Mark)) LocalAi.Set(mark: !LocalAi.Mark);
         Sparkle(new Vector2(x + 26 + TextWidth(mark, 15) + 16, y + 10), 5.3f, Faded(Gold));
-        y += 28;
+        y += row;
         // The child switch. Off: people swear now and then, and dark things may happen.
         string child = L("Kinderschalter: nichts Derbes, keine Gewalt", "Child switch: nothing crude, no violence");
         if (Check(x, y, child, LocalAi.Child)) LocalAi.Set(child: !LocalAi.Child);
         if (!LocalAi.Child) Text(L("aus: es wird auch mal derb geflucht", "off: now and then somebody swears"), x + 26 + TextWidth(child, 15) + 14, y + 1, 14, Gray);
-        y += 28;
+        y += row;
 
         // ---- Lately written
         Text(Caps(L("Zuletzt geschrieben", "Written lately")), x, y + 6, 13, Gold);
         // What it draws is in its sketchbook.
         if (Button(x + inner - 150, y + 1, 150, 24, L("Skizzenbuch", "Sketchbook"))) { aiBook = true; aiBookPage = 0; }
-        y += 34;
+        y += head;
         if (lines.Length == 0) { Text(L("Noch nichts.", "Nothing yet."), x, y, 15, Dim); y += 20; }
         foreach (var line in lines)
         {
@@ -289,7 +297,7 @@ partial class View
         // ---- The collection: everything written stays on this computer. There can be several, like saved games;
         // each one grows from nothing, and the larger it is, the less a life has to wait at 100 %.
         Text(Caps(L("Sammlung mit ihren Realitäten", "Collection with its realities")), x, y + 6, 13, Gold);
-        y += 34;
+        y += head;
         var all = LocalAi.Collections();
         int place = Array.IndexOf(all, LocalAi.Collection);
         if (RoundButton(x + 15, y + 13, Glyph.Previous, L("Vorherige Sammlung", "Previous collection"), false, 30) && place > 0) { SaveWorld(); LocalAi.Turn(-1); WorldOfCollection(); }
@@ -307,6 +315,10 @@ partial class View
         int ready = LocalAi.Ready();
         Text(Shorten(L($"{kept} Texte, {ready} bereit · {full:0} % des Katalogs · {lives} {(lives == 1 ? "Realität" : "Realitäten")} · {since}",
                        $"{kept} texts, {ready} ready · {full:0} % of the catalogue · {lives} {(lives == 1 ? "reality" : "realities")} · {since}"), 14, inner), x, y, 14, Gray);
+        y += 20;
+        // How much room it takes on the drive (the texts and drawings, and the world with its realities).
+        Text(Shorten(L($"Größe auf dem Rechner: {LocalAi.Small(disk.Saved)}", $"Size on this computer: {LocalAi.Small(disk.Saved)}")
+                     + (all.Length > 1 ? L($" · alle {all.Length} Sammlungen zusammen: {LocalAi.Small(disk.AllSaved)}", $" · all {all.Length} collections together: {LocalAi.Small(disk.AllSaved)}") : ""), 14, inner), x, y, 14, Gray);
         y += 22 + 14;
 
         // ---- Clearing up
