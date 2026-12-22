@@ -179,7 +179,10 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
 .bar b { position: absolute; left: 50%; top: -2px; width: 2px; height: 12px; background: #fff; margin-left: -1px; }
 .bar input { position: absolute; left: -8px; top: -9px; width: 236px; height: 26px; margin: 0; opacity: 0; cursor: pointer; }
 .bar .knob { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 3px var(--c, #fff); display: none; }
-.bar.edit .knob { display: block; }
+.bar u { position: absolute; top: -6px; width: 2px; height: 20px; margin-left: -1px; background: #fff; display: none; }
+/* Your own mindset: an open ring where you set it, a bright line where it is right now. */
+.bar.edit .knob { display: block; background: transparent; box-shadow: inset 0 0 0 3px #fff; }
+.bar.edit u { display: block; }
 .bar.edit { cursor: pointer; }
 #side .hist { margin-top: 2px; }
 #side canvas.chart { position: static; display: block; width: 100%; height: 46px; margin-top: 4px; }

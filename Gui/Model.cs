@@ -104,9 +104,26 @@ class Reality
     public bool Resting => State == State.Sleeping;
     readonly Action<Entry> report;
 
+    /// <summary>
+    /// The basic attitude of "this reality": where you set the slider. What happens lets the mindset sway a little
+    /// around it, and with every cycle the mindset finds part of the way back. So you set the direction, and
+    /// life still leaves its mark. (The other realities have no such anchor: their mindset goes where life takes it.)
+    /// </summary>
+    public double Attitude { get; internal set; }
+    /// <summary>So far an event moves your mindset when good and bad are equally likely; so much of the way back it finds with every cycle.</summary>
+    public const double Sway = 0.05, Homing = 0.12;
+
+    /// <summary>You move the slider: the basic attitude goes there, and the mindset keeps its distance from it.</summary>
+    public void Steer(double attitude)
+    {
+        attitude = Math.Clamp(attitude, -1, 1);
+        Mindset = Math.Clamp(Mindset + attitude - Attitude, -1, 1);
+        Attitude = attitude;
+    }
+
     public Reality(Txt name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, Stories stories, int ending = 0)
     {
-        Name = name; Physics = physics; Course = course; Mindset = mindset; IsThis = isThis; this.report = report;
+        Name = name; Physics = physics; Course = course; Mindset = Attitude = mindset; IsThis = isThis; this.report = report;
         this.stories = stories;
         Ending = ending;
     }
@@ -150,6 +167,8 @@ class Reality
 
         SubjectiveTime++;
         if (NightMode > 0) NightMode--;
+        // Your own mindset finds its way back to the basic attitude you set.
+        if (IsThis) Mindset += (Attitude - Mindset) * Homing;
 
         // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
         int phase = LifeCourse.PhaseAt(SubjectiveTime, Physics.Lifespan);
@@ -242,7 +261,10 @@ class Reality
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }
         insightSinceSleep += strength;
         // What happens also colors the mindset in return. You steer "this reality" yourself with the mindset slider in its panel.
-        if (!IsThis) Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
+        // Your own mindset sways with what happens. What was to be expected moves it little, a surprise more: so in the
+        // long run it stays around the attitude you set instead of drifting further in its direction.
+        if (IsThis) Mindset = Math.Clamp(Mindset + ((good ? 1 : 0) - Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling, 0, 1)) * 2 * Sway * strength, -1, 1);
+        else Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
         Insight += strength;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
@@ -380,7 +402,7 @@ class Mind
                 }
                 Completed?.Invoke(i);
                 // When your own reality has found its result, a new one begins. You take your mindset with you.
-                if (i.IsThis) StartThis(i.Mindset);
+                if (i.IsThis) StartThis(i.Attitude);
             }
             else if (i.State == State.Aborted)
             {

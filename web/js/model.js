@@ -24,10 +24,15 @@ export function randomPhysics() {
 
 
 export const config = { abortChance: 0.001 };
+/** So far an event moves your own mindset when good and bad are equally likely; so much of the way back to your basic attitude it finds with every cycle. */
+export const SWAY = 0.05, HOMING = 0.12;
 
 export class Reality {
   constructor(name, physics, course, mindset, isThis, report, ending = 0, stories = new Stories()) {
     this.name = name; this.physics = physics; this.course = course; this.mindset = mindset; this.isThis = isThis;
+    // The basic attitude of "this reality": where you set the slider. What happens lets the mindset sway a little
+    // around it, and with every cycle the mindset finds part of the way back (the other realities have no such anchor).
+    this.attitude = mindset;
     this.report = report; this.ending = ending;
     this.stories = stories; this.sequel = null; this.seen = new Set();
     this.phase = 0; this.state = State.Awake; this.subjectiveTime = 0; this.insight = 0;
@@ -42,6 +47,12 @@ export class Reality {
   get lifePath() { return this.course.name; }
   get alien() { return this.course.alien; }
   get hasPhases() { return !this.isThis; }
+  /** You move the slider: the basic attitude goes there, and the mindset keeps its distance from it. */
+  steer(attitude) {
+    attitude = clamp(attitude, -1, 1);
+    this.mindset = clamp(this.mindset + attitude - this.attitude, -1, 1);
+    this.attitude = attitude;
+  }
   get phaseName() { return this.hasPhases ? this.course.phaseName(this.phase, this.ending) : EMPTY; }
   get stage() { return this.hasPhases ? this.course.stage(this.phase, this.ending) : EMPTY; }
   /** The surroundings this life is in right now (prison, street …). This reality is always settled. */
@@ -75,6 +86,8 @@ export class Reality {
 
     this.subjectiveTime++;
     if (this.nightMode > 0) this.nightMode--;
+    // Your own mindset finds its way back to the basic attitude you set.
+    if (this.isThis) this.mindset += (this.attitude - this.mindset) * HOMING;
 
     // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
     const phase = LifeCourse.phaseAt(this.subjectiveTime, this.physics.lifespan);
@@ -155,7 +168,10 @@ export class Reality {
     if (good) { this.goodCount++; this.goodSinceSleep++; } else { this.badCount++; this.badSinceSleep++; }
     this.insightSinceSleep += strength;
     // What happens also colors the mindset in return. You steer "this reality" yourself.
-    if (!this.isThis) this.mindset = clamp(this.mindset + (good ? 0.03 : -0.03) * strength + (rnd() - 0.5) * 0.06, -1, 1);
+    // Your own mindset sways with what happens. What was to be expected moves it little, a surprise more: so in the
+    // long run it stays around the attitude you set instead of drifting further in its direction.
+    if (this.isThis) this.mindset = clamp(this.mindset + ((good ? 1 : 0) - clamp(0.5 + this.mindset * p.mindsetCoupling, 0, 1)) * 2 * SWAY * strength, -1, 1);
+    else this.mindset = clamp(this.mindset + (good ? 0.03 : -0.03) * strength + (rnd() - 0.5) * 0.06, -1, 1);
     this.insight += strength;
     this.fixation = clamp(this.fixation + (good ? -0.25 : 0.2) + (this.mindset < -0.3 ? 0.1 : 0), 0, 1);
     if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; this.peak = this.moments.length; }
@@ -257,7 +273,7 @@ export class Mind {
         }
         this.onCompleted?.(i);
         // When your own reality has found its result, a new one begins. You take your mindset with you.
-        if (i.isThis) this.startThis(i.mindset);
+        if (i.isThis) this.startThis(i.attitude);
       } else if (i.state === State.Aborted) {
         // Blue screen: the reality disappears, its value is lost.
         this.active.splice(this.active.indexOf(i), 1);
