@@ -58,6 +58,12 @@
     <p id="helpHide" class="blue"></p>
   </section>
 
+  <section id="aiNote" class="panel off">
+    <h3 id="aiNoteTitle"></h3>
+    <p id="aiNoteText"></p>
+    <p id="aiNoteHide" class="blue"></p>
+  </section>
+
   <section id="log" class="panel"><section id="logLines"></section></section>
 
   <div id="right" class="column">
@@ -71,16 +77,16 @@
         <input type="range" class="volume" min="0" max="100" value="50">
         <button id="startTour" class="icon-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h13v14H2zM15 10l7-4v12l-7-4M7 9l4 3-4 3Z"/></svg></button>
       </div>
-      <div class="row">
-        <button id="bNew" class="btn">New reality</button>
+      <div class="row places">
         <button id="bMine" class="btn">My reality</button>
         <button id="bOverview" class="btn">Overview</button>
+        <button class="btn" id="hideUi"></button>
+        <button class="btn" id="bAi">Local AI</button>
       </div>
       <div class="row destinations">
         <button id="bTheses" class="btn">The theses</button>
         <button id="bProof" class="btn">The proof</button>
         <button class="btn" id="bMemory">Afterglow</button>
-        <button class="btn" id="hideUi"></button>
       </div>
       <div class="row settings">
         <button id="bLang" class="btn">Deutsch</button>

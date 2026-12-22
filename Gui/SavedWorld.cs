@@ -1,0 +1,369 @@
+// Windows only. A collection of the local AI is like a saved game: besides the texts it keeps the world they
+// belong to. This file writes that world down and reads it again: the realities that are running with everything
+// they have lived so far, what the Mind has gathered, the lives in the Afterglow, and how far the Minds in the
+// distance have practised. What a file cannot give back (a text that is no longer known, a story that was to be
+// continued) is simply left out; a file that cannot be read at all means a new world.
+using System.Text.Json;
+
+namespace MindSim;
+
+static class Saved
+{
+    public const int Version = 1;
+
+    /// <summary>What a life was given of the drawings of others (see Signs): only if there is something.</summary>
+    public static void Given(Utf8JsonWriter w, Signs signs)
+    {
+        if (signs.Given.Count == 0) return;
+        w.WriteStartObject("signs");
+        foreach (var (thing, level) in signs.Given) w.WriteNumber(thing, level);
+        w.WriteEndObject();
+    }
+
+    public static void Given(JsonElement e, Signs signs)
+    {
+        if (!e.TryGetProperty("signs", out var given) || given.ValueKind != JsonValueKind.Object) return;
+        foreach (var thing in given.EnumerateObject())
+            if (thing.Value.TryGetDouble(out double level)) signs.Given[thing.Name] = Math.Clamp(level, 0, 1);
+    }
+
+    public static void Text(Utf8JsonWriter w, string? name, Txt t)
+    {
+        if (name != null) w.WriteStartArray(name); else w.WriteStartArray();
+        w.WriteStringValue(t.De);
+        w.WriteStringValue(t.En);
+        if (t.Motif != null || t.Generated)
+        {
+            if (t.Motif != null) w.WriteStringValue(t.Motif); else w.WriteNullValue();
+            w.WriteBooleanValue(t.Generated);
+        }
+        w.WriteEndArray();
+    }
+
+    public static Txt Text(JsonElement e)
+    {
+        var t = new Txt(e[0].GetString() ?? "", e[1].GetString() ?? "");
+        return e.GetArrayLength() > 3 ? t with { Motif = e[2].GetString(), Generated = e[3].GetBoolean() } : t;
+    }
+
+    public static void Moments(Utf8JsonWriter w, string name, IReadOnlyList<Moment> moments)
+    {
+        w.WriteStartArray(name);
+        foreach (var m in moments)
+        {
+            w.WriteStartArray();
+            w.WriteNumberValue(m.Time);
+            w.WriteNumberValue(Math.Round(m.Strength, 3));
+            w.WriteBooleanValue(m.Good);
+            w.WriteNumberValue(m.StoryStart);
+            w.WriteNumberValue(m.Origin?.LifeId ?? 0);
+            w.WriteNumberValue(m.Origin?.Cycle ?? 0);
+            Text(w, null, m.Text);
+            w.WriteEndArray();
+        }
+        w.WriteEndArray();
+    }
+
+    public static List<Moment> Moments(JsonElement e)
+    {
+        var list = new List<Moment>();
+        foreach (var m in e.EnumerateArray())
+            list.Add(new(m[0].GetInt32(), Text(m[6]), m[1].GetDouble(), m[2].GetBoolean(),
+                         m[4].GetInt32() > 0 ? new EchoOrigin(m[4].GetInt32(), m[5].GetInt32()) : null, m[3].GetInt32()));
+        return list;
+    }
+
+    /// <summary>Every scene that can be found again by its text: the catalogue with its continuations, and the open collection.</summary>
+    public static Dictionary<string, Stories.Scene> Scenes()
+    {
+        var all = new Dictionary<string, Stories.Scene>();
+        foreach (var group in Stories.Catalogue.Values)
+            foreach (var first in group)
+                for (var scene = first; scene != null; scene = scene.Later) all.TryAdd(scene.Text.De, scene);
+        foreach (var scene in LocalAi.Scenes()) all.TryAdd(scene.Text.De, scene);
+        return all;
+    }
+}
+
+partial class Reality
+{
+    /// <summary>How the view shows this reality (its orbit, the trail of its mindset): kept with the world, nothing the model reads.</summary>
+    public float[]? Look;
+
+    internal void Write(Utf8JsonWriter w, double clock, double account)
+    {
+        w.WriteStartObject();
+        Saved.Text(w, "name", Name);
+        w.WriteNumber("id", LifeId); w.WriteNumber("voice", Voice);
+        w.WriteBoolean("this", IsThis);
+        w.WriteNumber("clock", clock); w.WriteNumber("account", account);
+        var p = Physics;
+        w.WriteStartArray("physics");
+        foreach (double v in new[] { p.Gravity, p.LightSpeed, p.Elasticity, p.Noise, p.MindsetCoupling, p.EventDensity, p.Lifespan, p.Hue }) w.WriteNumberValue(v);
+        w.WriteEndArray();
+        if (!IsThis)
+        {
+            w.WriteStartObject("course");
+            Saved.Text(w, "name", Course.Name);
+            w.WriteNumber("kind", (int)Course.Kind);
+            w.WriteStartArray("stages"); foreach (var s in Course.Stages) Saved.Text(w, null, s); w.WriteEndArray();
+            w.WriteStartArray("endings");
+            foreach (var e in Course.Endings)
+            {
+                w.WriteStartArray(); Saved.Text(w, null, e.Place); Saved.Text(w, null, e.Stage); w.WriteNumberValue((int)e.Setting); w.WriteEndArray();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("mood"); foreach (double m in Course.Mood) w.WriteNumberValue(m); w.WriteEndArray();
+            w.WriteStartArray("settings"); foreach (var s in Course.Settings) w.WriteNumberValue((int)s); w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteNumber("ending", Ending); w.WriteNumber("phase", Phase); w.WriteNumber("state", (int)State);
+        w.WriteNumber("mindset", Mindset); w.WriteNumber("time", SubjectiveTime); w.WriteNumber("insight", Insight);
+        if (IsThis) w.WriteNumber("attitude", Attitude);
+        w.WriteNumber("good", GoodCount); w.WriteNumber("bad", BadCount); w.WriteNumber("points", Points);
+        if (Freed) w.WriteBoolean("freed", true);
+        if (Open is { } story)
+        {
+            w.WriteStartObject("open");
+            Saved.Text(w, "line", story.Line); w.WriteString("group", story.Group);
+            w.WriteNumber("since", story.Since); w.WriteNumber("due", story.Due); w.WriteNumber("start", story.Start);
+            if (story.Good != null && story.Bad != null) { Saved.Text(w, "good", story.Good); Saved.Text(w, "bad", story.Bad); }
+            w.WriteEndObject();
+        }
+        if (StoriesClosed > 0) w.WriteNumber("closed", StoriesClosed);
+        Saved.Given(w, Signs);
+        w.WriteNumber("fixation", Fixation); w.WriteNumber("night", NightMode); w.WriteNumber("peak", Peak);
+        w.WriteNumber("strongest", strongest);
+        Saved.Text(w, "core", coreExperience);
+        w.WriteStartArray("sleep");
+        foreach (double v in new[] { sleepRest, awakeSinceSleep, feedbackRest, goodSinceSleep, badSinceSleep, insightSinceSleep }) w.WriteNumberValue(v);
+        w.WriteEndArray();
+        if (LastFeedback is { } f)
+        {
+            w.WriteStartArray("feedback"); w.WriteNumberValue(f.GoodCount); w.WriteNumberValue(f.BadCount); w.WriteNumberValue(f.Insight); w.WriteEndArray();
+        }
+        if (Premonition is { } v2)
+        {
+            w.WriteStartObject("premonition");
+            Saved.Text(w, "thought", v2.Thought); Saved.Text(w, "outcome", v2.Outcome);
+            w.WriteBoolean("good", v2.Good);
+            w.WriteNumber("life", v2.Origin?.LifeId ?? 0); w.WriteNumber("cycle", v2.Origin?.Cycle ?? 0);
+            w.WriteEndObject();
+        }
+        w.WriteBoolean("midCycle", midCycle); w.WriteNumber("todo", todo);
+        if (owed is { } o)
+        {
+            w.WriteStartArray("owed"); w.WriteBooleanValue(o.Good); w.WriteNumberValue(o.Strength); w.WriteStringValue(o.Group); w.WriteEndArray();
+        }
+        if (sequel is { } next)
+        {
+            w.WriteStartArray("sequel"); w.WriteStringValue(next.Scene.Text.De); w.WriteNumberValue(next.Due); w.WriteNumberValue(next.Start); w.WriteEndArray();
+        }
+        Saved.Moments(w, "moments", Moments);
+        w.WriteStartArray("history");
+        foreach (var e in History)
+        {
+            w.WriteStartArray(); w.WriteNumberValue(e.Section); w.WriteNumberValue((int)e.Kind); Saved.Text(w, null, e.Text); w.WriteEndArray();
+        }
+        w.WriteEndArray();
+        if (Look != null)
+        {
+            w.WriteStartArray("look"); foreach (float v in Look) w.WriteNumberValue(MathF.Round(v, 4)); w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
+    internal static Reality Read(JsonElement e, Action<Entry> report, Stories stories, Dictionary<string, Stories.Scene> scenes, out double clock, out double account)
+    {
+        var ph = e.GetProperty("physics");
+        var physics = new Physics(ph[0].GetDouble(), ph[1].GetDouble(), ph[2].GetDouble(), ph[3].GetDouble(), ph[4].GetDouble(), ph[5].GetDouble(), ph[6].GetInt32(), ph[7].GetSingle());
+        bool isThis = e.GetProperty("this").GetBoolean();
+        var course = LifeCourse.You;
+        if (!isThis)
+        {
+            var c = e.GetProperty("course");
+            course = new LifeCourse(Saved.Text(c.GetProperty("name")), (PathKind)c.GetProperty("kind").GetInt32(),
+                c.GetProperty("stages").EnumerateArray().Select(Saved.Text).ToArray(),
+                c.GetProperty("endings").EnumerateArray().Select(x => new LifeEnding(Saved.Text(x[0]), Saved.Text(x[1]), (Setting)x[2].GetInt32())).ToArray(),
+                c.GetProperty("mood").EnumerateArray().Select(x => x.GetDouble()).ToArray(),
+                c.GetProperty("settings").EnumerateArray().Select(x => (Setting)x.GetInt32()).ToArray());
+            if (course.Stages.Length != 4 || course.Mood.Length != 5 || course.Settings.Length != 2 || course.Endings.Length == 0)
+                throw new InvalidDataException("life path");
+        }
+        int ending = Math.Clamp(e.GetProperty("ending").GetInt32(), 0, course.Endings.Length - 1);
+        var life = new Reality(Saved.Text(e.GetProperty("name")), physics, course, e.GetProperty("mindset").GetDouble(), isThis, report, stories, ending)
+        {
+            LifeId = e.GetProperty("id").GetInt32(),
+            Voice = e.GetProperty("voice").GetInt32(),
+        };
+        clock = e.GetProperty("clock").GetDouble(); account = e.GetProperty("account").GetDouble();
+        life.Phase = Math.Clamp(e.GetProperty("phase").GetInt32(), 0, 4);
+        life.State = (State)e.GetProperty("state").GetInt32();
+        if (life.State is State.Completed or State.Aborted) throw new InvalidDataException("state");
+        life.SubjectiveTime = e.GetProperty("time").GetInt32();
+        life.Insight = e.GetProperty("insight").GetDouble();
+        life.GoodCount = e.GetProperty("good").GetInt32(); life.BadCount = e.GetProperty("bad").GetInt32();
+        // A world kept by an earlier version did not count the points yet: about what such a life would have by now.
+        life.Points = Math.Clamp(e.TryGetProperty("points", out var points) ? points.GetInt32() : 2 + life.GoodCount / 4, 1, MaxPoints);
+        life.Freed = e.TryGetProperty("freed", out var freed) && freed.ValueKind == JsonValueKind.True;
+        // The attitude you set; a world saved before it existed takes the mindset of that moment for it.
+        if (e.TryGetProperty("attitude", out var attitude) && attitude.ValueKind == JsonValueKind.Number) life.Attitude = Math.Clamp(attitude.GetDouble(), -1, 1);
+        if (e.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.Object)
+            life.Open = new OpenStory
+            {
+                Line = Saved.Text(open.GetProperty("line")), Group = open.GetProperty("group").GetString() ?? "",
+                Since = open.GetProperty("since").GetInt32(), Due = open.GetProperty("due").GetInt32(), Start = open.GetProperty("start").GetInt32(),
+                Good = open.TryGetProperty("good", out var og) ? Saved.Text(og) : null, Bad = open.TryGetProperty("bad", out var ob) ? Saved.Text(ob) : null,
+            };
+        life.StoriesClosed = e.TryGetProperty("closed", out var closed) ? closed.GetInt32() : 0;
+        Saved.Given(e, life.Signs);
+        life.Fixation = e.GetProperty("fixation").GetDouble(); life.NightMode = e.GetProperty("night").GetInt32();
+        life.strongest = e.GetProperty("strongest").GetDouble();
+        life.coreExperience = Saved.Text(e.GetProperty("core"));
+        var s = e.GetProperty("sleep");
+        life.sleepRest = s[0].GetInt32(); life.awakeSinceSleep = s[1].GetInt32(); life.feedbackRest = s[2].GetInt32();
+        life.goodSinceSleep = s[3].GetInt32(); life.badSinceSleep = s[4].GetInt32(); life.insightSinceSleep = s[5].GetDouble();
+        if (e.TryGetProperty("feedback", out var f)) life.LastFeedback = new Feedback(life, f[0].GetInt32(), f[1].GetInt32(), f[2].GetDouble());
+        if (e.TryGetProperty("premonition", out var p))
+            life.Premonition = new(Saved.Text(p.GetProperty("thought")), Saved.Text(p.GetProperty("outcome")), p.GetProperty("good").GetBoolean(),
+                p.GetProperty("life").GetInt32() > 0 ? new EchoOrigin(p.GetProperty("life").GetInt32(), p.GetProperty("cycle").GetInt32()) : null);
+        life.midCycle = e.GetProperty("midCycle").GetBoolean(); life.todo = e.GetProperty("todo").GetInt32();
+        if (e.TryGetProperty("owed", out var o) && o[2].GetString() is { } group && Stories.Catalogue.ContainsKey(group + "+"))
+            life.owed = (o[0].GetBoolean(), o[1].GetDouble(), group);
+        life.Moments.AddRange(Saved.Moments(e.GetProperty("moments")));
+        life.Peak = Math.Clamp(e.GetProperty("peak").GetInt32(), 0, Math.Max(0, life.Moments.Count - 1));
+        // What this life has lived through already, so nothing happens to it twice.
+        foreach (var m in life.Moments)
+            if (scenes.TryGetValue(m.Text.De, out var known)) life.seen.Add(known);
+        if (e.TryGetProperty("sequel", out var q) && scenes.TryGetValue(q[0].GetString() ?? "", out var later))
+            life.sequel = (later, q[1].GetInt32(), Math.Clamp(q[2].GetInt32(), 0, Math.Max(0, life.Moments.Count - 1)));
+        foreach (var h in e.GetProperty("history").EnumerateArray())
+            life.History.Add(new Entry(life, h[0].GetInt32(), (Kind)h[1].GetInt32(), Saved.Text(h[2])));
+        if (e.TryGetProperty("look", out var look)) life.Look = look.EnumerateArray().Select(x => x.GetSingle()).ToArray();
+        return life;
+    }
+}
+
+partial class Mind
+{
+    public void Write(Utf8JsonWriter w)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("number", number); w.WriteNumber("voice", nextVoice); w.WriteNumber("life", nextLifeId);
+        w.WriteNumber("next", NewRealityIn);
+        w.WriteNumber("completed", CompletedCount); w.WriteNumber("feedback", FeedbackCount); w.WriteNumber("aborts", Aborts);
+        w.WriteNumber("insight", TotalInsight);
+        w.WriteStartArray("active");
+        foreach (var i in Active) i.Write(w, clock[i], account[i]);
+        w.WriteEndArray();
+        w.WriteStartArray("archive");
+        foreach (var star in Archive)
+        {
+            w.WriteStartObject();
+            var l = star.Life;
+            Saved.Text(w, "name", l.Reality); Saved.Text(w, "path", l.LifePath); Saved.Text(w, "core", l.CoreExperience);
+            w.WriteNumber("time", l.SubjectiveTime); w.WriteNumber("insight", l.Insight); w.WriteNumber("mindset", l.MindsetAtEnd);
+            w.WriteNumber("good", l.GoodCount); w.WriteNumber("bad", l.BadCount);
+            w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
+            w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
+            Saved.Given(w, star.Signs);
+            Saved.Moments(w, "moments", star.Events);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        // The log, as far as it tells of lives that are still running.
+        w.WriteStartArray("log");
+        foreach (var e in Log.Skip(Math.Max(0, Log.Count - 60)))
+        {
+            if (!Active.Contains(e.Source)) continue;
+            w.WriteStartArray(); w.WriteNumberValue(e.Source.LifeId); w.WriteNumberValue(e.Section); w.WriteNumberValue((int)e.Kind); Saved.Text(w, null, e.Text); w.WriteEndArray();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    /// <summary>The Mind as it was written down: awake, with its realities in the middle of their lives.</summary>
+    public static Mind Read(JsonElement e, int seed)
+    {
+        var mind = new Mind(seed) { Awake = true };
+        mind.number = e.GetProperty("number").GetInt32(); mind.nextVoice = e.GetProperty("voice").GetInt32(); mind.nextLifeId = e.GetProperty("life").GetInt32();
+        mind.NewRealityIn = e.GetProperty("next").GetDouble();
+        mind.CompletedCount = e.GetProperty("completed").GetInt64(); mind.FeedbackCount = e.GetProperty("feedback").GetInt32(); mind.Aborts = e.GetProperty("aborts").GetInt32();
+        mind.TotalInsight = e.GetProperty("insight").GetDouble();
+        var scenes = Saved.Scenes();
+        foreach (var a in e.GetProperty("active").EnumerateArray())
+        {
+            var life = Reality.Read(a, mind.AddToLog, mind.stories, scenes, out double clock, out double account);
+            mind.Active.Add(life);
+            mind.clock[life] = Math.Clamp(clock, .3, 2); mind.account[life] = Math.Clamp(account, 0, 2);
+        }
+        if (mind.Active.Count(i => i.IsThis) != 1) throw new InvalidDataException("this reality");
+        foreach (var s in e.GetProperty("archive").EnumerateArray())
+        {
+            var moments = Saved.Moments(s.GetProperty("moments"));
+            if (moments.Count == 0) continue;
+            var result = new Result(Saved.Text(s.GetProperty("name")), Saved.Text(s.GetProperty("path")), s.GetProperty("time").GetInt32(), s.GetProperty("insight").GetDouble(),
+                                    s.GetProperty("mindset").GetDouble(), s.GetProperty("good").GetInt32(), s.GetProperty("bad").GetInt32(), Saved.Text(s.GetProperty("core")));
+            mind.Archive.Add(new(result, s.GetProperty("hue").GetSingle(), moments, Math.Clamp(s.GetProperty("peak").GetInt32(), 0, moments.Count - 1),
+                                 s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()));
+            Saved.Given(s, mind.Archive[^1].Signs);
+        }
+        foreach (var l in e.GetProperty("log").EnumerateArray())
+            if (mind.Active.FirstOrDefault(i => i.LifeId == l[0].GetInt32()) is { } source)
+                mind.Log.Add(new Entry(source, l[1].GetInt32(), (Kind)l[2].GetInt32(), Saved.Text(l[3])));
+        return mind;
+    }
+}
+
+partial class Community
+{
+    public void Write(Utf8JsonWriter w)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("next", nextAttempt);
+        w.WriteStartArray("minds");
+        foreach (var b in Balls)
+        {
+            w.WriteStartArray();
+            w.WriteNumberValue(b.Hue); w.WriteBooleanValue(b.Present); w.WriteNumberValue(b.Skill);
+            w.WriteNumberValue(b.Attempts); w.WriteNumberValue(b.Hit); w.WriteNumberValue(b.Received);
+            w.WriteEndArray();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("history");
+        foreach (var s in History)
+        {
+            w.WriteStartArray();
+            w.WriteNumberValue(Balls.IndexOf(s.Sender)); w.WriteNumberValue(Balls.IndexOf(s.Target)); w.WriteBooleanValue(s.Hit); w.WriteNumberValue(s.Strength);
+            w.WriteEndArray();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    /// <summary>The Minds as they were written down. Their number is fixed, so a file with another number is not taken.</summary>
+    public static Community Read(JsonElement e, Random r, int others)
+    {
+        var community = new Community(r, others);
+        var minds = e.GetProperty("minds");
+        if (minds.GetArrayLength() != community.Balls.Count) throw new InvalidDataException("minds");
+        for (int i = 0; i < community.Balls.Count; i++)
+        {
+            var b = minds[i];
+            var old = community.Balls[i];
+            community.Balls[i] = new LightBall
+            {
+                Name = old.Name, IsYou = old.IsYou, Hue = b[0].GetSingle(), Present = b[1].GetBoolean(), Skill = Math.Clamp(b[2].GetDouble(), 0, 1),
+                Attempts = b[3].GetInt32(), Hit = b[4].GetInt32(), Received = b[5].GetInt32(),
+            };
+        }
+        community.nextAttempt = e.GetProperty("next").GetDouble();
+        foreach (var s in e.GetProperty("history").EnumerateArray())
+        {
+            int from = s[0].GetInt32(), to = s[1].GetInt32();
+            if (from >= 0 && to >= 0 && from < community.Balls.Count && to < community.Balls.Count)
+                community.History.Add(new Interaction(community.Balls[from], community.Balls[to], s[2].GetBoolean(), s[3].GetDouble()));
+        }
+        return community;
+    }
+}

@@ -147,7 +147,7 @@ partial class View
         if (visitor is { Returning: true } gone && gone.ReturnT >= 1) visitor = null;
         if (visit == 1 && local >= 7 && local-dt < 7 && visitor is { } b && VisitMemory(b,0) is { } moment)
         {
-            b.Figure = Picture(b.Reality.Alien,moment).Points;
+            b.Figure = Picture(b.Reality.Alien,moment,b.Reality.Signs).Points;
             b.FigureAge = 0;
             b.FigureFade = 1;
         }

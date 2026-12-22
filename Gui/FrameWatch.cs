@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.Globalization;
+
+namespace MindSim;
+
+/// <summary>
+/// Watches how evenly the picture runs: the time from one picture to the next over the last ten seconds, and where
+/// a late one spent its time (computing the world, drawing it, or waiting for the graphics card to show it). The
+/// window of the local AI shows the result, because a model that computes on the graphics card competes with the
+/// picture for it. "MindSim3D --frame-log [seconds]" writes every hitch to frames.txt and ends by itself.
+///
+/// Two measures: a picture is "late" when a refresh of the screen was missed (hardly to be seen on a fast screen,
+/// and it happens without the model too), and it is a "hitch" when it stood still long enough to be noticed.
+/// </summary>
+sealed class FrameWatch
+{
+    readonly record struct Frame(double At, float Interval, float Update, float Draw, float Present, bool Writing, float Input, float World, float Tidying);
+
+    /// <summary>A picture is late when it took this many times as long as usual: at least one refresh of the screen was missed.</summary>
+    const float Late = 1.6f;
+    /// <summary>A hitch: three times as long as usual, and at least a thirtieth of a second.</summary>
+    static float Hitch(float usual) => Math.Max(3 * usual, 33);
+    const double Span = 10;
+
+    readonly Queue<Frame> recent = new();
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    double begun = -1, updated, presenting, input, world, tidied;
+    (float Rate, float Longest, int Hitches, int WhileWriting) lately;
+    double latelyAt = -1;
+
+    // Only for "--frame-log": everything since the start, apart for the times the model was writing and the times it was not.
+    StreamWriter? log;
+    double logUntil, blockAt;
+    readonly List<float>[] all = { new(), new() };
+    readonly List<(double At, float Interval)> logged = new();
+    readonly List<(double From, double Until, bool Reading)> phases = new();
+    readonly int[] hitches = new int[2], lates = new int[2], byPart = new int[3];
+    readonly double[] seconds = new double[2];
+    int blockFrames, blockHitches, blockLate;
+    float blockLongest;
+
+    /// <summary>The loop begins a new picture.</summary>
+    public void Begin(bool writing)
+    {
+        double now = clock.Elapsed.TotalSeconds;
+        if (begun >= 0)
+        {
+            var frame = new Frame(now, (float)((now - begun) * 1000), (float)((updated - begun) * 1000),
+                                  (float)((presenting - updated) * 1000), (float)((now - presenting) * 1000), writing,
+                                  (float)((input - begun) * 1000), (float)((world - input) * 1000), (float)(Tidied() - tidied));
+            recent.Enqueue(frame);
+            while (recent.Count > 0 && recent.Peek().At < now - Span) recent.Dequeue();
+            if (log != null) Note(frame);
+        }
+        begun = updated = presenting = input = world = now;
+        tidied = Tidied();
+    }
+
+    /// <summary>For so many milliseconds in all the app has stood still to tidy its memory (the runtime's garbage collection).
+    /// A picture that took long because of it could not help it, whatever part of the picture it happened in.</summary>
+    static double Tidied() => GC.GetTotalPauseDuration().TotalMilliseconds;
+
+    /// <summary>The mouse is read; the world has moved on (what follows until "Updated" is keeping it).</summary>
+    public void InputRead() => input = world = clock.Elapsed.TotalSeconds;
+    public void WorldMoved() => world = clock.Elapsed.TotalSeconds;
+
+    /// <summary>The world is computed, now it is drawn.</summary>
+    public void Updated() => updated = presenting = clock.Elapsed.TotalSeconds;
+
+    /// <summary>Everything is drawn, now the graphics card has to show it.</summary>
+    public void Presenting() => presenting = clock.Elapsed.TotalSeconds;
+
+    float Usual()
+    {
+        if (recent.Count < 30) return 0;
+        var sorted = recent.Select(f => f.Interval).OrderBy(v => v).ToArray();
+        return sorted[sorted.Length / 2];
+    }
+
+    /// <summary>The last ten seconds: pictures a second, the longest time between two (ms), how many hitches, and how many of those while the model was writing.</summary>
+    public (float Rate, float Longest, int Hitches, int WhileWriting) Lately
+    {
+        get
+        {
+            double now = clock.Elapsed.TotalSeconds;
+            if (now - latelyAt < .5) return lately;
+            latelyAt = now;
+            float usual = Usual();
+            if (usual <= 0) return lately = default;
+            var late = recent.Where(f => f.Interval > Hitch(usual)).ToArray();
+            return lately = (1000 / usual, recent.Max(f => f.Interval), late.Length, late.Count(f => f.Writing));
+        }
+    }
+
+    /// <summary>For the hidden overlay, the last ten seconds in full: the usual time between two pictures, how a picture
+    /// spends it on average, the longest one with its parts, and how many were late or hitches.</summary>
+    public (float Usual, float Compute, float Draw, float Show, float Longest, float LongCompute, float LongDraw, float LongShow, bool LongWriting, int Late, int Hitches, float LongTidying) Detail
+    {
+        get
+        {
+            double now = clock.Elapsed.TotalSeconds;
+            if (now - detailAt < .5) return detail;
+            detailAt = now;
+            float usual = Usual();
+            if (usual <= 0) return detail = default;
+            var worst = recent.MaxBy(f => f.Interval);
+            return detail = (usual, recent.Average(f => f.Update), recent.Average(f => f.Draw), recent.Average(f => f.Present),
+                             worst.Interval, worst.Update, worst.Draw, worst.Present, worst.Writing,
+                             recent.Count(f => f.Interval > Late * usual), recent.Count(f => f.Interval > Hitch(usual)), worst.Tidying);
+        }
+    }
+    (float, float, float, float, float, float, float, float, bool, int, int, float) detail;
+    double detailAt = -1;
+
+    public bool Logging => log != null;
+    public bool LogDone => log != null && clock.Elapsed.TotalSeconds >= logUntil;
+
+    public void StartLog(string file, double forSeconds, string heading)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        log = new StreamWriter(file, false) { AutoFlush = true };
+        logUntil = clock.Elapsed.TotalSeconds + forSeconds;
+        blockAt = clock.Elapsed.TotalSeconds;
+        Say(heading);
+        Say("late: a refresh of the screen was missed. hitch: three times as long as usual and at least 33 ms.");
+        Say("every hitch: when (s), time since the picture before (ms), of that computing (reading the mouse + moving the world + keeping it) / drawing / showing (ms), and whether the model was writing; \"tidying memory\": so long the app stood still in that picture to tidy its memory");
+    }
+
+    void Say(string line) { log!.WriteLine(line); Console.WriteLine(line); }
+
+    static string N(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+    void Note(Frame f)
+    {
+        float usual = Usual();
+        if (usual <= 0) return;   // the first half second has no measure yet
+        int w = f.Writing ? 1 : 0;
+        logged.Add((f.At, f.Interval));
+        all[w].Add(f.Interval);
+        seconds[w] += f.Interval / 1000;
+        blockFrames++;
+        blockLongest = Math.Max(blockLongest, f.Interval);
+        if (f.Interval > usual * Late) { lates[w]++; blockLate++; }
+        if (f.Interval > Hitch(usual))
+        {
+            hitches[w]++; blockHitches++;
+            byPart[f.Present >= f.Update && f.Present >= f.Draw ? 2 : f.Draw >= f.Update ? 1 : 0]++;
+            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} ({N(f.Input)} + {N(f.World)} + {N(f.Update - f.Input - f.World)}) / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}{(f.Tidying >= 1 ? $"  tidying memory {N(f.Tidying)} ms" : "")}");
+        }
+        if (f.At - blockAt >= Span)
+        {
+            Say($"-- {N(blockAt)} to {N(f.At)} s: {blockFrames} pictures, usually {N(usual)} ms apart, the longest {N(blockLongest)} ms, {blockLate} late, {blockHitches} hitches");
+            blockAt = f.At; blockFrames = blockHitches = blockLate = 0; blockLongest = 0;
+        }
+    }
+
+    /// <summary>A request to the model has ended: so many seconds ago it began to read its prompt, so many seconds ago it began to write.</summary>
+    public void Request(double endedAgo, double readingSeconds, double writingSeconds, string what)
+    {
+        if (log == null) return;
+        double end = clock.Elapsed.TotalSeconds - endedAgo, wrote = end - writingSeconds, read = wrote - readingSeconds;
+        phases.Add((read, wrote, true));
+        phases.Add((wrote, end, false));
+        Say($"   request: read its prompt from {N(read)} to {N(wrote)} s, wrote from {N(wrote)} to {N(end)} s · {what}");
+    }
+
+    string Measure(IEnumerable<float> intervals)
+    {
+        var sorted = intervals.OrderBy(v => v).ToArray();
+        if (sorted.Length == 0) return "no pictures";
+        double seconds = sorted.Sum() / 1000.0;
+        string Over(float ms) => $"{sorted.Count(v => v > ms)} ({N(sorted.Count(v => v > ms) / Math.Max(1, seconds) * 60)} a minute)";
+        return $"{N(seconds)} s, {sorted.Length} pictures, half within {N(sorted[sorted.Length / 2])} ms, 99 of 100 within {N(sorted[(int)(sorted.Length * .99)])} ms, " +
+               $"the longest {N(sorted[^1])} ms · longer than 20 ms: {Over(20)}, than 30 ms: {Over(30)}, than 50 ms: {Over(50)}, than 100 ms: {Over(100)}";
+    }
+
+    public void EndLog(string closing)
+    {
+        if (log == null) return;
+        Say("in fixed measures (they compare runs with a different beat of the picture):");
+        Say($"all pictures: {Measure(logged.Select(f => f.Interval))}");
+        foreach (bool reading in new[] { true, false })
+            Say($"while the model was {(reading ? "reading its prompt" : "writing its answer")}: " +
+                Measure(logged.Where(f => phases.Any(p => p.Reading == reading && f.At > p.From && f.At <= p.Until)).Select(f => f.Interval)));
+        Say($"outside of finished requests: {Measure(logged.Where(f => !phases.Any(p => f.At > p.From && f.At <= p.Until)).Select(f => f.Interval))}");
+        for (int w = 1; w >= 0; w--)
+        {
+            var sorted = all[w].OrderBy(v => v).ToArray();
+            if (sorted.Length == 0) { Say($"{(w == 1 ? "while the model was writing" : "while it was not writing")}: no pictures"); continue; }
+            Say($"{(w == 1 ? "while the model was writing" : "while it was not writing")}: {N(seconds[w])} s, {sorted.Length} pictures, " +
+                $"half of them within {N(sorted[sorted.Length / 2])} ms, 99 of 100 within {N(sorted[(int)(sorted.Length * .99)])} ms, the longest {N(sorted[^1])} ms, " +
+                $"{lates[w]} late ({N(lates[w] / Math.Max(1, seconds[w]) * 60)} a minute), {hitches[w]} hitches ({N(hitches[w] / Math.Max(1, seconds[w]) * 60)} a minute)");
+        }
+        Say($"the hitches spent most of their time: {byPart[0]} computing the world, {byPart[1]} drawing, {byPart[2]} waiting to be shown");
+        Say(closing);
+        log.Dispose();
+        log = null;
+    }
+}

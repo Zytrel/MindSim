@@ -15,7 +15,7 @@ MindSim makes the theses of the theory of life visible and tangible:
 - At the start **the mind** (*der Geist*) appears slowly like a supernova. Then the **realities** (*Realitäten*) begin one by one until about ten orbit it, each with its own physics (gravity, speed of light, elasticity) and its own subjective time.
 - Every reality lives a **life path** from baby to the evening of life: bright, dark, turning or completely alien. Alien realities are entirely cryptic: their names, activities and events appear only in glyphs no language can read. The **mindset** colors what happens. In your own reality the slider sets your basic attitude: what happens lets your mindset sway a little around it (the bar), and it finds its way back to where you set the knob.
 - Realities **sleep** and rest while doing so. Shortly before falling asleep they send their feedback to the mind as a stream of light, and every point that arrives sounds a soft piano note. They **report their result** back when they end, and sometimes one aborts: a **blue screen**.
-- From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light whose own small realities grow out of them one by one. Every mind carries its own set in its own colours. For a while they drift loosely on crossing orbits, then they gather into a figure (a ring, two staggered rings, a spiral, a bar or an atom). **The minds play** (*Die Geister spielen*) interacting with each other; only a hit counts as practice. The more a mind has practised, the more realities it carries and the more ordered they are: with full practice only the figures change. Each mind also has a favourite figure that returns more often as it practises, and after a particularly well-dosed hit the two minds sometimes answer each other with a short, quiet melody.
+- From far away the **minds in the distance** (*Geister in der Ferne*) arrive one by one, bright balls of light whose own small realities grow out of them one by one. Every mind carries its own set in its own colours. For a while they drift loosely on crossing orbits, then they gather into a figure (a ring, two staggered rings, a spiral, a bar or an atom). **The minds play** (*Die Geister spielen*) interacting with each other; every mind begins unpractised, and only a hit counts as practice. The more a mind has practised, the more realities it carries and the more ordered they are: with full practice only the figures change. Each mind also has a favourite figure that returns more often as it practises, and after a particularly well-dosed hit the two minds sometimes answer each other with a short, quiet melody.
 - Inside every reality you can see what is going on: a ring for its life so far, a warm glow for its insight, its surroundings, events rippling outwards.
 - **The theses** (*Die Thesen*) can be shown one at a time in full screen, with quantum effects and a small moving picture for every thesis; **the proof** (*Der Beweis*) shows only shapes, no words.
 - A quiet, slowly breathing sound follows the mood of the realities, and every thesis has its own motif. Everything is computed, there are no sound files. The sound bars next to the volume slider mute it.
@@ -27,14 +27,14 @@ The complete mapping from thesis to scene and all usage notes are in [`Gui/READM
 
 ## Platforms and download
 
-MindSim runs on two platforms, with the same content and controls:
+MindSim runs on two platforms, with the same content and controls (the only exception is the [local AI](#local-ai-windows-only) of the Windows version):
 
 - **Windows:** the installer is attached to every [release](https://github.com/Zytrel/MindSim/releases), the current one is **1.0.0-Alpha5**.
 - **Web (browser):** [`web/MindSim.html`](web/MindSim.html) is a single file that runs in any current browser on Windows, macOS, Linux, tablets and phones. Download it and open it with a double-click, no installation, server or internet needed (see [Web version](#web-version)).
 
 ## Usage
 
-Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, new reality, overview, proof, theses, language, font size and help. There are no keyboard controls. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
+Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, your own reality, overview, proof, theses, language, font size and help. There are no keyboard controls. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
 
 Click **Hide UI** to see the scene without panels or labels. While the panels are hidden, a faint bar appears at the top right when you move the mouse and fades out again after 3 seconds, together with the mouse pointer. Point at it and click **Show UI** to bring the panels back. In a narrow browser window, use **Realities** to open the list. A click on a reality in the list opens its info panel, a second click on the same reality, in the list or in the scene, closes it again. The same goes for the Mind and the minds in the distance.
 
@@ -47,6 +47,10 @@ The **camera icon** beside the volume slider starts a tour immediately. It visit
 In waking realities, particles briefly form a picture in response to a strong impression. **Dreams** appear as constellations inside sleeping realities. Select a sleeping reality and zoom in to see the memory.
 
 To see **Infinity**, zoom out past the overview or click **Overview** followed by **Infinity**. Click it again to switch between the two views. The outer lights are scenery. You can still interact with the nearby minds.
+
+## Local AI (Windows only)
+
+The Windows version can let a small language model on your own computer write additional events for the realities, on the fly. The button **Local AI** at the bottom right opens its window, and its sign shows what the AI is doing. In the web version the same button only says that the local AI belongs to the desktop version. Nothing is downloaded before you click **Download and switch on** there (about 3.1 GB for the default model), and nothing the model writes ever leaves the computer. Every line has to pass a set of filters before it appears, and the built-in catalogue always remains the base. Details are in [`Gui/README.md`](Gui/README.md#local-ai).
 
 ## License
 

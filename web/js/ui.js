@@ -103,7 +103,6 @@ export class UI {
     on('speedValue', () => { v.speed = v.SPEED_DEFAULT; v.paused = false; });
     const slider = $('speedSlider'), span = Math.log(v.SPEED_MAX / v.SPEED_MIN);
     slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
-    on('bNew', () => v.newReality());
     on('bMine', () => v.toggleMine());
     on('bMemory', () => v.openMemory());
     on('bOverview', () => v.overview());
@@ -111,6 +110,9 @@ export class UI {
     on('bFontMinus', () => v.setUiScale(v.ui - 0.1));
     on('bFontPlus', () => v.setUiScale(v.ui + 0.1));
     on('bHelp', () => v.setHelp(!v.help));
+    // The local AI belongs to the desktop version: here its button only says so.
+    on('bAi', () => v.setAiNote(!v.aiNote));
+    document.addEventListener('click', (e) => { if (v.aiNote && !e.target.closest?.('#bAi')) v.setAiNote(false); });
     on('bTheses', () => v.thesesView.toggle());
     on('bProof', () => v.proofView.openView());
     this.soundIcons = document.querySelectorAll('.sound-icon');
@@ -161,7 +163,11 @@ export class UI {
     this.tourLabel();
     $('listTitle').textContent = L('Laufende Realitäten', 'Running realities');
     $('skillTitle').textContent = L('Die Geister spielen', 'The minds play');
-    $('bNew').textContent = L('Neue Realität', 'New reality');
+    $('bAi').textContent = $('aiNoteTitle').textContent = L('Lokale KI', 'Local AI');
+    $('aiNoteText').textContent = L(
+      'Die lokale KI gibt es nur in der Desktop-Version für Windows. Dort schreibt ein kleines Sprachmodell auf dem eigenen Rechner neue Ereignisse, Lebenswege und Zeichnungen für die Realitäten, und nichts davon verlässt den Rechner. Im Browser geht das nicht. Diese Fassung der Desktop-Version ist noch in Arbeit.',
+      'The local AI exists only in the desktop version for Windows. There a small language model on your own computer writes new events, life paths and drawings for the realities, and none of it leaves the computer. That does not work in the browser. This edition of the desktop version is still in the making.');
+    $('aiNoteHide').textContent = L('Ein Klick irgendwo schließt den Hinweis.', 'Click anywhere to close this note.');
     $('bMine').textContent = L('Meine Realität', 'My reality');
     $('bMemory').textContent = L('Nachklang', 'Afterglow');
     $('bMemory').title = L('Abgeschlossene Leben', 'Completed lives');
@@ -210,6 +216,7 @@ export class UI {
     put('paused', v.paused, (p) => $('bPause').classList.toggle('play', p));
     put('overview', v.zoomTarget === 95 ? L('Unendlichkeit','Infinity') : L('Übersicht','Overview'), text => { $('bOverview').textContent = text; });
     put('help2', v.help, (h) => $('bHelp').classList.toggle('active', h));
+    put('aiNote', v.aiNote, (a) => { $('aiNote').classList.toggle('off', !a); $('bAi').classList.toggle('active', a); });
     put('mine', v.selected?.reality.isThis === true, (m) => $('bMine').classList.toggle('active', m));
     const muted = v.audio.muted, level = Math.round(v.audio.level * 100);
     put('mute', muted + L('', ' '), () => {

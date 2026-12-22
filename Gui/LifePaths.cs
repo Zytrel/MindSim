@@ -6,13 +6,15 @@
 // Texts are written as "German~English".
 namespace MindSim;
 
-enum PathKind { Light, Dark, Turn, Alien }
+// "Belief" (Windows version, only while the local AI is on): a life that loses its way in a faith and goes round in
+// circles. It is the last one, so the numbers of the others in a kept world stay what they were.
+enum PathKind { Light, Dark, Turn, Alien, Belief }
 
 /// <summary>
 /// The setting someone currently lives in. It decides which events can happen:
 /// for someone living on the street, nobody knocks on the door.
 /// </summary>
-enum Setting { Settled, Street, Criminal, Prison, Addiction, Power, Seclusion, Alien }
+enum Setting { Settled, Street, Criminal, Prison, Addiction, Power, Seclusion, Alien, Belief }
 
 /// <summary>One possible last phase: where the life evening takes place ("in retirement", "in prison" …), what happens there and in which setting.</summary>
 record LifeEnding(Txt Place, Txt Stage, Setting Setting)
@@ -65,18 +67,18 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
             3 => en ? "is now an adult" : "ist jetzt erwachsen",
             _ => e.Retirement ? (en ? "retires" : "geht in Rente")
                               : en ? $"spends the evening of life {e.Place.En}" : $"verbringt den Lebensabend {e.Place.De}",
-        }) + ": " + (en ? stage.En : stage.De));
+        }) + ": " + (en ? stage.En : stage.De)) with { Generated = Name.Generated };
     }
 
     /// <summary>The setting in phase p (youth and adulthood come from the path, the life evening from the drawn ending).</summary>
     public Setting SettingAt(int p, int ending) =>
         Alien ? Setting.Alien : p < 2 ? Setting.Settled : p < 4 ? Settings[p - 2] : Endings[ending].Setting;
 
-    // Codes for the setting: B settled, S street, K criminal, G prison, U addiction, M power, R seclusion, F alien.
+    // Codes for the setting: B settled, S street, K criminal, G prison, U addiction, M power, R seclusion, F alien, L belief.
     static Setting SettingCode(char c) => c switch
     {
         'S' => Setting.Street, 'K' => Setting.Criminal, 'G' => Setting.Prison, 'U' => Setting.Addiction,
-        'M' => Setting.Power, 'R' => Setting.Seclusion, 'F' => Setting.Alien, _ => Setting.Settled,
+        'M' => Setting.Power, 'R' => Setting.Seclusion, 'F' => Setting.Alien, 'L' => Setting.Belief, _ => Setting.Settled,
     };
 
     /// <summary>
@@ -206,15 +208,60 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
           "Schließung|schließt sich lautlos|F", "Öffnung|wird zur Tür für etwas Neues|F"),
     };
 
+    // Windows version, only while the local AI is on: now and then a life loses its way in a faith. It waits for
+    // signs, asks the same question every day and gets nowhere: what happens to it hardly adds to what the Mind
+    // learns, and it hardly develops new points of light (see Reality.Happening). No religion is named.
+    static readonly LifeCourse[] BeliefPaths =
+    {
+        Make("Eiferer~Zealot", PathKind.Belief, "0.1 0.1 0 0 0", "LL", "faltet im Schlaf die Hände~folds his hands in his sleep", "fragt nach dem Warum hinter dem Warum~asks for the why behind the why",
+          "findet eine Gemeinschaft, die alles erklärt~finds a community that explains everything", "predigt an Haustüren~preaches at front doors",
+          "im selben Gebetskreis~in the same prayer circle|stellt noch immer die eine Frage~still asks the one question|L", "in einer Einsiedelei~in a hermitage|wartet auf die Antwort~waits for the answer|L"),
+        Make("Zeichendeuterin~Reader of signs", PathKind.Belief, "0.1 0.2 0 0 0", "LL", "starrt stundenlang in die Wolken~stares into the clouds for hours", "sammelt vierblättrige Kleeblätter~collects four-leaf clovers",
+          "sieht in jedem Zufall eine Botschaft~sees a message in every coincidence", "richtet jeden Tag nach den Zeichen aus~plans every day by the signs",
+          "am Fenster~at the window|deutet den Flug der Vögel~reads the flight of the birds|L"),
+        Make("Pilger ohne Ankunft~Pilgrim without arrival", PathKind.Belief, "0 0.1 0.1 0 0", "LL", "will immer getragen werden~always wants to be carried", "läuft von zu Hause weg, um den Himmel zu finden~runs away from home to find heaven",
+          "bricht zu einer Wallfahrt auf~sets out on a pilgrimage", "zieht von einem Wallfahrtsort zum nächsten~wanders from one place of pilgrimage to the next",
+          "auf der Straße~on the road|geht dieselbe Strecke noch einmal~walks the same route once more|L"),
+        Make("Büßerin~Penitent", PathKind.Belief, "0 -0.1 -0.1 0 0", "LL", "weint, wenn andere weinen~cries when others cry", "entschuldigt sich für alles~apologises for everything",
+          "fastet für eine schlechte Note~fasts for a bad mark", "zählt jeden Abend ihre Schuld~counts her guilt every evening",
+          "in einer Kammer~in a small room|bittet um Vergebung für längst Vergessenes~asks forgiveness for things long forgotten|L"),
+        Make("Wundergläubiger~Believer in miracles", PathKind.Belief, "0.2 0.1 0 0 0", "LL", "lacht über jedes Glitzern~laughs at every glitter", "wartet am Brunnen auf ein Wunder~waits at the well for a miracle",
+          "betet statt zu lernen~prays instead of studying", "lässt jede Entscheidung das Los treffen~lets the lot make every decision",
+          "in einer Wartehalle~in a waiting hall|wartet weiter auf das große Zeichen~keeps waiting for the great sign|L"),
+    };
+
+    /// <summary>About one life in twenty loses its way in a faith, while the local AI is on.</summary>
+    public const double BeliefShare = 0.05;
+
     /// <summary>Share of dark paths: 40 % without practice, ever fewer with more practice, about 1 % at 100 %.</summary>
     public static double DarkShare(double practice) => 0.01 + 0.39 * Math.Pow(1 - Math.Clamp(practice, 0, 1), 2);
 
     /// <summary>Draws a life path: about 10 % alien, 15 % with a turn, 40 % dark (less with practice), the rest bright.</summary>
-    public static LifeCourse Pick(Random r, Stories stories, double practice = 0)
+    public static PathKind DrawKind(Random r, double practice = 0)
     {
         double w = r.NextDouble();
-        var pool = w < 0.10 ? AlienPaths : w < 0.25 ? TurnPaths : w < 0.25 + DarkShare(practice) ? DarkPaths : LightPaths;
-        return stories.Draw(pool,r);
+        // Windows only, and only while the local AI is on (without it not even the order of the random numbers changes).
+        if (LocalAi.Enabled && w >= 1 - BeliefShare) return PathKind.Belief;
+        return w < 0.10 ? PathKind.Alien : w < 0.25 ? PathKind.Turn : w < 0.25 + DarkShare(practice) ? PathKind.Dark : PathKind.Light;
+    }
+
+    /// <summary>The paths of the catalogue of one kind.</summary>
+    public static LifeCourse[] Catalogue(PathKind kind) => kind switch
+    {
+        PathKind.Alien => AlienPaths, PathKind.Turn => TurnPaths, PathKind.Dark => DarkPaths, PathKind.Belief => BeliefPaths, _ => LightPaths,
+    };
+
+    /// <summary>
+    /// A life path of the given kind. Null only in the Windows version, with the local AI at a share of 100 %:
+    /// the model has not written the path yet, and the new reality waits for it (only if it may: "mayWait").
+    /// </summary>
+    public static LifeCourse? Pick(PathKind kind, Random r, Stories stories, bool mayWait = false)
+    {
+        var pool = Catalogue(kind);
+        // Windows only: the local AI contributes life paths of its own (see LocalAiPaths.cs).
+        var (written, wait) = LocalAi.LifePath(kind, pool.Length, r, mayWait);
+        if (written != null) return written;
+        return wait ? null : stories.Draw(pool,r);
     }
 
     /// <summary>Your own reality has no predetermined path and no life phases.</summary>

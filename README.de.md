@@ -13,7 +13,7 @@ MindSim macht die Thesen der Lebenstheorie sichtbar und anfassbar:
 - Beim Start entsteht **der Geist** langsam wie eine Supernova. Danach beginnen die **Realitäten** eine nach der anderen, bis etwa zehn um ihn kreisen, jede mit eigener Physik (Gravitation, Lichtgeschwindigkeit, Elastizität) und eigener subjektiver Zeit.
 - Jede Realität lebt einen **Lebenspfad** vom Baby bis zum Lebensabend, hell, dunkel, wendend oder völlig fremdartig. Fremdartige Realitäten sind ganz kryptisch: Namen, Tätigkeiten und Ereignisse erscheinen nur in Zeichen, die keine Sprache lesen kann. Das **Mindset** färbt, was geschieht. In deiner eigenen Realität stellst du mit dem Regler deine Grundhaltung ein: Was geschieht, lässt dein Mindset ein wenig darum schwanken (der Balken), und es findet dorthin zurück, wo der Knopf steht.
 - Realitäten **schlafen** und ruhen dabei. Kurz vor dem Einschlafen schicken sie ihre Rückmeldung als Lichtstrom zum Geist, und jeder ankommende Lichtpunkt erklingt als leiser Klavierton. Sie **melden ihr Ergebnis** zurück, wenn sie enden, und manchmal bricht eine ab: ein **Bluescreen**.
-- Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle, aus denen nach und nach ihre eigenen kleinen Realitäten herauswachsen. Jeder Geist trägt seine eigenen in eigenen Farben. Eine Weile ziehen sie lose auf sich kreuzenden Bahnen, dann ordnen sie sich zu einer Figur (ein Ring, zwei versetzte Ringe, eine Spirale, ein Balken oder ein Atom). **Die Geister spielen**, miteinander zu interagieren; nur ein Treffer zählt als Übung. Je mehr ein Geist geübt hat, desto mehr Realitäten trägt er und desto geordneter sind sie: bei voller Übung wechseln nur noch die Figuren. Jeder Geist hat außerdem eine Lieblingsfigur, die mit der Übung häufiger wiederkehrt, und nach einem besonders gut dosierten Treffer antworten sich die beiden Geister manchmal mit einer kurzen, leisen Melodie.
+- Aus der Ferne kommen nach und nach die **Geister in der Ferne** heran, helle Lichtbälle, aus denen nach und nach ihre eigenen kleinen Realitäten herauswachsen. Jeder Geist trägt seine eigenen in eigenen Farben. Eine Weile ziehen sie lose auf sich kreuzenden Bahnen, dann ordnen sie sich zu einer Figur (ein Ring, zwei versetzte Ringe, eine Spirale, ein Balken oder ein Atom). **Die Geister spielen**, miteinander zu interagieren; jeder Geist beginnt ungeübt, und nur ein Treffer zählt als Übung. Je mehr ein Geist geübt hat, desto mehr Realitäten trägt er und desto geordneter sind sie: bei voller Übung wechseln nur noch die Figuren. Jeder Geist hat außerdem eine Lieblingsfigur, die mit der Übung häufiger wiederkehrt, und nach einem besonders gut dosierten Treffer antworten sich die beiden Geister manchmal mit einer kurzen, leisen Melodie.
 - Im Inneren jeder Realität sieht man, was dort vor sich geht: ein Ring für das bisherige Leben, ein warmer Schimmer für die Erkenntnis, die Umgebung, Ereignisse, die sich als Wellen ausbreiten.
 - **Die Thesen** lassen sich einzeln im Vollbild zeigen, mit Quanteneffekten und einem kleinen bewegten Bild zu jeder These; **Der Beweis** zeigt nur Formen, ohne Worte.
 - Ein leiser, langsam atmender Klang folgt der Stimmung der Realitäten, und jede These hat ihr eigenes Motiv. Alles wird berechnet, es gibt keine Klangdateien. Ein Klick auf die Klang-Balken neben dem Lautstärkeregler schaltet ihn stumm.
@@ -25,14 +25,14 @@ Die vollständige Zuordnung von These zu Szene und alle Bedienhinweise stehen in
 
 ## Plattformen und Download
 
-MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung:
+MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung (einzige Ausnahme ist die [lokale KI](#lokale-ki-nur-windows) der Windows-Version):
 
 - **Windows:** Der Installer hängt an jedem [Release](https://github.com/Zytrel/MindSim/releases), aktuell **1.0.0-Alpha5**.
 - **Web (Browser):** [`web/MindSim.html`](web/MindSim.html) ist eine einzelne Datei, die in jedem aktuellen Browser läuft, unter Windows, macOS, Linux, auf Tablets und Handys. Herunterladen und per Doppelklick öffnen, ohne Installation, Server oder Internet (siehe [Web-Version](#web-version)).
 
 ## Bedienung
 
-Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, neue Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
+Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, die eigene Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 
@@ -47,6 +47,10 @@ Das **Kamerasymbol** neben der Lautstärke startet die Kamerafahrt sofort. Sie b
 Im Wachzustand bilden die Kugeln bei besonders intensiven Erlebnissen kurz ein passendes Motiv. **Träume** erscheinen als Sternbilder in schlafenden Realitäten. Wähle eine schlafende Realität aus und zoome näher heran, um die Erinnerung zu sehen.
 
 Für die **Unendlichkeit** zoome über die Übersicht hinaus oder klicke erst auf **Übersicht**, dann auf **Unendlichkeit**. Ein weiterer Klick wechselt zwischen beiden Ansichten. Die äußeren Lichter bilden den Hintergrund. Für die Interaktion wählst du weiterhin die nahen Geister.
+
+## Lokale KI (nur Windows)
+
+Die Windows-Version kann ein kleines Sprachmodell auf dem eigenen Rechner zusätzliche Ereignisse für die Realitäten schreiben lassen, während die Simulation läuft. Der Knopf **Lokale KI** unten rechts öffnet das Fenster dazu und zeigt mit seinem Zeichen, was sie gerade tut. In der Web-Version sagt derselbe Knopf nur, dass es die lokale KI in der Desktop-Version gibt. Geladen wird erst, wenn du dort auf **Herunterladen und einschalten** klickst (etwa 3,1 GB für das Standardmodell), und nichts von dem, was das Modell schreibt, verlässt den Rechner. Jede Zeile muss durch mehrere Filter, bevor sie erscheint, und der eingebaute Katalog bleibt immer die Grundlage. Einzelheiten stehen in [`Gui/README.de.md`](Gui/README.de.md#lokale-ki).
 
 ## Lizenz
 

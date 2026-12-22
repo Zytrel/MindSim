@@ -12,10 +12,27 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book" or "german" for preview images
     }
 
-new View().Run(screenshot, warmup, focus);
+// Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
+
+// "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
+if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
+
+// "--frame-log [seconds] [ai] [gpu]": shows the app as usual, writes every late picture to frames.txt in the folder
+// of the local AI and ends by itself. With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
+// on the graphics card as well (both are kept as settings: use a folder of its own, MINDSIM_AI_HOME).
+double frameLog = 0;
+if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
+{
+    frameLog = at + 1 < args.Length && double.TryParse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture, out double s) && s > 0 ? s : 120;
+    if (args.Contains("ai")) { LocalAi.Start(); LocalAi.Set(share: 1, gpu: args.Contains("gpu")); LocalAi.Switch(true); }
+}
+
+new View { FrameLog = frameLog }.Run(screenshot, warmup, focus);
+return 0;
 
 namespace MindSim
 {
@@ -41,17 +58,17 @@ namespace MindSim
         public int NoteStep;           // which chord tone the next arriving light point of the stream sounds
         public float MarkTimer;     // until the next rising "z" during sleep
         public Vector3 Position;
-        public Vector3[] Particles = new Vector3[36];
-        public Vector3[] Velocity = new Vector3[36];
-        public Vector3[] RestPlace = new Vector3[36];   // where the particles lie down during sleep
+        public Vector3[] Particles = new Vector3[Reality.MaxPoints];
+        public Vector3[] Velocity = new Vector3[Reality.MaxPoints];
+        public Vector3[] RestPlace = new Vector3[Reality.MaxPoints];   // where the particles lie down during sleep
         public bool Returning; public float ReturnT;
         public float EchoStep = 1, EchoDelay;
         public float Rebirth = -1, Shadow;
         public Color Inherited;
         public bool Bluescreen;       // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the mind.
         // Details of what is going on inside (see Details.cs).
-        public float Grown;            // how many particles are visible: grows with the phase of life
-        public int LastPhase;
+        public float Grown;            // how many particles are visible: follows the points the reality has developed
+        public int LastPhase, LastPoints;
         public State LastState;
         public bool HadThought, WasNight;
         public float ThoughtFlash, PhaseFlash;
@@ -62,7 +79,9 @@ namespace MindSim
     }
 
     record struct LightPulse(Bubble Target, float T, bool Outbound);
-    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0);
+    // Forth and Back: how many drawings pass along it to the target and to the sender. Gift: the figure the points of
+    // the target form when it arrives, the thing it draws more clearly from now on (Windows version, local AI).
+    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0, int Forth = 0, int Back = 0, int[]? Gift = null);
     record struct InteractionFlight(Interaction Interaction, int Sender, int Target, Vector3 Deflection, float T, float Duration);
     record struct ReturnFlow(Bubble Sender, float T, float Duration, float Rotation, Color Color);
     record struct SleepMark(Bubble Sender, Vector3 Offset, float T);
@@ -75,9 +94,10 @@ namespace MindSim
         readonly List<Spark> sparks = new();
         readonly List<LightPulse> pulses = new();
         readonly List<QuantumPair> quantum = new();
+        readonly List<(Vector3 At, Color Tint)> trades = new();   // drawings on their way along the quantum threads, this frame
         float nextQuantum;
         readonly List<(Vector3 Pos, float Size)> stars = new();
-        Community community;
+        Community community = null!;
         readonly List<InteractionFlight> flights = new();
         readonly List<ReturnFlow> returnFlows = new();
         readonly List<SleepMark> sleepMarks = new();
@@ -94,7 +114,7 @@ namespace MindSim
         readonly Dictionary<int, GlyphSet?> glyphSets = new();
         readonly Dictionary<int, Font> fonts = new();   // fallback if FreeType is missing
         string? fontPath;
-        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat(("äöüÄÖÜß„“”‘’…·–−×←→↑↓≈∞%‹›²³⁰¹⁴⁵⁶⁷⁸⁹⁻α" + Cryptic.Glyphs).Select(c => (int)c)).Distinct().ToArray();
+        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat(("äöüÄÖÜßéèêáàâíóôúûçñ„“”‘’…·–−×←→↑↓≈∞%‹›²³⁰¹⁴⁵⁶⁷⁸⁹⁻α" + Cryptic.Glyphs).Select(c => (int)c)).Distinct().ToArray();
         float ui = 1;   // scale of the interface (follows the Windows display scaling, adjustable with font −/+)
         const float FontStep = 0.1f;
 
@@ -136,27 +156,16 @@ namespace MindSim
             // "There is not only me, but many others. They appeared to me as bright balls of light."
             // Light ball 0 is your own mind in the middle, the others float in the distance.
             // After the supernova they join one by one from far away (see Intro.cs).
-            community = new Community(r, 6);
-            int n = community.Balls.Count;
-            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballSelection = new float[n]; ballMoons = new MoonSystem[n];
-            ballAngle = new float[n]; ballDistance = new float[n]; ballHeight = new float[n]; ballDrift = new float[n];
-            ballArrival = new float[n]; ballArrivalAt = new float[n];
-            for (int i = 1; i < n; i++)
-            {
-                ballArrivalAt[i] = AwakenAt + 3 + (i - 1) * 5 + Rnd(0, 2.5f);
-                ballAngle[i] = i * MathF.Tau / (n - 1) + 0.4f;
-                ballDistance[i] = Rnd(36, 50);
-                ballHeight[i] = Rnd(-10, 10);
-                ballDrift[i] = Rnd(0.012f, 0.03f) * (r.Next(2) == 0 ? -1 : 1);
-                ballMoons[i] = new MoonSystem(() => (float)r.NextDouble(), community.Balls[i].Hue, community.Balls[i].Skill, i - 1);
-            }
-            MoveLightBalls(0);
+            PlaceMinds(new Community(r, DistantMinds));
         }
 
-        void NewMind()
+        /// <summary>A new Mind, or one that was kept with a collection (see Worlds.cs): its realities get their bubbles.</summary>
+        void NewMind(Mind? kept = null)
         {
-            mind = new Mind(r.Next());
+            mind = kept ?? new Mind(r.Next());
             mind.Started += NewBubble;
+            mind.Completed += _ => chronicle.Count(Chronicle.Lives);
+            mind.Aborted += _ => chronicle.Count(Chronicle.BlueScreens);
             mind.Computed += i => { if (bubbles.TryGetValue(i, out var b)) { pulses.Add(new(b, 0, true)); b.Pulse = 1; } };
             mind.Completed += i => { if (bubbles.TryGetValue(i, out var b)) { b.Returning = true; if (selected == b) selected = null; } };
             mind.Aborted += i =>
@@ -175,6 +184,13 @@ namespace MindSim
                     quantum.Add(new(a, b, 0));
                 }
             };
+            mind.Traded += (sender, target, toSender, toTarget) =>
+            {
+                int k = quantum.FindLastIndex(q => q.Sender.Reality == sender && q.Target.Reality == target);
+                if (k < 0) return;
+                var gift = toTarget.Length > 0 && LocalAi.SketchOf(toTarget[0], target.Signs) is { } drawing ? Sketched(drawing).Points : null;
+                quantum[k] = quantum[k] with { Forth = toTarget.Length, Back = toSender.Length, Gift = gift };
+            };
             // Before falling asleep: the first light point of the feedback stream starts immediately.
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) { b.StreamTimer = 1; b.StreamRest = 0.8f; b.NoteStep = 0; } };
             HookSounds();
@@ -192,7 +208,16 @@ namespace MindSim
                 Tilt = Rnd(-0.45f, 0.45f),
                 Node = Rnd(0, MathF.Tau),
                 Phase = Rnd(0, MathF.Tau),
+                SeenMoments = i.Moments.Count,
             };
+            b.Angle = b.Phase;
+            // A reality that was kept with its collection comes back on its orbit, with the trail of its mindset.
+            if (i.Look is { Length: >= 5 } look)
+            {
+                (b.OrbitRadius, b.Tilt, b.Node, b.Phase, b.Angle) = (look[0], look[1], look[2], look[3], look[4]);
+                for (int k = 5; k + 1 < look.Length; k += 2) b.Trail.Add(((int)look[k], look[k + 1]));
+                foreach (var m in i.Moments.Skip(Math.Max(0, i.Moments.Count - 200))) b.Marks.Add((m.Time, m.Good));
+            }
             if (i.IsThis && bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && b.Returning) is { } past)
             {
                 b.Rebirth = 0;
@@ -200,8 +225,7 @@ namespace MindSim
                     b.Heirloom = past.Reality.Moments[past.Reality.Peak];
                 b.Inherited = Raylib.ColorFromHSV(past.Reality.Physics.Hue,.57f,1);
             }
-            b.Angle = b.Phase;
-            b.Grown = ParticlesFor(i);
+            b.Grown = b.LastPoints = ParticlesFor(i);
             b.LastPhase = i.Phase;
             b.LastState = i.State;
             b.Knot = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * 0.45f;
@@ -232,8 +256,15 @@ namespace MindSim
             foreach (var image in images) Raylib.UnloadImage(image);
         }
 
+        /// <summary>How evenly the picture runs (see FrameWatch.cs). FrameLog: so many seconds are written down, then the app ends.</summary>
+        readonly FrameWatch frameWatch = new();
+        public double FrameLog;
+
         public void Run(string? screenshot, double warmup, string? focus)
         {
+            // The app never stands still to tidy all of its memory at once unless memory really runs short: the
+            // tidying then happens beside the picture (a long standstill of that kind shows in the frame log).
+            System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
             Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow |
                                   ConfigFlags.HiddenWindow | ConfigFlags.VSyncHint);
             Raylib.InitWindow(1500, 900, "MindSim 3D");
@@ -242,12 +273,19 @@ namespace MindSim
             Raylib.SetTargetFPS(60);
             fontPath = FindFont();
             FitToScreen();
-            Raylib.SetWindowMinSize(660, 426);
+            Raylib.SetWindowMinSize(MinWidth, MinHeight);
+            // The window comes back where it was (see WindowPlace.cs); pictures for checking and measuring runs
+            // keep the usual size and leave the kept place alone.
+            keepsPlace = screenshot == null && FrameLog <= 0;
+            RestorePlace();
             preferredUi = ui;
             FitPanels();
             BakeAtmosphere();
             camera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
             if (screenshot == null) audio.Init();
+            // The local AI starts again by itself if it was switched on the last time (never for preview images).
+            if (screenshot == null) LocalAi.Start();
+            keepsWorld = screenshot == null;
 
             if (screenshot != null)
             {
@@ -260,6 +298,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
+                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -271,7 +310,7 @@ namespace MindSim
                     "alien" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Alien && b.Reality.Phase >= 1),
                     "evening" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.HasPhases && b.Reality.Phase == 4),
                     "dark" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Dark && b.Reality.Phase >= 3),
-                    "figure" => bubbles.Values.FirstOrDefault(b => b.FigureAge is > 1.35f and < 2 && b.FigureFade == 1 && b.Grown >= 22),
+                    "figure" => bubbles.Values.FirstOrDefault(b => b.FigureAge is > 1.35f and < 2 && b.FigureFade == 1 && b.Grown >= 12),
                     "sleep" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Resting && b.Sleep > 0.95f && b.DreamLight > .85f && sleepMarks.Count(a => a.Sender == b) >= 2),
                     "setting" => bubbles.Values.FirstOrDefault(b => !b.Returning && !b.Reality.Resting && b.Reality.Setting is not (Setting.Settled or Setting.Alien) && b.Size > 0.99f),
                     _ => null,
@@ -279,15 +318,45 @@ namespace MindSim
                 bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
+                // Two realities passing drawings along a quantum thread (for the picture: two to the target, one back).
+                var awake = bubbles.Values.Where(b => !b.Returning && !b.Reality.Alien && b.Size > .9f).ToArray();
+                // The two whose thread passes farthest from the bright Mind in the middle.
+                if (focus == "trade" && awake.SelectMany(a => awake.Where(b => b != a).Select(b => new[] { a, b }))
+                        .OrderByDescending(p => ((p[0].Position + p[1].Position) / 2).Length() - Vector3.Distance(p[0].Position, p[1].Position) * .4f).FirstOrDefault() is { } pair)
+                {
+                    quantum.Add(new(pair[0], pair[1], .5f, 0, 2, 1));
+                    selected = null; focusBubble = null;
+                    camera.Target = (pair[0].Position + pair[1].Position) / 2;
+                    zoomTarget = distance = Vector3.Distance(pair[0].Position, pair[1].Position) * .8f + 9;
+                    Update(0);
+                }
                 showCard = focus == "card";
-                cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind";
+                cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind" or "trade";
                 if (focus == "tour") showUiFade = 1;
                 if (focus is "afterglow" or "afterglow-info") { OpenMemory(); memoryFade = 1; echoAge = 1.15f; }
                 if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
+                if (focus == "ai-saved")
+                {
+                    // Only for checking: the world is kept, a new one begins, and the kept one comes back.
+                    keepsWorld = true;
+                    int before = mind.Active.Count;
+                    SaveWorld();
+                    FreshWorld();
+                    for (int f = 0; f < 120; f++) Update(1 / 60f);
+                    Console.WriteLine($"kept {before} realities, new world {mind.Active.Count}, " + (OpenWorld() ? $"back with {mind.Active.Count}" : "NOT read"));
+                    for (int f = 0; f < 240; f++) Update(1 / 60f);
+                    selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
+                    keepsWorld = false;
+                }
                 help = focus == "help";
-                if (help || focus is "theses" or "theses-de") selected = null;
+                debug = focus == "debug";
+                // Only for the preview image: the sign on the button of the local AI in a given state ("ai-state-Writing").
+                if (focus?.StartsWith("ai-state-") == true && Enum.TryParse<LocalAi.Step>(focus[9..], out var shown)) LocalAi.State = shown;
+                ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book";
+                aiBook = focus == "ai-book";
+                if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
                 // "thesis7" or "thesis7@5.5": thesis 7 at 5.5 seconds (for checking the pictures of the theses).
@@ -315,6 +384,7 @@ namespace MindSim
             // transparent and let it fade in once a few frames have been drawn.
             Raylib.SetWindowOpacity(0);
             Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
+            RestoreFull();
             int shownFrames = 0;
             float windowFade = 0;
             // The screen's vertical sync paces the frames. An extra 60 fps limiter would run on its own clock and
@@ -325,9 +395,23 @@ namespace MindSim
             int frames = 0;
             while (!Raylib.WindowShouldClose() && !exitRequested)
             {
+                frameWatch.Begin(LocalAi.State == LocalAi.Step.Writing);
+                if (FrameLog > 0 && IntroDone && !frameWatch.Logging)
+                    frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameLog,
+                        $"MindSim {System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(System.Reflection.Assembly.GetExecutingAssembly())?.InformationalVersion.Split('+')[0]} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · {LocalAi.Report()}");
+                if (frameWatch.Logging)
+                    while (LocalAi.Askeds.TryDequeue(out var turn))
+                        frameWatch.Request((Environment.TickCount64 - turn.EndTick) / 1000.0, turn.PromptMs / 1000, turn.AnswerMs / 1000,
+                            FormattableString.Invariant($"prompt {turn.PromptTokens} tokens new, {turn.Known} known, in {turn.PromptMs / 1000:0.0} s · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s"));
+                if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
                 FitPanels();
+                NotePlace();
                 Input();
+                frameWatch.InputRead();
                 Update(FrameStep());
+                frameWatch.WorldMoved();
+                KeepWorld();
+                frameWatch.Updated();
                 Draw();
                 if (++frames == 120)
                 {
@@ -340,6 +424,9 @@ namespace MindSim
                     Raylib.SetWindowOpacity(Smooth(windowFade));
                 }
             }
+            KeepPlace();
+            if (WorldKept) SaveWorld();
+            LocalAi.Close();
             audio.Close();
             CloseAtmosphere();
             Raylib.CloseWindow();
@@ -409,6 +496,7 @@ namespace MindSim
 
         void Input()
         {
+            DebugKey();
             if (Raylib.GetMouseDelta() != Vector2.Zero || Raylib.GetMouseWheelMove() != 0 || Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
                 lastActivity = Raylib.GetTime();
             // Hover delays auto-start but leaves an active camera path untouched.
@@ -421,6 +509,7 @@ namespace MindSim
                 if (theses) theses = false;
                 else if (proof) proof = false;
                 else if (help) help = false;
+                else if (ai) ai = false;
                 else if (cleanView) cleanView = false;
                 else exitRequested = true;
                 return;
@@ -430,7 +519,7 @@ namespace MindSim
             {
                 clickStart = Raylib.GetMousePosition();
                 pressStart = Mouse;
-                pressOnUi = proof || theses || (help && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
+                pressOnUi = proof || theses || ((help || ai) && !cleanView) || uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f));
                 draggingCamera = !pressOnUi;
                 if (draggingCamera) InterruptTour();
                 else if (!Touring) idle = 0;
@@ -446,7 +535,7 @@ namespace MindSim
                 pitchGoal = Math.Clamp(pitchGoal + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
-            float wheel = help && !cleanView ? 0 : Raylib.GetMouseWheelMove();
+            float wheel = (help || ai) && !cleanView ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
             else if (!proof && !theses && wheel != 0) { InterruptTour(); zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
@@ -462,7 +551,6 @@ namespace MindSim
             StartFlight(community.Interact(community.Balls[0], community.Balls[target]));
         }
 
-        void NewReality() { if (mind.Awake && mind.Active.Count < mind.MaxActive) mind.StartRandom(); }
 
         void SelectReality(Bubble? bubble)
         {
@@ -554,7 +642,11 @@ namespace MindSim
         {
             UpdateArrivals(dt);
             MoveLightBalls(dt);
-            var fresh = community.Practise(Rate * dt * 1.8);
+            // Windows only, local AI at a share of 100 %: the minds practise at the pace at which the realities
+            // really live (they wait for their texts), and a young collection, which has little to tell yet, lets
+            // them practise more slowly still. So the practice does not run ahead of everything else.
+            double pace = LocalAi.Sole ? mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;
+            var fresh = community.Practise(Rate * dt * 1.8 * pace);
             if (fresh != null) StartFlight(fresh);
 
             for (int k = flights.Count - 1; k >= 0; k--)
@@ -703,6 +795,9 @@ namespace MindSim
                 if (q.T >= 1)
                 {
                     if (q.Reply > 0) QuantumNote(q.Target, q.Reply, .83f);
+                    // What arrived shows at once: the points of the target gather as the thing it now draws more clearly.
+                    if (q.Gift is { Length: > 0 } gift && q.Target.Reality.State == State.Awake && !q.Target.Returning)
+                    { q.Target.Figure = gift; q.Target.FigureAge = 0; q.Target.FigureFade = 1; }
                     quantum.RemoveAt(k);
                 }
                 else quantum[k] = q;
@@ -889,6 +984,8 @@ namespace MindSim
             {
                 DrawMemory();
                 (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+                DrawDebug();
+                frameWatch.Presenting();
                 Raylib.EndDrawing();
                 return;
             }
@@ -973,11 +1070,21 @@ namespace MindSim
                 Vector3 a = q.Sender.Position, z = q.Target.Position;
                 var cross = Vector3.Normalize(Vector3.Cross(z - a, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
                 Vector3 old = a;
+                Vector3 Along(float u) => Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
+                                        + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
+                // Drawings that pass along the thread: warm points of light, to the target and back to the sender.
+                for (int g = 0; g < q.Forth + q.Back; g++)
+                {
+                    bool back = g >= q.Forth;
+                    float u = q.T * 1.15f - (back ? g - q.Forth : g) * .07f - (back ? .12f : 0);
+                    if (u is <= 0 or >= 1) continue;
+                    var gold = new Color(255, 214, 140, (int)(200 * fade * MathF.Sin(u * MathF.PI)));
+                    trades.Add((Along(back ? 1 - u : u), gold));
+                }
                 for (int s = 1; s <= 40; s++)
                 {
                     float u = s / 40f;
-                    var fresh = Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
-                              + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
+                    var fresh = Along(u);
                     float bright = MathF.Max(0, 1 - MathF.Abs(u - q.T) * 4);
                     Raylib.DrawLine3D(old, fresh, new Color(80, 240, 255, (int)((40 + 215 * bright) * fade)));
                     old = fresh;
@@ -985,6 +1092,13 @@ namespace MindSim
             }
 
             if (quantum.Count > 0) Rlgl.DrawRenderBatchActive();
+            if (trades.Count > 0)
+            {
+                Raylib.BeginBlendMode(BlendMode.Additive);
+                foreach (var (at, gold) in trades) { SoftDot(at, .85f, gold); Disc(at, .2f, gold); }
+                Raylib.EndBlendMode();
+                trades.Clear();
+            }
             Rlgl.EnableDepthMask();
 
             DrawAccents();
@@ -1074,6 +1188,8 @@ namespace MindSim
             if (IntroDone && thesesFade > 0) DrawThesesLayer();
             if (memoryFade > 0) DrawMemory();   // Afterglow fading in or out over the frozen world
             (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+            DrawDebug();
+            frameWatch.Presenting();
             Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();
         }
@@ -1318,6 +1434,16 @@ namespace MindSim
             else Raylib.DrawTextEx(FontFor(pixel), s, new Vector2(sx / ui, sy / ui), pixel / ui, 0, color);
         }
 
+        /// <summary>
+        /// The height of the middle of the letters of a text drawn at y in that size. Marks in front of a text
+        /// (dot, star, lamp) are centred there, whatever the size of the interface.
+        /// </summary>
+        float Midline(float y, float size)
+        {
+            var glyphSet = GlyphSetFor(Pixel(size));
+            return glyphSet != null ? (MathF.Round(y * ui) + glyphSet.Middle) / ui : y + size * .56f;
+        }
+
         float TextWidth(string s, float size)
         {
             int pixel = Pixel(size);
@@ -1435,7 +1561,7 @@ namespace MindSim
         {
             State.Sleeping => Say(i, "schläft", "asleep"),
             State.Reporting => Say(i, "meldet zurück", "reporting back"),
-            _ => i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
+            _ => i.Waiting ? Say(i, "wartet", "waiting") : i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
         };
 
         // The panel of the selected reality (or mind) and the help let the scene shine through.
@@ -1548,7 +1674,7 @@ namespace MindSim
             int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
             hoverCard = null;
             bool under = inputOff;
-            inputOff = under || help;
+            inputOff = under || help || ai;
             float belowMind = DrawMindPanel(Margin, Margin, LeftWidth);
             DrawStatus(Margin, belowMind + Gap, LeftWidth, viewHeight - Margin - (belowMind + Gap));
 
@@ -1598,6 +1724,13 @@ namespace MindSim
                 DrawHelp(viewWidth);
                 drawFade = 1; inputOff = under;
             }
+            // So does the window of the local AI.
+            if (aiFade > 0)
+            {
+                drawFade = Smooth(aiFade); inputOff = under || !ai;
+                DrawAi(viewWidth);
+                drawFade = 1; inputOff = under;
+            }
         }
 
         (Reality Reality, Vector2 At)? hoverCard;
@@ -1616,13 +1749,22 @@ namespace MindSim
             Text(Shorten(L("Das eigentliche Ich, das alle Realitäten rechnet.", "The actual being that computes all realities."), 14, inner), x + 16, y + 49, 14, Gray);
             string[] labels = { L("Aktiv", "Running"), L("Beendet", "Completed"), L("Erkenntnis", "Insight") };
             string[] values = { $"{mind.Active.Count}", $"{mind.CompletedCount}", $"{mind.TotalInsight:0.0}" };
+            // Windows only: the sketchbook of the local AI has its button beside the numbers, as soon as the AI is
+            // switched on or something has been drawn. Without it the three numbers share the whole row.
+            bool book = LocalAi.Enabled || LocalAi.SketchCount().Drawn > 0;
+            const float BookWidth = 86;
+            float numbers = book ? inner - BookWidth - 6 : inner;
             for (int k = 0; k < 3; k++)
             {
-                float cx = x + 16 + (k + .5f) * inner / 3;
-                if (k > 0) Rule(cx - inner / 6, y + 79, 1, 39);
-                Centered(values[k], cx, y + 70, 25, k == 0 ? Aqua : k == 1 ? Ivory : Gold);
-                Centered(labels[k], cx, y + 102, 14, Gray);
+                float cx = x + 16 + (k + .5f) * numbers / 3;
+                if (k > 0) Rule(cx - numbers / 6, y + 79, 1, 39);
+                // A long number gets a smaller size instead of running into its neighbours.
+                int size = 25;
+                while (size > 15 && TextWidth(values[k], size) > numbers / 3 - 8) size--;
+                Centered(values[k], cx, y + 70 + (25 - size) * .7f, size, k == 0 ? Aqua : k == 1 ? Ivory : Gold);
+                Centered(labels[k], cx, y + 102, book ? 13 : 14, Gray);
             }
+            if (book) SketchbookButton(x + 16 + numbers + 6, y + 66, BookWidth, 56);
             Text(L("Rückmeldungen vor dem Schlaf", "Feedback before sleep"), x + 16, y + 130, 15, Gray);
             Text(L("Suizide (Bluescreen)", "Suicides (blue screen)"), x + 16, y + 151, 15, Gray);
             RightText($"{mind.FeedbackCount}", x + w - 16, y + 130, 15, Ivory);
@@ -1689,7 +1831,7 @@ namespace MindSim
 
                 // Dot in the color of the mindset, then name and state.
                 zy += 3;
-                var dot = new Vector2(x + 20, zy + 10);
+                var dot = new Vector2(x + 20, Midline(zy, 15));
                 Raylib.DrawCircleV(dot, 8, Faded(Alpha(MindsetColor(i.Mindset), .2f)));
                 Raylib.DrawCircleV(dot, 4, Faded(MindsetColor(i.Mindset)));
                 string state = StateWord(i);
@@ -1808,14 +1950,14 @@ namespace MindSim
             if (w < 220) return;
             const int maxLines = 6;
             const float zh = 21;
-            var lines = new List<(string Text, Color Color, bool Next, float Fade)>();
+            var lines = new List<(string Text, Entry Entry, bool Next, float Fade)>();
             for (int k = Math.Min(readCount, mind.Log.Count) - 1; k >= 0 && lines.Count < maxLines; k--)
             {
                 var e = mind.Log[k];
                 var parts = Wrap($"{e.Source.Name}, {L("Zyklus", "cycle")} {e.Section}: {e.Text}", 15, w - 24 - 14, 3);
                 if (lines.Count + parts.Count > maxLines) break;
                 float fresh = Fresh(e);
-                lines.InsertRange(0, parts.Select((t, j) => (t, EntryColor(e.Kind), j > 0, fresh)));
+                lines.InsertRange(0, parts.Select((t, j) => (t, e, j > 0, fresh)));
             }
             if (lines.Count == 0) return;
             Panel(left, py, w, ButtonHeight);
@@ -1825,14 +1967,14 @@ namespace MindSim
                 // A new entry fades in.
                 float old = drawFade;
                 drawFade = old * z.Fade;
-                if (!z.Next) Raylib.DrawCircleV(new Vector2(left + 15, ty + 10), 2.8f, Faded(z.Color));
+                if (!z.Next) EntryMark(z.Entry, new Vector2(left + 15, Midline(ty, 15)), 2.8f);
                 Text(z.Text, left + 27, ty, 15, z == lines[^1] ? Ivory : Gray);
                 drawFade = old;
                 ty += zh;
             }
         }
 
-        /// <summary>The help: [title, rows], each row (what, what it means). The same as HELP in web/js/ui.js.</summary>
+        /// <summary>The help: [title, rows], each row (what, what it means). The same as HELP in web/js/ui.js, except for the local AI (Windows only).</summary>
         static readonly (Txt Title, (Txt Key, Txt Text)[] Rows)[] HelpSections =
         {
             (new("Bedienen", "Controls"), new (Txt, Txt)[]
@@ -1842,6 +1984,7 @@ namespace MindSim
                 (new("„1.0×“", "“1.0×”"), new("Zurück zum normalen Tempo", "Back to normal speed")),
                 (new("Mindset-Regler", "Mindset slider"), new("Deine Grundhaltung · dein Mindset schwankt mit dem, was geschieht, und kehrt dorthin zurück", "Your basic attitude · your mindset sways with what happens and returns to it")),
                 (new("Übersicht", "Overview"), new("Zweiter Klick: Unendlichkeit", "Second click: infinity")),
+                (new("Lokale KI", "Local AI"), new("Ein Sprachmodell auf diesem Rechner schreibt zusätzliche Ereignisse", "A language model on this computer writes additional events")),
             }),
             (new("Was du siehst", "What you see"), new (Txt, Txt)[]
             {
@@ -1906,27 +2049,37 @@ namespace MindSim
                 else StartTour();
             }
 
-            if (DockButton("bNew", x + 14, y + 38, 130, L("Neue Realität", "New reality"))) NewReality();
+            // The first row: where you are, the wide view, the bare picture, and the local AI with its state.
+            // Each button gets the room its label needs, and what is left over is shared out evenly.
             bool youActive = selected?.Reality.IsThis == true;
-            if (DockButton("bMine", x + 151, y + 38, 130, L("Meine Realität", "My reality"), youActive))
+            string mine = L("Meine Realität", "My reality"), wide = zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview");
+            string hide = L("Ausblenden", "Hide UI"), aiLabel = L("Lokale KI", "Local AI");
+            float[] room = { TextWidth(mine, 13) + 25, TextWidth(L("Übersicht", "Overview"), 13) + 25, TextWidth(hide, 13) + 25, TextWidth(aiLabel, 13) + 25 };
+            float spare = (ButtonWidth - 28 - 3 * 7 - room.Sum()) / 4, bx = x + 14;
+            float Next(int k) { float at = bx; bx += room[k] + spare + 7; return at; }
+            // One size for the whole row: the usual one where every label fits with its icon, otherwise the small one.
+            float font = TextWidth(mine, 14.5f) + 26 <= room[0] + spare && TextWidth(wide, 14.5f) + 26 <= room[1] + spare
+                      && TextWidth(hide, 14) + 26 <= room[2] + spare && TextWidth(aiLabel, 14) + 26 <= room[3] + spare ? 0 : 13;
+            if (DockButton("bMine", Next(0), y + 38, room[0] + spare, mine, youActive, font))
             {
                 // A second click closes the panel again (the camera stays).
                 if (youActive) selected = null;
                 else SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
             }
-            if (DockButton("bOverview", x + 288, y + 38, 130, zoomTarget == 95 ? L("Unendlichkeit", "Infinity") : L("Übersicht", "Overview")))
-                Overview(zoomTarget == 95);
+            if (DockButton("bOverview", Next(1), y + 38, room[1] + spare, wide, false, font)) Overview(zoomTarget == 95);
+            if (DockButton("hideUi", Next(2), y + 38, room[2] + spare, hide, false, font)) cleanView = true;
+            // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
+            if (DockButton("bAi", Next(3), y + 38, room[3] + spare, aiLabel, ai && !aiBook, font)) ToggleAi();
 
-            if (DockButton("bTheses", x + 14, y + 74, 96, L("Die Thesen", "The theses"))) ToggleTheses();
-            if (DockButton("bProof", x + 117, y + 74, 96, L("Der Beweis", "The proof"))) proof = true;
-            if (DockButton("bMemory", x + 220, y + 74, 96, L("Nachklang", "Afterglow"))) OpenMemory();
-            if (DockButton("hideUi", x + 323, y + 74, 95, L("Ausblenden", "Hide UI"))) cleanView = true;
+            if (DockButton("bTheses", x + 14, y + 74, 130, L("Die Thesen", "The theses"))) ToggleTheses();
+            if (DockButton("bProof", x + 151, y + 74, 130, L("Der Beweis", "The proof"))) proof = true;
+            if (DockButton("bMemory", x + 288, y + 74, 130, L("Nachklang", "Afterglow"))) OpenMemory();
 
             // The language button names the language you switch to.
-            if (DockButton("bLang", x + 14, y + 110, 110, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (DockButton("bFontMinus", x + 131, y + 110, 84, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (DockButton("bFontPlus", x + 222, y + 110, 84, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bHelp", x + 313, y + 110, 105, L("Hilfe", "Help"), help)) help = !help;
+            if (DockButton("bLang", x + 14, y + 110, 96, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
+            if (DockButton("bFontMinus", x + 117, y + 110, 96, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (DockButton("bFontPlus", x + 220, y + 110, 96, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; ai = false; }
         }
 
         enum Icon { Pause, Play, Camera }
@@ -1993,6 +2146,7 @@ namespace MindSim
             PathKind.Dark => new Color(255, 155, 146, 255),
             PathKind.Turn => new Color(120, 220, 200, 255),
             PathKind.Alien => new Color(200, 150, 255, 255),
+            PathKind.Belief => new Color(196, 202, 226, 255),   // pale, like something that stands still
             _ => new Color(255, 215, 140, 255),
         };
 
@@ -2028,8 +2182,10 @@ namespace MindSim
                 State.Reporting => Say(i, "wird müde, meldet sich beim Geist zurück", "getting tired, reporting back to the Mind"),
                 State.Completed => Say(i, "abgeschlossen", "completed"),
                 State.Aborted => Say(i, "Suizid, Bluescreen ohne Ergebnis", "suicide, blue screen without a result"),
-                _ => i.NightMode > 0 ? Say(i, "wach, Licht im Nachtmodus", "awake, light in night mode") : Say(i, "wach", "awake"),
+                _ => i.Waiting ? Say(i, "wartet, bis die lokale KI weitergeschrieben hat", "waiting until the local AI has written on")
+                    : i.NightMode > 0 ? Say(i, "wach, Licht im Nachtmodus", "awake, light in night mode") : Say(i, "wach", "awake"),
             };
+            if (i.Open != null && !i.Alien) state += L(" · eine Geschichte ist offen", " · one story is open");
             Text(Shorten($"{L("Zustand", "State")}: {state}", 16, inner), x + 14, y + 86, 16, Ivory);
             Text(Shorten(L($"Subjektive Zeit: {i.SubjectiveTime} von {i.Physics.Lifespan} Zyklen", $"Subjective time: {i.SubjectiveTime} of {i.Physics.Lifespan} cycles"), 16, inner), x + 14, y + 108, 16, Ivory);
 
@@ -2072,7 +2228,7 @@ namespace MindSim
             foreach (var e in i.History.TakeLast(space).Reverse())
             {
                 RightText($"{e.Section}", x + 36, ly, 14, Dim);
-                Raylib.DrawCircleV(new Vector2(x + 49, ly + 10), 2.6f, EntryColor(e.Kind));
+                EntryMark(e, new Vector2(x + 49, Midline(ly, 14)), 2.6f);
                 Text(Shorten(e.Text, 14, inner - 46), x + 60, ly, 14, Gray);
                 ly += 21;
             }

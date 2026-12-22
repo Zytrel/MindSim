@@ -40,7 +40,11 @@ enum Kind { Good, Bad, Signal }
 // back to a reality that may already have left the archive.
 readonly record struct EchoOrigin(int LifeId, int Cycle);
 record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null, int StoryStart = -1);
-record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis);
+record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis)
+{
+    /// <summary>Windows version, local AI: how this life drew its things (see Signs in LocalAiSketch.cs).</summary>
+    public Signs Signs { get; init; } = new(LifeId);
+}
 
 record Entry(Reality Source, int Section, Kind Kind, Txt Text);
 
@@ -50,7 +54,7 @@ record Result(Txt Reality, Txt LifePath, int SubjectiveTime, double Insight,
 /// <summary>What a reality reports back to the mind before falling asleep: what it has experienced since its last sleep.</summary>
 record Feedback(Reality Sender, int GoodCount, int BadCount, double Insight);
 
-class Reality
+partial class Reality
 {
     readonly Stories stories;
     readonly HashSet<Stories.Scene> seen = new(ReferenceEqualityComparer.Instance);
@@ -76,7 +80,24 @@ class Reality
     public Txt PhaseName => HasPhases ? Course.PhaseName(Phase, Ending) : Txt.Empty;
     public Txt Stage => HasPhases ? Course.Stage(Phase, Ending) : Txt.Empty;
     /// <summary>The surroundings this life is in right now (prison, street …). This reality is always settled.</summary>
-    public Setting Setting => HasPhases ? Course.SettingAt(Phase, Ending) : Setting.Settled;
+    public Setting Setting
+    {
+        get
+        {
+            if (!HasPhases) return Setting.Settled;
+            var where = Course.SettingAt(Phase, Ending);
+            return where == Setting.Belief && Freed ? Setting.Settled : where;
+        }
+    }
+    /// <summary>
+    /// A life that had lost its way in a faith (see PathKind.Belief) has found out of the circle: a premonition
+    /// that reached it from another reality came true. From then on it lives an ordinary life.
+    /// </summary>
+    public bool Freed { get; internal set; }
+
+    /// <summary>Windows version, local AI: the hand of this life for the drawings of the collection, and what it was given (see LocalAiSketch.cs).</summary>
+    public Signs Signs => signs ??= new Signs(LifeId);
+    Signs? signs;
     public Physics Physics { get; }
     public bool IsThis { get; }               // the reality that is "you" right now
     public State State { get; private set; } = State.Awake;
@@ -93,9 +114,18 @@ class Reality
     public int Peak { get; private set; }
     public List<Entry> History { get; } = new();
 
+    // Windows only, local AI at a share of 100 %: the event the model has not written a text for yet.
+    // The life stands still until it has one, in the middle of its cycle ("todo" events are still to come).
+    (bool Good, double Strength, string Group)? owed;
+    bool midCycle;
+    int todo;
+    /// <summary>Stands still: the local AI has not written the text of the next event yet.</summary>
+    public bool Waiting => owed != null;
+
     Txt coreExperience = new("noch keine", "none yet");
     double strongest;
     int sleepRest, awakeSinceSleep, feedbackRest;
+    int waitedSinceSleep;   // steps it stood still for a text since its last sleep (local AI at 100 %)
     int goodSinceSleep, badSinceSleep;
     double insightSinceSleep;
 
@@ -103,6 +133,15 @@ class Reality
     public Feedback? LastFeedback { get; private set; }
     public bool Resting => State == State.Sleeping;
     readonly Action<Entry> report;
+
+    /// <summary>
+    /// The points of light inside the reality. It begins with one or a few, and what it lives through lets new ones
+    /// appear, spontaneously: most readily when something good happens to a bright mindset. A reality in which
+    /// little succeeds drifts along with a few for its whole existence, a successful one can get really crowded.
+    /// </summary>
+    public int Points { get; private set; } = 1;
+    public const int MaxPoints = 72;
+
 
     /// <summary>
     /// The basic attitude of "this reality": where you set the slider. What happens lets the mindset sway a little
@@ -124,14 +163,14 @@ class Reality
     public Reality(Txt name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, Stories stories, int ending = 0)
     {
         Name = name; Physics = physics; Course = course; Mindset = Attitude = mindset; IsThis = isThis; this.report = report;
+        if (!isThis) Points = 1 + (int)(physics.Hue * 7) % 3;   // yours begins with a single one
         this.stories = stories;
         Ending = ending;
     }
 
     /// <summary>A new reality with random physics and a random life path. The mindset starts at the path's basic mood.</summary>
-    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, Stories stories, double practice = 0)
+    public static Reality CreateRandom(Txt name, Random r, Action<Entry> report, Stories stories, LifeCourse course)
     {
-        var course = LifeCourse.Pick(r, stories, practice);
         double mindset = Math.Round(Math.Clamp(course.Mood[0] + r.NextDouble() * 0.8 - 0.4, -1, 1), 2);
         return new(name, Physics.Randomized(r), course, mindset, false, report, stories, r.Next(course.Endings.Length));
     }
@@ -148,7 +187,7 @@ class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; Report(Kind.Signal, stories.Signal("Wake",r)); }
+            if (--sleepRest <= 0) { State = State.Awake; Rest("Wake", r); }
             return false;
         }
 
@@ -160,27 +199,40 @@ class Reality
                 State = State.Sleeping;
                 sleepRest = r.Next(2, 5);
                 LastFeedback = null;
-                Report(Kind.Signal, stories.Signal("Sleep",r));
+                Rest("Sleep", r);
             }
             return false;
         }
 
-        SubjectiveTime++;
-        if (NightMode > 0) NightMode--;
-        // Your own mindset finds its way back to the basic attitude you set.
-        if (IsThis) Mindset += (Attitude - Mindset) * Homing;
-
-        // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
-        int phase = LifeCourse.PhaseAt(SubjectiveTime, Physics.Lifespan);
-        if (HasPhases && phase != Phase)
+        if (!midCycle)
         {
-            Phase = phase;
-            Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
-            Report(Kind.Signal, Course.Transition(phase, Ending));
-        }
+            SubjectiveTime++;
+            if (NightMode > 0) NightMode--;
+            // Your own mindset finds its way back to the basic attitude you set.
+            if (IsThis) Mindset += (Attitude - Mindset) * Homing;
 
-        int count = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
-        for (int i = 0; i < count; i++) Happening(r);
+            // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
+            int phase = LifeCourse.PhaseAt(SubjectiveTime, Physics.Lifespan);
+            if (HasPhases && phase != Phase)
+            {
+                Phase = phase;
+                Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
+                Report(Kind.Signal, Course.Transition(phase, Ending));
+            }
+
+            todo = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
+            midCycle = true;
+        }
+        // An event that has to wait for its text holds the whole cycle: no subjective time passes meanwhile.
+        for (; todo > 0; todo--)
+            if (!Happening(r))
+            {
+                // Its day takes its course all the same, at almost the usual pace: after a while the reality
+                // falls asleep, and the text is still owed when it wakes up.
+                if (awakeSinceSleep + ++waitedSinceSleep * 3 / 4 >= 6 && r.NextDouble() < 0.3) EndDay(r);
+                return false;
+            }
+        midCycle = false;
 
         // "The light control goes straight into night mode when I cling to something for too long."
         if (Fixation >= 1 && NightMode == 0)
@@ -207,69 +259,127 @@ class Reality
             return true;
         }
 
-        if (++awakeSinceSleep >= 6 && r.NextDouble() < 0.3)
-        {
-            // Before falling asleep, it tells the mind what it has experienced since its last sleep.
-            State = State.Reporting;
-            feedbackRest = 1;
-            awakeSinceSleep = 0;
-            LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
-            int good = goodSinceSleep, bad = badSinceSleep;
-            var feedback = stories.Signal("Feedback",r);
-            Report(Kind.Signal, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
-                                    $"{feedback.En}: {good}× good, {bad}× bad"));
-            goodSinceSleep = badSinceSleep = 0;
-            insightSinceSleep = 0;
-        }
+        if (++awakeSinceSleep >= 6 && r.NextDouble() < 0.3) EndDay(r);
         return true;
     }
 
-    void Happening(Random r)
+    /// <summary>Before falling asleep, the reality tells the mind what it has experienced since its last sleep.</summary>
+    void EndDay(Random r)
     {
-        // "The mindset is connected to what happens, even for things I have no influence on."
-        double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
-        bool good = r.NextDouble() < chanceGood;
-        double strength = 0.2 + r.NextDouble() * 0.8;
+        awakeSinceSleep = waitedSinceSleep = 0;
+        if (goodSinceSleep + badSinceSleep == 0)
+        {
+            // A day spent waiting for its text has nothing to tell: it falls asleep at once.
+            State = State.Sleeping;
+            sleepRest = r.Next(2, 5);
+            Rest("Sleep", r);
+            return;
+        }
+        State = State.Reporting;
+        feedbackRest = 1;
+        LastFeedback = new Feedback(this, goodSinceSleep, badSinceSleep, Math.Round(insightSinceSleep, 1));
+        int good = goodSinceSleep, bad = badSinceSleep;
+        var feedback = stories.Signal("Feedback",r);
+        Report(Kind.Signal, new($"{feedback.De}: {good}-mal Gutes, {bad}-mal Schlechtes",
+                                $"{feedback.En}: {good}× good, {bad}× bad"));
+        goodSinceSleep = badSinceSleep = 0;
+        insightSinceSleep = 0;
+    }
+
+    /// <summary>
+    /// The reality falls asleep or wakes up, and the log says so. That line comes from the system, not from the
+    /// reality: it is always there, in plain words from the catalogue, it waits for nobody and need not be new.
+    /// Windows only: what the reality itself has to say to it stands beside it, if the local AI has such a line
+    /// ready (before it falls asleep, after it has woken up); otherwise it says nothing (see LocalAiPaths.cs).
+    /// </summary>
+    void Rest(string name, Random r)
+    {
+        var own = Alien ? null : LocalAi.Signal(name, r);
+        if (own != null && name == "Sleep") Report(Kind.Signal, own);
+        Report(Kind.Signal, stories.Signal(name, r));
+        if (own != null && name == "Wake") Report(Kind.Signal, own);
+    }
+
+    /// <summary>Something happens. False: its text is not written yet (local AI at 100 %), it has to be asked for again.</summary>
+    bool Happening(Random r)
+    {
+        bool good, again = owed != null;
+        double strength;
+        string? group = null;
+        if (owed is { } held) (good, strength, group) = held;
+        else
+        {
+            // "The mindset is connected to what happens, even for things I have no influence on."
+            double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
+            good = r.NextDouble() < chanceGood;
+            strength = 0.2 + r.NextDouble() * 0.8;
+        }
         Txt text;
 
         // A premonition (perhaps via the quantum channel of another reality) comes true.
         EchoOrigin? origin = null;
         int storyStart = -1;
-        if (Premonition != null && Premonition.Good == good)
+        if (!again && Premonition != null && Premonition.Good == good)
         {
             var p = Premonition;
             origin = p.Origin;
-            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif };
+            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
             Premonition = null;
         }
+        // Windows only, local AI: the life comes back to the story it left open (see LocalAiStories.cs).
+        else if (!again && Closing(good) is { } closing) (text, storyStart) = closing;
         else
         {
             Stories.Scene scene;
-            if (good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
+            // Windows only: with a share of 100 % for the local AI (only its texts) no story of the catalogue is continued either.
+            if (LocalAi.SoleEvents && !Alien) sequel = null;
+            if (!again && good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
             {
                 scene = next.Scene;
                 storyStart = next.Start;
                 sequel = null;
             }
-            else scene = stories.Event(Setting,HasPhases ? Phase : -1,good,r,seen);
+            else
+            {
+                // … and an event the model has no text for yet waits until it has one (see LocalAi.cs).
+                int phase = HasPhases ? Phase : -1;
+                group ??= stories.Group(Setting,phase,r);
+                if (stories.Event(Setting,phase,group,good,r,seen,again) is { } drawn) scene = drawn;
+                else { owed = (good,strength,group); return false; }
+                owed = null;
+            }
             // Each arc starts at the preceding part, even in a four-part story.
             text = scene.Text;
-            if (sequel == null && scene.Later != null)
+            // One story at a time (in the Afterglow their arcs never overlap): while one is open, none of the catalogue begins.
+            if (sequel == null && scene.Later != null && Open == null)
                 sequel = (scene.Later,SubjectiveTime+r.Next(3,8),Moments.Count);
+            else if (sequel == null && scene.Later == null && storyStart < 0) text = PerhapsOpen(text, group, r);
         }
 
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }
-        insightSinceSleep += strength;
+        // Whoever goes round in circles in a faith gets nowhere: what happens adds next to nothing to what is
+        // learned, and hardly a new point of light develops.
+        bool circling = Setting == Setting.Belief;
+        double learned = circling ? strength * .1 : strength;
+        insightSinceSleep += learned;
         // What happens also colors the mindset in return. You steer "this reality" yourself with the mindset slider in its panel.
         // Your own mindset sways with what happens. What was to be expected moves it little, a surprise more: so in the
         // long run it stays around the attitude you set instead of drifting further in its direction.
         if (IsThis) Mindset = Math.Clamp(Mindset + ((good ? 1 : 0) - Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling, 0, 1)) * 2 * Sway * strength, -1, 1);
         else Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
-        Insight += strength;
+        Insight += learned;
+        if (Points < MaxPoints && r.NextDouble() < (circling ? .1 : 1) * strength * (good ? 0.25 + 1.6 * Math.Pow(Math.Max(0, Mindset), 1.5) : 0.05)) Points++;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
         Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart));
         Report(good ? Kind.Good : Kind.Bad, text);
+        // The way out of the circle: something that another reality had a hunch of really happens here.
+        if (circling && origin != null && r.NextDouble() < .12)
+        {
+            Freed = true;
+            Report(Kind.Signal, new("lässt die eine Frage los und sieht sich um", "lets go of the one question and looks around"));
+        }
+        return true;
     }
 
     void Report(Kind kind, Txt text)
@@ -289,7 +399,7 @@ class Reality
 record Premonition(Txt Thought, Txt Outcome, bool Good, EchoOrigin? Origin = null);
 
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
-class Mind
+partial class Mind
 {
     readonly Stories stories = new();
     public static readonly Premonition[] Echoes = Stories.Echoes;
@@ -317,6 +427,8 @@ class Mind
     public event Action<Reality>? Started, Computed, Completed, Aborted;
     public event Action<Feedback>? ReportedBack;
     public event Action<Reality, Reality, Premonition>? Echo;
+    /// <summary>Along an echo the two passed each other drawings: the things the sender got, and those the target got.</summary>
+    public event Action<Reality, Reality, string[], string[]>? Traded;
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
     public Mind(int seed) => r = new Random(seed);
@@ -343,10 +455,21 @@ class Mind
     /// <summary>Average practice of the minds (0 to 1): the more, the fewer dark life paths.</summary>
     public double Practice;
 
-    public void StartRandom()
+    // Windows only, local AI at a share of 100 %: the kind of life path the next reality is waiting for.
+    PathKind? owedKind;
+    /// <summary>A new reality is due, but the local AI has not written its life path yet.</summary>
+    public bool AwaitingPath => owedKind != null;
+
+    /// <summary>A new reality begins. False: it has to wait for its life path (only if it may: "mayWait").</summary>
+    public bool StartRandom(bool mayWait = false)
     {
+        var kind = owedKind ?? LifeCourse.DrawKind(r, Practice);
+        var course = LifeCourse.Pick(kind, r, stories, mayWait);
+        owedKind = course == null ? kind : null;
+        if (course == null) return false;
         int n = ++number;
-        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, Practice));
+        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, course));
+        return true;
     }
 
     int nextVoice, nextLifeId;
@@ -367,17 +490,31 @@ class Mind
     /// the mind only hands out computation steps, each reality at its own fluctuating rhythm.
     /// "rate" only determines how fast we watch as observers.
     /// </summary>
+    double flowDone, flowOffered;
+    /// <summary>The share of steps in which a life really moved on, lately (1: nobody has to wait).</summary>
+    public double Flow => flowOffered > .5 ? Math.Clamp(flowDone / flowOffered, 0, 1) : 1;
+
     public void Compute(double rate)
     {
+        // Windows only, local AI at a share of 100 %: how freely time flows right now, measured on the lives that
+        // may have to wait for a text. Alien realities need no text; they keep the pace of the others, so they
+        // neither run ahead nor fill the log alone.
+        bool sole = LocalAi.Sole;
+        flowDone *= .9995; flowOffered *= .9995;   // looks back over about half a minute
+        if (!sole) flowDone = flowOffered = 0;
+        double flow = Flow;
         foreach (var i in Active.ToList())
         {
-            account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4);
+            account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.Alien ? flow : 1);
             while (account[i] >= 1 && i.State is not (State.Completed or State.Aborted))
             {
                 account[i] -= 1;
                 var before = i.State;
+                bool counts = sole && !i.Alien && before == State.Awake;
                 // Only an awake reality is computed further and can send out quantum echoes.
-                if (i.Step(r))
+                bool moved = i.Step(r);
+                if (counts) { flowOffered++; if (moved) flowDone++; }
+                if (moved)
                 {
                     Computed?.Invoke(i);
                     if (i.State == State.Awake && r.NextDouble() < 0.04) SendEcho(i);
@@ -397,7 +534,7 @@ class Mind
                 TotalInsight += life.Insight;
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis));
+                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs });
                     if (Archive.Count > 24) Archive.RemoveAt(24);
                 }
                 Completed?.Invoke(i);
@@ -423,10 +560,15 @@ class Mind
     public void Spawn(double seconds)
     {
         if (!Awake) return;
+        // Windows only, local AI at a share of 100 %: the world grows with its collection. A new reality takes the
+        // longer to come, the less is written yet and the more the lives have to wait for their texts: where
+        // they wait most of the time, hardly any new one comes, so the world stays as large as its texts allow.
+        if (LocalAi.Sole && owedKind == null) seconds *= LocalAi.Growth * Flow * Flow;
         NewRealityIn -= seconds;
         if (NewRealityIn > 0) return;
         int n = Active.Count;
-        if (n < MaxActive && (n < Equilibrium || r.NextDouble() < 0.4)) StartRandom();
+        // … and a new reality that is due waits until its life path is written: it asks again shortly.
+        if (n < MaxActive && (owedKind != null || n < Equilibrium || r.NextDouble() < 0.4) && !StartRandom(true)) { NewRealityIn = 1.5; return; }
         n = Active.Count;
         bool growing = CompletedCount == 0 && Aborts == 0;   // the first build-up after the supernova
         NewRealityIn = n < Equilibrium ? (growing ? 3.5 + r.NextDouble() * 3 : 5 + r.NextDouble() * 9) : 30 + r.NextDouble() * 40;
@@ -439,12 +581,23 @@ class Mind
         var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Alien).ToList();
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
-        var v = stories.Draw(Echoes,r) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
+        // Windows only: the local AI may contribute a premonition of its own (see LocalAi.cs).
+        var written = LocalAi.Echo(r);
+        if (written == null && LocalAi.SoleEchoes) return;   // only its texts: no echo until the model has one
+        var v = (written ?? stories.Draw(Echoes,r)) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
-            Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})")));
+            Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})") with { Generated = v.Thought.Generated }));
         Echo?.Invoke(sender, target, v);
+        // Windows only, while the local AI draws: along the echo each of the two takes over what the other draws more clearly.
+        var (toSender, toTarget) = LocalAi.Trade(sender, target);
+        static Txt Clearer(int things, Txt like) => Txt.Both(en => en
+            ? $"now draws {(things == 1 ? "one thing" : things + " things")} as clearly as {like.En}"
+            : $"zeichnet {(things == 1 ? "ein Ding" : things + " Dinge")} jetzt so klar wie {like.De}");
+        if (toTarget.Length > 0) AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal, Clearer(toTarget.Length, from)));
+        if (toSender.Length > 0) AddToLog(new Entry(sender, sender.SubjectiveTime, Kind.Signal, Clearer(toSender.Length, target.Name)));
+        if (toTarget.Length + toSender.Length > 0) Traded?.Invoke(sender, target, toSender, toTarget);
     }
 }
 
@@ -476,7 +629,7 @@ record Interaction(LightBall Sender, LightBall Target, bool Hit, double Strength
     public Txt Text => Txt.Both(en => en ? $"{Sender.Subject.En} interacts with {Target.Object.En}: {Manner.En}" : $"{Sender.Subject.De} interagiert mit {Target.Object.De}: {Manner.De}");
 }
 
-class Community
+partial class Community
 {
     readonly Random r;
     double nextAttempt = 2;
@@ -485,12 +638,13 @@ class Community
     public List<Interaction> History { get; } = new();
     public double AverageSkill => Balls.Where(b => b.Present).Select(b => b.Skill).DefaultIfEmpty(0).Average();
 
+    /// <summary>Every mind begins unpractised: all of the practice is earned by interacting.</summary>
     public Community(Random r, int others)
     {
         this.r = r;
-        Balls.Add(new LightBall { Name = new("dein Geist", "your mind"), Hue = 35, IsYou = true, Skill = 0.15 });
+        Balls.Add(new LightBall { Name = new("dein Geist", "your mind"), Hue = 35, IsYou = true });
         for (int i = 1; i <= others; i++)
-            Balls.Add(new LightBall { Name = new($"Geist {i}", $"Mind {i}"), Hue = r.Next(0, 360), Skill = r.NextDouble() * 0.3 });
+            Balls.Add(new LightBall { Name = new($"Geist {i}", $"Mind {i}"), Hue = r.Next(0, 360) });
     }
 
     /// <summary>From time to time a light ball tries to interact with another one (only among those already present).</summary>

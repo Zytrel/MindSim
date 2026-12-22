@@ -29,8 +29,32 @@ partial class View
                 item.Value.GetProperty("points").EnumerateArray().Select(n => n.GetInt32()).ToArray()));
     }
 
-    static Motif Picture(bool alien, Moment e)
+    // Windows version only: a line written by the local AI shows what the AI itself drew for it (see
+    // LocalAiSketch.cs), however clumsy; with a share of 100 % every line does. As long as nobody has drawn its
+    // thing, there is a single point of light: no symbol drawn by hand stands in for it.
+    static readonly Motif blank = new(Array.Empty<string>(), new[] { new[] { 0, 0 } }, new[] { 0, 0 });
+    static readonly Dictionary<LocalAi.Drawing, Motif> sketched = new(ReferenceEqualityComparer.Instance);
+
+    static Motif Sketched(LocalAi.Drawing drawing)
     {
+        if (sketched.TryGetValue(drawing, out var motif)) return motif;
+        // The points of light gather on the corners of the strokes, and on the middle of the long lines.
+        var points = new List<(int X, int Y)>();
+        void Point(int x, int y) { if (points.Count < 36 && !points.Contains((x, y))) points.Add((x, y)); }
+        foreach (var path in drawing.Paths)
+            for (int j = 0; j + 1 < path.Length; j += 2) Point(path[j], path[j + 1]);
+        foreach (var path in drawing.Paths)
+            for (int j = 2; j + 1 < path.Length; j += 2)
+                if (Math.Abs(path[j] - path[j - 2]) + Math.Abs(path[j + 1] - path[j - 1]) >= 6)
+                    Point((path[j] + path[j - 2]) / 2, (path[j + 1] + path[j - 1]) / 2);
+        return sketched[drawing] = new Motif(Array.Empty<string>(), drawing.Paths, points.SelectMany(p => new[] { p.X, p.Y }).ToArray());
+    }
+
+    static Motif Picture(bool alien, Moment e, Signs? signs = null)
+    {
+        // Every reality shows a thing the way its own hand draws it, or the way another reality passed it on.
+        if (!alien && LocalAi.Sketched(e.Text))
+            return LocalAi.SketchFor(e.Text.En, signs) is { } drawing ? Sketched(drawing) : blank;
         if (e.Text.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
         string text = e.Text.En;
         if (!pictures.TryGetValue(text, out var shape))
@@ -58,7 +82,7 @@ partial class View
             if (life.Moments[j].Strength > strongest.Strength) strongest = life.Moments[j];
         b.SeenMoments = life.Moments.Count;
         if (life.State != State.Awake || b.FigureAge < 12f || strongest.Strength < .73) return;
-        b.Figure = Picture(life.Alien, strongest).Points;
+        b.Figure = Picture(life.Alien, strongest, life.Signs).Points;
         b.FigureAge = 0;
         b.FigureFade = 1;
     }
@@ -87,11 +111,11 @@ partial class View
         // once more as its successor clears the Mind. Physics runs throughout.
         var life = b.Reality;
         var last = b.Returning && !b.Bluescreen && life.Moments.Count > 0
-            ? Picture(life.Alien, life.Moments[life.Peak]) : null;
+            ? Picture(life.Alien, life.Moments[life.Peak], life.Signs) : null;
         float gather = last == null ? 0 : Ramp(b.ReturnT/.17f);
         if (!b.Returning && b.Heirloom is { } memory && b.Rebirth > 4)
         {
-            last = Picture(false, memory);
+            last = Picture(false, memory, life.Signs);
             gather = Ramp((b.Rebirth-4)/.94f) * Ramp((7-b.Rebirth)/1.28f);
         }
         if (last != null && gather > .5f)
@@ -111,10 +135,11 @@ partial class View
         float spacing = .088f + .003f * Sin(beat);
         for (int k = 0; k < b.Particles.Length; k++)
         {
-            float scale = b.Returning ? 1 : ParticleScale(b, k);
+            float scale = ParticleScale(b, k);
             if (scale <= .02f) continue;
             var p = b.Particles[k];
             var tint = ParticleColor(b, k);
+            if (scale < 1) tint = Mix(tint, Ivory, .6f * (1 - scale));   // a point that is just appearing glows pale
             if (active && k * 2 < b.Figure.Length)
             {
                 float t = age - .045f * (k % 5);
@@ -180,7 +205,7 @@ partial class View
         var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
         var up = Vector3.Cross(right, forward);
         var center = b.Position + radius * (up * (.21f + .035f * Sin(t * 1.3f)) - forward * .24f);
-        var shape = Picture(b.Reality.Alien, e);
+        var shape = Picture(b.Reality.Alien, e, b.Reality.Signs);
         var tint=e.Good ? new Color(255,220,155,255) : new Color(155,205,255,255);
         float scale=.76f*radius*(.061f+.009f*(float)e.Strength)*(1+.045f*Sin(t+b.Phase));
         foreach(var path in shape.Paths)
