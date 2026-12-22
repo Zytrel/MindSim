@@ -251,7 +251,9 @@ partial class View
         // The graphics card: several times faster where it works, but it also draws this picture.
         string card = L("Grafikkarte mitrechnen lassen: schneller, das Bild kann ruckeln", "Let the graphics card help: faster, the picture may stutter");
         if (Check(x, y, card, LocalAi.Gpu)) LocalAi.Set(gpu: !LocalAi.Gpu);
-        string cardNote = LocalAi.Gpu && LocalAi.GpuLayers is { } layers ? L($"{layers.On} von {layers.Of} Schichten", $"{layers.On} of {layers.Of} layers")
+        // Behind the layers: whether Windows let the engine queue up behind everything else on the card.
+        string turn = LocalAi.CardPriority is { } answer && answer != 0 ? L(" · Vorrang nicht gesenkt", " · priority not lowered") : "";
+        string cardNote = LocalAi.Gpu && LocalAi.GpuLayers is { } layers ? L($"{layers.On} von {layers.Of} Schichten", $"{layers.On} of {layers.Of} layers") + turn
             : !LocalAi.Gpu && LocalAi.GpuTrouble != null ? L("ging hier nicht", "did not work here")
             : LocalAi.Gpu && !disk.Engine ? LocalAi.Size(LocalAi.EngineBytes) : "";
         Text(cardNote, x + 26 + TextWidth(card, 15) + 14, y + 1, 14, LocalAi.GpuTrouble != null && !LocalAi.Gpu ? new Color(255, 170, 160, 255) : Gray);

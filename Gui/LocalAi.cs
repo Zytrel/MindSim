@@ -652,10 +652,17 @@ static partial class LocalAi
         GpuLayers = null;
         bool card = Gpu;
         if (card) { info.ArgumentList.Add("-lv"); info.ArgumentList.Add("4"); }
+        // For trying things out: more arguments for the engine (say "-ub 32 -ngl 20"), and everything it says in a file.
+        EngineExtra = Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_ARGS") ?? "";
+        foreach (string a in EngineExtra.Split(' ', StringSplitOptions.RemoveEmptyEntries)) info.ArgumentList.Add(a);
+        StreamWriter? said = null;
+        if (Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_LOG") is { Length: > 0 })
+            try { said = new StreamWriter(Path.Combine(Home, "engine.log"), false) { AutoFlush = true }; } catch (IOException) { }
         var p = new Process { StartInfo = info };
         void Keep(object _, DataReceivedEventArgs e)
         {
             if (e.Data == null) return;
+            if (said != null) lock (said) { try { said.WriteLine(e.Data); } catch (Exception x) when (x is IOException or ObjectDisposedException) { } }
             if (card && offloaded.Match(e.Data) is { Success: true } m) GpuLayers = (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
             lock (engineLog) { engineLog.Enqueue(e.Data); while (engineLog.Count > 30) engineLog.Dequeue(); }
         }
@@ -716,13 +723,16 @@ static partial class LocalAi
     [DllImport("gdi32.dll")]
     static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priorityClass);
 
+    /// <summary>What the engine was told in addition (MINDSIM_AI_ENGINE_ARGS), for the frame log.</summary>
+    public static string EngineExtra { get; private set; } = "";
+
     /// <summary>The state of the local AI in one line, for the frame log.</summary>
     public static string Report()
     {
         string card = !Gpu ? "processor only"
             : $"graphics card{(GpuLayers is { } l ? $" ({l.On} of {l.Of} layers)" : "")}, its turn on the card: " +
               (CardPriority == 0 ? "behind everything else" : CardPriority == null ? "like everything else" : $"could not be lowered (0x{CardPriority:X8})");
-        return FormattableString.Invariant($"local AI {(Enabled ? State.ToString() : "off")} · {Chosen.Name} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")} · {Pace:0.#} words/s · {Written} written since the start");
+        return FormattableString.Invariant($"local AI {(Enabled ? State.ToString() : "off")} · {Chosen.Name} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {Written} written since the start");
     }
 
     /// <summary>Why the graphics card was given up the last time, for the window.</summary>
