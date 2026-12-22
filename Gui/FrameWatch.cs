@@ -7,19 +7,24 @@ namespace MindSim;
 /// Watches how evenly the picture runs: the time from one picture to the next over the last ten seconds, and where
 /// a late one spent its time (computing the world, drawing it, or waiting for the graphics card to show it). The
 /// window of the local AI shows the result, because a model that computes on the graphics card competes with the
-/// picture for it. "MindSim3D --frame-log [seconds]" writes every late picture to frames.txt and ends by itself.
+/// picture for it. "MindSim3D --frame-log [seconds]" writes every hitch to frames.txt and ends by itself.
+///
+/// Two measures: a picture is "late" when a refresh of the screen was missed (hardly to be seen on a fast screen,
+/// and it happens without the model too), and it is a "hitch" when it stood still long enough to be noticed.
 /// </summary>
 sealed class FrameWatch
 {
-    readonly record struct Frame(double At, float Interval, float Update, float Draw, float Present, bool Writing);
+    readonly record struct Frame(double At, float Interval, float Update, float Draw, float Present, bool Writing, float Input, float World);
 
     /// <summary>A picture is late when it took this many times as long as usual: at least one refresh of the screen was missed.</summary>
     const float Late = 1.6f;
+    /// <summary>A hitch: three times as long as usual, and at least a thirtieth of a second.</summary>
+    static float Hitch(float usual) => Math.Max(3 * usual, 33);
     const double Span = 10;
 
     readonly Queue<Frame> recent = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    double begun = -1, updated, presenting;
+    double begun = -1, updated, presenting, input, world;
     (float Rate, float Longest, int Hitches, int WhileWriting) lately;
     double latelyAt = -1;
 
@@ -27,9 +32,9 @@ sealed class FrameWatch
     StreamWriter? log;
     double logUntil, blockAt;
     readonly List<float>[] all = { new(), new() };
-    readonly int[] hitches = new int[2], byPart = new int[3];
+    readonly int[] hitches = new int[2], lates = new int[2], byPart = new int[3];
     readonly double[] seconds = new double[2];
-    int blockFrames, blockHitches;
+    int blockFrames, blockHitches, blockLate;
     float blockLongest;
 
     /// <summary>The loop begins a new picture.</summary>
@@ -39,13 +44,18 @@ sealed class FrameWatch
         if (begun >= 0)
         {
             var frame = new Frame(now, (float)((now - begun) * 1000), (float)((updated - begun) * 1000),
-                                  (float)((presenting - updated) * 1000), (float)((now - presenting) * 1000), writing);
+                                  (float)((presenting - updated) * 1000), (float)((now - presenting) * 1000), writing,
+                                  (float)((input - begun) * 1000), (float)((world - input) * 1000));
             recent.Enqueue(frame);
             while (recent.Count > 0 && recent.Peek().At < now - Span) recent.Dequeue();
             if (log != null) Note(frame);
         }
-        begun = updated = presenting = now;
+        begun = updated = presenting = input = world = now;
     }
+
+    /// <summary>The mouse is read; the world has moved on (what follows until "Updated" is keeping it).</summary>
+    public void InputRead() => input = world = clock.Elapsed.TotalSeconds;
+    public void WorldMoved() => world = clock.Elapsed.TotalSeconds;
 
     /// <summary>The world is computed, now it is drawn.</summary>
     public void Updated() => updated = presenting = clock.Elapsed.TotalSeconds;
@@ -60,7 +70,7 @@ sealed class FrameWatch
         return sorted[sorted.Length / 2];
     }
 
-    /// <summary>The last ten seconds: pictures a second, the longest time between two (ms), how many were late, and how many of those while the model was writing.</summary>
+    /// <summary>The last ten seconds: pictures a second, the longest time between two (ms), how many hitches, and how many of those while the model was writing.</summary>
     public (float Rate, float Longest, int Hitches, int WhileWriting) Lately
     {
         get
@@ -70,7 +80,7 @@ sealed class FrameWatch
             latelyAt = now;
             float usual = Usual();
             if (usual <= 0) return lately = default;
-            var late = recent.Where(f => f.Interval > usual * Late).ToArray();
+            var late = recent.Where(f => f.Interval > Hitch(usual)).ToArray();
             return lately = (1000 / usual, recent.Max(f => f.Interval), late.Length, late.Count(f => f.Writing));
         }
     }
@@ -85,7 +95,8 @@ sealed class FrameWatch
         logUntil = clock.Elapsed.TotalSeconds + forSeconds;
         blockAt = clock.Elapsed.TotalSeconds;
         Say(heading);
-        Say("every late picture: when (s), time since the picture before (ms), of that computing the world / drawing / showing (ms), and whether the model was writing");
+        Say("late: a refresh of the screen was missed. hitch: three times as long as usual and at least 33 ms.");
+        Say("every hitch: when (s), time since the picture before (ms), of that computing (reading the mouse + moving the world + keeping it) / drawing / showing (ms), and whether the model was writing");
     }
 
     void Say(string line) { log!.WriteLine(line); Console.WriteLine(line); }
@@ -101,16 +112,17 @@ sealed class FrameWatch
         seconds[w] += f.Interval / 1000;
         blockFrames++;
         blockLongest = Math.Max(blockLongest, f.Interval);
-        if (f.Interval > usual * Late)
+        if (f.Interval > usual * Late) { lates[w]++; blockLate++; }
+        if (f.Interval > Hitch(usual))
         {
             hitches[w]++; blockHitches++;
             byPart[f.Present >= f.Update && f.Present >= f.Draw ? 2 : f.Draw >= f.Update ? 1 : 0]++;
-            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}");
+            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} ({N(f.Input)} + {N(f.World)} + {N(f.Update - f.Input - f.World)}) / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}");
         }
         if (f.At - blockAt >= Span)
         {
-            Say($"-- {N(blockAt)} to {N(f.At)} s: {blockFrames} pictures, usually {N(usual)} ms apart, the longest {N(blockLongest)} ms, {blockHitches} late");
-            blockAt = f.At; blockFrames = blockHitches = 0; blockLongest = 0;
+            Say($"-- {N(blockAt)} to {N(f.At)} s: {blockFrames} pictures, usually {N(usual)} ms apart, the longest {N(blockLongest)} ms, {blockLate} late, {blockHitches} hitches");
+            blockAt = f.At; blockFrames = blockHitches = blockLate = 0; blockLongest = 0;
         }
     }
 
@@ -123,9 +135,9 @@ sealed class FrameWatch
             if (sorted.Length == 0) { Say($"{(w == 1 ? "while the model was writing" : "while it was not writing")}: no pictures"); continue; }
             Say($"{(w == 1 ? "while the model was writing" : "while it was not writing")}: {N(seconds[w])} s, {sorted.Length} pictures, " +
                 $"half of them within {N(sorted[sorted.Length / 2])} ms, 99 of 100 within {N(sorted[(int)(sorted.Length * .99)])} ms, the longest {N(sorted[^1])} ms, " +
-                $"{hitches[w]} late ({N(hitches[w] / Math.Max(1, seconds[w]) * 60)} a minute)");
+                $"{lates[w]} late ({N(lates[w] / Math.Max(1, seconds[w]) * 60)} a minute), {hitches[w]} hitches ({N(hitches[w] / Math.Max(1, seconds[w]) * 60)} a minute)");
         }
-        Say($"the late pictures spent most of their time: {byPart[0]} computing the world, {byPart[1]} drawing, {byPart[2]} waiting to be shown");
+        Say($"the hitches spent most of their time: {byPart[0]} computing the world, {byPart[1]} drawing, {byPart[2]} waiting to be shown");
         Say(closing);
         log.Dispose();
         log = null;

@@ -654,6 +654,10 @@ static partial class LocalAi
         if (card) { info.ArgumentList.Add("-lv"); info.ArgumentList.Add("4"); }
         // For trying things out: more arguments for the engine (say "-ub 32 -ngl 20"), and everything it says in a file.
         EngineExtra = Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_ARGS") ?? "";
+        // On the graphics card the model reads what it is given in small portions. In one large portion (the engine
+        // takes 512 words at once) the card is busy for up to a second without a break, and the picture stands
+        // still for as long: measured on a GTX 970, pictures up to 1070 ms apart, with portions of 32 at most 42 ms.
+        if (card && !EngineExtra.Split(' ').Contains("-ub")) { info.ArgumentList.Add("-ub"); info.ArgumentList.Add($"{CardPortion}"); }
         foreach (string a in EngineExtra.Split(' ', StringSplitOptions.RemoveEmptyEntries)) info.ArgumentList.Add(a);
         StreamWriter? said = null;
         if (Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_LOG") is { Length: > 0 })
@@ -723,6 +727,9 @@ static partial class LocalAi
     [DllImport("gdi32.dll")]
     static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priorityClass);
 
+    /// <summary>So many words at once the model reads on the graphics card (the engine's "-ub").</summary>
+    const int CardPortion = 32;
+
     /// <summary>What the engine was told in addition (MINDSIM_AI_ENGINE_ARGS), for the frame log.</summary>
     public static string EngineExtra { get; private set; } = "";
 
@@ -732,7 +739,7 @@ static partial class LocalAi
         string card = !Gpu ? "processor only"
             : $"graphics card{(GpuLayers is { } l ? $" ({l.On} of {l.Of} layers)" : "")}, its turn on the card: " +
               (CardPriority == 0 ? "behind everything else" : CardPriority == null ? "like everything else" : $"could not be lowered (0x{CardPriority:X8})");
-        return FormattableString.Invariant($"local AI {(Enabled ? State.ToString() : "off")} · {Chosen.Name} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {Written} written since the start");
+        return FormattableString.Invariant($"local AI {(Enabled ? State.ToString() : "off")} · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } file ? Path.GetFileName(file) : Chosen.Name)} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {Written} written since the start");
     }
 
     /// <summary>Why the graphics card was given up the last time, for the window.</summary>

@@ -388,7 +388,9 @@ namespace MindSim
                 if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
                 FitPanels();
                 Input();
+                frameWatch.InputRead();
                 Update(FrameStep());
+                frameWatch.WorldMoved();
                 KeepWorld();
                 frameWatch.Updated();
                 Draw();
