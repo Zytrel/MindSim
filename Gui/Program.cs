@@ -1844,10 +1844,11 @@ namespace MindSim
                 Txt path = i.LifePath;
                 string cycle = $"{L("Zyklus", "Cycle")} {i.SubjectiveTime}/{i.Physics.Lifespan}";
                 Text(Shorten(i.Name, 15, space), left, zy, 15, i.IsThis ? Blue : Ivory);
-                string below = i.IsThis ? $"{path} · {cycle}" : $"{path} · {i.PhaseName}";
-                float cw = i.IsThis ? 0 : TextWidth(cycle, 12) + 8;
+                // The cycle stands at the right below the state, for your own reality just as for the others.
+                string below = i.IsThis ? path : $"{path} · {i.PhaseName}";
+                float cw = TextWidth(cycle, 12) + 8;
                 Text(Shorten(below, 13, full - cw), left, zy + 19, 13, i.IsThis ? Gray : PathColor(i.Course.Kind));
-                if (!i.IsThis) Text(cycle, right - TextWidth(cycle, 12), zy + 20, 12, Dim);
+                Text(cycle, right - TextWidth(cycle, 12), zy + 20, 12, Dim);
                 if (LastEvent(i) is { } e)
                     Text(Shorten($"{L("„", "“")}{e.Text}{L("“", "”")}", 13, full), left, zy + 37, 13, Alpha(EntryColor(e.Kind), 0.85f));
                 // Thin bar: how far the reality is in its lifespan.

@@ -289,9 +289,10 @@ export class UI {
       it.st.textContent = stateWord(i);
       it.st.style.color = i.state === State.Sleeping ? '#96a5ff' : i.state === State.Reporting ? '#82dcf0' : i.nightMode > 0 ? '#787896' : '';
       const cycle = `${L('Zyklus', 'Cycle')} ${i.subjectiveTime}/${i.physics.lifespan}`;
-      it.pa.textContent = i.isThis ? `${str(i.lifePath)} · ${cycle}` : `${str(i.lifePath)} · ${str(i.phaseName)}`;
+      // The cycle stands at the right below the state, for your own reality just as for the others.
+      it.pa.textContent = i.isThis ? str(i.lifePath) : `${str(i.lifePath)} · ${str(i.phaseName)}`;
       it.pa.style.color = i.isThis ? '' : css(pathColor(i.course.kind));
-      it.cy.textContent = i.isThis ? '' : cycle;
+      it.cy.textContent = cycle;
       const e = lastEvent(i);
       it.l3.textContent = e ? `${L('„', '“')}${str(e.text)}${L('“', '”')}` : '';
       it.l3.style.color = e ? css(entryColor(e.kind)) : ''; it.l3.style.opacity = 0.85;
