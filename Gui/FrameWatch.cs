@@ -14,7 +14,7 @@ namespace MindSim;
 /// </summary>
 sealed class FrameWatch
 {
-    readonly record struct Frame(double At, float Interval, float Update, float Draw, float Present, bool Writing, float Input, float World);
+    readonly record struct Frame(double At, float Interval, float Update, float Draw, float Present, bool Writing, float Input, float World, float Tidying);
 
     /// <summary>A picture is late when it took this many times as long as usual: at least one refresh of the screen was missed.</summary>
     const float Late = 1.6f;
@@ -24,7 +24,7 @@ sealed class FrameWatch
 
     readonly Queue<Frame> recent = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    double begun = -1, updated, presenting, input, world;
+    double begun = -1, updated, presenting, input, world, tidied;
     (float Rate, float Longest, int Hitches, int WhileWriting) lately;
     double latelyAt = -1;
 
@@ -47,13 +47,18 @@ sealed class FrameWatch
         {
             var frame = new Frame(now, (float)((now - begun) * 1000), (float)((updated - begun) * 1000),
                                   (float)((presenting - updated) * 1000), (float)((now - presenting) * 1000), writing,
-                                  (float)((input - begun) * 1000), (float)((world - input) * 1000));
+                                  (float)((input - begun) * 1000), (float)((world - input) * 1000), (float)(Tidied() - tidied));
             recent.Enqueue(frame);
             while (recent.Count > 0 && recent.Peek().At < now - Span) recent.Dequeue();
             if (log != null) Note(frame);
         }
         begun = updated = presenting = input = world = now;
+        tidied = Tidied();
     }
+
+    /// <summary>For so many milliseconds in all the app has stood still to tidy its memory (the runtime's garbage collection).
+    /// A picture that took long because of it could not help it, whatever part of the picture it happened in.</summary>
+    static double Tidied() => GC.GetTotalPauseDuration().TotalMilliseconds;
 
     /// <summary>The mouse is read; the world has moved on (what follows until "Updated" is keeping it).</summary>
     public void InputRead() => input = world = clock.Elapsed.TotalSeconds;
@@ -89,7 +94,7 @@ sealed class FrameWatch
 
     /// <summary>For the hidden overlay, the last ten seconds in full: the usual time between two pictures, how a picture
     /// spends it on average, the longest one with its parts, and how many were late or hitches.</summary>
-    public (float Usual, float Compute, float Draw, float Show, float Longest, float LongCompute, float LongDraw, float LongShow, bool LongWriting, int Late, int Hitches) Detail
+    public (float Usual, float Compute, float Draw, float Show, float Longest, float LongCompute, float LongDraw, float LongShow, bool LongWriting, int Late, int Hitches, float LongTidying) Detail
     {
         get
         {
@@ -101,10 +106,10 @@ sealed class FrameWatch
             var worst = recent.MaxBy(f => f.Interval);
             return detail = (usual, recent.Average(f => f.Update), recent.Average(f => f.Draw), recent.Average(f => f.Present),
                              worst.Interval, worst.Update, worst.Draw, worst.Present, worst.Writing,
-                             recent.Count(f => f.Interval > Late * usual), recent.Count(f => f.Interval > Hitch(usual)));
+                             recent.Count(f => f.Interval > Late * usual), recent.Count(f => f.Interval > Hitch(usual)), worst.Tidying);
         }
     }
-    (float, float, float, float, float, float, float, float, bool, int, int) detail;
+    (float, float, float, float, float, float, float, float, bool, int, int, float) detail;
     double detailAt = -1;
 
     public bool Logging => log != null;
@@ -118,7 +123,7 @@ sealed class FrameWatch
         blockAt = clock.Elapsed.TotalSeconds;
         Say(heading);
         Say("late: a refresh of the screen was missed. hitch: three times as long as usual and at least 33 ms.");
-        Say("every hitch: when (s), time since the picture before (ms), of that computing (reading the mouse + moving the world + keeping it) / drawing / showing (ms), and whether the model was writing");
+        Say("every hitch: when (s), time since the picture before (ms), of that computing (reading the mouse + moving the world + keeping it) / drawing / showing (ms), and whether the model was writing; \"tidying memory\": so long the app stood still in that picture to tidy its memory");
     }
 
     void Say(string line) { log!.WriteLine(line); Console.WriteLine(line); }
@@ -140,7 +145,7 @@ sealed class FrameWatch
         {
             hitches[w]++; blockHitches++;
             byPart[f.Present >= f.Update && f.Present >= f.Draw ? 2 : f.Draw >= f.Update ? 1 : 0]++;
-            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} ({N(f.Input)} + {N(f.World)} + {N(f.Update - f.Input - f.World)}) / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}");
+            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} ({N(f.Input)} + {N(f.World)} + {N(f.Update - f.Input - f.World)}) / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}{(f.Tidying >= 1 ? $"  tidying memory {N(f.Tidying)} ms" : "")}");
         }
         if (f.At - blockAt >= Span)
         {

@@ -36,7 +36,8 @@ partial class View
                                                  N($"compute {f.Compute:0.0} · draw {f.Draw:0.0} · show {f.Show:0.0} ms")));
             Line(L("längstes", "longest"), L(N($"{f.Longest:0} ms = rechnen {f.LongCompute:0} + zeichnen {f.LongDraw:0} + zeigen {f.LongShow:0}"),
                                             N($"{f.Longest:0} ms = compute {f.LongCompute:0} + draw {f.LongDraw:0} + show {f.LongShow:0}"))
-                                         + (f.LongWriting ? L(" · die KI schrieb", " · the AI was writing") : ""), f.Hitches > 0 ? Gold : Ivory);
+                                         + (f.LongWriting ? L(" · die KI schrieb", " · the AI was writing") : "")
+                                         + (f.LongTidying >= 1 ? L(N($" · davon {f.LongTidying:0} ms Speicher aufräumen"), N($" · of that {f.LongTidying:0} ms tidying memory")) : ""), f.Hitches > 0 ? Gold : Ivory);
         }
         else Line(L("Bild", "Picture"), L("wird gemessen", "being measured"), Dim);
         Line(L("Fenster", "Window"), N($"{Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · ") + L(N($"Maßstab {ui:0.00}"), N($"scale {ui:0.00}"))

@@ -259,6 +259,9 @@ namespace MindSim
 
         public void Run(string? screenshot, double warmup, string? focus)
         {
+            // The app never stands still to tidy all of its memory at once unless memory really runs short: the
+            // tidying then happens beside the picture (a long standstill of that kind shows in the frame log).
+            System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
             Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow |
                                   ConfigFlags.HiddenWindow | ConfigFlags.VSyncHint);
             Raylib.InitWindow(1500, 900, "MindSim 3D");
