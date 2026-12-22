@@ -237,7 +237,16 @@ partial class View
             : L("der Rest kommt aus dem Katalog", "the rest comes from the catalogue");
         Text(Shorten(rest, 14, inner - 366), x + 366, y + 1, 14, LocalAi.Share >= 1 ? Gold : Gray);
         y += 28;
-        if (Check(x, y, L("Schonend rechnen: wenige Prozessorkerne, mit Pausen", "Go gently: few processor cores, with rests"), LocalAi.Gentle)) LocalAi.Set(gentle: !LocalAi.Gentle);
+        string gently = L("Schonend rechnen: wenige Prozessorkerne, mit Pausen", "Go gently: few processor cores, with rests");
+        if (Check(x, y, gently, LocalAi.Gentle)) LocalAi.Set(gentle: !LocalAi.Gentle);
+        // How evenly the picture runs meanwhile (see FrameWatch.cs): the model must never be bought with a picture that hitches.
+        if (LocalAi.Enabled && frameWatch.Lately is { Rate: > 0 } run)
+        {
+            string even = L($"Bild {run.Rate:0}/s · längstes {run.Longest:0} ms · ", $"Picture {run.Rate:0}/s · longest {run.Longest:0} ms · ")
+                + (run.Hitches == 0 ? L("kein Haker", "no hitch") : run.Hitches == 1 ? L("1 Haker", "1 hitch") : L($"{run.Hitches} Haker", $"{run.Hitches} hitches"));
+            float width = TextWidth(even, 13);
+            if (x + inner - width > x + 26 + TextWidth(gently, 15) + 14) Text(even, x + inner - width, y + 2, 13, run.Hitches > 0 ? Gold : Dim);
+        }
         y += 28;
         // The graphics card: several times faster where it works, but it also draws this picture.
         string card = L("Grafikkarte mitrechnen lassen: schneller, das Bild kann ruckeln", "Let the graphics card help: faster, the picture may stutter");

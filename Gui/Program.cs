@@ -18,7 +18,17 @@ for (int i = 0; i < args.Length - 1; i++)
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
 if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
-new View().Run(screenshot, warmup, focus);
+// "--frame-log [seconds] [ai] [gpu]": shows the app as usual, writes every late picture to frames.txt in the folder
+// of the local AI and ends by itself. With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
+// on the graphics card as well (both are kept as settings: use a folder of its own, MINDSIM_AI_HOME).
+double frameLog = 0;
+if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
+{
+    frameLog = at + 1 < args.Length && double.TryParse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture, out double s) && s > 0 ? s : 120;
+    if (args.Contains("ai")) { LocalAi.Start(); LocalAi.Set(share: 1, gpu: args.Contains("gpu")); LocalAi.Switch(true); }
+}
+
+new View { FrameLog = frameLog }.Run(screenshot, warmup, focus);
 return 0;
 
 namespace MindSim
@@ -243,6 +253,10 @@ namespace MindSim
             foreach (var image in images) Raylib.UnloadImage(image);
         }
 
+        /// <summary>How evenly the picture runs (see FrameWatch.cs). FrameLog: so many seconds are written down, then the app ends.</summary>
+        readonly FrameWatch frameWatch = new();
+        public double FrameLog;
+
         public void Run(string? screenshot, double warmup, string? focus)
         {
             Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow |
@@ -367,10 +381,16 @@ namespace MindSim
             int frames = 0;
             while (!Raylib.WindowShouldClose() && !exitRequested)
             {
+                frameWatch.Begin(LocalAi.State == LocalAi.Step.Writing);
+                if (FrameLog > 0 && IntroDone && !frameWatch.Logging)
+                    frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameLog,
+                        $"MindSim {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {LocalAi.Report()}");
+                if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
                 FitPanels();
                 Input();
                 Update(FrameStep());
                 KeepWorld();
+                frameWatch.Updated();
                 Draw();
                 if (++frames == 120)
                 {
@@ -600,7 +620,11 @@ namespace MindSim
         {
             UpdateArrivals(dt);
             MoveLightBalls(dt);
-            var fresh = community.Practise(Rate * dt * 1.8);
+            // Windows only, local AI at a share of 100 %: the minds practise at the pace at which the realities
+            // really live (they wait for their texts), and a young collection, which has little to tell yet, lets
+            // them practise more slowly still. So the practice does not run ahead of everything else.
+            double pace = LocalAi.Sole ? mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;
+            var fresh = community.Practise(Rate * dt * 1.8 * pace);
             if (fresh != null) StartFlight(fresh);
 
             for (int k = flights.Count - 1; k >= 0; k--)
@@ -938,6 +962,7 @@ namespace MindSim
             {
                 DrawMemory();
                 (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+                frameWatch.Presenting();
                 Raylib.EndDrawing();
                 return;
             }
@@ -1140,6 +1165,7 @@ namespace MindSim
             if (IntroDone && thesesFade > 0) DrawThesesLayer();
             if (memoryFade > 0) DrawMemory();   // Afterglow fading in or out over the frozen world
             (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
+            frameWatch.Presenting();
             Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();
         }

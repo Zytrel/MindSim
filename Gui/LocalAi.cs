@@ -667,6 +667,8 @@ static partial class LocalAi
         // Below everything else on this computer: the picture and the sound always come first.
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
         TieToApp(p);
+        CardPriority = null;
+        if (card) YieldCard(p);
         engine = p; engineModel = model.Id; engineGentle = Gentle; engineGpu = card; address = $"http://127.0.0.1:{port}";
 
         long until = Environment.TickCount64 + 240_000;
@@ -692,7 +694,35 @@ static partial class LocalAi
             if (Healthy(token)) break;
             token.WaitHandle.WaitOne(300);
         }
-        if (card) GpuTrouble = null;
+        if (card) { GpuTrouble = null; YieldCard(p); }   // once more: only now the engine has opened the graphics card for certain
+    }
+
+    /// <summary>
+    /// Windows: the engine gets the graphics card only when nothing else wants it. The priority of a process for the
+    /// processor does not reach the card, which has a scheduler of its own; this is its counterpart. Without it the
+    /// card takes turns between the model and the picture, and the picture hitches while a batch is written.
+    /// For comparing: MINDSIM_AI_GPU_PRIORITY=normal leaves it alone.
+    /// </summary>
+    static void YieldCard(Process p)
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("MINDSIM_AI_GPU_PRIORITY") == "normal") return;
+        try { CardPriority = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 0 /* idle */); }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException) { CardPriority = -1; }
+    }
+
+    /// <summary>What Windows answered when the engine was put behind everything else on the graphics card (0: done), null: not asked.</summary>
+    public static int? CardPriority { get; private set; }
+
+    [DllImport("gdi32.dll")]
+    static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priorityClass);
+
+    /// <summary>The state of the local AI in one line, for the frame log.</summary>
+    public static string Report()
+    {
+        string card = !Gpu ? "processor only"
+            : $"graphics card{(GpuLayers is { } l ? $" ({l.On} of {l.Of} layers)" : "")}, its turn on the card: " +
+              (CardPriority == 0 ? "behind everything else" : CardPriority == null ? "like everything else" : $"could not be lowered (0x{CardPriority:X8})");
+        return FormattableString.Invariant($"local AI {(Enabled ? State.ToString() : "off")} · {Chosen.Name} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")} · {Pace:0.#} words/s · {Written} written since the start");
     }
 
     /// <summary>Why the graphics card was given up the last time, for the window.</summary>
