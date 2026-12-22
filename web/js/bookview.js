@@ -120,7 +120,7 @@ export class BookView {
     for (const group of SKY) {
       let light = 0, stars = 0;
       for (const s of group.stars) { const d = book.of(s.id); if (d) { stars++; light = Math.max(light, shown.get(d)); } }
-      if (stars < 2 || light <= 0) continue;
+      if (stars < 2 || light <= 0 || group.rare) continue;
       const c = this.place(group.at), below = this.upright ? Math.min(group.radius, .2) : group.radius;
       ctx.fillStyle = rgba(mix(tintOf(group), GRAY, .5), .5 * light);
       const name = str(group.name).toUpperCase(), half = ctx.measureText(name).width / 2 + 12;
@@ -134,14 +134,24 @@ export class BookView {
       const star = STARS.get(d.id), light = shown.get(d);
       if (light <= 0) return;
       const p = this.place(star), fresh = j >= known;
-      const tint = fresh ? mix(tintOf(star.group), GOLD, .6) : tintOf(star.group);
+      const rare = star.group.rare, tint = fresh ? mix(tintOf(star.group), GOLD, .6) : rare ? mix(GOLD, IVORY, .45) : tintOf(star.group);
       const twinkle = 1 + .13 * Math.sin(t * (.5 + chance(d.id, 7)) + chance(d.id, 8) * 6.28);
-      const size = (2.5 + (fresh ? .5 : 0)) * star.size * (.55 + .45 * light) * (.4 + .6 * fine);
+      let size = (2.5 + (fresh ? .5 : 0)) * star.size * (.55 + .45 * light) * (.4 + .6 * fine);
       if (this.pointer && this.open) { const away = Math.hypot(this.pointer.x - p.x, this.pointer.y - p.y); if (away < reach) { reach = away; nearest = d; } }
       const over = this.shownCard === d ? 1 : 0, glow = size * (5.5 + 2 * over) * twinkle * (.5 + .5 * fine);
       const light2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glow);
       light2.addColorStop(0, rgba(tint, (.2 + .16 * over + (fresh ? .08 : 0)) * light)); light2.addColorStop(1, rgba(tint, 0));
       ctx.fillStyle = light2; ctx.beginPath(); ctx.arc(p.x, p.y, glow, 0, 6.2832); ctx.fill();
+      if (rare) {
+        // A quiet light: four fine rays that breathe slowly, and a brighter heart.
+        const rays = size * (7 + 1.2 * Math.sin(t * .7 + j) + 2 * over) * (.5 + .5 * fine), ray = mix(tint, WHITE, .5);
+        ctx.lineWidth = 1;
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          ctx.strokeStyle = rgba(ray, .25 * light); ctx.beginPath(); ctx.moveTo(p.x - dx * rays, p.y - dy * rays); ctx.lineTo(p.x + dx * rays, p.y + dy * rays); ctx.stroke();
+          ctx.strokeStyle = rgba(ray, .5 * light); ctx.beginPath(); ctx.moveTo(p.x - dx * rays * .45, p.y - dy * rays * .45); ctx.lineTo(p.x + dx * rays * .45, p.y + dy * rays * .45); ctx.stroke();
+        }
+        size *= 1.25;
+      }
       ctx.fillStyle = rgba(mix(tint, WHITE, .55 + .3 * over), light); ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, 6.2832); ctx.fill();
       // A new star is greeted by a ring that widens once and then stays as a faint halo breathing slowly.
       if (fresh) {
@@ -169,7 +179,10 @@ export class BookView {
         sketch.innerHTML = paths ? paths.map((p) => (p.length === 2 ? `<circle cx="${p[0]}" cy="${-p[1]}" r=".7"/>`
           : `<path d="M${p.map((n, k) => (k % 2 ? -n : n)).join(' ')}"/>`)).join('') : '';
         sketch.style.color = rgba(mix(tintOf(star.group), WHITE, .35), 1);
-        document.getElementById('bookFirst').textContent = L('Zum ersten Mal', 'For the first time');
+        document.getElementById('bookFirst').textContent = star.group.rare ? L('Ein stilles Licht', 'A quiet light') : L('Zum ersten Mal', 'For the first time');
+        const meaning = document.getElementById('bookMeaning');
+        meaning.textContent = star.meaning ? str(star.meaning) : '';
+        meaning.classList.toggle('off', !star.meaning);
         document.getElementById('bookStar').textContent = str(star.title);
         const line = document.getElementById('bookLine');
         line.textContent = d.line && str(d.line) ? L(`„${d.line.de}“`, `“${d.line.en}”`) : '';

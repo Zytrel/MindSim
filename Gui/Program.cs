@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
@@ -21,7 +21,7 @@ if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
 // "--book-test" checks the book of discoveries (see Book.cs), without a window.
-if (args.Contains("--book-test")) return MindSim.Book.SelfTest();
+if (args.Contains("--book-test")) return MindSim.Book.SelfTest(args);
 // "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
 if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 
@@ -303,7 +303,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "farewell" or "speed" or "book" or "book-card") speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai") LocalAi.Preview(focus is not ("ai-live" or "gift-ai"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -366,14 +366,17 @@ namespace MindSim
                 aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
-                // The book of discoveries with what the warm-up found; "book-card" also shows the card of a star.
-                if (focus is "book" or "book-card" or "book-empty")
+                // The book of discoveries with what the warm-up found; "book-card" also shows the card of a star,
+                // "book-light" that of a quiet light. "light": the sky at the height of its glow for a quiet light.
+                if (focus == "light") lightAt = viewTime - 2.8f;
+                if (focus is "book" or "book-card" or "book-light" or "book-empty")
                 {
                     selected = null;
                     if (focus == "book-empty") { book = new Book(); scout!.Book = book; }
                     ToggleBook();
                     bookNewFrom = Math.Max(0, book.Found.Count - 3);
                     if (focus == "book-card") { bookCard = book.Found.LastOrDefault(d => d.Id.StartsWith("sym.") && d.Line != null); bookCardFade = 1; }
+                    if (focus == "book-light") { bookCard = book.Found.LastOrDefault(d => Book.Stars[d.Id].Group.Rare && d.Line != null); bookCardFade = 1; }
                 }
                 if (focus is "gift" or "gift-away" or "gift-ai") PreviewGift(focus);
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
@@ -777,7 +780,7 @@ namespace MindSim
             }
             yaw = yawGoal; pitch = pitchGoal;
             if (theses && IntroDone) UpdateTheses(dt);
-            if (!proof) mind.Compute(Rate * dt);
+            if (!proof) { mind.Compute(Rate * dt); scout?.Look(); }
             // New realities appear at the pace of the speed, until an equilibrium of about ten is reached.
             if (!proof && !paused) mind.Spawn(dt * speed / SpeedDefault);
             mindPulse = MathF.Max(0, mindPulse - dt);
@@ -1174,6 +1177,7 @@ namespace MindSim
             // The glow at the edge lies behind the panels, but over the theses (they have no panels at the edge).
             bool covered = IntroDone && thesesFade >= 1;
             if (!covered) DrawEdgeGlow();
+            DrawLightGlow();
 
             // The interface is drawn in "logical" pixels and scaled up with ui.
             uiAreasNew.Clear();

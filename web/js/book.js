@@ -9,6 +9,7 @@ import catalogue from '../book.json' with { type: 'json' };
 import { pair } from './lang.js';
 import { plain } from './gift.js';
 import { symbolOf } from './dreams.js';
+import { Lights } from './lights.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -22,13 +23,16 @@ export function chance(name, salt = 0) {
 export const SKY = [];
 export const STARS = new Map();
 for (const [id, entry] of Object.entries(catalogue)) {
-  const n = entry.stars.length, group = { id, name: pair(entry.name), at: { x: entry.at[0], y: entry.at[1] }, radius: .065 * Math.sqrt(n), stars: [] };
+  const n = entry.stars.length, group = { id, name: pair(entry.name), at: { x: entry.at[0], y: entry.at[1] }, radius: .065 * Math.sqrt(n), stars: [],
+    rare: entry.rare === true };   // the quiet lights (see lights.js): rare stars that stand alone, joined by no lines
   // The stars of a constellation lie on a sunflower spiral, each a little off its place: no two overlap.
   const turn = chance(id) * Math.PI * 2;
-  entry.stars.forEach(([star, title], k) => {
+  entry.stars.forEach(([star, title, x, y, meaning], k) => {
     const radius = group.radius * Math.sqrt((k + .5) / n), angle = turn + k * 2.39996;
-    const s = { id: star, title: pair(title), group, size: .7 + .6 * chance(star, 3),
-      x: group.at.x + Math.cos(angle) * radius + (chance(star, 1) - .5) * .03, y: group.at.y + Math.sin(angle) * radius + (chance(star, 2) - .5) * .03 };
+    // A star can have a place of its own (third and fourth entry) and say what it was (fifth).
+    const s = { id: star, title: pair(title), group, size: .7 + .6 * chance(star, 3), meaning: meaning ? pair(meaning) : null,
+      x: y !== undefined ? x : group.at.x + Math.cos(angle) * radius + (chance(star, 1) - .5) * .03,
+      y: y !== undefined ? y : group.at.y + Math.sin(angle) * radius + (chance(star, 2) - .5) * .03 };
     group.stars.push(s); STARS.set(star, s);
   });
   SKY.push(group);
@@ -49,6 +53,34 @@ export class Book {
     // They are kept as they are and written back at their place, so going back to an older version loses nothing.
     this.later = [];          // { before, seen, raw }
     this.beside = {};
+    // The trail the lights need to look back (see lights.js): how many lives have ended while this book was kept,
+    // with which symbol a life last left (by that count), and which two life paths have met (and when they last did).
+    this.lives = 0;
+    this.left = new Map();
+    this.touched = new Map();
+    this.trailChanges = 0;    // counts up when the trail changes: it is written down now and then, not with every life
+  }
+
+  /** A life has ended. With a symbol: how many lives ago a life last left with it (0: never before). */
+  leave(symbol) {
+    this.lives++; this.trailChanges++;
+    if (symbol == null) return 0;
+    const gap = this.left.has(symbol) ? this.lives - this.left.get(symbol) : 0;
+    this.left.set(symbol, this.lives);
+    return gap;
+  }
+
+  /** Lives of these two paths have met. True if lives of the same two paths had met before. */
+  meet(path, other) {
+    const key = path <= other ? path + '|' + other : other + '|' + path, before = this.touched.has(key);
+    if (!before && this.touched.size >= 3000) {
+      let oldest = null;
+      for (const [k, at] of this.touched) if (oldest === null || at < this.touched.get(oldest)) oldest = k;
+      this.touched.delete(oldest);
+    }
+    this.touched.set(key, this.lives);
+    this.trailChanges++;
+    return before;
   }
   get unseen() { return this.found.length - this.seen; }
   has(id) { return this.byId.has(id); }
@@ -74,6 +106,7 @@ export class Book {
     const earlier = new Map(), lines = [];
     for (const d of this.found) {
       const star = STARS.get(d.id);
+      if (star.group.rare) continue;
       let list = earlier.get(star.group);
       if (!list) earlier.set(star.group, list = []);
       let best = null, bestAway = Infinity;
@@ -97,10 +130,23 @@ export class Book {
     const seen = this.seen + this.later.filter((l) => l.before < this.seen || (l.before === this.seen && l.seen)).length;
     return { version: 1, seen, found, ...this.more(), ...this.beside };
   }
-  /** The parts of the book beside the discoveries (none yet). */
-  more() { return {}; }
+  /** The parts of the book beside the discoveries: the trail of the lights. */
+  more() {
+    if (!this.lives && !this.left.size && !this.touched.size) return {};
+    return { trail: { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) } };
+  }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
-  readMore(name, value) { return false; }
+  readMore(name, value) {
+    if (name !== 'trail') return false;
+    if (!value || typeof value !== 'object') return true;
+    if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
+    const into = (part, list) => {
+      if (!part || typeof part !== 'object') return;
+      for (const [key, at] of Object.entries(part)) if (Number.isInteger(at) && list.size < 3000) list.set(key, Math.min(Math.max(at, 0), this.lives));
+    };
+    into(value.symbols, this.left); into(value.paths, this.touched);
+    return true;
+  }
 
   /**
    * Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -134,9 +180,11 @@ export class Book {
   }
 
   /** Writes the book down if it has changed since the last time. */
-  keep() {
-    if (this.changes === this.written) return;
-    this.written = this.changes;
+  /** A discovery is written down at once, the trail of the lights (which grows with every life) once a minute, or when asked to. */
+  keep(now = false) {
+    const trail = this.trailChanges !== (this.trailWritten ?? 0) && (now || Date.now() - (this.writtenAt ?? 0) > 60000);
+    if (this.changes === this.written && !trail) return;
+    this.written = this.changes; this.trailWritten = this.trailChanges; this.writtenAt = Date.now();
     try { localStorage.setItem(Book.KEY, JSON.stringify(this)); } catch (e) { /* storage may be blocked: then the book lasts as long as the page */ }
   }
 }
@@ -151,10 +199,11 @@ export class Scout {
     this.book = book;
     this.made = null;   // called for every new discovery (the view lets it glow)
     this.lived = new Map();
+    this.lights = new Lights(this, mind);
     const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
     mind.onComputed = (i) => { computed?.(i); this.live(i); };
     mind.onCompleted = (i) => { completed?.(i); this.ended(i); };
-    mind.onAborted = (i) => { aborted?.(i); this.lived.delete(i); };
+    mind.onAborted = (i) => { aborted?.(i); this.lived.delete(i); this.lights.forget(i); };
     mind.onReportedBack = (f) => {
       reported?.(f);
       this.life('life.feedback', f.sender);
@@ -167,6 +216,7 @@ export class Scout {
       this.life('echo.first', target, hunch.thought);
       if (target.isThis) this.life('echo.you', target, hunch.thought);
       if (sender.isThis) this.life('echo.yours', target, hunch.thought);
+      this.lights.echo(sender, target, hunch);
     };
   }
 
@@ -180,17 +230,22 @@ export class Scout {
     if (this.book.discover(id, 0, who, null, line)) this.made?.(this.book.found.at(-1));
   }
 
+  /** A look at all realities together, after the Mind has computed (the quiet lights). */
+  look() { this.lights.look(); }
+
   /** A reality has just lived through a cycle: what is new in it since the last look. */
   live(i) {
     const was = this.lived.get(i) ?? { moments: 0, phase: 0, night: false, setting: 'Settled' };
     const now = { moments: i.moments.length, phase: i.phase, night: i.nightMode > 0, setting: i.setting }, moments = i.moments;
     this.lived.set(i, now);
     for (let k = Math.min(was.moments, moments.length); k < moments.length; k++) {
+      this.lights.moment(i, k, was.moments);
       if (i.alien) continue;   // nobody can read what happens there
       const m = moments[k], line = plain(m.text);
       if (m.origin && m.origin.lifeId !== i.lifeId) {
         this.life('echo.true', i, line, m.time);
         if (m.text.motif) this.life('echo.shared', i, line, m.time);
+        this.lights.fulfilled(i, m, line);
       }
       if (!(m.storyStart >= 0) || m.storyStart >= k) continue;
       // A story has gone on: count its parts back to the very first one.
@@ -216,6 +271,7 @@ export class Scout {
     // every symbol becomes a star the first time a life leaves with it.
     const symbol = peak ? symbolOf(i, peak) : null;
     if (symbol) this.life('sym.' + symbol, i, core);
+    this.lights.ended(i, i.alien ? null : symbol, core);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
     if (i.subjectiveTime >= 85) this.life('life.long', i, core);

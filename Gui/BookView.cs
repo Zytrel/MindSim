@@ -17,7 +17,10 @@ partial class View
     double bookSoundAt = -100;
 
     // Where the open book is kept: −1 nowhere yet, 0 with the app, N with collection N of the local AI.
-    int bookHome = -1, bookWritten;
+    int bookHome = -1, bookWritten, trailWritten;
+    double bookWrittenAt;
+    /// <summary>When the sky last glowed for a quiet light (in viewTime), long ago if never.</summary>
+    float lightAt = -100;
     Mind? bookMind;
     Task bookWrite = Task.CompletedTask;
 
@@ -32,11 +35,20 @@ partial class View
         double begun = Raylib.GetTime();
         scout = new Scout(mind, book)
         {
-            Made = _ =>
+            Made = d =>
             {
                 bookGlow = 1;
-                // A quiet note, and only now and then: never in the first rush of a new world, never twice within a minute.
                 double now = Raylib.GetTime();
+                // A quiet light (see Lights.cs): the sky glows softly once and a quiet chord sounds, nothing more.
+                if (Book.Stars[d.Id].Group.Rare)
+                {
+                    if (!IntroDone) return;
+                    lightAt = viewTime;
+                    audio.Play(Sfx.Light, bookOpen ? .6f : 1);
+                    bookSoundAt = now;
+                    return;
+                }
+                // A quiet note, and only now and then: never in the first rush of a new world, never twice within a minute.
                 if (bookOpen || !IntroDone || now - begun < 90 || now - bookSoundAt < 60) return;
                 bookSoundAt = now;
                 audio.Play(Sfx.Chime, .3f, 0, .75f);
@@ -58,7 +70,7 @@ partial class View
         int home = WorldKept ? LocalAi.Collection : 0;
         if (home != bookHome || mind != bookMind)
         {
-            if (bookHome >= 0 && book.Changes != bookWritten) WriteBook();
+            if (bookHome >= 0 && (book.Changes != bookWritten || book.TrailChanges != trailWritten)) WriteBook();
             bookWrite.Wait();
             bool goesOn = mind == bookMind && bookHome == 0 && home > 0 && !File.Exists(BookFile(home));
             if (!goesOn) { book = Book.Open(BookFile(home)); bookWritten = book.Changes; bookNewFrom = book.Found.Count; bookCard = null; }
@@ -66,12 +78,13 @@ partial class View
             (bookHome, bookMind) = (home, mind);
             if (scout != null) scout.Book = book;
         }
-        if (book.Changes != bookWritten) WriteBook();
+        // A discovery is written down at once, the trail of the lights (which grows with every life) once a minute.
+        if (book.Changes != bookWritten || (book.TrailChanges != trailWritten && Raylib.GetTime() - bookWrittenAt > 60)) WriteBook();
     }
 
     void WriteBook()
     {
-        bookWritten = book.Changes;
+        bookWritten = book.Changes; trailWritten = book.TrailChanges; bookWrittenAt = Raylib.GetTime();
         byte[] data = book.Bytes();
         string file = BookFile(bookHome);
         bookWrite = bookWrite.ContinueWith(_ =>
@@ -89,7 +102,7 @@ partial class View
     /// <summary>At the end of the app: whatever is still being written is finished first.</summary>
     void CloseBook()
     {
-        if (keepsWorld && bookHome >= 0 && book.Changes != bookWritten) WriteBook();
+        if (keepsWorld && bookHome >= 0 && (book.Changes != bookWritten || book.TrailChanges != trailWritten)) WriteBook();
         bookWrite.Wait();
     }
 
@@ -195,7 +208,7 @@ partial class View
             float light = 0; int stars = 0;
             foreach (var s in group.Stars)
                 if (book.Of(s.Id) is { } d) { stars++; light = MathF.Max(light, shown[d]); }
-            if (stars < 2 || light <= 0) continue;
+            if (stars < 2 || light <= 0 || group.Rare) continue;
             string name = Caps(group.Name);
             var below = middle + (group.At + new Vector2(0, group.Radius + .035f)) * scale;
             float half = TextWidth(name, 10.5f) / 2;
@@ -212,12 +225,24 @@ partial class View
             if (light <= 0) continue;
             var p = At(star);
             bool fresh = j >= known;
-            var tint = fresh ? Mix(StarTint(star.Group), Gold, .6f) : StarTint(star.Group);
+            var tint = fresh ? Mix(StarTint(star.Group), Gold, .6f) : star.Group.Rare ? Mix(Gold, Ivory, .45f) : StarTint(star.Group);
             float twinkle = 1 + .13f * MathF.Sin(viewTime * (.5f + Book.Chance(d.Id, 7)) + Book.Chance(d.Id, 8) * 6.28f);
             float size = (2.5f + (fresh ? .5f : 0)) * star.Size * (.55f + .45f * light) * (.4f + .6f * fine);
             if (!inputOff && Vector2.Distance(Mouse, p) is float away && away < reach) { reach = away; nearest = d; }
             float over = bookCard == d ? bookCardFade : 0;
             Raylib.DrawCircleGradient(p, size * (5.5f + 2 * over) * twinkle * (.5f + .5f * fine), Faded(Alpha(tint, (.2f + .16f * over + (fresh ? .08f : 0)) * light)), Alpha(tint, 0));
+            if (star.Group.Rare)
+            {
+                // A quiet light: four fine rays that breathe slowly, and a brighter heart.
+                float rays = size * (7 + 1.2f * MathF.Sin(viewTime * .7f + j) + 2 * over) * (.5f + .5f * fine);
+                var ray = Faded(Alpha(Mix(tint, Color.White, .5f), .5f * light));
+                foreach (var dir in new[] { Vector2.UnitX, Vector2.UnitY })
+                {
+                    Raylib.DrawLineEx(p - dir * rays, p + dir * rays, 1, Alpha(ray, .5f));
+                    Raylib.DrawLineEx(p - dir * rays * .45f, p + dir * rays * .45f, 1, ray);
+                }
+                size *= 1.25f;
+            }
             Raylib.DrawCircleV(p, size, Faded(Alpha(Mix(tint, Color.White, .55f + .3f * over), light)));
             // A new star is greeted by a ring that widens once and then stays as a faint halo breathing slowly.
             if (fresh)
@@ -256,13 +281,14 @@ partial class View
         float w = 348, inner = w - 2 * Pad - (sketch != null ? Sheet + 14 : 0);
         var title = Wrap(star.Title, 17, inner);
         var line = d.Line is { } l && l.De.Length > 0 ? Wrap(L($"„{l.De}“", $"“{l.En}”"), 14, w - 2 * Pad, 4) : new List<string>();
+        var meaning = star.Meaning is { } what ? Wrap(what, 14, w - 2 * Pad, 4) : new List<string>();
         var who = new List<string>();
         if (d.Who != null) who.Add(d.Who);
         if (d.Path != null) who.Add(d.Path);
         if (d.Cycle > 0) who.Add(L($"Zyklus {d.Cycle}", $"cycle {d.Cycle}"));
         string from = string.Join(" · ", who);
         float head = MathF.Max(20 + title.Count * 23, sketch != null ? Sheet : 0);
-        float h = 14 + head + (line.Count > 0 ? 10 + line.Count * 20 : 0) + (from.Length > 0 ? 8 + 18 : 0) + 6 + 18 + 12;
+        float h = 14 + head + (meaning.Count > 0 ? 8 + meaning.Count * 20 : 0) + (line.Count > 0 ? 10 + line.Count * 20 : 0) + (from.Length > 0 ? 8 + 18 : 0) + 6 + 18 + 12;
         float x = Math.Clamp(p.X + 18, 10, LogicalWidth - w - 10), y = p.Y + 18;
         if (y + h > LogicalHeight - 10) y = p.Y - 18 - h;
         y = MathF.Max(10, y);
@@ -284,10 +310,15 @@ partial class View
             }
             tx += Sheet + 14;
         }
-        Text(Caps(L("Zum ersten Mal", "For the first time")), tx, ty, 11, Gold);
+        Text(Caps(star.Group.Rare ? L("Ein stilles Licht", "A quiet light") : L("Zum ersten Mal", "For the first time")), tx, ty, 11, Gold);
         float yy = ty + 20;
         foreach (string row in title) { Text(row, tx, yy, 17, Ivory); yy += 23; }
         yy = y + 14 + head;
+        if (meaning.Count > 0)
+        {
+            yy += 8;
+            foreach (string row in meaning) { Text(row, x + Pad, yy, 14, Mix(Ivory, Gold, .35f)); yy += 20; }
+        }
         if (line.Count > 0)
         {
             yy += 10;
@@ -296,6 +327,23 @@ partial class View
         if (from.Length > 0) { yy += 8; Text(Shorten(from, 13, w - 2 * Pad), x + Pad, yy, 13, Gray); yy += 18; }
         yy += 6;
         Text(When(d.At), x + Pad, yy, 13, Dim);
+    }
+
+    /// <summary>
+    /// The sky glows softly once for a quiet light: a wide, pale gold veil from above that comes within two seconds
+    /// and goes within eight. It lies over the scene and under everything else.
+    /// </summary>
+    void DrawLightGlow()
+    {
+        float t = viewTime - lightAt;
+        if (t < 0 || t > 11 || !IntroDone) return;
+        float glow = Smooth(Math.Clamp(t / 2.2f, 0, 1)) * (1 - Smooth(Math.Clamp((t - 3) / 8f, 0, 1)));
+        int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+        var pale = new Color(255, 226, 170, 255);
+        Raylib.BeginBlendMode(BlendMode.Additive);
+        Raylib.DrawRectangleGradientV(0, 0, w, (int)(h * .66f), Alpha(pale, .13f * glow), Alpha(pale, 0));
+        Raylib.DrawCircleGradient(new Vector2(w * .5f, -h * .2f), h * .95f, Alpha(pale, .15f * glow), Alpha(pale, 0));
+        Raylib.EndBlendMode();
     }
 
     /// <summary>On the button of the book: a small star while it holds something you have not looked at, brighter just after a discovery.</summary>

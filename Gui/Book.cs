@@ -14,12 +14,18 @@ namespace MindSim;
 /// <summary>One discovery: what, when, and in which reality (its name, life path, cycle and the line that brought it).</summary>
 sealed record Discovery(string Id, DateTime At, int Cycle, Txt? Who, Txt? Path, Txt? Line);
 
-sealed class Book
+sealed partial class Book
 {
     /// <summary>A star of the catalogue with its place in the sky (x from −1.6 to 1.6, y from −0.9 to 0.9, y pointing down).</summary>
-    public sealed record Star(string Id, Txt Title, Constellation Group, Vector2 Place, float Size);
+    public sealed record Star(string Id, Txt Title, Constellation Group, Vector2 Place, float Size)
+    {
+        /// <summary>A quiet light (see Lights.cs) says what it was once it is found.</summary>
+        public Txt? Meaning { get; init; }
+    }
     public sealed record Constellation(string Id, Txt Name, Vector2 At, float Radius)
     {
+        /// <summary>The quiet lights: rare stars that stand alone, each at a place of its own, joined by no lines.</summary>
+        public bool Rare { get; init; }
         public Star[] Stars { get; internal set; } = Array.Empty<Star>();
     }
 
@@ -46,7 +52,8 @@ sealed class Book
             int n = rows.GetArrayLength(), k = 0;
             var at = entry.Value.GetProperty("at");
             var group = new Constellation(entry.Name, Txt.Pair(entry.Value.GetProperty("name").GetString()!),
-                                          new Vector2(at[0].GetSingle(), at[1].GetSingle()), .065f * MathF.Sqrt(n));
+                                          new Vector2(at[0].GetSingle(), at[1].GetSingle()), .065f * MathF.Sqrt(n))
+                { Rare = entry.Value.TryGetProperty("rare", out var rare) && rare.ValueKind == JsonValueKind.True };
             var stars = new List<Star>();
             // The stars of a constellation lie on a sunflower spiral, each a little off its place: no two overlap.
             float turn = Chance(entry.Name) * MathF.Tau;
@@ -55,7 +62,11 @@ sealed class Book
                 string id = row[0].GetString()!;
                 float radius = group.Radius * MathF.Sqrt((k + .5f) / n), angle = turn + k * 2.39996f;
                 var off = new Vector2(Chance(id, 1) - .5f, Chance(id, 2) - .5f) * .03f;
-                var star = new Star(id, Txt.Pair(row[1].GetString()!), group, group.At + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius + off, .7f + .6f * Chance(id, 3));
+                // A star can have a place of its own (third and fourth entry) and say what it was (fifth).
+                bool own = row.GetArrayLength() >= 4;
+                var star = new Star(id, Txt.Pair(row[1].GetString()!), group,
+                                    own ? new Vector2(row[2].GetSingle(), row[3].GetSingle()) : group.At + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius + off, .7f + .6f * Chance(id, 3))
+                    { Meaning = row.GetArrayLength() >= 5 ? Txt.Pair(row[4].GetString()!) : null };
                 stars.Add(star);
                 Stars[id] = star;
                 k++;
@@ -116,6 +127,7 @@ sealed class Book
         foreach (var d in found)
         {
             var star = Stars[d.Id];
+            if (star.Group.Rare) continue;
             if (!earlier.TryGetValue(star.Group, out var list)) earlier[star.Group] = list = new();
             if (list.Count > 0) yield return (list.MinBy(o => Vector2.DistanceSquared(Stars[o.Id].Place, star.Place))!, d);
             list.Add(d);
@@ -144,14 +156,11 @@ sealed class Book
         foreach (var l in later) if (l.Before >= found.Count) w.WriteRawValue(l.Raw);
         w.WriteEndArray();
         WriteMore(w);
+        // The parts beside the discoveries: the ones this version knows (WriteMore, ReadMore: see Lights.cs), then the others.
         foreach (var (name, raw) in beside) { w.WritePropertyName(name); w.WriteRawValue(raw); }
         w.WriteEndObject();
     }
 
-    /// <summary>The parts of the book beside the discoveries (none yet).</summary>
-    void WriteMore(Utf8JsonWriter w) { }
-    /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => false;
 
     public byte[] Bytes()
     {
@@ -204,12 +213,13 @@ sealed class Book
     }
 
     /// <summary>"--book-test": the book without a window. A Mind lives for a while, a scout fills the book, and it is kept and read again.</summary>
-    public static int SelfTest()
+    public static int SelfTest(string[]? args = null)
     {
+        if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 12 && Stars.Count == 140 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 13 && Stars.Count == 150 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -224,7 +234,7 @@ sealed class Book
         var book = new Book();
         var scout = new Scout(mind, book);
         mind.Awaken();
-        for (int step = 0; step < 60_000 && mind.CompletedCount < 60; step++) { mind.Compute(.5); mind.Spawn(.5); }
+        for (int step = 0; step < 60_000 && mind.CompletedCount < 60; step++) { mind.Compute(.5); mind.Spawn(.5); scout.Look(); }
         int symbolStars = book.Found.Count(d => d.Id.StartsWith("sym."));
         Expect(book.Found.Count >= 40 && symbolStars is >= 12 and <= 50, $"after {mind.CompletedCount} lives the book holds {book.Found.Count} discoveries, {symbolStars} of them symbols");
         Expect(book.Found.Where(d => d.Id.StartsWith("sym.")).All(d => d.Line != null && d.Who != null && d.Cycle >= 30), "a symbol becomes a star when a life leaves with it as its strongest experience");
@@ -237,7 +247,10 @@ sealed class Book
         Expect(book.Found.Where(d => d.Id.StartsWith("life.") || d.Id.StartsWith("place.")).All(d => d.Who != null), "a discovery of a life names its reality");
         var first = book.Of("life.first")!;
         Expect(first.Path != null && first.Cycle > 30 && first.Line != null, $"the first result: {first.Who!.En} · {first.Path!.En} · cycle {first.Cycle} · \"{first.Line!.En}\"");
-        Expect(book.Lines().Count() == book.Found.Count - book.Found.Select(d => Stars[d.Id].Group).Distinct().Count(), "every star but the first of its constellation is joined to an earlier one");
+        var joined = book.Found.Where(d => !Stars[d.Id].Group.Rare).ToList();
+        Expect(book.Lines().Count() == joined.Count - joined.Select(d => Stars[d.Id].Group).Distinct().Count(), "every star but the first of its constellation is joined to an earlier one");
+        if (Scout.LightsTest(book, mind, scout) is { Length: > 0 } wrong) { foreach (string w in wrong) Expect(false, w); }
+        else Expect(true, "the quiet lights: hidden until found, each says what it was, the trail is kept");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
         Expect(book.Unseen == 0 && !book.Discover("life.first") && !book.Discover("no.such.star"), "looked at, nothing is new; a known or unknown star is not found again");
@@ -286,7 +299,7 @@ sealed class Book
 }
 
 /// <summary>Watches a Mind and writes into the book what happens there for the first time.</summary>
-sealed class Scout
+sealed partial class Scout
 {
     /// <summary>The book that is written into: it can be exchanged while the Mind stays the same (see View.KeepBook).</summary>
     public Book Book { get; set; }
@@ -298,12 +311,13 @@ sealed class Scout
 
     public Scout(Mind mind, Book book)
     {
+        this.mind = mind;
         Book = book;
         // What the lives of a world that was kept had lived before is not new.
         foreach (var i in mind.Active) lived[i] = State(i);
         mind.Computed += Lived;
         mind.Completed += Ended;
-        mind.Aborted += i => lived.Remove(i);
+        mind.Aborted += i => { lived.Remove(i); Forget(i); };
         mind.ReportedBack += f =>
         {
             Note("life.feedback", f.Sender);
@@ -316,6 +330,7 @@ sealed class Scout
             Note("echo.first", target, hunch.Thought);
             if (target.IsThis) Note("echo.you", target, hunch.Thought);
             if (sender.IsThis) Note("echo.yours", target, hunch.Thought);
+            LightEcho(sender, target, hunch);
         };
         mind.Traded += (sender, target, _, _) => Note("trade.first", target);
     }
@@ -345,6 +360,7 @@ sealed class Scout
         for (int k = Math.Min(was.Moments, moments.Count); k < moments.Count; k++)
         {
             var m = moments[k];
+            LightMoment(i, k, was.Moments);
             if (i.Alien) continue;   // nobody can read what happens there
             var line = Witness.Plain(m.Text);
             if (m.Text.Generated) Note("ai.line", i, line, m.Time);
@@ -352,6 +368,7 @@ sealed class Scout
             {
                 Note("echo.true", i, line, m.Time);
                 if (m.Text.Motif is { Length: > 0 }) Note("echo.shared", i, line, m.Time);
+                LightFulfilled(i, m, origin, line);
             }
             if (m.StoryStart < 0 || m.StoryStart >= k) continue;
             // A story has gone on: count its parts back to the very first one.
@@ -387,7 +404,9 @@ sealed class Scout
         Note("life.first", i, core);
         // The symbol of its strongest experience, the one its points of light gather into as it returns to the Mind:
         // every symbol becomes a star the first time a life leaves with it.
-        if (core != null && View.SymbolOf(i.Alien, i.Moments[Math.Clamp(i.Peak, 0, i.Moments.Count - 1)]) is { } symbol) Note("sym." + symbol, i, core);
+        string? symbol = core != null ? View.SymbolOf(i.Alien, i.Moments[Math.Clamp(i.Peak, 0, i.Moments.Count - 1)]) : null;
+        if (symbol != null) Note("sym." + symbol, i, core);
+        LightEnded(i, i.Alien ? null : symbol, core);
         if (i.IsThis) { Note("life.own", i, core); return; }
         string? kind = i.Course.Kind switch { PathKind.Light => "life.light", PathKind.Dark => "life.dark", PathKind.Turn => "life.turn", PathKind.Alien => "life.alien", _ => null };
         if (kind != null) Note(kind, i, core);

@@ -162,5 +162,22 @@
     ["sym.hammer", "Der Hammer~The hammer"],
     ["sym.scissors", "Die Schere~The scissors"],
     ["sym.cell", "Die Zelle~The cell"]
-  ] }
+  ] },
+  "lights": {
+    "name": "Die stillen Lichter~The quiet lights",
+    "at": [0, -0.03],
+    "rare": true,
+    "stars": [
+      ["light.spark", "Der erste Funke~The first spark", -1.5, -0.03, "Aus den Lichtpunkten einer Realität wurde zum ersten Mal ein Bild.~For the first time the points of light of a reality formed a picture."],
+      ["light.sky", "Zwei unter einem Himmel~Two under one sky", -0.52, -0.13, "Zwei Realitäten träumten zur selben Zeit denselben Traum.~Two realities dreamt the same dream at the same time."],
+      ["light.home", "Der lange Weg nach Hause~The long way home", -1.12, 0.04, "Eine Geschichte zog sich durch vier Phasen eines Lebens.~A story ran through four phases of a life."],
+      ["light.remains", "Was bleibt~What remains", 0.72, -0.14, "Ein Gedanke überdauerte fünf Leben, bevor er sich erfüllte.~A thought outlasted five lives before it came true."],
+      ["light.wordless", "Ohne Worte~Without words", 0.04, -0.02, "Was eine fremdartige Realität herüberschickte, wurde zum stärksten Erlebnis eines menschlichen Lebens.~What an alien reality sent across became the strongest experience of a human life."],
+      ["light.silence", "Der Klang der Stille~The sound of silence", 1.52, -0.06, "Für einen Augenblick war keine einzige Realität wach.~For a moment not a single reality was awake."],
+      ["light.goodday", "Ein guter Tag~A good day", -0.82, -0.09, "Jede wache Realität erlebte im selben Augenblick etwas Schönes.~Every waking reality lived through something good at the same moment."],
+      ["light.language", "Die vergessene Sprache~The forgotten language", 1.2, 0.02, "Ein Symbol, mit dem sehr lange kein Leben gegangen war, kehrte zurück.~A symbol no life had left with for a very long time came back."],
+      ["light.circle", "Der Kreis schließt sich~The circle closes", -0.24, 0.05, "Ein Gedanke wanderte über mehrere Realitäten und kehrte dorthin zurück, wo er begonnen hatte.~A thought travelled across several realities and returned to where it had begun."],
+      ["light.again", "Wir waren schon einmal hier~We have been here before", 0.9, -0.02, "Zwei Lebenswege, die einander früher schon begegnet waren, begegneten sich in neuen Leben wieder.~Two life paths that had met before met again in new lives."]
+    ]
+  }
 }
