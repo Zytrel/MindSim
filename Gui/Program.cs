@@ -45,17 +45,17 @@ namespace MindSim
         public int NoteStep;           // which chord tone the next arriving light point of the stream sounds
         public float MarkTimer;     // until the next rising "z" during sleep
         public Vector3 Position;
-        public Vector3[] Particles = new Vector3[36];
-        public Vector3[] Velocity = new Vector3[36];
-        public Vector3[] RestPlace = new Vector3[36];   // where the particles lie down during sleep
+        public Vector3[] Particles = new Vector3[Reality.MaxPoints];
+        public Vector3[] Velocity = new Vector3[Reality.MaxPoints];
+        public Vector3[] RestPlace = new Vector3[Reality.MaxPoints];   // where the particles lie down during sleep
         public bool Returning; public float ReturnT;
         public float EchoStep = 1, EchoDelay;
         public float Rebirth = -1, Shadow;
         public Color Inherited;
         public bool Bluescreen;       // Abort: the bubble freezes, turns blue and goes out. Nothing travels to the mind.
         // Details of what is going on inside (see Details.cs).
-        public float Grown;            // how many particles are visible: grows with the phase of life
-        public int LastPhase;
+        public float Grown;            // how many particles are visible: follows the points the reality has developed
+        public int LastPhase, LastPoints;
         public State LastState;
         public bool HadThought, WasNight;
         public float ThoughtFlash, PhaseFlash;
@@ -202,7 +202,7 @@ namespace MindSim
                     b.Heirloom = past.Reality.Moments[past.Reality.Peak];
                 b.Inherited = Raylib.ColorFromHSV(past.Reality.Physics.Hue,.57f,1);
             }
-            b.Grown = ParticlesFor(i);
+            b.Grown = b.LastPoints = ParticlesFor(i);
             b.LastPhase = i.Phase;
             b.LastState = i.State;
             b.Knot = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1))) * 0.45f;
@@ -276,7 +276,7 @@ namespace MindSim
                     "alien" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Alien && b.Reality.Phase >= 1),
                     "evening" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.HasPhases && b.Reality.Phase == 4),
                     "dark" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Course.Kind == PathKind.Dark && b.Reality.Phase >= 3),
-                    "figure" => bubbles.Values.FirstOrDefault(b => b.FigureAge is > 1.35f and < 2 && b.FigureFade == 1 && b.Grown >= 22),
+                    "figure" => bubbles.Values.FirstOrDefault(b => b.FigureAge is > 1.35f and < 2 && b.FigureFade == 1 && b.Grown >= 12),
                     "sleep" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Resting && b.Sleep > 0.95f && b.DreamLight > .85f && sleepMarks.Count(a => a.Sender == b) >= 2),
                     "setting" => bubbles.Values.FirstOrDefault(b => !b.Returning && !b.Reality.Resting && b.Reality.Setting is not (Setting.Settled or Setting.Alien) && b.Size > 0.99f),
                     _ => null,

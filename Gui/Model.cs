@@ -113,9 +113,18 @@ partial class Reality
     public bool Resting => State == State.Sleeping;
     readonly Action<Entry> report;
 
+    /// <summary>
+    /// The points of light inside the reality. It begins with one or a few, and what it lives through lets new ones
+    /// appear, spontaneously: most readily when something good happens to a bright mindset. A reality in which
+    /// little succeeds drifts along with a few for its whole existence, a successful one can get really crowded.
+    /// </summary>
+    public int Points { get; private set; } = 1;
+    public const int MaxPoints = 72;
+
     public Reality(Txt name, Physics physics, LifeCourse course, double mindset, bool isThis, Action<Entry> report, Stories stories, int ending = 0)
     {
         Name = name; Physics = physics; Course = course; Mindset = mindset; IsThis = isThis; this.report = report;
+        if (!isThis) Points = 1 + (int)(physics.Hue * 7) % 3;   // yours begins with a single one
         this.stories = stories;
         Ending = ending;
     }
@@ -304,6 +313,7 @@ partial class Reality
         // What happens also colors the mindset in return. You steer "this reality" yourself with the mindset slider in its panel.
         if (!IsThis) Mindset = Math.Clamp(Mindset + (good ? 0.03 : -0.03) * strength + (r.NextDouble() - 0.5) * 0.06, -1, 1);
         Insight += strength;
+        if (Points < MaxPoints && r.NextDouble() < strength * (good ? 0.25 + 1.6 * Math.Pow(Math.Max(0, Mindset), 1.5) : 0.05)) Points++;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
         Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart));

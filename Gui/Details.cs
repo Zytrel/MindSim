@@ -31,8 +31,8 @@ namespace MindSim
         static float StepOf(Reality i) => StepOf(i.Physics.Hue);
         static float StepOf(float hue) => Steps[(int)(hue / 360f * Steps.Length) % Steps.Length];
 
-        /// <summary>How many particles a reality shows in each phase of life: a baby has few, an adult all.</summary>
-        static int ParticlesFor(Reality i) => !i.HasPhases ? 36 : i.Phase switch { 0 => 12, 1 => 22, 2 => 30, _ => 36 };
+        /// <summary>How many particles a reality shows: the points it has developed so far (see Reality.Points).</summary>
+        static int ParticlesFor(Reality i) => Math.Min(i.Points, Reality.MaxPoints);
 
         // ---------------------------------------------------------------- sound helpers
 
@@ -115,6 +115,13 @@ namespace MindSim
         {
             var i = b.Reality;
             b.Grown += (ParticlesFor(i) - b.Grown) * MathF.Min(1, dt * 1.2f);
+            // A new point appears at the seed of light in the middle and drifts out among the others.
+            for (int k = b.LastPoints; k < ParticlesFor(i); k++)
+            {
+                b.Particles[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)) * 0.04f;
+                b.Velocity[k] = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)) * 0.5f;
+            }
+            b.LastPoints = ParticlesFor(i);
             b.ThoughtFlash = MathF.Max(0, b.ThoughtFlash - dt * 1.2f);
             b.PhaseFlash = MathF.Max(0, b.PhaseFlash - dt * 0.8f);
             if (i.HasPhases && i.Phase != b.LastPhase)

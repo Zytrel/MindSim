@@ -111,10 +111,11 @@ partial class View
         float spacing = .088f + .003f * Sin(beat);
         for (int k = 0; k < b.Particles.Length; k++)
         {
-            float scale = b.Returning ? 1 : ParticleScale(b, k);
+            float scale = ParticleScale(b, k);
             if (scale <= .02f) continue;
             var p = b.Particles[k];
             var tint = ParticleColor(b, k);
+            if (scale < 1) tint = Mix(tint, Ivory, .6f * (1 - scale));   // a point that is just appearing glows pale
             if (active && k * 2 < b.Figure.Length)
             {
                 float t = age - .045f * (k % 5);
