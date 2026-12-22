@@ -16,7 +16,7 @@ for (int i = 0; i < args.Length - 1; i++)
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
-if (args.Contains("--ai-test") || args.Contains("--ai-filters")) return LocalAi.SelfTest(args);
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world")) return LocalAi.SelfTest(args);
 
 new View().Run(screenshot, warmup, focus);
 return 0;
@@ -81,7 +81,7 @@ namespace MindSim
         readonly List<QuantumPair> quantum = new();
         float nextQuantum;
         readonly List<(Vector3 Pos, float Size)> stars = new();
-        Community community;
+        Community community = null!;
         readonly List<InteractionFlight> flights = new();
         readonly List<ReturnFlow> returnFlows = new();
         readonly List<SleepMark> sleepMarks = new();
@@ -140,27 +140,16 @@ namespace MindSim
             // "There is not only me, but many others. They appeared to me as bright balls of light."
             // Light ball 0 is your own mind in the middle, the others float in the distance.
             // After the supernova they join one by one from far away (see Intro.cs).
-            community = new Community(r, 6);
-            int n = community.Balls.Count;
-            ballPlace = new Vector3[n]; wobble = new Vector3[n]; wobbleVelocity = new Vector3[n]; ballFlash = new float[n]; ballSelection = new float[n]; ballMoons = new MoonSystem[n];
-            ballAngle = new float[n]; ballDistance = new float[n]; ballHeight = new float[n]; ballDrift = new float[n];
-            ballArrival = new float[n]; ballArrivalAt = new float[n];
-            for (int i = 1; i < n; i++)
-            {
-                ballArrivalAt[i] = AwakenAt + 3 + (i - 1) * 5 + Rnd(0, 2.5f);
-                ballAngle[i] = i * MathF.Tau / (n - 1) + 0.4f;
-                ballDistance[i] = Rnd(36, 50);
-                ballHeight[i] = Rnd(-10, 10);
-                ballDrift[i] = Rnd(0.012f, 0.03f) * (r.Next(2) == 0 ? -1 : 1);
-                ballMoons[i] = new MoonSystem(() => (float)r.NextDouble(), community.Balls[i].Hue, community.Balls[i].Skill, i - 1);
-            }
-            MoveLightBalls(0);
+            PlaceMinds(new Community(r, DistantMinds));
         }
 
-        void NewMind()
+        /// <summary>A new Mind, or one that was kept with a collection (see Worlds.cs): its realities get their bubbles.</summary>
+        void NewMind(Mind? kept = null)
         {
-            mind = new Mind(r.Next());
+            mind = kept ?? new Mind(r.Next());
             mind.Started += NewBubble;
+            mind.Completed += _ => chronicle.Count(Chronicle.Lives);
+            mind.Aborted += _ => chronicle.Count(Chronicle.BlueScreens);
             mind.Computed += i => { if (bubbles.TryGetValue(i, out var b)) { pulses.Add(new(b, 0, true)); b.Pulse = 1; } };
             mind.Completed += i => { if (bubbles.TryGetValue(i, out var b)) { b.Returning = true; if (selected == b) selected = null; } };
             mind.Aborted += i =>
@@ -196,7 +185,16 @@ namespace MindSim
                 Tilt = Rnd(-0.45f, 0.45f),
                 Node = Rnd(0, MathF.Tau),
                 Phase = Rnd(0, MathF.Tau),
+                SeenMoments = i.Moments.Count,
             };
+            b.Angle = b.Phase;
+            // A reality that was kept with its collection comes back on its orbit, with the trail of its mindset.
+            if (i.Look is { Length: >= 5 } look)
+            {
+                (b.OrbitRadius, b.Tilt, b.Node, b.Phase, b.Angle) = (look[0], look[1], look[2], look[3], look[4]);
+                for (int k = 5; k + 1 < look.Length; k += 2) b.Trail.Add(((int)look[k], look[k + 1]));
+                foreach (var m in i.Moments.Skip(Math.Max(0, i.Moments.Count - 200))) b.Marks.Add((m.Time, m.Good));
+            }
             if (i.IsThis && bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && b.Returning) is { } past)
             {
                 b.Rebirth = 0;
@@ -204,7 +202,6 @@ namespace MindSim
                     b.Heirloom = past.Reality.Moments[past.Reality.Peak];
                 b.Inherited = Raylib.ColorFromHSV(past.Reality.Physics.Hue,.57f,1);
             }
-            b.Angle = b.Phase;
             b.Grown = ParticlesFor(i);
             b.LastPhase = i.Phase;
             b.LastState = i.State;
@@ -254,6 +251,7 @@ namespace MindSim
             if (screenshot == null) audio.Init();
             // The local AI starts again by itself if it was switched on the last time (never for preview images).
             if (screenshot == null) LocalAi.Start();
+            keepsWorld = screenshot == null;
 
             if (screenshot != null)
             {
@@ -293,6 +291,19 @@ namespace MindSim
                 if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
+                if (focus == "ai-saved")
+                {
+                    // Only for checking: the world is kept, a new one begins, and the kept one comes back.
+                    keepsWorld = true;
+                    int before = mind.Active.Count;
+                    SaveWorld();
+                    FreshWorld();
+                    for (int f = 0; f < 120; f++) Update(1 / 60f);
+                    Console.WriteLine($"kept {before} realities, new world {mind.Active.Count}, " + (OpenWorld() ? $"back with {mind.Active.Count}" : "NOT read"));
+                    for (int f = 0; f < 240; f++) Update(1 / 60f);
+                    selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
+                    keepsWorld = false;
+                }
                 help = focus == "help";
                 ai = focus is "ai" or "ai-live" or "ai-only";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
@@ -336,6 +347,7 @@ namespace MindSim
                 FitPanels();
                 Input();
                 Update(FrameStep());
+                KeepWorld();
                 Draw();
                 if (++frames == 120)
                 {
@@ -348,6 +360,7 @@ namespace MindSim
                     Raylib.SetWindowOpacity(Smooth(windowFade));
                 }
             }
+            if (WorldKept) SaveWorld();
             LocalAi.Close();
             audio.Close();
             CloseAtmosphere();

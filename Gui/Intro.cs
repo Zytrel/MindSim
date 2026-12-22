@@ -63,6 +63,8 @@ namespace MindSim
 
         void Awaken()
         {
+            // Windows only: with the local AI switched on, the world of the open collection goes on where it stopped.
+            if (WorldKept && OpenWorld()) return;
             mind.Awaken();
             community.Balls[0].Present = true;
             ballArrival[0] = 1;

@@ -111,12 +111,13 @@ partial class View
         var intro = Wrap(L("Ein kleines Sprachmodell auf diesem Rechner schreibt zusätzliche Ereignisse für die Realitäten. Es arbeitet nur hier: Nichts davon verlässt den Rechner.",
                            "A small language model on this computer writes additional events for the realities. It works only here: none of it leaves the computer."), 14, inner - 40);
         var error = state == LocalAi.Step.Failed && LocalAi.Error is { } trouble ? Wrap(trouble, 14, inner, 3) : new List<string>();
-        var lines = LocalAi.Recent(4);
+        var lines = LocalAi.Recent(2);
         float h = 16 + 32 + intro.Count * 18 + 14           // title and introduction
                   + 44 + error.Count * 18                   // state and the main button
                   + 34 + LocalAi.Models.Length * 28 + 22    // model
                   + 34 + 5 * 28                             // what it writes
-                  + 34 + Math.Max(1, lines.Length) * 20 + 44 // lately written
+                  + 34 + Math.Max(1, lines.Length) * 20 + 26 // lately written
+                  + 34 + 36 + 22                            // collection
                   + 14 + 30 + 18;                           // buttons
         float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
         Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .4f * drawFade));
@@ -171,8 +172,17 @@ partial class View
             : missing > 0 ? L("Herunterladen und einschalten", "Download and switch on") : L("Einschalten", "Switch on");
         if (Button(x + inner - buttonWidth, y, buttonWidth, 32, action, on && !busy && state != LocalAi.Step.Missing))
         {
-            if (busy || (on && state != LocalAi.Step.Missing)) LocalAi.Switch(false);
-            else LocalAi.Switch(true, fetch: true);
+            if (busy || (on && state != LocalAi.Step.Missing))
+            {
+                if (WorldKept) SaveWorld();
+                LocalAi.Switch(false);
+            }
+            else
+            {
+                // Switching on opens the collection, and with it its world, unless that world is on the screen already.
+                LocalAi.Switch(true, fetch: true);
+                if (liveWorld != LocalAi.Collection && !OpenWorld()) liveWorld = LocalAi.Collection;
+            }
         }
         y += 44;
         foreach (string line in error) { Text(line, x + 22, y - 6, 14, new Color(255, 170, 160, 255)); y += 18; }
@@ -245,15 +255,32 @@ partial class View
         string pace = LocalAi.Pace > 0 ? L($" · etwa {LocalAi.Pace:0.0} Wörter pro Sekunde", $" · about {LocalAi.Pace:0.0} words a second") : "";
         Text(Shorten(L($"Seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen{pace}",
                        $"Since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped{pace}"), 14, inner), x, y + 4, 14, Gray);
-        // The collection stays on this computer. The larger it is, the less a life has to wait at 100 %.
+        y += 26;
+
+        // ---- The collection: everything written stays on this computer. There can be several, like saved games;
+        // each one grows from nothing, and the larger it is, the less a life has to wait at 100 %.
+        Text(Caps(L("Sammlung mit ihren Realitäten", "Collection with its realities")), x, y + 6, 13, Gold);
+        y += 34;
+        var all = LocalAi.Collections();
+        int place = Array.IndexOf(all, LocalAi.Collection);
+        if (RoundButton(x + 15, y + 13, Glyph.Previous, L("Vorherige Sammlung", "Previous collection"), false, 30) && place > 0) { SaveWorld(); LocalAi.Turn(-1); WorldOfCollection(); }
+        string which = L($"Sammlung {LocalAi.Collection}", $"Collection {LocalAi.Collection}") + (all.Length > 1 ? L($" · {place + 1} von {all.Length}", $" · {place + 1} of {all.Length}") : "");
+        Text(which, x + 42, y + 3, 16, Ivory);
+        float after = x + 42 + TextWidth(which, 16) + 27;
+        if (RoundButton(after, y + 13, Glyph.Next, L("Nächste Sammlung", "Next collection"), false, 30) && place < all.Length - 1) { SaveWorld(); LocalAi.Turn(1); WorldOfCollection(); }
+        float half = (inner - 10) / 2;
+        if (Button(x + half + 10, y - 2, half, 30, L("Neue Sammlung anfangen", "Start a new collection"))) { SaveWorld(); LocalAi.NewCollection(); FreshWorld(); }
+        y += 36;
         double full = LocalAi.Fullness() * 100;
-        Text(Shorten(L($"Vorrat: {kept} Texte, {fresh} davon ungelesen · {full:0} % vom Umfang des Katalogs",
-                       $"Collection: {kept} texts, {fresh} of them unread · {full:0} % of the size of the catalogue"), 14, inner), x, y + 22, 14, Gray);
-        y += 44 + 14;
+        var born = chronicle.Born;
+        int lives = mind.Active.Count;
+        string since = L($"begonnen am {born.Day}.{born.Month}.", $"begun on {born.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)}");
+        Text(Shorten(L($"{kept} Texte, {fresh} ungelesen · {full:0} % des Katalogs · {lives} {(lives == 1 ? "Realität" : "Realitäten")} · {since}",
+                       $"{kept} texts, {fresh} unread · {full:0} % of the catalogue · {lives} {(lives == 1 ? "reality" : "realities")} · {since}"), 14, inner), x, y, 14, Gray);
+        y += 22 + 14;
 
         // ---- Clearing up
-        float half = (inner - 10) / 2;
-        if (SureButton("forget", x, y, half, L("Gesammelte Texte vergessen", "Forget the collected texts"))) LocalAi.Forget();
+        if (SureButton("forget", x, y, half, all.Length > 1 ? L($"Sammlung {LocalAi.Collection} löschen", $"Delete collection {LocalAi.Collection}") : L("Sammlung leeren", "Empty the collection"))) { worldWrite.Wait(); LocalAi.Forget(); WorldOfCollection(); }
         if (disk.Used > 0 && SureButton("remove", x + half + 10, y, half, L($"Alles Geladene löschen ({LocalAi.Size(disk.Used)})", $"Delete all downloads ({LocalAi.Size(disk.Used)})")))
             LocalAi.Remove();
 

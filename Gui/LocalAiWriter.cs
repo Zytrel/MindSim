@@ -134,6 +134,30 @@ static partial class LocalAi
         }
     }
 
+    /// <summary>
+    /// How fast new realities come into being (0.1 to 1). At a share of 100 % a young collection has little to
+    /// give, so its world grows slowly; with every text that is kept, realities follow each other more quickly,
+    /// up to the usual rhythm. Below 100 % nothing waits for the model, and nothing changes here.
+    /// </summary>
+    public static double Growth
+    {
+        get
+        {
+            if (!Sole) return 1;
+            long now = Environment.TickCount64;
+            if (now - growthRead > 500 || now < growthRead) { growth = .1 + .9 * Fullness(); growthRead = now; }
+            return growth;
+        }
+    }
+    static double growth = 1;
+    static long growthRead = -1000;
+
+    /// <summary>Every line of the open collection, for a saved world that looks its texts up again.</summary>
+    internal static List<Stories.Scene> Scenes()
+    {
+        lock (gate) return pools.Values.SelectMany(p => p.Fresh.Concat(p.Old)).ToList();
+    }
+
     /// <summary>A premonition with its outcome written by the model, or null: then the catalogue is asked.</summary>
     public static Premonition? Echo(Random random)
     {
@@ -386,6 +410,15 @@ static partial class LocalAi
     static readonly Dictionary<string, List<HashSet<string>>> wordsOf = new();
     static bool knownRead;
 
+    /// <summary>Nothing is collected any more: for another collection, or after the open one was deleted (inside the gate).</summary>
+    static void Empty()
+    {
+        foreach (var p in pools.Values) { p.Fresh.Clear(); p.Old.Clear(); p.Asked = p.Barren = 0; p.RestUntil = p.Wanted = 0; }
+        foreach (var p in echoPools) { p.Fresh.Clear(); p.Old.Clear(); p.Asked = p.Barren = 0; p.RestUntil = p.Wanted = 0; }
+        recent.Clear();
+        known.Clear(); wordsOf.Clear(); knownRead = false;
+    }
+
     static string Plain(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
     static HashSet<string> Words(string s) =>
@@ -479,6 +512,7 @@ static partial class LocalAi
     internal static void Preview(bool only)
     {
         if (only) Share = 1;   // "ai-only" (the window) and "ai-log" (the log): only its texts, no event without a star
+        FindCollections();
         started = true;
         ReadLibrary();
         lock (gate)
@@ -565,7 +599,7 @@ static partial class LocalAi
                     w.WriteEndObject();
                 });
             }
-            Directory.CreateDirectory(Home);
+            Directory.CreateDirectory(Path.GetDirectoryName(LibraryFile)!);
             string temp = LibraryFile + ".new";
             File.WriteAllText(temp, text, Encoding.UTF8);
             File.Move(temp, LibraryFile, true);
@@ -604,8 +638,78 @@ static partial class LocalAi
             return 0;
         }
 
+        if (args.Contains("--ai-world"))
+        {
+            // A world that is written down and read again must be the same world, and it must go on living.
+            static byte[] Write(Mind m, Community c)
+            {
+                using var stream = new MemoryStream();
+                using (var w = new System.Text.Json.Utf8JsonWriter(stream))
+                {
+                    w.WriteStartObject();
+                    w.WritePropertyName("mind"); m.Write(w);
+                    w.WritePropertyName("minds"); c.Write(w);
+                    w.WriteEndObject();
+                }
+                return stream.ToArray();
+            }
+            var world = new Mind(7);
+            var minds = new Community(new Random(3), 6);
+            world.Awaken();
+            foreach (var b in minds.Balls) b.Present = true;
+            void Live(Mind m, Community c, int steps)
+            {
+                for (int k = 0; k < steps; k++)
+                {
+                    m.Compute(.24 / 60 * 8); m.Spawn(8 / 60.0);
+                    if (c.Practise(.24 / 60 * 8 * 1.8) is { } attempt) c.Arrive(attempt);
+                }
+            }
+            bool same = true;
+            long size = 0;
+            foreach (int steps in new[] { 300, 2500, 9000 })
+            {
+                Live(world, minds, steps);
+                byte[] first = Write(world, minds);
+                using var doc = System.Text.Json.JsonDocument.Parse(first);
+                var again = Mind.Read(doc.RootElement.GetProperty("mind"), 11);
+                var others = Community.Read(doc.RootElement.GetProperty("minds"), new Random(5), 6);
+                byte[] second = Write(again, others);
+                bool equal = first.AsSpan().SequenceEqual(second);
+                same &= equal;
+                size = first.Length;
+                Say($"after {steps} steps: {world.Active.Count} realities ({world.Active.Count(i => i.Resting)} asleep, {world.Active.Count(i => i.Premonition != null)} with a premonition), {world.CompletedCount} completed, {world.Archive.Count} in the Afterglow, {first.Length / 1024} KB · read and written again: {(equal ? "identical" : "DIFFERENT")}");
+                world = again; minds = others;     // the world that was read goes on living
+            }
+            long before = world.CompletedCount;
+            Live(world, minds, 6000);
+            Say($"the world that was read lived on: {world.CompletedCount - before} more realities completed, {world.Active.Count} running");
+            return same && world.CompletedCount > before ? 0 : 1;
+        }
+
+        if (args.Contains("--ai-collections"))
+        {
+            // Collections: a new one starts empty, the old one is unchanged when it is opened again, deleting leads back.
+            FindCollections();
+            ReadLibrary();
+            started = true;
+            int first = Collection, before = Stock().Kept, count = Collections().Length;
+            NewCollection();
+            int second = Collection, empty = Stock().Kept;
+            bool taken = Accept("Everyday+", "Der Probetext liegt nur in der neuen Sammlung", "The trial text lies only in the new collection", true);
+            WriteLibrary();
+            Open(first);
+            int back = Stock().Kept;
+            Open(second);
+            int again = Stock().Kept;
+            Forget();
+            Say($"collection {first}: {before} texts · new collection {second}: {empty} texts, one added ({taken}) · back in {first}: {back} · in {second} again: {again} · after deleting it: collection {Collection} with {Stock().Kept}, {Collections().Length} of {count} collections left");
+            return before == back && empty == 0 && again == 1 && Collection == first && Stock().Kept == before && Collections().Length == count ? 0 : 1;
+        }
+
         int at = Array.IndexOf(args, "--ai-test");
         int seconds = at + 1 < args.Length && int.TryParse(args[at + 1], out int s) ? s : 180;
+        FindCollections();
         ReadLibrary();
         started = true;
         Enabled = true;                       // only for this run, nothing is saved

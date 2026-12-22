@@ -64,7 +64,7 @@ static partial class LocalAi
     /// An event without a text of the model simply does not happen, so at first very little does.
     /// That only holds while the model can really write: not while it is being downloaded and not after a failure,
     /// otherwise the realities would stand still for good.</summary>
-    static bool Sole => Enabled && Share >= 1 && State is Step.Starting or Step.Idle or Step.Writing;
+    public static bool Sole => Enabled && Share >= 1 && State is Step.Starting or Step.Idle or Step.Writing;
     public static bool SoleEvents => Sole && Events;
     public static bool SoleEchoes => Sole && Echoes;
     /// <summary>The graphics card helps: much faster where it works, but the picture is drawn by the same card.
@@ -116,7 +116,7 @@ static partial class LocalAi
     public static readonly string Home = Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } home ? home
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindSim", "LocalAI");
     static string SettingsFile => Path.Combine(Home, "settings.json");
-    static string LibraryFile => Path.Combine(Home, "written.json");
+    static string LibraryFile => Path.Combine(Home, "collections", $"collection-{Collection}.json");
     static string EngineFolder => Path.Combine(Home, "engine", EngineTag + (Gpu ? "-vulkan" : ""));
     static readonly string ServerName = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
 
@@ -150,11 +150,13 @@ static partial class LocalAi
                 Enabled = Flag("enabled", false);
                 Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true);
                 Gpu = Flag("gpu", false);
+                if (o.TryGetProperty("collection", out var c) && c.TryGetInt32(out int number) && number > 0) Collection = number;
                 if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
                 if (o.TryGetProperty("model", out var m) && m.GetString() is { } id) Model = Math.Max(0, Array.FindIndex(Models, x => x.Id == id));
             }
         }
         catch { /* a broken settings file only means the defaults */ }
+        FindCollections();
         ReadLibrary();
         if (Enabled) Awake();
     }
@@ -170,7 +172,7 @@ static partial class LocalAi
                 w.WriteStartObject();
                 w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
                 w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
-                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("gpu", Gpu);
+                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("gpu", Gpu); w.WriteNumber("collection", Collection);
                 w.WriteEndObject();
             }
             File.WriteAllBytes(SettingsFile, stream.ToArray());
@@ -213,16 +215,89 @@ static partial class LocalAi
         if (restart) Interrupt();
     }
 
-    /// <summary>Forgets every line the model has written so far.</summary>
-    public static void Forget()
+    // ---------------------------------------------------------------- Collections (like saved games)
+
+    /// <summary>
+    /// Everything the model writes goes into the open collection, and that collection alone sets the pace of time
+    /// at 100 %. There can be several, each a world of its own that grows from nothing; the models are shared.
+    /// </summary>
+    public static int Collection { get; private set; } = 1;
+    /// <summary>Where the world of the open collection is kept: its realities and the state of the Mind (see SavedWorld.cs).</summary>
+    public static string WorldFile => Path.Combine(Home, "collections", $"world-{Collection}.json");
+    static readonly List<int> collections = new() { 1 };
+    /// <summary>The numbers of all collections on this computer, in order.</summary>
+    public static int[] Collections() { lock (gate) return collections.ToArray(); }
+
+    /// <summary>Looks which collections exist. What an earlier version kept in one file becomes collection 1.</summary>
+    static void FindCollections()
     {
+        try
+        {
+            string folder = Path.Combine(Home, "collections"), old = Path.Combine(Home, "written.json");
+            if (File.Exists(old) && !File.Exists(Path.Combine(folder, "collection-1.json")))
+            {
+                Directory.CreateDirectory(folder);
+                File.Move(old, Path.Combine(folder, "collection-1.json"));
+            }
+            var found = new List<int>();
+            if (Directory.Exists(folder))
+                foreach (string kind in new[] { "collection-", "world-" })
+                    foreach (string file in Directory.EnumerateFiles(folder, kind + "*.json"))
+                        if (int.TryParse(Path.GetFileNameWithoutExtension(file)[kind.Length..], out int n) && n > 0) found.Add(n);
+            if (!found.Contains(Collection)) found.Add(Collection);   // the open one may still be empty and unsaved
+            found.Sort();
+            lock (gate) { collections.Clear(); collections.AddRange(found.Distinct()); }
+        }
+        catch { /* then there is just the one open collection */ }
+    }
+
+    /// <summary>Opens another collection: the open one is saved first, then the pools hold only what the other one has.</summary>
+    public static void Open(int number)
+    {
+        if (number == Collection || number < 1) return;
+        Interrupt();               // a batch that is being written belongs to the old collection: it is dropped
+        WriteLibrary();
         lock (gate)
         {
-            foreach (var p in pools.Values) { p.Fresh.Clear(); p.Old.Clear(); }
-            foreach (var p in echoPools) { p.Fresh.Clear(); p.Old.Clear(); }
-            recent.Clear();
+            Empty();
+            Collection = number;
+            if (!collections.Contains(number)) { collections.Add(number); collections.Sort(); }
+            ReadLibrary();
         }
-        try { File.Delete(LibraryFile); } catch { }
+        WriteLibrary();            // so a new, still empty collection exists on the drive as well
+        Save();
+    }
+
+    /// <summary>Starts a new, empty collection and opens it.</summary>
+    public static void NewCollection() => Open(Collections().DefaultIfEmpty(0).Max() + 1);
+
+    /// <summary>Opens the collection before (−1) or after (+1) the open one.</summary>
+    public static void Turn(int step)
+    {
+        var all = Collections();
+        int at = Array.IndexOf(all, Collection) + step;
+        if (at >= 0 && at < all.Length) Open(all[at]);
+    }
+
+    /// <summary>Deletes the open collection for good. The one before it is opened; the last one is only emptied.</summary>
+    public static void Forget()
+    {
+        Interrupt();
+        string file = LibraryFile, world = WorldFile;
+        int gone = Collection;
+        lock (gate)
+        {
+            Empty();
+            try { File.Delete(file); File.Delete(world); } catch { }
+            if (collections.Count > 1)
+            {
+                int at = collections.IndexOf(gone);
+                collections.Remove(gone);
+                Collection = collections[Math.Clamp(at - 1, 0, collections.Count - 1)];
+                ReadLibrary();
+            }
+        }
+        Save();
     }
 
     /// <summary>Removes all downloaded model files and the engine from this computer and switches the local AI off.</summary>

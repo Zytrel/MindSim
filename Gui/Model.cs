@@ -50,7 +50,7 @@ record Result(Txt Reality, Txt LifePath, int SubjectiveTime, double Insight,
 /// <summary>What a reality reports back to the mind before falling asleep: what it has experienced since its last sleep.</summary>
 record Feedback(Reality Sender, int GoodCount, int BadCount, double Insight);
 
-class Reality
+partial class Reality
 {
     readonly Stories stories;
     readonly HashSet<Stories.Scene> seen = new(ReferenceEqualityComparer.Instance);
@@ -301,7 +301,7 @@ class Reality
 record Premonition(Txt Thought, Txt Outcome, bool Good, EchoOrigin? Origin = null);
 
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
-class Mind
+partial class Mind
 {
     readonly Stories stories = new();
     public static readonly Premonition[] Echoes = Stories.Echoes;
@@ -435,6 +435,13 @@ class Mind
     public void Spawn(double seconds)
     {
         if (!Awake) return;
+        // Windows only, local AI at a share of 100 %: the world grows with its collection. A new reality takes the
+        // longer to come, the less is written yet and the more lives are standing still for their next text.
+        if (LocalAi.Sole)
+        {
+            int awake = Active.Count(a => a.State == State.Awake && !a.Alien), waiting = Active.Count(a => a.Waiting);
+            seconds *= LocalAi.Growth * (awake > 0 ? 1 - Math.Min(1, waiting / (double)awake) : 1);
+        }
         NewRealityIn -= seconds;
         if (NewRealityIn > 0) return;
         int n = Active.Count;
@@ -491,7 +498,7 @@ record Interaction(LightBall Sender, LightBall Target, bool Hit, double Strength
     public Txt Text => Txt.Both(en => en ? $"{Sender.Subject.En} interacts with {Target.Object.En}: {Manner.En}" : $"{Sender.Subject.De} interagiert mit {Target.Object.De}: {Manner.De}");
 }
 
-class Community
+partial class Community
 {
     readonly Random r;
     double nextAttempt = 2;
