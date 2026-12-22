@@ -115,7 +115,7 @@ partial class View
         float h = 16 + 32 + intro.Count * 18 + 14           // title and introduction
                   + 44 + error.Count * 18                   // state and the main button
                   + 34 + LocalAi.Models.Length * 28 + 22    // model
-                  + 34 + 4 * 28                             // what it writes
+                  + 34 + 5 * 28                             // what it writes
                   + 34 + Math.Max(1, lines.Length) * 20 + 44 // lately written
                   + 14 + 30 + 18;                           // buttons
         float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
@@ -218,6 +218,14 @@ partial class View
         Text(Shorten(rest, 14, inner - 366), x + 366, y + 1, 14, LocalAi.Share >= 1 ? Gold : Gray);
         y += 28;
         if (Check(x, y, L("Schonend rechnen: wenige Prozessorkerne, mit Pausen", "Go gently: few processor cores, with rests"), LocalAi.Gentle)) LocalAi.Set(gentle: !LocalAi.Gentle);
+        y += 28;
+        // The graphics card: several times faster where it works, but it also draws this picture.
+        string card = L("Grafikkarte mitrechnen lassen: schneller, das Bild kann ruckeln", "Let the graphics card help: faster, the picture may stutter");
+        if (Check(x, y, card, LocalAi.Gpu)) LocalAi.Set(gpu: !LocalAi.Gpu);
+        string cardNote = LocalAi.Gpu && LocalAi.GpuLayers is { } layers ? L($"{layers.On} von {layers.Of} Schichten", $"{layers.On} of {layers.Of} layers")
+            : !LocalAi.Gpu && LocalAi.GpuTrouble != null ? L("ging hier nicht", "did not work here")
+            : LocalAi.Gpu && !disk.Engine ? LocalAi.Size(LocalAi.EngineBytes) : "";
+        Text(cardNote, x + 26 + TextWidth(card, 15) + 14, y + 1, 14, LocalAi.GpuTrouble != null && !LocalAi.Gpu ? new Color(255, 170, 160, 255) : Gray);
         y += 28;
         string mark = L("Ihre Texte im Protokoll mit einem Stern kennzeichnen", "Mark its texts in the log with a star");
         if (Check(x, y, mark, LocalAi.Mark)) LocalAi.Set(mark: !LocalAi.Mark);

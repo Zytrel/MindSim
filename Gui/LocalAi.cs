@@ -44,9 +44,12 @@ static partial class LocalAi
 
     // The engine: llama.cpp's own Windows build (MIT licence), pinned to one release and checked against its SHA-256.
     public const string EngineTag = "b11840";
-    const string EngineUrl = "https://github.com/ggml-org/llama.cpp/releases/download/" + EngineTag + "/llama-" + EngineTag + "-bin-win-cpu-x64.zip";
-    const long EngineBytes = 24156518;
-    const string EngineSha256 = "f805935dec8a6f527bf3d587419865c1cf486ba6a430dc0381ca97aedf0da034";
+    // There are two of them: one for the processor alone, and one that lets the graphics card help (Vulkan).
+    const string EngineBase = "https://github.com/ggml-org/llama.cpp/releases/download/" + EngineTag + "/llama-" + EngineTag + "-bin-win-";
+    static string EngineUrl => EngineBase + (Gpu ? "vulkan-x64.zip" : "cpu-x64.zip");
+    public static long EngineBytes => Gpu ? 36956784 : 24156518;
+    static string EngineSha256 => Gpu ? "406c827d9cb6f968eafeabdfb6bca5a2c3c3a20722f6b8d4f0714fcba303a492"
+                                      : "f805935dec8a6f527bf3d587419865c1cf486ba6a430dc0381ca97aedf0da034";
 
     // ---------------------------------------------------------------- Settings (kept between starts)
 
@@ -64,6 +67,11 @@ static partial class LocalAi
     static bool Sole => Enabled && Share >= 1 && State is Step.Starting or Step.Idle or Step.Writing;
     public static bool SoleEvents => Sole && Events;
     public static bool SoleEchoes => Sole && Echoes;
+    /// <summary>The graphics card helps: much faster where it works, but the picture is drawn by the same card.
+    /// If the engine does not start with it, the processor takes over again by itself.</summary>
+    public static bool Gpu { get; private set; }
+    /// <summary>What the engine said about the graphics card when it loaded the model (layers on the card, of how many).</summary>
+    public static (int On, int Of)? GpuLayers { get; private set; }
     /// <summary>Gentle: fewer threads and a rest after every batch. Otherwise half of the processor.</summary>
     public static bool Gentle { get; private set; } = true;
     /// <summary>Lines of the model carry a small star in the log, so they can be told apart.</summary>
@@ -109,7 +117,7 @@ static partial class LocalAi
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindSim", "LocalAI");
     static string SettingsFile => Path.Combine(Home, "settings.json");
     static string LibraryFile => Path.Combine(Home, "written.json");
-    static string EngineFolder => Path.Combine(Home, "engine", EngineTag);
+    static string EngineFolder => Path.Combine(Home, "engine", EngineTag + (Gpu ? "-vulkan" : ""));
     static readonly string ServerName = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
 
     public static string ModelPath(ModelInfo m) =>
@@ -141,6 +149,7 @@ static partial class LocalAi
                 bool Flag(string name, bool otherwise) => o.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : otherwise;
                 Enabled = Flag("enabled", false);
                 Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true);
+                Gpu = Flag("gpu", false);
                 if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
                 if (o.TryGetProperty("model", out var m) && m.GetString() is { } id) Model = Math.Max(0, Array.FindIndex(Models, x => x.Id == id));
             }
@@ -161,7 +170,7 @@ static partial class LocalAi
                 w.WriteStartObject();
                 w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
                 w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
-                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark);
+                w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("gpu", Gpu);
                 w.WriteEndObject();
             }
             File.WriteAllBytes(SettingsFile, stream.ToArray());
@@ -191,9 +200,13 @@ static partial class LocalAi
         Interrupt();
     }
 
-    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null)
+    public static void Set(bool? events = null, bool? echoes = null, double? share = null, bool? gentle = null, bool? mark = null, bool? gpu = null)
     {
-        bool restart = gentle is { } g && g != Gentle;
+        bool restart = (gentle is { } g && g != Gentle) || (gpu is { } c && c != Gpu);
+        // Ticking the graphics card is also the yes to fetching its engine (about 37 MB) if the local AI is on.
+        if (gpu == true && !Gpu && Enabled) mayFetch = true;
+        if (gpu != null && gpu != Gpu) { Error = null; failures = 0; }
+        Gpu = gpu ?? Gpu;
         Events = events ?? Events; Echoes = echoes ?? Echoes; Gentle = gentle ?? Gentle; Mark = mark ?? Mark;
         Share = Math.Clamp(share ?? Share, 0, 1);
         Save();
@@ -356,6 +369,7 @@ static partial class LocalAi
                 token.WaitHandle.WaitOne(Gentle ? (int)Math.Clamp(lastWork - begun, 2000, 45_000) : 1500);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Again) { }
             catch (Exception e)
             {
                 removing = false;
@@ -369,6 +383,9 @@ static partial class LocalAi
         }
         StopEngine();
     }
+
+    /// <summary>Not a failure: the worker simply starts its round again (the settings have changed underneath it).</summary>
+    sealed class Again : Exception { }
 
     sealed class Trouble(string de, string en) : Exception(en)
     {
@@ -392,7 +409,7 @@ static partial class LocalAi
         bool needEngine = EnginePath() == null, needModel = !File.Exists(ModelPath(model));
         if (needEngine && !OperatingSystem.IsWindows())
             throw new Trouble("Die lokale KI gibt es nur in der Windows-Version.", "The local AI only exists in the Windows version.");
-        string zip = Path.Combine(Home, "engine", EngineTag + ".zip"), file = ModelPath(model);
+        string zip = EngineFolder + ".zip", file = ModelPath(model);
         long Part(string path) => File.Exists(path + ".part") ? new FileInfo(path + ".part").Length : 0;
         long need = (needEngine ? EngineBytes - Part(zip) : 0) + (needModel ? model.Bytes - Part(file) : 0);
         try
@@ -503,7 +520,7 @@ static partial class LocalAi
 
     static Process? engine;
     static string address = "", key = "", engineModel = "";
-    static bool engineGentle;
+    static bool engineGentle, engineGpu;
     static readonly Queue<string> engineLog = new();
     static readonly HttpClient local = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -513,7 +530,7 @@ static partial class LocalAi
 
     static void EnsureEngine(ModelInfo model, CancellationToken token)
     {
-        if (engine is { HasExited: false } && engineModel == model.Id && engineGentle == Gentle) return;
+        if (engine is { HasExited: false } && engineModel == model.Id && engineGentle == Gentle && engineGpu == Gpu) return;
         StopEngine();
         State = Step.Starting;
         string program = EnginePath() ?? throw new Trouble("Die KI-Engine fehlt.", "The AI engine is missing.");
@@ -529,11 +546,16 @@ static partial class LocalAi
         foreach (string a in new[] { "-m", ModelPath(model), "--host", "127.0.0.1", "--port", $"{port}", "--api-key", key,
                                      "-c", "4096", "-np", "1", "-t", $"{Threads}", "--no-webui", "--reasoning-budget", "0" })
             info.ArgumentList.Add(a);
+        // With the graphics card nothing more has to be said: that engine puts as much of the model onto the card
+        // as fits there (its "fit" is on by default) and leaves the rest to the processor.
         lock (engineLog) engineLog.Clear();
+        GpuLayers = null;
+        bool card = Gpu;
         var p = new Process { StartInfo = info };
         void Keep(object _, DataReceivedEventArgs e)
         {
             if (e.Data == null) return;
+            if (card && offloaded.Match(e.Data) is { Success: true } m) GpuLayers = (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
             lock (engineLog) { engineLog.Enqueue(e.Data); while (engineLog.Count > 30) engineLog.Dequeue(); }
         }
         p.OutputDataReceived += Keep;
@@ -544,18 +566,37 @@ static partial class LocalAi
         // Below everything else on this computer: the picture and the sound always come first.
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
         TieToApp(p);
-        engine = p; engineModel = model.Id; engineGentle = Gentle; address = $"http://127.0.0.1:{port}";
+        engine = p; engineModel = model.Id; engineGentle = Gentle; engineGpu = card; address = $"http://127.0.0.1:{port}";
 
         long until = Environment.TickCount64 + 240_000;
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            if (p.HasExited) throw new Trouble($"Die KI-Engine ist gleich wieder beendet worden. {LastLog()}", $"The AI engine ended again at once. {LastLog()}");
+            bool ended = p.HasExited;
+            if (ended || Environment.TickCount64 > until)
+            {
+                if (card)
+                {
+                    // The graphics card cannot do it (too old, too little memory, no driver): on with the processor.
+                    string why = LastLog();
+                    StopEngine();
+                    Gpu = false;
+                    Save();
+                    GpuTrouble = new($"Mit der Grafikkarte ging es nicht, der Prozessor rechnet wieder allein. {why}", $"It did not work with the graphics card, the processor computes alone again. {why}");
+                    throw new Again();
+                }
+                if (ended) throw new Trouble($"Die KI-Engine ist gleich wieder beendet worden. {LastLog()}", $"The AI engine ended again at once. {LastLog()}");
+                throw new Trouble("Die KI-Engine antwortet nicht.", "The AI engine does not answer.");
+            }
             if (Healthy(token)) break;
-            if (Environment.TickCount64 > until) throw new Trouble("Die KI-Engine antwortet nicht.", "The AI engine does not answer.");
             token.WaitHandle.WaitOne(300);
         }
+        if (card) GpuTrouble = null;
     }
+
+    /// <summary>Why the graphics card was given up the last time, for the window.</summary>
+    public static Txt? GpuTrouble { get; private set; }
+    static readonly System.Text.RegularExpressions.Regex offloaded = new(@"offloaded (\d+)/(\d+) layers", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     static string LastLog()
     {

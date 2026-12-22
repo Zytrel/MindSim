@@ -73,7 +73,7 @@ static partial class LocalAi
 
     const int Target = 6;      // so many unseen lines of each kind are kept ready
     const int Batch = 5;       // lines per question
-    const int Keep = 250;      // at most so many lines of each kind stay on this computer
+    const int Keep = 1000;     // at most so many lines of each kind stay on this computer (the catalogue has 14 to 69)
     static readonly Random dice = new();
 
     // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
@@ -610,6 +610,7 @@ static partial class LocalAi
         started = true;
         Enabled = true;                       // only for this run, nothing is saved
         mayFetch = args.Contains("fetch");
+        if (args.Contains("gpu")) Gpu = true;   // with the graphics card (its engine is fetched like the other one)
         Say($"Local AI self test · {Chosen.Name} · engine {EngineTag} · {Threads} threads · folder {Home}");
         Awake();
         var clock = Stopwatch.StartNew();
@@ -659,6 +660,8 @@ static partial class LocalAi
         Close();
         var (fresh, kept) = Stock();
         Say($"written {Written}, dropped {Dropped}, in stock {fresh}, kept {kept}, pace {Pace:0.0} words/s");
+        if (args.Contains("gpu")) Say(Gpu ? $"graphics card: {(GpuLayers is { } l ? $"{l.On} of {l.Of} layers" : "no word from the engine about layers")}" : $"graphics card given up: {GpuTrouble?.En}");
+        lock (engineLog) foreach (string line in engineLog.Where(x => x.Contains("vulkan", StringComparison.OrdinalIgnoreCase) || x.Contains("offload", StringComparison.OrdinalIgnoreCase))) Say("  engine: " + line);
         lock (gate)
         {
             foreach (var (group, pool) in pools)
