@@ -295,12 +295,15 @@ namespace MindSim
                 for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
                 // Two realities passing drawings along a quantum thread (for the picture: two to the target, one back).
-                if (focus == "trade" && bubbles.Values.Where(b => !b.Returning && !b.Reality.Alien && b.Size > .9f).Take(2).ToArray() is { Length: 2 } pair)
+                var awake = bubbles.Values.Where(b => !b.Returning && !b.Reality.Alien && b.Size > .9f).ToArray();
+                // The two whose thread passes farthest from the bright Mind in the middle.
+                if (focus == "trade" && awake.SelectMany(a => awake.Where(b => b != a).Select(b => new[] { a, b }))
+                        .OrderByDescending(p => ((p[0].Position + p[1].Position) / 2).Length() - Vector3.Distance(p[0].Position, p[1].Position) * .4f).FirstOrDefault() is { } pair)
                 {
                     quantum.Add(new(pair[0], pair[1], .5f, 0, 2, 1));
                     selected = null; focusBubble = null;
                     camera.Target = (pair[0].Position + pair[1].Position) / 2;
-                    zoomTarget = distance = Vector3.Distance(pair[0].Position, pair[1].Position) * .9f + 8;
+                    zoomTarget = distance = Vector3.Distance(pair[0].Position, pair[1].Position) * .8f + 9;
                     Update(0);
                 }
                 showCard = focus == "card";
