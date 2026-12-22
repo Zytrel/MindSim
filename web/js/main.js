@@ -18,6 +18,7 @@ import { emitSparks } from './sparks.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
 import { Sfx } from './audio.js';
+import { Journal, Witness, giftOf } from './gift.js';
 
 /** Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time). Returns [value, speed]. */
 function glide(value, speed, goal, stiffness, dt) {
@@ -67,6 +68,11 @@ export class View {
     this.introTime = 0; this.viewTime = 0; this.heartbeat = this.unison = this.nextKinship = 0;
     this.speed = this.SPEED_DEFAULT; this.paused = false;
     this.help = false; this.aiNote = false; this.ui = 1;
+    // The gift of the morning (see gift.js): what happened since you last moved the mouse, and the card that tells it.
+    // So long nobody has to have touched anything, and so long the world has to have been running meanwhile (seconds).
+    this.GIFT_AWAY = 30 * 60; this.GIFT_RUN = 10 * 60;
+    this.sinceSeen = new Journal(); this.gift = null; this.giftOpen = false; this.giftCall = false; this.giftWait = 0;
+    this.lastActivity = performance.now();
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
     // Camera moves started by the controls glide softly in and out; what the hand does (drag, wheel, pinch) responds at once and only comes to rest softly.
@@ -148,6 +154,8 @@ export class View {
     }
     if (q.has('mine')) this.selectMine();
     if (q.has('help')) this.setHelp(true);
+    // ?gift=40: for a trial the look back comes after 40 seconds without the mouse (20 seconds of running are enough).
+    if (parseFloat(q.get('gift')) > 0) { this.GIFT_AWAY = parseFloat(q.get('gift')); this.GIFT_RUN = this.GIFT_AWAY / 2; }
   }
 
   newMind() {
@@ -170,6 +178,28 @@ export class View {
     // Before falling asleep: the first light point of the feedback stream starts immediately.
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; b.noteStep = 0; } };
     this.details.hook(m);
+    this.witness = new Witness(m, [this.sinceSeen]);
+  }
+
+  /** The mouse or a finger moved: you are here, or you have just come back after a long while (see gift.js). */
+  giftActivity() {
+    const idle = (performance.now() - this.lastActivity) / 1000;
+    this.lastActivity = performance.now();
+    if (this.introDone && idle >= this.GIFT_AWAY && !this.giftCall && !this.fixed) { this.giftCall = true; this.giftWait = .5; }
+    else if (!this.giftCall) this.sinceSeen.begin();
+  }
+
+  /** Once a frame: the journal counts the time the world runs, and a look back that is due is shown as soon as nothing else is open. */
+  keepGift(dt) {
+    if (this.introDone && !this.paused) this.sinceSeen.seconds += dt;
+    if (!this.giftCall || !this.introDone || this.giftOpen || this.theses || this.proof || this.help || this.aiNote) return;
+    if ((this.giftWait -= dt) > 0) return;
+    this.giftCall = false;
+    const made = giftOf(this.sinceSeen, true), ran = this.sinceSeen.seconds;
+    this.sinceSeen.begin();
+    if (ran < this.GIFT_RUN || !made.worth) return;
+    this.gift = made; this.giftOpen = true;
+    this.audio.play(Sfx.Chime, .5);
   }
 
   newBubble(i) {
@@ -391,6 +421,7 @@ export class View {
 
   update(dt) {
     this.viewTime += dt;
+    this.keepGift(dt);
     this.updateIntro(dt);
     this.updateTour(dt);
     const wideView=smooth(clamp((this.tourTime-48)/6,0,1))*smooth(clamp((68-this.tourTime)/5,0,1));
@@ -830,6 +861,7 @@ export class View {
     const passive = {capture:true, passive:true};
     let sleepTimer = 0;
     const wake = () => {
+      this.giftActivity();
       document.body.classList.add('ui-awake');
       clearTimeout(sleepTimer);
       sleepTimer = setTimeout(() => document.body.classList.remove('ui-awake'), 3000);

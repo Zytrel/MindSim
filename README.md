@@ -48,6 +48,8 @@ In waking realities, particles briefly form a picture in response to a strong im
 
 To see **Infinity**, zoom out past the overview or click **Overview** followed by **Infinity**. Click it again to switch between the two views. The outer lights are scenery. You can still interact with the nearby minds.
 
+**The gift of the morning**: when MindSim has run for a long while with nobody at the mouse (over night, say, 30 minutes at least), the first movement brings a small card. In a few sentences the Mind tells what happened meanwhile: how many lives found their result, how many premonitions from other realities came true, and one small story from one of the lives, with its symbol. It only tells what really happened, nothing is scored, and a click anywhere puts it away. If too little happened, it stays away. In the Windows version with the local AI it also comes at the start of the app and tells what happened in the open collection since the last look back.
+
 ## Local AI (Windows only)
 
 The Windows version can let a small language model on your own computer write additional events for the realities, on the fly. The button **Local AI** at the bottom right opens its window, and its sign shows what the AI is doing. In the web version the same button only says that the local AI belongs to the desktop version. Nothing is downloaded before you click **Download and switch on** there (about 3.1 GB for the default model), and nothing the model writes ever leaves the computer. Every line has to pass a set of filters before it appears, and the built-in catalogue always remains the base. Details are in [`Gui/README.md`](Gui/README.md#local-ai).

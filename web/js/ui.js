@@ -5,6 +5,7 @@ import { State, Kind } from './model.js';
 import { LIMITS } from './lifepaths.js';
 import { Sfx } from './audio.js';
 import { clamp } from './gfx.js';
+import { picture } from './dreams.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -116,6 +117,8 @@ export class UI {
     // The local AI belongs to the desktop version: here its button only says so.
     on('bAi', () => v.setAiNote(!v.aiNote));
     document.addEventListener('click', (e) => { if (v.aiNote && !e.target.closest?.('#bAi')) v.setAiNote(false); });
+    // The look back (see gift.js): a click anywhere puts it away.
+    document.addEventListener('click', () => { v.giftOpen = false; });
     on('bTheses', () => v.thesesView.toggle());
     on('bProof', () => v.proofView.openView());
     this.soundIcons = document.querySelectorAll('.sound-icon');
@@ -209,6 +212,30 @@ export class UI {
     memo.set(key, value); apply(value);
   }
 
+  /** The gift of the morning: the card that tells what happened while you were away (see gift.js). Fading out it keeps its content. */
+  showGift() {
+    const v = this.view, g = v.gift, line = (text, kind) => { const p = document.createElement('p'); p.textContent = text; if (kind) p.className = kind; return p; };
+    $('gift').classList.toggle('off', !v.giftOpen);
+    if (!g || !v.giftOpen) return;
+    $('giftTitle').textContent = L('Das Geschenk des Morgens', 'The gift of the morning');
+    $('giftHeading').textContent = str(g.heading);
+    $('giftLines').replaceChildren(...g.lines.map((l) => line(str(l))));
+    $('giftHide').textContent = L('Ein Klick irgendwo schließt den Rückblick.', 'Click anywhere to close this look back.');
+    const t = g.tale, quote = (s) => L(`„${s.de}“`, `“${s.en}”`);
+    $('giftSomewhere').classList.toggle('off', !t); $('giftSheet').classList.toggle('off', !t);
+    $('giftSomewhere').textContent = L('Und irgendwo …', 'And somewhere …');
+    $('giftTale').replaceChildren(); $('giftWho').textContent = '';
+    if (!t) return;
+    // The symbol of the story, drawn with the strokes of the dream symbols (y points up there).
+    const shape = picture({ alien: false }, { text: t.ending ?? t.line, good: true });
+    $('giftPicture').innerHTML = shape.paths.map((p) => p.length === 2 ? `<circle cx="${p[0]}" cy="${-p[1]}" r=".56"/>`
+      : `<polyline points="${p.map((n, k) => (k % 2 ? -n : n)).join(' ')}"/>`).join('');
+    const tale = [line(quote(t.line))];
+    if (t.ending) tale.push(line(t.cycles === 1 ? L('Einen Zyklus später:', 'One cycle later:') : L(`${t.cycles} Zyklen später:`, `${t.cycles} cycles later:`), 'later'), line(quote(t.ending)));
+    $('giftTale').replaceChildren(...tale);
+    $('giftWho').textContent = `${str(t.reality)} · ${str(t.path)}` + (t.ending ? '' : L(' · das stärkste Erlebnis dieses Lebens', ' · the strongest experience of this life'));
+  }
+
   update(dt) {
     const v = this.view, put = (k, x, f) => this.put(k, x, f);
     put('help', !v.help, (off) => $('help').classList.toggle('off', off));
@@ -220,6 +247,7 @@ export class UI {
     put('overview', v.zoomTarget === 95 ? L('Unendlichkeit','Infinity') : L('Übersicht','Overview'), text => { $('bOverview').textContent = text; });
     put('help2', v.help, (h) => $('bHelp').classList.toggle('active', h));
     put('aiNote', v.aiNote, (a) => { $('aiNote').classList.toggle('off', !a); $('bAi').classList.toggle('active', a); });
+    put('gift', v.giftOpen + L('', ' '), () => this.showGift());
     put('mine', v.selected?.reality.isThis === true, (m) => $('bMine').classList.toggle('active', m));
     const muted = v.audio.muted, level = Math.round(v.audio.level * 100);
     put('mute', muted + L('', ' '), () => {

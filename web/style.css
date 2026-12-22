@@ -135,6 +135,24 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
 #help { width: min(720px, 94%); padding: 16px 22px 14px; }
 #aiNote { width: min(520px, 94%); padding: 16px 22px 14px; }
 #helpTitle, #aiNoteTitle { font-size: 22px; margin-bottom: 2px; }
+/* The gift of the morning: the look back when you return (see js/gift.js). It also shows while the panels are hidden. */
+#gift { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(540px, 94%); max-height: 90%; overflow: auto; z-index: 7;
+  cursor: pointer; padding: 20px 28px 18px; background: var(--help-see-through); box-shadow: 0 0 0 200vmax #03091352;
+  transition: opacity .6s ease, visibility .6s; }
+#gift.off { opacity: 0; visibility: hidden; pointer-events: none; }
+body.ui-hidden #ui > #gift:not(.off) { opacity: 1; visibility: visible; }
+#giftTitle { margin: 0 0 4px; font-size: 13px; font-weight: 400; letter-spacing: 3.5px; text-transform: uppercase; color: var(--gold); }
+#giftHeading { font-size: 22px; font-weight: 400; margin: 0 0 14px; }
+#giftLines p { margin: 0 0 7px; font-size: 16px; line-height: 22px; color: var(--ivory); }
+#giftSheet { width: 114px; height: 114px; margin: 8px auto 4px; border-radius: 50%; background: #3c6e961a; display: grid; place-items: center; }
+#giftSheet.off, #giftSomewhere.off { display: none; }
+#giftPicture { width: 92px; height: 92px; fill: none; stroke: #bee8ec; stroke-width: .43; stroke-linecap: round; stroke-linejoin: round; }
+#giftPicture circle { fill: #bee8ec; stroke: none; }
+#giftSomewhere { margin: 12px 0 4px; font-size: 16px; color: var(--aqua); }
+#giftTale p { margin: 0; font-size: 16px; line-height: 22px; color: var(--ivory); }
+#giftTale p.later { margin: 3px 0 2px; font-size: 14px; color: var(--gray); }
+#giftWho { margin-top: 4px; font-size: 13px; }
+#giftHide { margin-top: 18px; font-size: 14px; }
 #aiNoteText { margin: 10px 0 0; font-size: 15px; line-height: 21px; color: var(--ivory); }
 #aiNoteHide { margin-top: 14px; font-size: 14px; }
 #helpLines h4 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
