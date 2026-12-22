@@ -57,6 +57,13 @@ static partial class LocalAi
     public static bool Echoes { get; private set; } = true;
     /// <summary>How many of the events come from the model instead of the catalogue (0 to 1).</summary>
     public static double Share { get; private set; } = .35;
+    /// <summary>A share of 100 % means only its texts: the catalogue stays silent for everything the model writes.
+    /// An event without a text of the model simply does not happen, so at first very little does.
+    /// That only holds while the model can really write: not while it is being downloaded and not after a failure,
+    /// otherwise the realities would stand still for good.</summary>
+    static bool Sole => Enabled && Share >= 1 && State is Step.Starting or Step.Idle or Step.Writing;
+    public static bool SoleEvents => Sole && Events;
+    public static bool SoleEchoes => Sole && Echoes;
     /// <summary>Gentle: fewer threads and a rest after every batch. Otherwise half of the processor.</summary>
     public static bool Gentle { get; private set; } = true;
     /// <summary>Lines of the model carry a small star in the log, so they can be told apart.</summary>

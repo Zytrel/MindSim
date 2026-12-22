@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-log" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
@@ -266,7 +266,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "farewell" or "speed") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
-                if (focus is "ai-live" or "ai-log") LocalAi.Preview(focus == "ai-log");   // the kept lines count as just written
+                if (focus is "ai-live" or "ai-log" or "ai-only") LocalAi.Preview(focus != "ai-live");   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -294,7 +294,7 @@ namespace MindSim
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
                 help = focus == "help";
-                ai = focus is "ai" or "ai-live";
+                ai = focus is "ai" or "ai-live" or "ai-only";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }

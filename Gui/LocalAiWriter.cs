@@ -84,39 +84,45 @@ static partial class LocalAi
     /// </summary>
     public static Stories.Scene? Event(string group, int catalogue, Random random, HashSet<Stories.Scene> seen)
     {
-        if (!Enabled || !Events || Share <= 0 || !pools.TryGetValue(group, out var pool)) return null;
+        double share = Share;
+        if (!Enabled || !Events || share <= 0 || !pools.TryGetValue(group, out var pool)) return null;
         lock (gate)
         {
             pool.Asked++;
             if (pool.Fresh.Count > 0)
             {
-                if (random.NextDouble() >= Share) return null;
+                if (random.NextDouble() >= share) return null;
                 var line = pool.Fresh.Dequeue();
                 pool.Old.Add(line);
                 return line;
             }
-            if (pool.Old.Count == 0 || random.NextDouble() >= Share * Math.Min(1, pool.Old.Count / (double)Math.Max(1, catalogue))) return null;
+            if (pool.Old.Count == 0 || random.NextDouble() >= share * Math.Min(1, pool.Old.Count / (double)Math.Max(1, catalogue))) return null;
             var old = pool.Old[random.Next(pool.Old.Count)];
             return seen.Contains(old) ? null : old;
         }
     }
 
+    /// <summary>The share is 100 % ("only its texts") and this kind of event is one the model writes (so not an alien one):
+    /// the catalogue is not asked, the event waits for the model.</summary>
+    public static bool Silent(string group) => SoleEvents && pools.ContainsKey(group);
+
     /// <summary>A premonition with its outcome written by the model, or null: then the catalogue is asked.</summary>
     public static Premonition? Echo(Random random)
     {
-        if (!Enabled || !Echoes || Share <= 0) return null;
+        double share = Share;
+        if (!Enabled || !Echoes || share <= 0) return null;
         lock (gate)
         {
             var pool = echoPools[random.Next(2)];
             pool.Asked++;
             if (pool.Fresh.Count > 0)
             {
-                if (random.NextDouble() >= Share) return null;
+                if (random.NextDouble() >= share) return null;
                 var line = pool.Fresh.Dequeue();
                 pool.Old.Add(line);
                 return line;
             }
-            if (pool.Old.Count == 0 || random.NextDouble() >= Share * Math.Min(1, pool.Old.Count / (Stories.Echoes.Length / 2.0))) return null;
+            if (pool.Old.Count == 0 || random.NextDouble() >= share * Math.Min(1, pool.Old.Count / (Stories.Echoes.Length / 2.0))) return null;
             return pool.Old[random.Next(pool.Old.Count)];
         }
     }
@@ -442,7 +448,7 @@ static partial class LocalAi
     /// written, so the picture shows the window ("ai-live") or the log ("ai-log") as they look while the model works. Nothing is started.</summary>
     internal static void Preview(bool only)
     {
-        if (only) Share = 1;   // "ai-log": every event that can come from the model does, to show the stars in the log
+        if (only) Share = 1;   // "ai-only" (the window) and "ai-log" (the log): only its texts, no event without a star
         started = true;
         ReadLibrary();
         lock (gate)

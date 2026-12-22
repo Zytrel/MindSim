@@ -76,7 +76,7 @@ sealed class Stories
 
     public Txt Signal(string name, Random random) => Draw(scenes[name],random).Text;
 
-    public Scene Event(Setting setting, int phase, bool good, Random random, HashSet<Scene> seen)
+    public Scene? Event(Setting setting, int phase, bool good, Random random, HashSet<Scene> seen)
     {
         string group = setting != Setting.Settled ? setting.ToString()
             : phase<0 || (phase>0 && random.NextDouble()>=.55) ? "Everyday" : phases[phase];
@@ -88,6 +88,8 @@ sealed class Stories
             seen.Add(written);
             return written;
         }
+        // A share of 100 %, only its texts: the catalogue stays silent, nothing happens until the model has written something.
+        if (LocalAi.Silent(group+sign)) return null;
         var scene = Draw(scenes[group+sign],random,seen);
         // Keep specialist settings coherent. A quiet sensory moment can happen
         // anywhere, but infants and alien lives always stay in their own pools.

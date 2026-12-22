@@ -209,7 +209,11 @@ partial class View
         double share = ShareSlider(x + 150, y + 6, 150, LocalAi.Share);
         if (share != LocalAi.Share) LocalAi.Set(share: share);
         Text($"{LocalAi.Share * 100:0} %", x + 316, y, 15, Aqua);
-        Text(Shorten(L("der Rest kommt aus dem Katalog", "the rest comes from the catalogue"), 14, inner - 366), x + 366, y + 1, 14, Gray);
+        // At 100 % the catalogue stays silent: an event only happens once the model has written a text for it.
+        string rest = LocalAi.Share >= 1 ? L("nur sie, der Katalog schweigt", "only its own, the catalogue is silent")
+            : LocalAi.Share <= 0 ? L("alles kommt aus dem Katalog", "everything comes from the catalogue")
+            : L("der Rest kommt aus dem Katalog", "the rest comes from the catalogue");
+        Text(Shorten(rest, 14, inner - 366), x + 366, y + 1, 14, LocalAi.Share >= 1 ? Gold : Gray);
         y += 28;
         if (Check(x, y, L("Schonend rechnen: wenige Prozessorkerne, mit Pausen", "Go gently: few processor cores, with rests"), LocalAi.Gentle)) LocalAi.Set(gentle: !LocalAi.Gentle);
         y += 28;

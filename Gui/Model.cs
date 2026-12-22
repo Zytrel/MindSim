@@ -226,13 +226,17 @@ class Reality
         else
         {
             Stories.Scene scene;
+            // Windows only: with a share of 100 % for the local AI (only its texts) no story of the catalogue is continued either.
+            if (LocalAi.SoleEvents && !Alien) sequel = null;
             if (good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
             {
                 scene = next.Scene;
                 storyStart = next.Start;
                 sequel = null;
             }
-            else scene = stories.Event(Setting,HasPhases ? Phase : -1,good,r,seen);
+            // … and an event the model has no text for yet does not happen at all (see LocalAi.cs).
+            else if (stories.Event(Setting,HasPhases ? Phase : -1,good,r,seen) is { } drawn) scene = drawn;
+            else return;
             // Each arc starts at the preceding part, even in a four-part story.
             text = scene.Text;
             if (sequel == null && scene.Later != null)
@@ -418,7 +422,9 @@ class Mind
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
         // Windows only: the local AI may contribute a premonition of its own (see LocalAi.cs).
-        var v = (LocalAi.Echo(r) ?? stories.Draw(Echoes,r)) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
+        var written = LocalAi.Echo(r);
+        if (written == null && LocalAi.SoleEchoes) return;   // only its texts: no echo until the model has one
+        var v = (written ?? stories.Draw(Echoes,r)) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
