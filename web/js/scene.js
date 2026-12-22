@@ -102,7 +102,7 @@ export class Scene {
       this.starData.push({ d, size: (0.05 + Math.random() * 0.2) * 2 });
     }
     this.solid = new SpherePool(this.scene, { depthWrite: true });            // opaque spheres
-    this.dots = new Dots(6000);                                                   // small round things with depth
+    this.dots = new Dots(9000);                                                   // small round things with depth
     this.additiveDots = new Dots(12000, { additive: true, soft: true });
     this.lines = new Segs(6000);
     this.additiveLines = new Segs(2600, { additive: true });
@@ -176,7 +176,7 @@ export class Scene {
       const i = b.reality, P = b.position, hue = i.physics.hue;
       // Life thread: the mind computes this reality. Torn with a blue screen.
       if (!b.bluescreen) { const c = hsv(hue, 0.4, 0.9); ln.add(v.wobble[0].x, v.wobble[0].y, v.wobble[0].z, P.x, P.y, P.z, c[0], c[1], c[2], (0.18 + b.light * 0.15 + .34*v.heartbeat)*(b.returning ? b.size : 1)*(1-.83*v.lookBack)); }
-      // Particles: as many as the phase of life allows, colored by their surroundings (see details.js).
+      // Particles: as many as the reality has developed, colored by their surroundings (see details.js).
       drawParticles(this, b);
     }
     this.drawDetails();

@@ -26,6 +26,8 @@ export function randomPhysics() {
 export const config = { abortChance: 0.001 };
 /** So far an event moves your own mindset when good and bad are equally likely; so much of the way back to your basic attitude it finds with every cycle. */
 export const SWAY = 0.05, HOMING = 0.12;
+/** The most points of light a reality can develop. */
+export const MAX_POINTS = 72;
 
 export class Reality {
   constructor(name, physics, course, mindset, isThis, report, ending = 0, stories = new Stories()) {
@@ -33,6 +35,10 @@ export class Reality {
     // The basic attitude of "this reality": where you set the slider. What happens lets the mindset sway a little
     // around it, and with every cycle the mindset finds part of the way back (the other realities have no such anchor).
     this.attitude = mindset;
+    // The points of light inside the reality. It begins with one or a few, and what it lives through lets new ones
+    // appear, spontaneously: most readily when something good happens to a bright mindset. A reality in which
+    // little succeeds drifts along with a few for its whole existence, a successful one can get really crowded.
+    this.points = isThis ? 1 : 1 + Math.floor(physics.hue * 7) % 3;   // yours begins with a single one
     this.report = report; this.ending = ending;
     this.stories = stories; this.sequel = null; this.seen = new Set();
     this.phase = 0; this.state = State.Awake; this.subjectiveTime = 0; this.insight = 0;
@@ -173,6 +179,7 @@ export class Reality {
     if (this.isThis) this.mindset = clamp(this.mindset + ((good ? 1 : 0) - clamp(0.5 + this.mindset * p.mindsetCoupling, 0, 1)) * 2 * SWAY * strength, -1, 1);
     else this.mindset = clamp(this.mindset + (good ? 0.03 : -0.03) * strength + (rnd() - 0.5) * 0.06, -1, 1);
     this.insight += strength;
+    if (this.points < MAX_POINTS && rnd() < strength * (good ? 0.25 + 1.6 * Math.pow(Math.max(0, this.mindset), 1.5) : 0.05)) this.points++;
     this.fixation = clamp(this.fixation + (good ? -0.25 : 0.2) + (this.mindset < -0.3 ? 0.1 : 0), 0, 1);
     if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; this.peak = this.moments.length; }
     this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good, origin, storyStart });

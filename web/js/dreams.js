@@ -1,6 +1,8 @@
 import motifs from '../dreams.json' with { type: 'json' };
 import { THREE, clamp, smooth } from './gfx.js';
-import { State } from './model.js';
+import { State, MAX_POINTS } from './model.js';
+
+const IVORY = [.92, .92, .96];
 import { cryptic } from './lang.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -70,10 +72,11 @@ export function drawParticles(scene, b) {
   const drift = .085 * Math.sin(beat * .75);
   const lift = .24 + .06 * Math.cos(beat * 1.5);
   const spacing = .088 + .003 * Math.sin(beat);
-  for (let k = 0; k < 36; k++) {
-    let scale = b.returning ? 1 : clamp(b.grown - k, 0, 1);
+  for (let k = 0; k < MAX_POINTS; k++) {
+    let scale = clamp(b.grown - k, 0, 1);
     if (scale <= .02) continue;
     const tint = scene.particleColor(b, k);
+    if (scale < 1) for (let c = 0; c < 3; c++) tint[c] += (IVORY[c] - tint[c]) * .6 * (1 - scale);   // a point that is just appearing glows pale
     point.fromArray(b.particles, k * 3);
     if (active && k * 2 < b.figure.length) {
       const t = age - .045 * (k % 5);

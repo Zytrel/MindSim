@@ -5,7 +5,7 @@
 // ui.js (panels), thesesview.js (the theses and the proof).
 import { THREE, clamp, smooth, rand } from './gfx.js';
 import { lang } from './lang.js';
-import { Mind, Community, State, Kind, config } from './model.js';
+import { Mind, Community, State, Kind, config, MAX_POINTS } from './model.js';
 import { UI } from './ui.js';
 import { ThesesView, ProofView } from './thesesview.js';
 import { updateResonance, rememberSimilarity } from './resonance.js';
@@ -45,7 +45,7 @@ class Bubble {
     this.streamTimer = 0; this.streamRest = 0; this.noteStep = 0;
     this.markTimer = 0;
     this.position = new THREE.Vector3();
-    const N = 36;
+    const N = MAX_POINTS;
     this.particles = new Float32Array(N * 3); this.velocity = new Float32Array(N * 3); this.restPlace = new Float32Array(N * 3);
     for (let k = 0; k < N; k++) {
       for (let c = 0; c < 3; c++) { this.particles[k * 3 + c] = rand(-1, 1) * 0.6; this.velocity[k * 3 + c] = rand(-1, 1); }
@@ -567,7 +567,7 @@ export class View {
       // Resting: the reality pauses and interacts with nothing. Its particles lie down in a hollow at the bottom of the bubble.
       // They glide there with their speed: a moving particle slows down softly instead of stopping at once.
       const breath = this.breath(b), steer = Math.min(1, dt * 2.5);
-      for (let k = 0; k < 36; k++) {
+      for (let k = 0; k < MAX_POINTS; k++) {
         // A very gentle sway ("Wabern") so the sleeping particles are never completely still.
         const t = this.viewTime;
         const tx = b.restPlace[k * 3] + Math.sin(t * 0.55 + k * 1.7) * 0.05;
@@ -587,7 +587,7 @@ export class View {
     // Particles in the bubble obey the fixed laws of exactly this reality.
     this.details.forces(b, dt);
     const ph = i.physics, g = ph.gravity * 0.12 * (1 - b.sleep), c = ph.lightSpeed * 1.4, el = ph.elasticity, inner = R * 0.85;
-    for (let k = 0; k < 36; k++) {
+    for (let k = 0; k < MAX_POINTS; k++) {
       let vx = v[k * 3], vy = v[k * 3 + 1] - g * dt, vz = v[k * 3 + 2];
       let len = Math.hypot(vx, vy, vz);
       if (len > c) { const f = c / len; vx *= f; vy *= f; vz *= f; len = c; }

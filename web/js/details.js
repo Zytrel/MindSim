@@ -1,13 +1,13 @@
 // Small details that show what is going on inside the realities right now, and the sounds that go with them.
 // The same as Gui/Details.cs of the desktop version (the drawing itself is in scene.js, overlay.js and ui.js).
 //  - A seed of light in every bubble grows with its insight; a ring around it shows how far its life has come.
-//  - Particles grow in number with the phase of life, calm down and turn warm in the evening of life.
+//  - Particles grow in number with what the reality lives through, calm down and turn warm in the evening of life.
 //  - Surroundings: bars in prison, rain on the street, a crown of power, a swirl in addiction, a veil in seclusion,
 //    flashing lights in a criminal life, turning rings in alien realities. A circling thought circles as a turquoise point.
 //  - Every event sends a ripple and a small "+" or "−"; a new phase rises as a word; results make the Mind send a wave.
 import { THREE, clamp, smooth } from './gfx.js';
 import { both } from './lang.js';
-import { Kind, State } from './model.js';
+import { Kind, State, MAX_POINTS } from './model.js';
 import { Audio, Sfx } from './audio.js';
 import { pathColor } from './ui.js';
 import { chordAt } from './synth.js';
@@ -24,8 +24,8 @@ export const thash = (a, b) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 
 export const STEPS = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3];
 export const hueStep = hue => STEPS[Math.floor((hue / 360) * STEPS.length) % STEPS.length];
 export const stepOf = (i) => hueStep(i.physics.hue);
-/** How many particles a reality shows in each phase of life: a baby has few, an adult all. */
-export const particlesFor = (i) => (!i.hasPhases ? 36 : [12, 22, 30][i.phase] ?? 36);
+/** How many particles a reality shows: the points it has developed so far (see Reality.points). */
+export const particlesFor = (i) => Math.min(i.points, MAX_POINTS);
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class Details {
@@ -84,7 +84,7 @@ export class Details {
   /** New fields of a bubble. */
   init(b) {
     const i = b.reality;
-    b.grown = particlesFor(i); b.lastPhase = i.phase; b.lastState = i.state;
+    b.grown = b.lastPoints = particlesFor(i); b.lastPhase = i.phase; b.lastState = i.state;
     b.hadThought = false; b.wasNight = false; b.thoughtFlash = 0; b.phaseFlash = 0;
     b.knot = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(0.45);
     b.trail = []; b.marks = [];
@@ -109,6 +109,10 @@ export class Details {
   watch(b, dt) {
     const i = b.reality;
     b.grown += (particlesFor(i) - b.grown) * Math.min(1, dt * 1.2);
+    // A new point appears at the seed of light in the middle and drifts out among the others.
+    for (let k = b.lastPoints; k < particlesFor(i); k++)
+      for (let c = 0; c < 3; c++) { b.particles[k * 3 + c] = rand(-1, 1) * 0.04; b.velocity[k * 3 + c] = rand(-1, 1) * 0.5; }
+    b.lastPoints = particlesFor(i);
     b.thoughtFlash = Math.max(0, b.thoughtFlash - dt * 1.2);
     b.phaseFlash = Math.max(0, b.phaseFlash - dt * 0.8);
     if (i.hasPhases && i.phase !== b.lastPhase) {
@@ -195,7 +199,7 @@ export class Details {
   /** Extra forces on the particles: the surroundings, being stuck, the calm of the evening of life. */
   forces(b, dt) {
     const i = b.reality, setting = i.setting, fixation = i.fixation, p = b.particles, vel = b.velocity, kn = b.knot;
-    for (let k = 0; k < 36; k++) {
+    for (let k = 0; k < MAX_POINTS; k++) {
       let vx = vel[k * 3], vy = vel[k * 3 + 1], vz = vel[k * 3 + 2];
       const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2];
       if (setting === 'Addiction') { vx += z * 2.2 * dt; vz += -x * 2.2 * dt; }          // a slow whirl (UnitY × p)
