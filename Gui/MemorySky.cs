@@ -79,7 +79,10 @@ partial class View
     Color[] starTints = [];
     float[] starHover = [];
     int[] starRing = [];
-    float[] ringCos = [], ringSin = [];
+    float[] starScale = [], starLight = [];   // how large and how bright a star is among the others
+    float[] ringCos = [], ringSin = [], ringLoose = [], ringLeanCos = [], ringLeanSin = [], ringShare = [];
+    int laidRings = 3, laidStars = -1;
+    float laidReach;   // how far out the farthest star stands
     static readonly Color[] Bands = { new(255,195,131,255), new(141,185,255,255), new(116,227,223,255) };
     static readonly float[] Radii = { 4.4f, 7.25f, 10.25f };
     // The sky has no edge: every finished life is a star, the newest innermost, and whenever an orbit is full a
@@ -87,20 +90,28 @@ partial class View
     // other, so orbit k has 9 + 6k places (9, 15, 21, 27 ...) and the first k orbits together 3k² + 6k.
     static int PlacesOn(int k) => 9 + 6*k;
     static int FirstOn(int k) => 3*k*k + 6*k;
-    static int RingOf(int i)
-    {
-        int k = Math.Max(0, (int)Sqrt(i/3f + 1) - 1);
-        while (FirstOn(k+1) <= i) k++;
-        while (k > 0 && FirstOn(k) > i) k--;
-        return k;
-    }
     static float Radius(int k) => k < 3 ? Radii[k] : Radii[2] + 3*(k-2);
     static readonly float[] FirstPlace = { .2f, .39f, .14f };
-    static float StarAngle(int i)
+    static float PlaceStart(int k) => k < 3 ? FirstPlace[k] : .14f + 2.4f*k;
+    // Only the three inner orbits are as tidy as drawn with compasses. Farther out the sky grows loose, like a galaxy:
+    // places stay empty (more of them in lanes between the arms), the stars stand a little off their place, the
+    // orbits lean out of the round, and the outer edge frays, because the last places are not taken in turn.
+    // Nothing of this is thrown anew: places are told by their number, stars by the number of their life.
+    static float Loose(int k) => Math.Clamp((k-2)/3.5f, 0, 1);
+    static bool EmptyPlace(int k, int place)
     {
-        int k = RingOf(i);
-        return (k < 3 ? FirstPlace[k] : .14f + 2.4f*k) + Tau*(i-FirstOn(k))/PlacesOn(k);
+        float loose = Loose(k);
+        if (loose <= 0) return false;
+        float lane = .5f - .5f*Sin(2*Tau*place/PlacesOn(k) - Radius(k)/4.5f + 2.6f);
+        return Hash(FirstOn(k)+place, 31) < loose*(.03f + .42f*lane*lane);
     }
+    /// <summary>How far a lean orbit stands out of the round in a direction of the sky (as a part of its radius).</summary>
+    static float Lean(float cos, float sin)
+    {
+        float sin2 = 2*sin*cos, cos2 = cos*cos-sin*sin, sin3 = sin*(3-4*sin*sin), cos3 = cos*(4*cos*cos-3);
+        return .07f*(.54f*sin+.84f*cos) + .05f*(.91f*cos2-.42f*sin2) + .025f*(.96f*sin3+.28f*cos3);
+    }
+    const float LeanMost = .145f;
     /// <summary>How fast an orbit turns: the farther out, the slower.</summary>
     static float Turn(int k) => k < 3 ? .036f - .0085f*k : .019f*Pow(Radii[2]/Radius(k), 1.1f);
     static float RingWidth(int k) => Min(.44f + .22f*k, 1);
@@ -108,7 +119,7 @@ partial class View
     static Color RingTint(int k) => k < 3 ? Bands[k]
         : Mix(Mix(Bands[1 + k%2], new Color(201,136,255,255), .18f + .14f*(k%3)), new Color(150,170,215,255), Min(.5f, .07f*(k-2)));
     /// <summary>The orbits the sky has now: three at least, as it always had.</summary>
-    int Rings => Math.Max(3, Tracks.Count == 0 ? 0 : RingOf(Tracks.Count-1) + 1);
+    int Rings => laidRings;
 
     // The view: how near (1: the three inner orbits fill the picture) and where its middle lies. Seen from afar the
     // Mind is the middle; coming nearer, the picture moves over to the chosen star, as the main view does with a reality.
@@ -117,23 +128,57 @@ partial class View
     bool skySettled;
     const float ZoomIn = 2.6f;
     /// <summary>The zoom at which orbit k just fits into the picture.</summary>
-    static float FitZoom(int k) => 12.1f/(Radius(k) + 1.85f);
-    float ZoomOut => Min(1, FitZoom(Rings-1));
+    static float FitZoom(int k) => 12.1f/(Radius(k)*(1 + LeanMost*Loose(k)) + 1.85f + .5f*Loose(k));
+    float ZoomOut => laidRings <= 3 ? 1 : Min(1, 12.1f/(laidReach*1.06f + 1.85f));
     float OpenZoom => Max(.45f, ZoomOut);
     bool skyByHand;   // the wheel has chosen the distance
 
     void LayOutSky()
     {
-        int n = Tracks.Count, rings = Rings;
-        if (ringCos.Length != rings) { ringCos = new float[rings]; ringSin = new float[rings]; }
-        if (starPlace.Length == n) return;
+        int n = Tracks.Count;
+        if (laidStars == n && starPlace.Length == n) return;
+        laidStars = n;
+        // The places in the order in which they are taken: orbit by orbit, and where the sky is loose a place may
+        // wait up to two and a half orbits longer. So the last orbits are never a clean arc, they thin out.
+        var places = new List<(float turn, int ring, int place)>();
+        for (int k = 0, last = -1; last < 0 || k <= last; k++)
+        {
+            float wait = Loose(k)*2.5f*PlacesOn(k);
+            for (int j = 0; j < PlacesOn(k); j++)
+                if (!EmptyPlace(k, j)) places.Add((FirstOn(k) + j + wait*Hash(FirstOn(k)+j, 32), k, j));
+            if (last < 0 && places.Count >= n) last = k + 3;
+        }
+        places.Sort();
+        laidRings = 3;
+        laidReach = 0;
+        for (int i = 0; i < n; i++) laidRings = Math.Max(laidRings, places[i].ring + 1);
+        int rings = laidRings;
+        ringCos = new float[rings]; ringSin = new float[rings]; ringLoose = new float[rings];
+        ringLeanCos = new float[rings]; ringLeanSin = new float[rings]; ringShare = new float[rings];
         starPlace = new Vector3[n]; starFlat = new Vector2[n]; starPoints = new Vector2[n];
         starTints = new Color[n]; starHover = new float[n]; starRing = new int[n];
+        starScale = new float[n]; starLight = new float[n];
         for (int i = 0; i < n; i++)
         {
-            int k = starRing[i] = RingOf(i);
-            starPlace[i] = OrbitPoint(k, StarAngle(i), Radius(k));
-            starTints[i] = Mix(RingTint(k), Hsv(Tracks[i].Hue,.59f,1,1), .53f);
+            var (_, k, place) = places[i];
+            var life = Tracks[i];
+            float loose = Loose(k);
+            starRing[i] = k;
+            ringShare[k]++;
+            // A star stands a little beside its place, and a life shines by what it found, a few by far more.
+            starPlace[i] = OrbitPoint(k, PlaceStart(k) + Tau*(place + loose*.6f*(Hash(life.LifeId,33)-.5f))/PlacesOn(k),
+                Radius(k) + loose*.8f*(Hash(life.LifeId,34)-.5f), loose*.2f*(Hash(life.LifeId,35)-.5f));
+            laidReach = Max(laidReach, new Vector2(starPlace[i].X, starPlace[i].Y).Length());
+            float found = Math.Clamp((float)life.Life.Insight/42, 0, 1), rare = Pow(Hash(life.LifeId,36), 4);
+            starScale[i] = float.Lerp(1, .72f + .38f*found + .6f*rare, loose);
+            starLight[i] = float.Lerp(1, .55f + .25f*found + .2f*Hash(life.LifeId,37), loose);
+            starTints[i] = Mix(RingTint(k), Hsv(life.Hue,.59f,1,1), .53f);
+        }
+        for (int k = 0; k < rings; k++)
+        {
+            ringLoose[k] = Loose(k);
+            // An orbit with few stars, at the fraying edge, shows little of its line and its dust.
+            ringShare[k] = k < 3 ? 1 : Ramp(1.6f*ringShare[k]/PlacesOn(k));
         }
     }
 
@@ -232,7 +277,7 @@ partial class View
         previewShape=null;
         preview.Clear();
         memoryMix=peakGlow=1;
-        starPlace=[];
+        laidStars=-1;
         LayOutSky();
         // The sky opens with all its orbits in the picture, as far as they can be told apart; where the wheel left it, it stays.
         SkyView(skyByHand ? skyZoomGoal : OpenZoom);
@@ -523,10 +568,28 @@ partial class View
         float v = inclination+.02f*Sin(.135f*t);
         LayOutSky();
         int rings = Rings;
-        for (int k=0; k<rings; k++) (ringSin[k], ringCos[k]) = SinCos(spin + t*Turn(k));
+        for (int k=0; k<rings; k++)
+        {
+            (ringSin[k], ringCos[k]) = SinCos(spin + t*Turn(k));
+            // The lean of the orbits turns with the sky under the hand, not with the stars: they wander along it.
+            // From orbit to orbit it is turned a little further, so the whole leans like a spiral.
+            (ringLeanSin[k], ringLeanCos[k]) = SinCos(spin + .8f*Log(Radius(k)));
+        }
         // Where a point of orbit k lies in the flat picture, in units of the sky and seen from the Mind.
-        Vector2 Flat(int k, float x, float y, float z) =>
-            Vector2.Transform(new Vector2(ringCos[k]*x-ringSin[k]*y, -(ringSin[k]*x+ringCos[k]*y)*v-z), tilt);
+        Vector2 Flat(int k, float x, float y, float z)
+        {
+            float fx = ringCos[k]*x-ringSin[k]*y, fy = ringSin[k]*x+ringCos[k]*y;
+            if (ringLoose[k] > 0)
+            {
+                float r = Sqrt(fx*fx+fy*fy);
+                if (r > 0)
+                {
+                    float lean = 1 + ringLoose[k]*Lean((fx*ringLeanCos[k]+fy*ringLeanSin[k])/r, (fy*ringLeanCos[k]-fx*ringLeanSin[k])/r);
+                    fx *= lean; fy *= lean;
+                }
+            }
+            return Vector2.Transform(new Vector2(fx, -fy*v-z), tilt);
+        }
         for (int i=0; i<starFlat.Length; i++) starFlat[i] = Flat(starRing[i], starPlace[i].X, starPlace[i].Y, starPlace[i].Z);
         StepSkyView(dt);
         float unit = Min(w/24.2f,(h-152)/14.6f)*skyZoom;
@@ -548,7 +611,7 @@ partial class View
         }
         if (Seen(center, 0)) nearest = 0;
         float slack = 3 + 2/v;
-        int firstRing = Math.Max(3, (int)Ceiling(2 + (nearest-slack-Radii[2])/3)), lastRing = Math.Min(rings-1, (int)Floor(2 + (farthest+slack-Radii[2])/3));
+        int firstRing = Math.Max(3, (int)Ceiling(2 + ((nearest-slack)/(1+LeanMost)-Radii[2])/3)), lastRing = Math.Min(rings-1, (int)Floor(2 + ((farthest+slack)/(1-LeanMost)-Radii[2])/3));
 
         // From afar a part of the dust stands for all of it, and never more grains than the picture can carry.
         dustInView.Clear();
@@ -558,7 +621,8 @@ partial class View
         for (int k=firstRing; k<=lastRing; k++)
         {
             var (count, specks) = Dust(k);
-            float radius = Radius(k), reach = unit*(PI*radius/(count*Pieces) + 2.4f);
+            if (ringShare[k] < .02f) continue;
+            float radius = Radius(k), reach = unit*(1.2f*PI*radius/(count*Pieces) + 2.4f);
             for (int m=0; m<count; m++)
             for (int piece=0; piece<Pieces; piece++)
             {
@@ -593,7 +657,7 @@ partial class View
             if (k != lit)
             {
                 lit = k;
-                tint = RingTint(k);
+                tint = Alpha(RingTint(k), ringShare[k]);
                 (waveSin, waveCos) = SinCos(k);
                 (waveSin2, waveCos2) = SinCos(2*k);
             }
@@ -610,7 +674,7 @@ partial class View
                     speck.Up + .22f*(sin2*waveCos+cos2*waveSin) + .12f*(sin3*waveCos2+cos3*waveSin2));
                 if (!Seen(point, 2)) continue;
                 Raylib.DrawRectangleV(point, new Vector2(speck.Size*grainSize),
-                    Alpha(Mix(tint, Violet, speck.Violet), speck.Light));
+                    Alpha(Mix(tint, Violet, speck.Violet), speck.Light*ringShare[k]));
             }
         }
         // The lines of the orbits after all the dust: one kind of shape at a time is drawn in one go.
@@ -629,6 +693,7 @@ partial class View
             int count = Dust(k).stretches;
             float radius = Radius(k), start = 1.3f*k;
             if (k != lit) { lit = k; tint = RingTint(k); }
+            float light = lineLight*ringShare[k];
             float a0 = start + Tau*(m+piece/(float)Pieces)/count, step = Tau/(count*Pieces);
             int parts = skyZoom > .45f ? 4 : 1;
             var prev = Project(k, OrbitPoint(k,a0,radius));
@@ -636,7 +701,7 @@ partial class View
             {
                 float a = a0 + step*j/parts;
                 var p = Project(k, OrbitPoint(k,a,radius));
-                Line(prev,p,1,Alpha(tint,(.17f+.08f*Sin(2*a))*lineLight)); prev=p;
+                Line(prev,p,1,Alpha(tint,(.17f+.08f*Sin(2*a))*light)); prev=p;
             }
         }
         EndAdditive();
@@ -668,7 +733,7 @@ partial class View
             if (Seen(starPoints[i], 12+34*size)) starsInView.Add(i);
             else if (i!=hover && starHover[i]>0) starHover[i]=Approach(starHover[i],false,frame/.22f);
         }
-        float StarRadius(int i) => size*(4.5f+2*Min(1,(float)Tracks[i].Life.Insight/42))*(.96f+.09f*Sin(t*1.7f+i*2.7f));
+        float StarRadius(int i) => size*starScale[i]*(4.5f+2*Min(1,(float)Tracks[i].Life.Insight/42))*(.96f+.09f*Sin(t*1.7f+i*2.7f));
         var whole64 = new Rectangle(0,0,softDot.Width,softDot.Height);
         void Halo(Vector2 p, float r, Color c, float a) =>
             Raylib.DrawTexturePro(softDot, whole64, new Rectangle(p.X,p.Y,2*r,2*r), new Vector2(r), 0, Alpha(c,a));
@@ -676,16 +741,16 @@ partial class View
         foreach (int i in starsInView)
         {
             var p=starPoints[i]; var colour=starTints[i];
-            float r=StarRadius(i);
+            float r=StarRadius(i), light=starLight[i];
             if (fine)
             {
-                Raylib.DrawCircleGradient(p,r*6,Alpha(colour,.335f),Alpha(colour,0));
-                Raylib.DrawCircleGradient(p,r*2.7f,Alpha(colour,.335f),Alpha(colour,0));
-                Raylib.DrawCircleGradient(p,r*2.6f,Alpha(colour,.45f),Alpha(colour,0));
-                Raylib.DrawCircleGradient(p,r*1.17f,Alpha(colour,.45f),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*6,Alpha(colour,.335f*light),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*2.7f,Alpha(colour,.335f*light),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*2.6f,Alpha(colour,.45f*light),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*1.17f,Alpha(colour,.45f*light),Alpha(colour,0));
             }
-            else if (whole) { Halo(p,r*5.4f,colour,.5f); Halo(p,r*2.5f,colour,.8f); }
-            else Halo(p,Max(3.5f,r*(2.5f+4.5f*size)),colour,.8f);
+            else if (whole) { Halo(p,r*5.4f,colour,.5f*light); Halo(p,r*2.5f,colour,.8f*light); }
+            else Halo(p,Max(2.4f,r*(2.5f+4.5f*size)),colour,.68f*light);
         }
         // The small light that travels on the gold orbit of an own life.
         if (whole) foreach (int i in starsInView)
@@ -708,7 +773,7 @@ partial class View
             for (int j=0;j<4;j++)
             {
                 float angle=j*Tau/4-.14f;
-                Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(starTints[i],.65f));
+                Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(starTints[i],.65f*starLight[i]));
             }
         }
         foreach (int i in starsInView)
@@ -723,8 +788,8 @@ partial class View
             }
             else
             {
-                float d=Max(2.2f,r*1.9f);
-                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,d,d), new Vector2(d/2), 0, Mix(colour,Ivory,.6f));
+                float d=Max(1.7f,r*1.9f);
+                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,d,d), new Vector2(d/2), 0, Alpha(Mix(colour,Ivory,.6f),.55f+.45f*starLight[i]));
             }
         }
         foreach (int i in starsInView)
@@ -739,7 +804,7 @@ partial class View
             else
             {
                 // From afar own lives keep a touch of gold, childhood memories of rose.
-                float d=Max(2.2f,StarRadius(i)*1.9f);
+                float d=Max(1.7f,StarRadius(i)*1.9f);
                 if (Tracks[i].IsThis) Raylib.DrawRing(p,d*.5f+1.7f,d*.5f+2.7f,0,360,16,Alpha(Gold,.9f));
                 if (Tracks[i].Childhood) Arc(p,d*.5f+(Tracks[i].IsThis?4.6f:2.6f),1.3f,25,155,Alpha(Cradle,.95f));
             }
