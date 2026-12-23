@@ -377,7 +377,8 @@ export class ProofView {
     if (!this.open) return;
     const ctx = this.ctx, w = this.w, h = this.h;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h); ctx.fillStyle = 'rgba(2,2,8,0.95)'; ctx.fillRect(0, 0, w, h);
+    // A dark veil: the world and the panels show through faintly. On a phone the proof's words lie right over the buttons, so the veil is a little denser there.
+    ctx.clearRect(0, 0, w, h); ctx.fillStyle = w < 600 ? 'rgba(2,2,8,0.96)' : 'rgba(2,2,8,0.92)'; ctx.fillRect(0, 0, w, h);
     // Fixed random numbers: the shapes stay in place, only their angles turn.
     let seed = 7; const nr = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
     const t = this.view.viewTime * 0.3;

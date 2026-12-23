@@ -316,6 +316,8 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 
 #thesesView, #proofView { position: fixed; inset: 0; z-index: 50; display: none; background: #03040e; }
 #thesesView canvas, #proofView canvas { z-index: 0; }
 #thesesView { background: transparent; }
+/* The proof lies over the world like a dark veil: the world and the panels show through faintly (the veil itself is painted in thesesview.js). */
+#proofView { background: transparent; }
 /* Windows fade in and out softly (see fadeIn/fadeOut in thesesview.js). */
 #thesesView, #proofView { opacity: 0; transition: opacity .6s ease; }
 #thesesView.shown, #proofView.shown { opacity: 1; }

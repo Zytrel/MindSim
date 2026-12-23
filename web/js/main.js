@@ -1151,8 +1151,8 @@ export class View {
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
     intro.classList.toggle('on', !done);   // fades out, also when the intro is skipped
-    // The panels fade out under the theses and the proof and fade back in afterwards.
-    ui.classList.toggle('covered', !(done && !this.theses && !this.proof));
+    // The panels fade out under the theses (which fill the whole picture) and fade back in afterwards; under the proof they show through.
+    ui.classList.toggle('covered', !(done && !this.theses));
     document.getElementById('topbar').style.display = '';
     if (!done) {
       const t = this.introTime, I = this.IGNITE_AT;
