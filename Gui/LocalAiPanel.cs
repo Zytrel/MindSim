@@ -105,6 +105,37 @@ partial class View
         if (turned) Raylib.DrawTriangle(a, c, b, color); else Raylib.DrawTriangle(a, b, c, color);
     }
 
+
+    /// <summary>Minutes in words: "45 Minuten", "2 Stunden", "mehr als 12 Stunden" (after twelve hours a shown line is ready again).</summary>
+    static string Lasts(double minutes) =>
+        minutes > 720 ? L("mehr als 12 Stunden", "more than 12 hours")
+        : minutes >= 90 ? L($"etwa {Math.Round(minutes / 60)} Stunden", $"about {Math.Round(minutes / 60)} hours")
+        : L($"etwa {Math.Round(minutes)} Minuten", $"about {Math.Round(minutes)} minutes");
+
+    /// <summary>
+    /// The local AI rests, and why: how long the ready texts last at the pace the lives use them, and from where on
+    /// it writes again (see LocalAiSupply.cs). At a share of 100 % the stock is measured by a grown world.
+    /// </summary>
+    static (string Status, string? Why) RestNote()
+    {
+        var store = LocalAi.Store;
+        if (double.IsInfinity(store.Lasting)) return (L("Ruht · gerade braucht niemand neue Texte", "Resting · nobody needs new texts right now"), null);
+        // While every kind has its stock: when the first one runs out. Later: how much of the half hour is left.
+        string lasts = Lasts(store.Whole ? Math.Max(store.Lasting, LocalAi.Ahead) : store.Minutes);
+        return (L($"Ruht · Vorrat für {lasts}", $"Resting · stock for {lasts}"),
+                store.Grown ? L($"für eine ausgewachsene Welt · weiter unter {LocalAi.Resume:0} Minuten", $"for a grown world · writes on below {LocalAi.Resume:0} minutes")
+                            : L($"schreibt weiter unter {LocalAi.Resume:0} Minuten", $"writes on below {LocalAi.Resume:0} minutes"));
+    }
+
+    /// <summary>While it writes: how far the stock has got (nothing while the collection still learns to speak).</summary>
+    static string? StockNote()
+    {
+        var store = LocalAi.Store;
+        if (store.Learning || store.Whole || double.IsInfinity(store.Lasting)) return null;
+        string world = store.Grown ? L(" einer ausgewachsenen Welt", " of a grown world") : "";
+        return L($"Vorrat für {Math.Floor(store.Minutes):0} von {LocalAi.Ahead:0} Minuten{world}", $"stock for {Math.Floor(store.Minutes):0} of {LocalAi.Ahead:0} minutes{world}");
+    }
+
     /// <summary>A crescent moon, open towards the upper right: the mark of a reality that falls asleep.</summary>
     static void Moon(Vector2 c, float r, Color color)
     {
@@ -276,6 +307,7 @@ partial class View
             LocalAi.Step.Starting => L("Das Modell wird geladen", "The model is being loaded"),
             LocalAi.Step.Writing => waiting > 0 ? L($"Schreibt gerade · {waiting} {(waiting == 1 ? "Realität wartet" : "Realitäten warten")} darauf", $"Writing right now · {waiting} {(waiting == 1 ? "reality is" : "realities are")} waiting for it")
                 : L("Schreibt gerade", "Writing right now"),
+            LocalAi.Step.Idle when LocalAi.AtRest => RestNote().Status,
             LocalAi.Step.Idle => fresh > 0 ? L("Ruht, neue Texte liegen bereit", "Resting, new texts are ready") : L("Bereit", "Ready"),
             LocalAi.Step.Failed => L("Es klappt gerade nicht", "It does not work right now"),
             _ when missing > 0 && File.Exists(LocalAi.ModelPath(model)) => L($"Aus · die KI-Engine fehlt noch ({LocalAi.Size(missing)})", $"Off · the AI engine is still missing ({LocalAi.Size(missing)})"),
@@ -289,9 +321,13 @@ partial class View
             _ => Aqua,
         };
         float pulse = state is LocalAi.Step.Writing or LocalAi.Step.Loading or LocalAi.Step.Starting or LocalAi.Step.Checking ? .65f + .35f * MathF.Sin(viewTime * 4) : 1;
-        Raylib.DrawCircleV(new Vector2(x + 7, Midline(y + 5, 16)), 5, Faded(Alpha(lamp, pulse)));
+        // Why it rests, or how far the stock has got, in a smaller line below: the two share the height of the button.
+        string? stock = state == LocalAi.Step.Idle && LocalAi.AtRest ? RestNote().Why : state == LocalAi.Step.Writing && waiting == 0 ? StockNote() : null;
+        float sy = stock != null ? y - 2 : y + 5;
+        Raylib.DrawCircleV(new Vector2(x + 7, Midline(sy, 16)), 5, Faded(Alpha(lamp, pulse)));
         float buttonWidth = 232;
-        Text(Shorten(status, 16, inner - buttonWidth - 34), x + 22, y + 5, 16, Ivory);
+        Text(Shorten(status, 16, inner - buttonWidth - 34), x + 22, sy, 16, Ivory);
+        if (stock != null) Text(Shorten(stock, 13, inner - buttonWidth - 34), x + 22, y + 19, 13, Gray);
         if (state == LocalAi.Step.Loading && LocalAi.Total > 0)
         {
             float bar = inner - buttonWidth - 34;

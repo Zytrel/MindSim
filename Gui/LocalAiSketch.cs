@@ -249,16 +249,7 @@ static partial class LocalAi
         string? thing = null;
         foreach (var (name, sketch) in sketches)
         {
-            if (sketch.Lines == 0) continue;
-            double need;
-            if (sketch.Versions.Count == 0) need = 8;   // a first drawing before most second ones
-            else
-            {
-                var last = sketch.Versions[^1];
-                need = hand - last.Hand >= Redraw ? 1 + 4 * (hand - last.Hand)
-                     : hand >= 1 && last.Hand < 1 && templates.ContainsKey(name) ? 1 : 0;
-            }
-            need *= Math.Min(sketch.Lines, 12) * (.8 + .4 * dice.NextDouble());
+            double need = Undrawn(name, sketch, hand) * Math.Min(sketch.Lines, 12) * (.8 + .4 * dice.NextDouble());
             if (need > most) { most = need; thing = name; }
         }
         // Naming comes first, but never twice in a row while a thing waits to be drawn: in a young world at a share
@@ -272,6 +263,23 @@ static partial class LocalAi
         return thing == null ? null : new(thing, false, false, "draw");
     }
     static bool namedLast;   // the last piece of work in the sketchbook was naming (under "gate")
+
+    /// <summary>How much a thing wants to be drawn (0: not at all): a first drawing before most second ones.</summary>
+    static double Undrawn(string name, Sketch sketch, double hand)
+    {
+        if (sketch.Lines == 0) return 0;
+        if (sketch.Versions.Count == 0) return 8;
+        var last = sketch.Versions[^1];
+        return hand - last.Hand >= Redraw ? 1 + 4 * (hand - last.Hand) : hand >= 1 && last.Hand < 1 && templates.ContainsKey(name) ? 1 : 0;
+    }
+
+    /// <summary>How much waits in the sketchbook: lines without a thing, and things that want a drawing. (Under "gate".)</summary>
+    static int SketchWork()
+    {
+        while (wanted.TryDequeue(out var line)) Unnamed(line);
+        double hand = Hand();
+        return unnamed.Count + sketches.Count(s => Undrawn(s.Key, s.Value, hand) > 0);
+    }
 
     /// <summary>Asks the model which thing could stand for each of a few lines as a small picture.</summary>
     static void NameThings(CancellationToken token)

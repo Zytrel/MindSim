@@ -15,8 +15,8 @@ for (int i = 0; i < args.Length - 1; i++)
         focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
-// Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
-if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
+// Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs).
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-rest") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
@@ -305,7 +305,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
-                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai") LocalAi.Preview(focus is not ("ai-live" or "gift-ai"));   // the kept lines count as just written
+                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -374,7 +374,9 @@ namespace MindSim
                 debug = focus == "debug";
                 // Only for the preview image: the sign on the button of the local AI in a given state ("ai-state-Writing").
                 if (focus?.StartsWith("ai-state-") == true && Enum.TryParse<LocalAi.Step>(focus[9..], out var shown)) LocalAi.State = shown;
-                ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book";
+                // Only for the preview image: the window while the model rests on its stock, or fills it up.
+                if (focus is "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.PreviewStock(focus != "ai-stock", focus == "ai-rest-grown");
+                ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book" or "ai-rest" or "ai-rest-grown" or "ai-stock";
                 aiBook = focus == "ai-book";
                 if (help || ai || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";

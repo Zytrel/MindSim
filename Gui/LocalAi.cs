@@ -460,7 +460,7 @@ static partial class LocalAi
                     File.Delete(file + ".part");
                     Interlocked.Exchange(ref shelfRead, -1);
                 }
-                if (!Enabled) { StopEngine(); State = Step.Off; token.WaitHandle.WaitOne(60_000); continue; }
+                if (!Enabled) { StopEngine(); State = Step.Off; lock (gate) Unmeasured(); token.WaitHandle.WaitOne(60_000); continue; }
                 var model = Chosen;
                 if (!Installed(model))
                 {
@@ -471,9 +471,10 @@ static partial class LocalAi
                 var job = NextJob();
                 if (job == null)
                 {
-                    // Enough in stock: rest. After a while the engine leaves the memory, it is back within seconds.
+                    // Enough in stock: rest. After a while the engine leaves the memory, it is back within seconds;
+                    // sooner when the stock lasts for many minutes (see LocalAiSupply.cs).
                     State = Step.Idle;
-                    if (engine != null && Environment.TickCount64 - lastWork > 90_000) StopEngine();
+                    if (engine != null && Environment.TickCount64 - lastWork > (AtRest ? 20_000 : 90_000)) StopEngine();
                     token.WaitHandle.WaitOne(1000);
                     continue;
                 }

@@ -25,6 +25,8 @@ static partial class LocalAi
 
     /// <summary>A story may be left open: the local AI writes events and its collection speaks in sentences.</summary>
     public static bool OpensStories => everyLine || (Enabled && Events && Speech() >= Speaks);
+    /// <summary>A new story may be left open right now: not while the model rests, because it would have to write the two endings at once.</summary>
+    public static bool OpensNewStories => OpensStories && !AtRest;
     /// <summary>For the test without a model every line counts as written by the model.</summary>
     internal static bool Opens(Txt line) => everyLine || line.Generated;
 
@@ -295,7 +297,7 @@ partial class Reality
     /// Returns the line as the log shows it.</summary>
     Txt PerhapsOpen(Txt line, string? group, Random r)
     {
-        if (Open != null || Alien || group == null || !LocalAi.OpensStories || !LocalAi.Opens(line)) return line;
+        if (Open != null || Alien || group == null || !LocalAi.OpensNewStories || !LocalAi.Opens(line)) return line;
         if (Setting == Setting.Belief || Physics.Lifespan - SubjectiveTime < 10 || r.NextDouble() >= OpenChance) return line;
         int due = SubjectiveTime + r.Next(6, 19);
         Open = new OpenStory { Line = line, Group = group, Since = SubjectiveTime, Due = Math.Min(due, Physics.Lifespan - 2), Start = Moments.Count };

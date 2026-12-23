@@ -35,7 +35,7 @@ static partial class LocalAi
         lock (gate)
         {
             double clock = Clock();
-            pool.Asked++;
+            pool.Ask();
             if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(clock) : null;
             // Of the collected ones only one that was not heard for a long while comes again.
             return sole || random.NextDouble() < share ? pool.Again(clock, Memory) : null;
@@ -55,7 +55,7 @@ static partial class LocalAi
         {
             long now = Environment.TickCount64;
             double clock = Clock();
-            pool.Asked++;
+            pool.Ask();
             if (pool.Fresh.Count > 0) return (random.NextDouble() < share ? pool.Take(clock) : null, false);
             // A path that was lived before only comes again after a long while.
             if ((sole || random.NextDouble() < share) && pool.Again(clock, Memory) is { } old) return (old, false);

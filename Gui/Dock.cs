@@ -121,7 +121,7 @@ partial class View
             LocalAi.Step.Checking => L("prüft die geladene Datei", "checking the downloaded file"),
             LocalAi.Step.Starting => L("das Modell wird geladen", "the model is being loaded"),
             LocalAi.Step.Writing => L("schreibt gerade", "writing right now"),
-            LocalAi.Step.Idle => L("bereit", "ready"),
+            LocalAi.Step.Idle => LocalAi.AtRest ? L("ruht, genug Texte liegen bereit", "resting, enough texts are ready") : L("bereit", "ready"),
             LocalAi.Step.Failed => L("es klappt gerade nicht", "it does not work right now"),
             LocalAi.Step.Missing => L("aus, das Modell ist noch nicht geladen", "off, the model is not downloaded yet"),
             _ => L("aus", "off"),

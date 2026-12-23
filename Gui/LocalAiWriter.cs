@@ -18,6 +18,8 @@ static partial class LocalAi
         /// <summary>Lines from the time the collection was still learning to speak: they need not be proper language.</summary>
         public readonly HashSet<T> Early = new(ReferenceEqualityComparer.Instance);
         public int Asked;        // how often the lives wanted such a line since the last batch
+        public int Count;        // how often since the use was last measured (see LocalAiSupply.cs)
+        public double Rate;      // how often a minute, lately
         public long Wanted;      // when a life last waited for such a line (share of 100 %)
         public long Since;       // since when lives have been waiting for such a line without a break
         public int Barren;       // batches in a row of which nothing could be kept
@@ -62,8 +64,11 @@ static partial class LocalAi
         public void Clear()
         {
             Fresh.Clear(); Old.Clear(); Shown.Clear(); Early.Clear();
-            Asked = Barren = 0; RestUntil = Wanted = Since = 0;
+            Asked = Barren = Count = 0; RestUntil = Wanted = Since = 0; Rate = 0;
         }
+
+        /// <summary>A life asks for a line of this pool.</summary>
+        public void Ask() { Asked++; Count++; }
 
         /// <summary>A life stands still for a line of this pool.</summary>
         public void Want(long now)
@@ -161,7 +166,7 @@ static partial class LocalAi
         {
             long now = Environment.TickCount64;
             double clock = Clock();
-            if (!again) pool.Asked++;
+            if (!again) pool.Ask();
             if (pool.Fresh.Count > 0)
             {
                 if (!again && random.NextDouble() >= share) return (null, false);
@@ -292,7 +297,7 @@ static partial class LocalAi
         {
             var pool = echoPools[random.Next(2)];
             double clock = Clock();
-            pool.Asked++;
+            pool.Ask();
             if (pool.Fresh.Count > 0) return random.NextDouble() < share ? pool.Take(clock) : null;
             // A premonition that was told before only comes again after a long while.
             return random.NextDouble() < share ? pool.Again(clock, Memory) : null;
@@ -304,42 +309,57 @@ static partial class LocalAi
     /// <summary>"What": an event, an echo, a signal (falling asleep, waking up) or a life path.</summary>
     sealed record Job(string Group, bool Echo, bool Good, string What = "event");
 
-    /// <summary>The kind of line that is needed most: asked for often, few in stock. Null if everything is well stocked.</summary>
+    /// <summary>
+    /// The kind of line that is needed most: asked for often, few in stock. Null if everything is well stocked, or
+    /// if the model rests because the stock lasts for a while (see LocalAiSupply.cs).
+    /// </summary>
     static Job? NextJob()
     {
         long now = Environment.TickCount64;
         lock (gate)
         {
+            Measure(Tick());
             Job? best = null;
             double most = 0;
-            void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int target = Target) where T : class
-            {
-                if (pool.Fresh.Count >= target || pool.RestUntil > now) return;
-                if (only != null && !group.StartsWith(only, StringComparison.Ordinal)) return;
-                double need = (pool.Asked + 1.0) / (pool.Fresh.Count + 1) * (.8 + .4 * dice.NextDouble());
-                // A life is standing still for this one (it asks again every few seconds): first of all, and the
-                // one that has been waiting longest before the others, so that no reality falls behind.
-                if (pool.Wanted > 0 && now - pool.Wanted < 20_000) need = 1000 + (now - pool.Since) / 1000.0;
-                if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
-            }
             // A collection that is still learning to speak only babbles about what happens: premonitions and the
             // lines for falling asleep and waking up come once it has words (until then they pass without a word).
-            bool speaks = Speech() >= Speaks;
-            if (Events) foreach (var (group, pool) in pools) Look(pool, group, false);
+            double speech = Speech();
+            bool speaks = speech >= Speaks, fluent = speech >= 1, grown = Share >= 1;
+            var stock = new Stocktaking(fluent, Share, Clock());
+            void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int least = Target, int whole = 0) where T : class
+            {
+                if (pool.RestUntil > now) return;
+                if (only != null && !group.StartsWith(only, StringComparison.Ordinal)) return;
+                // A life is standing still for this one (it asks again every few seconds): first of all, and the
+                // one that has been waiting longest before the others, so that no reality falls behind.
+                bool awaited = pool.Wanted > 0 && now - pool.Wanted < 20_000;
+                var (ready, enough) = stock.Count(pool, least, whole, awaited);
+                if (!enough) return;
+                double need = (pool.Asked + 1.0) / (ready + 1) * (.8 + .4 * dice.NextDouble());
+                if (awaited) need = 1000 + (now - pool.Since) / 1000.0;
+                if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
+            }
+            // At a share of 100 % the world grows with the stock (see Growth): there the stock of a kind of event
+            // is only whole when it would do for a grown world, the measure of Maturity.
+            if (Events) foreach (var (group, pool) in pools) Look(pool, group, false, whole: grown ? 6 * Stories.Catalogue[group].Length : 0);
             if (Echoes && speaks) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
             if (Paths)
             {
                 if (speaks) foreach (var (name, pool) in signalPools) Look(pool, name, false, "signal");
                 foreach (var (kind, pool) in pathPools) Look(pool, kind.ToString(), false, "path", PathTarget);
             }
+            bool story = Events && speaks && threads.Count > 0;
+            if (Resting(stock, story)) return null;
+            Job? job;
             // An open story is written as soon as no life stands still for a text: it is short, and the life
             // that left it open comes back to it only many cycles later.
-            if (Events && speaks && threads.Count > 0 && most < 1000) return new("", false, false, "sequel");
+            if (story && most < 1000) job = new("", false, false, "sequel");
             // The sketchbook has its turn when nothing is to be written, and otherwise after every third batch of
             // text: drawing is slower than waiting lives would like, but it is part of what a collection learns.
-            if (Sketches && (best == null || sinceSketch >= 3) && SketchJob() is { } sketch) { sinceSketch = 0; return sketch; }
-            if (best != null) sinceSketch++;
-            return best;
+            else if (Sketches && (best == null || sinceSketch >= 3) && SketchJob() is { } sketch) { sinceSketch = 0; job = sketch; }
+            else { if (best != null) sinceSketch++; job = best; }
+            Rest(stock, job == null);
+            return job;
         }
     }
 
@@ -703,6 +723,7 @@ static partial class LocalAi
         pathNames.Clear();
         recent.Clear();
         known.Clear(); wordsOf.Clear(); knownRead = false;
+        Unmeasured();
         EmptySketchbook();
         EmptyStories();
     }
@@ -1264,6 +1285,8 @@ static partial class LocalAi
             Say($"collection {first}: {before} texts ({readyFirst} of them ready) · new collection {second}: {empty} texts, one added ({taken}) · back in {first}: {back} · in {second} again: {again} · after deleting it: collection {Collection} with {Stock().Kept}, {Collections().Length} of {count} collections left");
             return before == back && empty == 0 && again == 1 && Collection == first && Stock().Kept == before && Collections().Length == count ? 0 : 1;
         }
+
+        if (args.Contains("--ai-rest")) return RestTest(Say);
 
         if (args.Contains("--ai-memory"))
         {

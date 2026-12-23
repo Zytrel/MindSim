@@ -74,6 +74,12 @@ partial class View
             if (LocalAi.LastAsked is { } turn)
                 Line(L("zuletzt", "last"), L(N($"Vorgabe {turn.PromptTokens} Token gelesen in {turn.PromptMs / 1000:0.0} s ({turn.Known} bekannt) · Antwort {turn.AnswerTokens} Token in {turn.AnswerMs / 1000:0.0} s"),
                                              N($"prompt {turn.PromptTokens} tokens read in {turn.PromptMs / 1000:0.0} s ({turn.Known} known) · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s")));
+            var store = LocalAi.Store;
+            if (!store.Learning)
+                Line(L("Vorrat", "Stock"), L(N($"{store.Minutes:0.0} von {LocalAi.Ahead:0} min{(store.Grown ? " (ausgewachsene Welt)" : "")} · Verbrauch {store.Use:0.0} Zeilen/min · ")
+                                             + (store.Resting ? $"ruht seit {store.Since / 60000} min, weiter unter {LocalAi.Resume:0} min" : store.Whole ? "vollständig" : "wird aufgefüllt"),
+                                             N($"{store.Minutes:0.0} of {LocalAi.Ahead:0} min{(store.Grown ? " (grown world)" : "")} · use {store.Use:0.0} lines/min · ")
+                                             + (store.Resting ? $"resting for {store.Since / 60000} min, writes on below {LocalAi.Resume:0} min" : store.Whole ? "whole" : "being filled")));
             var (fresh, kept) = LocalAi.Stock();
             Line(L($"Sammlung {LocalAi.Collection}", $"Collection {LocalAi.Collection}"),
                  L($"{fresh} neu, {kept} gezeigt · Fülle {P(LocalAi.Fullness())} · Reife {P(LocalAi.Maturity())} · Wachstum {P(LocalAi.Growth)}",
