@@ -32,7 +32,9 @@ sealed class FrameWatch
     StreamWriter? log;
     double logUntil, blockAt;
     readonly List<float>[] all = { new(), new() };
-    readonly List<(double At, float Interval)> logged = new();
+    readonly List<Frame> logged = new();
+    // Only for a walk through the views (see FrameWalk.cs): where each station began, and what the memory looked like then.
+    readonly List<(double At, string Name, long Asked, int Small, int Middle, int Whole)> stations = new();
     readonly List<(double From, double Until, bool Reading)> phases = new();
     readonly int[] hitches = new int[2], lates = new int[2], byPart = new int[3];
     readonly double[] seconds = new double[2];
@@ -113,6 +115,20 @@ sealed class FrameWatch
     double detailAt = -1;
 
     public bool Logging => log != null;
+
+    /// <summary>A walk through the views has reached its next station: what follows is measured under its name.</summary>
+    public void Station(string name)
+    {
+        if (log == null) return;
+        stations.Add(Stamp(name));
+        Say($"== {N(stations[^1].At)} s: {name}");
+    }
+
+    (double At, string Name, long Asked, int Small, int Middle, int Whole) Stamp(string name) =>
+        (clock.Elapsed.TotalSeconds, name, GC.GetTotalAllocatedBytes(false), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+
+    /// <summary>The walk is over: the log ends with the next picture.</summary>
+    public void Finish() => logUntil = clock.Elapsed.TotalSeconds;
     public bool LogDone => log != null && clock.Elapsed.TotalSeconds >= logUntil;
 
     public void StartLog(string file, double forSeconds, string heading)
@@ -135,7 +151,7 @@ sealed class FrameWatch
         float usual = Usual();
         if (usual <= 0) return;   // the first half second has no measure yet
         int w = f.Writing ? 1 : 0;
-        logged.Add((f.At, f.Interval));
+        logged.Add(f);
         all[w].Add(f.Interval);
         seconds[w] += f.Interval / 1000;
         blockFrames++;
@@ -190,6 +206,21 @@ sealed class FrameWatch
             Say($"{(w == 1 ? "while the model was writing" : "while it was not writing")}: {N(seconds[w])} s, {sorted.Length} pictures, " +
                 $"half of them within {N(sorted[sorted.Length / 2])} ms, 99 of 100 within {N(sorted[(int)(sorted.Length * .99)])} ms, the longest {N(sorted[^1])} ms, " +
                 $"{lates[w]} late ({N(lates[w] / Math.Max(1, seconds[w]) * 60)} a minute), {hitches[w]} hitches ({N(hitches[w] / Math.Max(1, seconds[w]) * 60)} a minute)");
+        }
+        if (stations.Count > 0)
+        {
+            Say("station by station (computing / drawing / showing: the average picture; memory: asked for per picture, and how often it was tidied, small / middle / whole):");
+            stations.Add(Stamp("end"));
+            for (int k = 0; k + 1 < stations.Count; k++)
+            {
+                var (from, to) = (stations[k], stations[k + 1]);
+                var there = logged.Where(f => f.At > from.At && f.At <= to.At).ToArray();
+                if (there.Length == 0) { Say($"{from.Name}: no pictures"); continue; }
+                var worst = there.MaxBy(f => f.Interval);
+                Say($"{from.Name}: {Measure(there.Select(f => f.Interval))}");
+                Say($"      {N(there.Average(f => f.Update))} / {N(there.Average(f => f.Draw))} / {N(there.Average(f => f.Present))} ms · the longest at {N(worst.At)} s: {N(worst.Update)} / {N(worst.Draw)} / {N(worst.Present)} ms" +
+                    $"{(worst.Tidying >= 1 ? $", tidying memory {N(worst.Tidying)} ms" : "")} · memory {N((to.Asked - from.Asked) / 1024.0 / there.Length)} KB a picture, tidied {to.Small - from.Small} / {to.Middle - from.Middle} / {to.Whole - from.Whole}");
+            }
         }
         Say($"the hitches spent most of their time: {byPart[0]} computing the world, {byPart[1]} drawing, {byPart[2]} waiting to be shown");
         Say(closing);

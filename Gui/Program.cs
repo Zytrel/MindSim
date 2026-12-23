@@ -25,8 +25,8 @@ if (args.Contains("--book-test")) return MindSim.Book.SelfTest(args);
 // "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
 if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 
-// "--frame-log [seconds] [ai] [gpu]": shows the app as usual, writes every late picture to frames.txt in the folder
-// of the local AI and ends by itself. With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
+// "--frame-log [seconds] [ai] [gpu] [walk]": shows the app as usual, writes every late picture to frames.txt in the folder
+// of the local AI and ends by itself. With "walk" it goes through all views by itself and ends after the last (see FrameWalk.cs). With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
 // on the graphics card as well (both are kept as settings: use a folder of its own, MINDSIM_AI_HOME).
 double frameLog = 0;
 if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
@@ -35,7 +35,7 @@ if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
     if (args.Contains("ai")) { LocalAi.Start(); LocalAi.Set(share: 1, gpu: args.Contains("gpu")); LocalAi.Switch(true); }
 }
 
-new View { FrameLog = frameLog }.Run(screenshot, warmup, focus);
+new View { FrameLog = frameLog, FrameWalk = frameLog > 0 && args.Contains("walk") }.Run(screenshot, warmup, focus);
 return 0;
 
 namespace MindSim
@@ -594,9 +594,10 @@ namespace MindSim
             while (!Raylib.WindowShouldClose() && !exitRequested)
             {
                 frameWatch.Begin(LocalAi.State == LocalAi.Step.Writing);
-                if (FrameLog > 0 && IntroDone && !frameWatch.Logging)
-                    frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameLog,
+                if (FrameLog > 0 && (IntroDone || FrameWalk) && !frameWatch.Logging)
+                    frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameWalk ? 3600 : FrameLog,   // a walk ends by itself
                         $"MindSim {System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(System.Reflection.Assembly.GetExecutingAssembly())?.InformationalVersion.Split('+')[0]} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · {LocalAi.Report()}");
+                if (FrameWalk && frameWatch.Logging) StepWalk();
                 if (frameWatch.Logging)
                     while (LocalAi.Askeds.TryDequeue(out var turn))
                         frameWatch.Request((Environment.TickCount64 - turn.EndTick) / 1000.0, turn.PromptMs / 1000, turn.AnswerMs / 1000,
