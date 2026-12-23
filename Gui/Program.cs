@@ -958,9 +958,10 @@ namespace MindSim
             }
             yaw = yawGoal; pitch = pitchGoal;
             if (theses && IntroDone) UpdateTheses(dt);
-            if (!proof) { mind.Compute(Rate * dt); scout?.Look(); }
+            // The world runs on under every view that lies over it (the theses, the proof, the book).
+            mind.Compute(Rate * dt); scout?.Look();
             // New realities appear at the pace of the speed, until an equilibrium of about ten is reached.
-            if (!proof && !paused) mind.Spawn(dt * speed / SpeedDefault);
+            if (!paused) mind.Spawn(dt * speed / SpeedDefault);
             mindPulse = MathF.Max(0, mindPulse - dt);
 
             UpdateLightBalls(dt);

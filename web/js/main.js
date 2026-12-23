@@ -544,10 +544,11 @@ export class View {
     }
     this.yaw = this.yawGoal; this.pitch = this.pitchGoal;
     this.thesesView.time !== undefined && this.thesesView.update(dt);
-    if (!this.proof) { this.mind.compute(this.rate * dt); this.scout.look(); }
+    // The world runs on under every view that lies over it (the theses, the proof, the book).
+    this.mind.compute(this.rate * dt); this.scout.look();
     this.tendSky();
     // New realities appear at the pace of the speed, until about ten are there.
-    if (!this.proof && !this.paused) this.mind.spawn((dt * this.speed) / this.SPEED_DEFAULT);
+    if (!this.paused) this.mind.spawn((dt * this.speed) / this.SPEED_DEFAULT);
     this.mindPulse = Math.max(0, this.mindPulse - dt);
     this.updateLightBalls(dt);
 
@@ -1150,8 +1151,8 @@ export class View {
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
     intro.classList.toggle('on', !done);   // fades out, also when the intro is skipped
-    // The panels fade out under the theses, the proof and the book (no panel shows through their pages) and fade back in afterwards.
-    ui.classList.toggle('covered', !(done && !this.theses && !this.proof && !this.bookOpen));
+    // The panels fade out under the theses and the proof and fade back in afterwards.
+    ui.classList.toggle('covered', !(done && !this.theses && !this.proof));
     document.getElementById('topbar').style.display = '';
     if (!done) {
       const t = this.introTime, I = this.IGNITE_AT;
