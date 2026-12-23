@@ -14,6 +14,8 @@ partial class View
     public bool FrameWalk;
     /// <summary>The walk also measures each part of the picture by itself (see FrameWatch.Lap).</summary>
     public bool FrameFine { set => frameWatch.Fine = value; }
+    /// <summary>A short walk: every station lasts a fifth of its time (enough to see how each view opens).</summary>
+    public bool FrameQuick;
     int walkAt = -1;
     double walkNext;
     (string Name, double Seconds, Action Go)[] walk = [];
@@ -72,6 +74,6 @@ partial class View
         var (name, seconds, go) = walk[walkAt++];
         go();
         frameWatch.Station(name + (inMemory ? $" ({mind.Archive.Count} lives)" : ""));
-        walkNext = now + seconds;
+        walkNext = now + (FrameQuick ? seconds / 5 : seconds);
     }
 }

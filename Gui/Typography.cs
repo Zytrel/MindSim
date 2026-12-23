@@ -21,6 +21,8 @@ unsafe sealed class GlyphSet
 
     static FT_LibraryRec_* library;
     static bool attempted;
+    // FreeType keeps the current size inside the font, so only one thread works with it at a time.
+    static readonly object gate = new();
 
     /// <summary>Set if FreeType could not be loaded. MindSim then draws with the softer raylib font.</summary>
     public static string? Error { get; private set; }
@@ -85,11 +87,75 @@ unsafe sealed class GlyphSet
     /// </summary>
     public static GlyphSet? Load(string path, int pixelSize, IReadOnlyList<int> codepoints)
     {
-        try { return Create(path, pixelSize, codepoints); }
+        try
+        {
+            Letters? letters;
+            lock (gate)
+            {
+                // Only the interface's own set of letters is prepared ahead; any other set is made on the spot.
+                bool prepared = ReferenceEquals(aheadLetters, codepoints);
+                if (!prepared || !ahead.Remove((path, pixelSize), out letters)) letters = Rasterize(path, pixelSize, codepoints);
+                if (prepared) aheadDone.Add((path, pixelSize));
+            }
+            return letters == null ? null : Finish(letters);
+        }
         catch (Exception e) { Error ??= e.Message; return null; }
     }
 
-    static GlyphSet? Create(string path, int pixelSize, IReadOnlyList<int> codepoints)
+    /// <summary>The letters of one size, rasterized and packed, not yet with the graphics card.</summary>
+    sealed record Letters(int Pixel, IReadOnlyList<int> Codepoints, int Width, int Height, byte[] Opacity, Dictionary<int, Glyph> Glyphs, Dictionary<long, int> Kerning);
+
+    // ---- sizes prepared ahead
+    // A view that shows a text size for the first time used to rasterize its letters in that very picture: a few
+    // milliseconds per size, and the first picture of the world brings nine sizes along (measured as a hitch of
+    // 85 ms). So the sizes the interface can ask for are rasterized by a quiet thread right after the start,
+    // while the supernova plays; what is left for the picture is handing the finished letters to the graphics card.
+    static readonly Dictionary<(string, int), Letters> ahead = new();
+    static readonly HashSet<(string, int)> aheadDone = new();
+    static IReadOnlyList<int>? aheadLetters;
+    static int aheadRun;
+
+    /// <summary>
+    /// Rasterizes these sizes in the background, in this order. A new call replaces what an earlier one still had
+    /// to do (the interface got another scale) and lets go of the sizes that were prepared for it and never asked for.
+    /// </summary>
+    public static void PrepareAhead(string path, IReadOnlyList<int> pixelSizes, IReadOnlyList<int> codepoints)
+    {
+        int run;
+        lock (gate)
+        {
+            run = ++aheadRun;
+            if (!ReferenceEquals(aheadLetters, codepoints)) { ahead.Clear(); aheadDone.Clear(); aheadLetters = codepoints; }
+            foreach (var key in ahead.Keys.Where(k => k.Item1 != path || !pixelSizes.Contains(k.Item2)).ToList()) ahead.Remove(key);
+        }
+        var thread = new Thread(() =>
+        {
+            foreach (int pixel in pixelSizes)
+                lock (gate)
+                {
+                    if (run != aheadRun) return;
+                    if (aheadDone.Contains((path, pixel)) || ahead.ContainsKey((path, pixel))) continue;
+                    try { if (Rasterize(path, pixel, codepoints) is { } letters) ahead[(path, pixel)] = letters; else return; }
+                    catch (Exception) { return; }   // the picture will find out by itself and say so
+                }
+        }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "text sizes" };
+        thread.Start();
+    }
+
+    /// <summary>For the self-test: waits until nothing is left to prepare (at most the given time).</summary>
+    public static bool AheadReady(string path, IReadOnlyList<int> pixelSizes, int milliseconds)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            lock (gate) if (pixelSizes.All(p => aheadDone.Contains((path, p)) || ahead.ContainsKey((path, p)))) return true;
+            if (clock.ElapsedMilliseconds > milliseconds) return false;
+            Thread.Sleep(5);
+        }
+    }
+
+    /// <summary>The work that needs no graphics card: all letters of one size, packed into one picture. Call with the gate held.</summary>
+    static Letters? Rasterize(string path, int pixelSize, IReadOnlyList<int> codepoints)
     {
         if (!Ready()) return null;
         var face = FaceFor(path);
@@ -101,9 +167,6 @@ unsafe sealed class GlyphSet
         double em = pixelSize * units / height;
         if (FT_Set_Char_Size(face, 0, (nint)Math.Round(em * 64), 72, 72) != FT_Error.FT_Err_Ok) return null;
         int baseline = (int)Math.Round(face->ascender * em / units);
-
-        var lut = new byte[256];
-        for (int k = 0; k < 256; k++) lut[k] = (byte)Math.Round(255 * Math.Pow(k / 255.0, 1 / Gamma));
 
         // First rasterize all letters, then pack them into an atlas.
         var images = new List<(int Codepoint, uint Index, int W, int H, byte[] Data, int Left, int Top, int Advance, int Lsb, int Rsb)>();
@@ -121,7 +184,7 @@ unsafe sealed class GlyphSet
             if (bm.pixel_mode == FT_Pixel_Mode_.FT_PIXEL_MODE_GRAY)
                 for (int y = 0; y < h; y++)
                     for (int x = 0; x < w; x++)
-                        data[y * w + x] = lut[bm.buffer[y * bm.pitch + x]];
+                        data[y * w + x] = Contrast[bm.buffer[y * bm.pitch + x]];
             else if (bm.pixel_mode == FT_Pixel_Mode_.FT_PIXEL_MODE_MONO)
                 for (int y = 0; y < h; y++)
                     for (int x = 0; x < w; x++)
@@ -144,31 +207,13 @@ unsafe sealed class GlyphSet
         }
         int atlasHeight = py + rowHeight + gap;
 
-        // White with opacity per pixel, so that the color stays free when drawing.
-        int bytes = atlasWidth * atlasHeight * 4;
-        byte* pixel4 = (byte*)Raylib.MemAlloc((uint)bytes);
-        new Span<byte>(pixel4, bytes).Clear();
-        for (int k = 0; k < images.Count; k++)
-        {
-            var b = images[k];
-            for (int y = 0; y < b.H; y++)
-                for (int x = 0; x < b.W; x++)
-                {
-                    byte* p = pixel4 + ((places[k].Y + y) * atlasWidth + places[k].X + x) * 4;
-                    p[0] = p[1] = p[2] = 255;
-                    p[3] = b.Data[y * b.W + x];
-                }
-        }
-        var image = new Image { Data = pixel4, Width = atlasWidth, Height = atlasHeight, Mipmaps = 1, Format = PixelFormat.UncompressedR8G8B8A8 };
-        var texture = Raylib.LoadTextureFromImage(image);
-        Raylib.UnloadImage(image);
-        Raylib.SetTextureFilter(texture, TextureFilter.Point);
-        Raylib.SetTextureWrap(texture, TextureWrap.Clamp);
-
+        var opacity = new byte[atlasWidth * atlasHeight];
         var glyphs = new Dictionary<int, Glyph>();
         for (int k = 0; k < images.Count; k++)
         {
             var b = images[k];
+            for (int y = 0; y < b.H; y++)
+                b.Data.AsSpan(y * b.W, b.W).CopyTo(opacity.AsSpan((places[k].Y + y) * atlasWidth + places[k].X));
             glyphs[b.Codepoint] = new Glyph(b.Index, new Rectangle(places[k].X, places[k].Y, b.W, b.H), b.Left, b.Top, b.Advance, b.Lsb, b.Rsb);
         }
 
@@ -180,8 +225,29 @@ unsafe sealed class GlyphSet
             if (FT_Get_Kerning(face, li, ri, FT_Kerning_Mode_.FT_KERNING_DEFAULT, &v) == FT_Error.FT_Err_Ok && v.x != 0)
                 kerning[((long)l << 32) | (uint)r] = (int)(v.x >> 6);
         }
+        return new Letters(pixelSize, codepoints, atlasWidth, atlasHeight, opacity, glyphs, kerning);
+    }
 
-        return new GlyphSet(pixelSize, texture, glyphs, kerning);
+    static readonly byte[] Contrast = Enumerable.Range(0, 256).Select(k => (byte)Math.Round(255 * Math.Pow(k / 255.0, 1 / Gamma))).ToArray();
+
+    /// <summary>Hands the letters to the graphics card (on the thread that draws).</summary>
+    static GlyphSet Finish(Letters letters)
+    {
+        // White with opacity per pixel, so that the color stays free when drawing.
+        int count = letters.Width * letters.Height;
+        byte* pixel4 = (byte*)Raylib.MemAlloc((uint)(count * 4));
+        for (int k = 0; k < count; k++)
+        {
+            byte* p = pixel4 + 4 * k;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = letters.Opacity[k];
+        }
+        var image = new Image { Data = pixel4, Width = letters.Width, Height = letters.Height, Mipmaps = 1, Format = PixelFormat.UncompressedR8G8B8A8 };
+        var texture = Raylib.LoadTextureFromImage(image);
+        Raylib.UnloadImage(image);
+        Raylib.SetTextureFilter(texture, TextureFilter.Point);
+        Raylib.SetTextureWrap(texture, TextureWrap.Clamp);
+        return new GlyphSet(letters.Pixel, texture, letters.Glyphs, letters.Kerning);
     }
 
     static readonly Dictionary<(string, IReadOnlyList<int>), (int, int, uint, uint)[]> kerned = new();

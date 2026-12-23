@@ -156,6 +156,16 @@ namespace MindSim
             Raylib.EndShaderMode();
         }
 
+        /// <summary>The soft edge of the stage. Made at the start: the graphics card takes a moment to translate it.</summary>
+        void PrepareStageFade()
+        {
+            if (stageFadeBands != -1) return;
+            stageFade = Raylib.LoadShaderFromMemory(null!, "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec2 bands; out vec4 finalColor;\n"
+                + "void main(){ vec2 u=fragTexCoord; float m=smoothstep(0.,bands.x,u.x)*smoothstep(0.,bands.x,1.-u.x)*smoothstep(0.,bands.y,u.y)*smoothstep(0.,bands.y,1.-u.y);"
+                + " finalColor=vec4(texture(texture0,u).rgb*m*fragColor.a,1.); }");
+            stageFadeBands = Raylib.GetShaderLocation(stageFade, "bands");
+        }
+
         /// <summary>Renders the picture that DrawThesisScene asked for into its own layer, on black.</summary>
         void RenderThesisPicture()
         {
@@ -173,13 +183,7 @@ namespace MindSim
                 stageTarget = Raylib.LoadRenderTexture(pw, ph);
                 Raylib.SetTextureFilter(stageTarget.Texture, TextureFilter.Bilinear);
             }
-            if (stageFadeBands == -1)
-            {
-                stageFade = Raylib.LoadShaderFromMemory(null!, "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec2 bands; out vec4 finalColor;\n"
-                    + "void main(){ vec2 u=fragTexCoord; float m=smoothstep(0.,bands.x,u.x)*smoothstep(0.,bands.x,1.-u.x)*smoothstep(0.,bands.y,u.y)*smoothstep(0.,bands.y,1.-u.y);"
-                    + " finalColor=vec4(texture(texture0,u).rgb*m*fragColor.a,1.); }");
-                stageFadeBands = Raylib.GetShaderLocation(stageFade, "bands");
-            }
+            PrepareStageFade();
             Raylib.BeginTextureMode(stageTarget);
             Raylib.ClearBackground(Color.Black);
             Rlgl.PushMatrix();

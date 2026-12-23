@@ -473,8 +473,52 @@ partial class View
     // Each kind has a batch of its own, so that none is filled twice in one picture.
     QuadBatch? dustBatch, lineBatch, rayBatch, haloBatch, discBatch;
 
+    /// <summary>
+    /// Makes room for the shapes of the Afterglow with the graphics card. Called once at the start (after the soft dot
+    /// and the disc exist), so that the picture that opens the Afterglow need not do it. The dust never shows more than
+    /// its budget and one grain per piece in view; a batch that runs full hands over what it has and goes on.
+    /// </summary>
+    void PrepareSkyBatches()
+    {
+        dustBatch ??= new QuadBatch(null, DustBudget + 8192);
+        lineBatch ??= new QuadBatch(null, 16384);
+        rayBatch ??= new QuadBatch(null, 16384);
+        haloBatch ??= new QuadBatch(softDot, 16384);
+        discBatch ??= new QuadBatch(disc, 16384);
+    }
+
     /// <summary>Works out both tables of dust; they depend on nothing but themselves, so any thread may do it.</summary>
-    static void WarmSky() { _ = grains.Value; _ = stretches.Value; }
+    static void WarmSky()
+    {
+        _ = grains.Value; _ = stretches.Value;
+        WarmCode();
+    }
+
+    /// <summary>
+    /// Turns the program into machine code now, beside the supernova. Otherwise every part is translated in the picture
+    /// that first needs it: the first picture of a view (the Afterglow, the book, the theses) then waits for that. Parts
+    /// marked AggressiveOptimization are translated to their fastest form at once; without the mark a part with long
+    /// loops starts in a rough form, and the first pictures of the Afterglow took three times as long as the later ones.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only what is still there is prepared.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2065", Justification = "Only what is still there is prepared.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Only what is still there is prepared.")]
+    static void WarmCode()
+    {
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
+            | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        try
+        {
+            foreach (var type in typeof(View).Assembly.GetTypes())
+            {
+                if (type.ContainsGenericParameters) continue;
+                foreach (var method in type.GetMethods(all))
+                    if (!method.IsAbstract && !method.ContainsGenericParameters)
+                        try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle); } catch (Exception) { }
+            }
+        }
+        catch (Exception) { }   // then every part is translated when it is first needed, as before
+    }
 
     /// <summary>How many stretches of dust lie around orbit k, and how many grains of each piece it shows (as dense as the third lane).</summary>
     static (int stretches, int specks) Dust(int k)
@@ -593,6 +637,7 @@ partial class View
         skySettled = true;
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     void DrawMemoryOrbits(float w, float h, int previewMoment)
     {
         float dt=Min(.08f, Raylib.GetFrameTime()), t=skyTime;
@@ -609,6 +654,7 @@ partial class View
             (ringLeanSin[k], ringLeanCos[k]) = SinCos(spin + .8f*Log(Radius(k)));
         }
         // Where a point of orbit k lies in the flat picture, in units of the sky and seen from the Mind.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         Vector2 Flat(int k, float x, float y, float z)
         {
             float fx = ringCos[k]*x-ringSin[k]*y, fy = ringSin[k]*x+ringCos[k]*y;
@@ -627,7 +673,9 @@ partial class View
         StepSkyView(dt);
         float unit = Min(w/24.2f,(h-152)/14.6f)*skyZoom;
         var center = middle - unit*skyShift;   // the Mind
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         Vector2 Project(int k, Vector3 p) => center + unit*Flat(k, p.X, p.Y, p.Z);
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         bool Seen(Vector2 p, float reach) => p.X > -reach && p.X < w+reach && p.Y > -reach && p.Y < h+reach;
         for (int i=0; i<starFlat.Length; i++) starPoints[i] = center + unit*starFlat[i];
 
@@ -672,11 +720,7 @@ partial class View
 
         // Dust, orbit lines and the light and bodies of far stars are tens of thousands of small shapes:
         // each kind is gathered and handed to the graphics card in one go (see QuadBatch.cs).
-        dustBatch ??= new QuadBatch(null, 3*LaneGrains + DustBudget + 4*Pieces*PieceSpecks);
-        lineBatch ??= new QuadBatch(null, 16384);
-        rayBatch ??= new QuadBatch(null, 16384);
-        haloBatch ??= new QuadBatch(softDot, 16384);
-        discBatch ??= new QuadBatch(disc, 16384);
+        PrepareSkyBatches();
         BeginAdditive();
         if (inner) for (int k=0; k<3; k++)
         {

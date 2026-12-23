@@ -29,7 +29,7 @@ if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 
 // "--frame-log [seconds] [ai] [gpu] [walk]": shows the app as usual, writes every late picture to frames.txt in the folder
 // of the local AI and ends by itself. With "walk" it goes through all views by itself and ends after the last (see FrameWalk.cs);
-// with "fine" on top the log says which part of the picture took how long (slower, because each part is waited for). With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
+// with "fine" on top the log says which part of the picture took how long (slower, because each part is waited for); with "quick" every station lasts a fifth of its time. With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
 // on the graphics card as well (both are kept as settings: use a folder of its own, MINDSIM_AI_HOME).
 double frameLog = 0;
 if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
@@ -42,7 +42,7 @@ if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
 // that halts everything is put off for as long as there is memory enough.
 System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
 
-new View { FrameLog = frameLog, FrameWalk = frameLog > 0 && args.Contains("walk"), FrameFine = args.Contains("fine") }.Run(screenshot, warmup, focus);
+new View { FrameLog = frameLog, FrameWalk = frameLog > 0 && args.Contains("walk"), FrameFine = args.Contains("fine"), FrameQuick = args.Contains("quick") }.Run(screenshot, warmup, focus);
 return 0;
 
 namespace MindSim
@@ -299,8 +299,13 @@ namespace MindSim
             preferredUi = ui;
             FitPanels();
             BakeAtmosphere();
-            // The dust of the Afterglow is worked out beside the supernova, not in the picture that opens the Afterglow.
+            // The dust of the Afterglow is worked out beside the supernova, not in the picture that opens the Afterglow,
+            // and the room for its shapes is made now, before the window shows.
             Task.Run(WarmSky);
+            PrepareSkyBatches();
+            PrepareStageFade();
+            // The layer in which the interface fades in is needed by the first picture of the world.
+            FitLayer(ref uiLayer, Raylib.GetScreenWidth(), Raylib.GetScreenHeight());
             camera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
             if (screenshot == null) audio.Init();
             // The local AI starts again by itself if it was switched on the last time (never for preview images).
@@ -603,6 +608,7 @@ namespace MindSim
             while (!Raylib.WindowShouldClose() && !exitRequested)
             {
                 frameWatch.Begin(LocalAi.State == LocalAi.Step.Writing);
+                PrepareTextSizes();
                 if (FrameLog > 0 && (IntroDone || FrameWalk) && !frameWatch.Logging)
                     frameWatch.StartLog(Path.Combine(LocalAi.Home, "frames.txt"), FrameWalk ? 3600 : FrameLog,   // a walk ends by itself
                         $"MindSim {System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(System.Reflection.Assembly.GetExecutingAssembly())?.InformationalVersion.Split('+')[0]} · {Raylib.GetScreenWidth()}×{Raylib.GetScreenHeight()} · {RefreshRate()} Hz · {LocalAi.Report()}");
@@ -661,6 +667,19 @@ namespace MindSim
             if (fontPath != null) Raylib.SetTextureFilter(f.Texture, TextureFilter.Point);
             fonts[pixel] = f;
             return f;
+        }
+
+        // The sizes the views ask for, most common first (world, Afterglow, book, proof, theses), then every size in
+        // between: they are rasterized ahead by a quiet thread, so that the first picture of a view need not do it.
+        static readonly float[] usualSizes = { 15, 13, 14, 26, 12, 25, 18, 16, 17, 14.5f, 22, 10.5f, 11, 20, 38, 30, 34 };
+        float preparedUi;
+
+        void PrepareTextSizes()
+        {
+            if (ui == preparedUi || fontPath == null) return;
+            preparedUi = ui;
+            int smallest = Pixel(10), largest = Pixel(40);
+            GlyphSet.PrepareAhead(fontPath, usualSizes.Select(Pixel).Concat(Enumerable.Range(smallest, largest - smallest + 1)).Distinct().ToArray(), codepoints);
         }
 
         GlyphSet? GlyphSetFor(int pixel)
