@@ -58,7 +58,7 @@ namespace MindSim
         bool keepsWorld;            // the real app keeps worlds, a preview image never does
         int liveWorld;              // the collection whose world is on the screen (0: a world of its own, not kept yet)
         double worldSavedAt;
-        Task worldWrite = Task.CompletedTask;
+        readonly Page worldPage = new();
         // The lives of the Afterglow are kept once each, in a file beside the world (LivesFile in SavedWorld.cs).
         readonly HashSet<int> livesKept = new();   // the lives that stand in that file
         int livesOf;                               // the collection whose file that is (0: none yet, it is written anew)
@@ -107,44 +107,49 @@ namespace MindSim
             readCount = 0;
         }
 
-        /// <summary>The world as it is right now, written down. Null while the Mind is not there yet.</summary>
-        byte[]? WorldBytes()
+        /// <summary>Writes the world as it is right now. Only while the Mind is there.</summary>
+        void WriteWorld(Utf8JsonWriter w)
         {
-            if (!mind.Awake) return null;
             foreach (var b in bubbles.Values)
             {
                 if (b.Returning) continue;
-                var look = new List<float> { b.OrbitRadius, b.Tilt, b.Node, b.Phase, b.Angle };
-                foreach (var (cycle, mindset) in b.Trail) { look.Add(cycle); look.Add(mindset); }
-                b.Reality.Look = look.ToArray();
+                var look = new float[5 + 2 * b.Trail.Count];
+                (look[0], look[1], look[2], look[3], look[4]) = (b.OrbitRadius, b.Tilt, b.Node, b.Phase, b.Angle);
+                for (int k = 0; k < b.Trail.Count; k++) (look[5 + 2 * k], look[6 + 2 * k]) = (b.Trail[k].Cycle, b.Trail[k].Mindset);
+                b.Reality.Look = look;
             }
-            using var stream = new MemoryStream();
-            using (var w = new Utf8JsonWriter(stream))
+            w.WriteStartObject();
+            w.WriteNumber("version", Saved.Version);
+            w.WritePropertyName("mind"); mind.Write(w);
+            w.WritePropertyName("minds"); community.Write(w);
+            w.WritePropertyName("chronicle"); chronicle.Write(w);
+            w.WritePropertyName("gift"); sinceGift.Write(w);
+            w.WriteStartArray("places");
+            for (int i = 0; i < ballAngle.Length; i++)
             {
-                w.WriteStartObject();
-                w.WriteNumber("version", Saved.Version);
-                w.WritePropertyName("mind"); mind.Write(w);
-                w.WritePropertyName("minds"); community.Write(w);
-                w.WritePropertyName("chronicle"); chronicle.Write(w);
-                w.WritePropertyName("gift"); sinceGift.Write(w);
-                w.WriteStartArray("places");
-                for (int i = 0; i < ballAngle.Length; i++)
-                {
-                    w.WriteStartArray();
-                    foreach (float v in new[] { ballAngle[i] % MathF.Tau, ballDistance[i], ballHeight[i], ballDrift[i] }) w.WriteNumberValue(MathF.Round(v, 4));
-                    w.WriteEndArray();
-                }
+                w.WriteStartArray();
+                w.WriteNumberValue(MathF.Round(ballAngle[i] % MathF.Tau, 4)); w.WriteNumberValue(MathF.Round(ballDistance[i], 4));
+                w.WriteNumberValue(MathF.Round(ballHeight[i], 4)); w.WriteNumberValue(MathF.Round(ballDrift[i], 4));
                 w.WriteEndArray();
-                w.WriteEndObject();
             }
-            return stream.ToArray();
+            w.WriteEndArray();
+            w.WriteEndObject();
         }
 
-        /// <summary>Keeps the world with the open collection. "Later": the file is written beside the picture, which does not wait for it.</summary>
+        /// <summary>
+        /// Keeps the world with the open collection. "Later": the file is written beside the picture, which does not
+        /// wait for it (and if the last writing is still under way, the world is kept a frame later).
+        /// </summary>
         void SaveWorld(bool later = false)
         {
+            if (!keepsWorld || !mind.Awake) { worldSavedAt = Raylib.GetTime(); return; }
+            if (worldPage.Busy)
+            {
+                if (later) { worldSavedAt = double.NegativeInfinity; return; }   // due: KeepWorld comes back with the next frame
+                worldPage.Writing.Wait();
+            }
             worldSavedAt = Raylib.GetTime();
-            if (!keepsWorld || WorldBytes() is not { } data) return;
+            var data = worldPage.Json(WriteWorld);
             string file = LocalAi.WorldFile, lives = LocalAi.LivesOfWorld;
             liveWorld = LocalAi.Collection;
             // The lives that are new since the last time, or all of them if the file is not this world's (or has a gap).
@@ -154,7 +159,7 @@ namespace MindSim
             byte[] lines = LivesFile.Lines(mind.Archive.Where(star => livesKept.Add(star.LifeId)).Reverse());
             livesOf = LocalAi.Collection;
             livesAnew = false;
-            worldWrite = worldWrite.ContinueWith(_ =>
+            worldPage.Keep(file, data, () =>
             {
                 try
                 {
@@ -162,22 +167,53 @@ namespace MindSim
                     else if (lines.Length > 0) LivesFile.Append(lives, mark, lines);
                 }
                 catch { livesAnew = true; /* the next time all of them are written */ }
-                try
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                    File.WriteAllBytes(file + ".new", data);
-                    File.Move(file + ".new", file, true);
-                }
-                catch { /* then the world of the last time stays */ }
             });
-            if (!later) worldWrite.Wait();
+            if (!later) worldPage.Writing.Wait();
+        }
+
+        // At the start the file of lives is read beside the supernova, so that the picture does not stand still for
+        // it when the Mind appears (a world that has run for weeks has tens of thousands of lives).
+        (string Path, long Length, DateTime Written, Task<(List<MemoryStar> Stars, bool Sound, long Mark)> Read)? livesAhead;
+
+        void ReadLivesAhead()
+        {
+            if (!WorldKept) return;
+            try
+            {
+                var file = new FileInfo(LocalAi.LivesOfWorld);
+                if (!file.Exists) return;
+                string path = file.FullName;
+                livesAhead = (path, file.Length, file.LastWriteTimeUtc, Task.Run(() =>
+                {
+                    var stars = LivesFile.Read(path, out bool sound, out long mark);
+                    return (stars, sound, mark);
+                }));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { /* then it is read when the Mind appears */ }
+        }
+
+        /// <summary>The lives kept for the open collection: what was read ahead, if that is still the file as it lies there.</summary>
+        List<MemoryStar> LivesOfWorld(out bool sound, out long mark)
+        {
+            string path = LocalAi.LivesOfWorld;
+            if (livesAhead is { } ahead)
+            {
+                livesAhead = null;
+                var file = new FileInfo(path);
+                if (file.Exists && file.FullName == ahead.Path && file.Length == ahead.Length && file.LastWriteTimeUtc == ahead.Written)
+                {
+                    (var stars, sound, mark) = ahead.Read.GetAwaiter().GetResult();
+                    return stars;
+                }
+            }
+            return LivesFile.Read(path, out sound, out mark);
         }
 
         /// <summary>Brings back the world of the open collection. False: it has none that can be read.</summary>
         bool OpenWorld()
         {
             if (!keepsWorld) return false;
-            worldWrite.Wait();
+            worldPage.Writing.Wait();
             Mind kept;
             var earlier = new List<MemoryStar>();
             bool sound = true;
@@ -190,7 +226,7 @@ namespace MindSim
                 var root = doc.RootElement;
                 if (root.GetProperty("version").GetInt32() != Saved.Version) return false;
                 kept = Mind.Read(root.GetProperty("mind"), r.Next());
-                try { earlier = LivesFile.Read(LocalAi.LivesOfWorld, out sound, out mark); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { sound = false; }
+                try { earlier = LivesOfWorld(out sound, out mark); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { sound = false; }
                 var minds = Community.Read(root.GetProperty("minds"), r, DistantMinds);
                 if (root.TryGetProperty("chronicle", out var told)) story = Chronicle.Read(told);
                 if (root.TryGetProperty("gift", out var lately)) journal = Journal.Read(lately);

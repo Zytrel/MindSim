@@ -39,7 +39,8 @@ export class WishView {
 
   show(on) {
     this.root.classList.toggle('off', !on);
-    if (on) { this.pick = null; this.over = null; this.key = null; $('wishList').scrollTop = 0; }
+    // A wish that came true since the last look carries the small star while the wishes are shown.
+    if (on) { this.pick = null; this.over = null; this.key = null; this.listKey = null; this.newFrom = this.view.book.wishesSeen; $('wishList').scrollTop = 0; }
   }
   relabel() {
     $('wishIntro').textContent = L('Wähle ein Zeichen. Der Geist nimmt den Wunsch mit: Was zu ihm passt, geschieht von nun an ein wenig öfter. Wann, wo und in welcher Form er sich erfüllt, bleibt offen.',
@@ -85,11 +86,11 @@ export class WishView {
     this.listKey = list;
     $('wishNone').classList.toggle('off', came.length > 0);
     // The wishes that came true, the latest first.
-    $('wishList').innerHTML = came.toReversed().map((g) => {
+    $('wishList').innerHTML = came.toReversed().map((g, k) => {
       const wish = wishOf(g.id);
       const who = [g.who && str(g.who), g.path && str(g.path), g.cycle > 0 && L(`Zyklus ${g.cycle}`, `cycle ${g.cycle}`)].filter(Boolean).join(' · ');
       const after = g.lives === 1 ? L('nach einem Leben', 'after one life') : L(`nach ${g.lives} Leben`, `after ${g.lives} lives`);
-      return `<article><div class="wish-sign came">${sign(wish)}</div><div><h4>${esc(wish ? str(wish.text) : g.id)}</h4>`
+      return `<article><div class="wish-sign came${came.length - 1 - k >= (this.newFrom ?? came.length) ? ' news' : ''}">${sign(wish)}</div><div><h4>${esc(wish ? str(wish.text) : g.id)}</h4>`
         + (g.line && str(g.line) ? `<p class="line">${esc(says(g.line))}</p>` : '')
         + `<p class="who">${esc(who)}</p><p class="when">${esc(L(`gewünscht am ${day(g.at)} · erfüllt am ${when(g.came)}, ${after}`, `wished on ${day(g.at)} · came true on ${when(g.came)}, ${after}`))}</p></div></article>`;
     }).join('');

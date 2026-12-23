@@ -37,6 +37,8 @@ partial class View
         }
 
         sky = Bake(1920, 1080, 0);
+        skyNext = Raylib.LoadRenderTexture(1920, 1080);
+        Raylib.SetTextureFilter(skyNext.Texture, TextureFilter.Bilinear);
         corona = Bake(768, 768, 1);
         glass = Bake(512, 512, 2);
         pearl = Bake(512, 512, 3);
@@ -82,10 +84,32 @@ partial class View
     void Billboard(Texture2D texture, Vector3 center, float diameter, Color tint)
     {
         if (texture.Id == 0 || tint.A == 0) return;
+        if (gathering && texture.Id == softDot.Id) { gathered[3].Add(new(center, diameter, tint, 0)); return; }
         var forward = Vector3.Normalize(camera.Target - camera.Position);
         var up = Vector3.Normalize(Vector3.Cross(Vector3.Cross(forward, camera.Up), forward));
         Raylib.DrawBillboardPro(camera, texture, new Rectangle(0, 0, texture.Width, texture.Height), center, up,
             new Vector2(diameter), new Vector2(diameter / 2), 0, tint);
+    }
+
+    // Every change of texture ends a draw call, and the infinity has hundreds of lights of four kinds. Additive
+    // light adds up the same in any order, so there the lights are gathered and drawn kind by kind.
+    readonly record struct Light(Vector3 At, float Diameter, Color Tint, float Rotation);
+    readonly List<Light>[] gathered = [new(), new(), new(), new()];   // mist, corona, pearl, soft dots
+    bool gathering;
+
+    void DrawGathered()
+    {
+        gathering = false;
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        var up = Vector3.Normalize(Vector3.Cross(Vector3.Cross(forward, camera.Up), forward));
+        for (int kind = 0; kind < gathered.Length; kind++)
+        {
+            var tex = kind switch { 0 => mist.Texture, 1 => corona.Texture, 2 => pearl.Texture, _ => softDot };
+            var source = new Rectangle(0, 0, tex.Width, kind < 3 ? -tex.Height : tex.Height);
+            foreach (var l in gathered[kind])
+                Raylib.DrawBillboardPro(camera, tex, source, l.At, up, new Vector2(l.Diameter), new Vector2(l.Diameter / 2), l.Rotation, l.Tint);
+            gathered[kind].Clear();
+        }
     }
 
     void CloseAtmosphere()
@@ -96,6 +120,7 @@ partial class View
         Raylib.UnloadShader(skyShader); skyShader = default;
         Raylib.UnloadTexture(skyQuad);
         Raylib.UnloadRenderTexture(sky);
+        Raylib.UnloadRenderTexture(skyNext);
         Raylib.UnloadRenderTexture(corona);
         Raylib.UnloadRenderTexture(glass);
         Raylib.UnloadRenderTexture(pearl);
@@ -110,14 +135,21 @@ partial class View
         float scale = MathF.Max(w / tex.Width, h / tex.Height) * 1.08f;
         float x = (tex.Width - w / scale) * (.5f + .46f * MathF.Sin(yaw));
         float y = (tex.Height - h / scale) * (.5f - .46f * MathF.Sin(pitch));
-        Raylib.DrawTexturePro(tex, new Rectangle(x, y, w / scale, -h / scale), new Rectangle(0, 0, w, h),
-            Vector2.Zero, 0, Alpha(Color.White, alpha * Smooth(Math.Clamp((introTime - IgniteAt) / 4f, 0, 1))));
+        float light = alpha * Smooth(Math.Clamp((introTime - IgniteAt) / 4f, 0, 1));
+        Raylib.DrawTexturePro(tex, new Rectangle(x, y, w / scale, -h / scale), new Rectangle(0, 0, w, h), Vector2.Zero, 0, Alpha(Color.White, light));
+        if (skyTurn > 0)   // the sky that is coming (UniverseView.cs)
+            Raylib.DrawTexturePro(skyNext.Texture, new Rectangle(x, y, w / scale, -h / scale), new Rectangle(0, 0, w, h), Vector2.Zero, 0, Alpha(Color.White, light * Smooth(skyTurn)));
     }
 
     // Camera-facing additive light, depth-tested against the core and particles.
     void Radiance(RenderTexture2D layer, Vector3 center, float diameter, Color tint, float rotation = 0)
     {
         if (layer.Id == 0) return;
+        if (gathering)
+        {
+            int kind = layer.Id == mist.Id ? 0 : layer.Id == corona.Id ? 1 : layer.Id == pearl.Id ? 2 : -1;
+            if (kind >= 0) { gathered[kind].Add(new(center, diameter, tint, rotation)); return; }
+        }
         var tex = layer.Texture;
         var forward = Vector3.Normalize(camera.Target - camera.Position);
         var up = Vector3.Normalize(Vector3.Cross(Vector3.Cross(forward, camera.Up), forward));

@@ -1038,7 +1038,7 @@ export class View {
       if (e.type === 'pointerup') remember(e); else leave();
       // A click (without dragging) into the scene selects, a click into the void returns to the overview.
       if (wasSingle && e.type === 'pointerup' && moved < (e.pointerType === 'touch' ? 12 : 5) && start) {
-        if (!this.introDone) this.skipIntro(); else if (!this.proof && !this.theses) this.pick(e.clientX, e.clientY);
+        if (!this.introDone) this.skipIntro(); else if (!this.proof && !this.theses && !this.giftOpen) this.pick(e.clientX, e.clientY);
       }
     };
     gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
@@ -1150,8 +1150,8 @@ export class View {
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
     intro.classList.toggle('on', !done);   // fades out, also when the intro is skipped
-    // The panels fade out under the theses and the proof and fade back in afterwards.
-    ui.classList.toggle('covered', !(done && !this.theses && !this.proof));
+    // The panels fade out under the theses, the proof and the book (no panel shows through their pages) and fade back in afterwards.
+    ui.classList.toggle('covered', !(done && !this.theses && !this.proof && !this.bookOpen));
     document.getElementById('topbar').style.display = '';
     if (!done) {
       const t = this.introTime, I = this.IGNITE_AT;

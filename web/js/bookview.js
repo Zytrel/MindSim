@@ -53,6 +53,7 @@ export class BookView {
   /** Turns to a part of the book: 0 the sky, 1 the gallery, 2 the wishes, 3 the constellations from memories, 4 the personal universe. */
   turnTo(part) {
     this.part = part;
+    if (part === 0) this.newFrom = this.view.book.seen;
     this.root.classList.toggle('gallery', part === 1 || part === 2 || part === 4);
     document.getElementById('bkSky').classList.toggle('active', part === 0);
     document.getElementById('bkGallery').classList.toggle('active', part === 1);
@@ -123,7 +124,17 @@ export class BookView {
   update(dt) {
     if (!this.open && !this.root.classList.contains('shown') && this.root.style.display !== 'block') return;
     const v = this.view, book = v.book, found = book.found, ctx = this.ctx, w = this.w, h = this.h;
-    if (this.open) { this.time += dt; book.look(); }
+    if (this.open) {
+      // What a part of the book holds is looked at once that part is shown, not before.
+      this.time += dt;
+      if (this.part === 0) book.look(); else book.lookAt(this.part);
+    }
+    // A part that holds something new carries the small star of the book's button until it is opened.
+    const news = [book.unseen > 0, book.galleryNews, book.wishNews, book.memoryNews, book.universeNews];
+    ['bkSky', 'bkGallery', 'bkWishes', 'bkMemories', 'bkUniverse'].forEach((id, k) => {
+      const on = news[k] && this.part !== k;
+      if (this.marks?.[k] !== on) { (this.marks ??= [])[k] = on; document.getElementById(id).classList.toggle('news', on); }
+    });
     const top = w < 620 ? 142 : 92, bottom = 46;
     this.upright = h > w * 1.15;
     this.scale = this.upright ? Math.min(w / 2.0, (h - top - bottom) / 3.5) : Math.min(w / 3.5, (h - top - bottom) / 1.92);

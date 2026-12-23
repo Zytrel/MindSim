@@ -101,9 +101,8 @@ export class Atmosphere {
     renderer.render(scene, this.bakeCamera);
     renderer.autoClear = clear;
     for (const thing of made) thing.dispose();
-    // A second canvas that shows this sky too (the Afterglow) gets the new picture.
-    if (target === this.targets.sky)
-      for (const copy of this.skyCopies) { renderer.readRenderTargetPixels(target, 0, 0, width, height, copy.image.data); copy.needsUpdate = true; }
+    // A second canvas that shows this sky too (the Afterglow) gets the new picture when it is next opened (refreshCopies).
+    if (target === this.targets.sky) this.stale = this.skyCopies.length > 0;
     renderer.setRenderTarget(null);
     if (target === this.targets.sky) this.painted = (this.painted ?? 0) + 1;
   }
@@ -124,6 +123,17 @@ export class Atmosphere {
     for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
     canvas.getContext('2d').putImageData(image, 0, 0);
     return canvas;
+  }
+
+  /**
+   * The sky was painted again: its copies on other canvases follow. Reading a picture back from the graphics card
+   * takes long enough to be felt, so it is done when the Afterglow opens and not while the world runs.
+   */
+  refreshCopies() {
+    if (!this.stale) return;
+    this.stale = false;
+    const target = this.targets.sky, { width, height } = target;
+    for (const copy of this.skyCopies) { this.renderer.readRenderTargetPixels(target, 0, 0, width, height, copy.image.data); copy.needsUpdate = true; }
   }
 
   /** One baked picture as a texture for another canvas (WebGL textures cannot be shared between canvases). */

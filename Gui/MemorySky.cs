@@ -284,11 +284,35 @@ partial class View
         storyButtonFade=0;
         networkFade=allEchoes ? 1 : 0;
         giftButtonFade=giftButtonLit=0;
-        book.LookAtHeirlooms();
-        book.LookAtRare();
         IndexEchoes();
         storyArcs.Clear();
-        if (Tracks.Count > 0) SelectStar(0);
+        if (Tracks.Count == 0) return;
+        var (star, moment) = NewsInSky();
+        SelectStar(star, moment);
+    }
+
+    /// <summary>
+    /// The Afterglow opens where the news is that its button showed: at the life a memory was last passed on to
+    /// (as far as that life is in the sky already), or at the rare reality that came home last. Otherwise at the
+    /// latest life. News it does not open at stays news: the key of the rare realities carries the star then.
+    /// </summary>
+    (int Star, int? Moment) NewsInSky()
+    {
+        var tracks = Tracks;
+        if (book.HeirloomNews)
+        {
+            var passed = book.Heirlooms.Where(h => h.Journey.Count > 1).MaxBy(h => h.Journey[^1].At);
+            book.LookAtHeirlooms();
+            if (passed != null)
+            {
+                var places = new Dictionary<int, int>();
+                for (int i = 0; i < tracks.Count; i++) places.TryAdd(tracks[i].LifeId, i);
+                var (station, when) = Stations(passed, places).LastOrDefault(s => s.Item1 >= 0, (-1, -1));
+                if (station >= 0) return (station, when);
+            }
+        }
+        if (book.RareNews && NewestRare() is >= 0 and int rare) { book.LookAtRare(); return (rare, 0); }
+        return (0, null);
     }
 
     void SelectStar(int index, int? moment=null)

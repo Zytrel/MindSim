@@ -100,6 +100,7 @@ partial class View
     }
 
     float wideBlend, LookBack;
+    float[]? farLight;
 
     // On the wide leg of the tour our own realities take on the neighbours' moon trails.
     // Follow the actual orbital planes, including a stationary moon while it sleeps.
@@ -130,27 +131,34 @@ partial class View
         if (Remote <= 96) return;
         Rlgl.DisableDepthMask();
         Raylib.BeginBlendMode(BlendMode.Additive);
-        int id = 0;
         var right = Vector3.Normalize(Vector3.Cross(camera.Target-camera.Position,camera.Up));
-        foreach (var f in cosmos.Value)
+        var stars = cosmos.Value;
+        farLight ??= new float[stars.Length];
+
+        // One kind of shape at a time: first every line, then the small bodies, then the lights (see DrawGathered).
+        gathering = true;
+        for (int id = 0; id < stars.Length; id++)
         {
+            var f = stars[id];
             float fade = Smooth(Math.Clamp((Remote-70-f.Radius*.8f)/106,0,1));
             float phase = viewTime*.11f-id*.073f;
             float pulse = Pow(.5f+.5f*Cos(phase*Tau),8);
             float light = fade*(.69f+.14f*Sin(viewTime*.72f+id*3.1f)+.16f*pulse);
-            id++;
+            farLight[id] = fade < .01f ? 0 : light;
             if (fade < .01f) continue;
             Raylib.DrawLine3D(f.Start, f.End, Alpha(f.Tint,fade*(.135f+.21f*pulse)));
             var shade = Alpha(f.Tint,.43f*fade);
             foreach (var p in f.Dust) Raylib.DrawLine3D(p,p+right*.37f,shade);
             if (f.Size>1.3f) Radiance(mist,f.End,52,Alpha(f.Tint,.06f*fade));
-            Radiance(corona,f.End,8.6f*f.Size,Alpha(f.Tint,light),id*33+viewTime);
+            Radiance(corona,f.End,8.6f*f.Size,Alpha(f.Tint,light),(id+1)*33+viewTime);
             Radiance(pearl,f.End,7.6f*f.Size,Alpha(Mix(f.Tint,Ivory,.63f),light));
-            Raylib.DrawSphereEx(f.End,.74f*f.Size,4,6,Alpha(Ivory,light));
         }
         DrawExpanses(right, Vector3.Cross(right, Vector3.Normalize(camera.Target-camera.Position)));
         DistantLives(right);
         DrawLookBack();
+        for (int id = 0; id < stars.Length; id++)
+            if (farLight[id] > 0) Raylib.DrawSphereEx(stars[id].End,.74f*stars[id].Size,4,6,Alpha(Ivory,farLight[id]));
+        DrawGathered();
         Raylib.EndBlendMode();
         Rlgl.EnableDepthMask();
     }

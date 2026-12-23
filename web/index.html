@@ -241,6 +241,11 @@ nav{display:flex;gap:10px;pointer-events:auto}
 .circle{width:44px;height:44px;border:1px solid #bfd4ff42;border-radius:50%;background:#070e2177;transition:background .3s,border-color .3s}
 .circle:focus-visible, .circle[aria-pressed=true] {background:#90dee71c;border-color:#96d6e794;color:white}
 @media (hover: hover) and (pointer: fine) { .circle:hover {background:#90dee71c;border-color:#96d6e794;color:white} }
+/* The small star of "something new is here" (as on the buttons of the main view): on the key of the rare realities while one has come home that has not been visited yet. */
+#rareKey{position:relative}
+#rareKey:after{content:"";position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:#ffe1be;box-shadow:0 0 8px 2px #ffe1be59;opacity:0;transform:scale(.6);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
+#rareKey.news:after{opacity:1;transform:scale(1);animation:newStar 3.9s ease-in-out infinite}
+@keyframes newStar{50%{opacity:.72}}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 #stars{position:fixed;inset:0;pointer-events:none}
 .star{position:absolute;width:38px;height:38px;top:-19px;left:-19px;pointer-events:auto;border-radius:50%;will-change:transform;touch-action:none}

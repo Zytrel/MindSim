@@ -297,6 +297,7 @@ namespace MindSim
             // The local AI starts again by itself if it was switched on the last time (never for preview images).
             if (screenshot == null) LocalAi.Start();
             keepsWorld = screenshot == null;
+            ReadLivesAhead();
             giftsAllowed = screenshot == null && FrameLog <= 0;
 
             if (screenshot != null)

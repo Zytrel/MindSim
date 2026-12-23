@@ -18,7 +18,7 @@ import { Heirlooms, HeirloomWatch, useChanceForHeirlooms } from './heirlooms.js'
 import { Symphony, TuneWatch } from './symphony.js';
 import { RareArchive, RareWatch } from './rare.js';
 import { AbilityBook, AbilityWatch, handed } from './abilities.js';
-import { UniverseBook, universeOf } from './universe.js';
+import { UniverseBook, universeOf, stageOf } from './universe.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -59,6 +59,7 @@ export class Book {
     this.found = [];          // the discoveries in the order they were made: { id, at (Date), cycle, who, path, line }
     this.byId = new Map();
     this.seen = 0;            // so many of them you have looked at already: the ones after that are new to you
+    this.looked = { gallery: 0, wishes: 0, universe: 0 };   // so much of the gallery (symbols), the wishes (come true) and the universe (step) you have looked at
     this.changes = 0;         // counts up with every change, so whoever keeps the book knows when to write it down
     // What another version of MindSim wrote into this book and this one does not know: stars of a newer catalogue
     // (each with the number of known discoveries that stood before it) and whole parts beside the discoveries.
@@ -104,6 +105,29 @@ export class Book {
     return before;
   }
   get unseen() { return this.found.length - this.seen; }
+
+  // ---- What is new in the parts of the book since you last looked (mirrors Gui/News.cs, the part "looked"): the
+  // small star on the button of the book marks every place that holds something new, and goes out once it is looked at.
+  get symbolsDrawn() { let n = 0; for (const [, l] of this.gallery.drawn) if (l.kept.length) n++; return n; }
+  /** The symbols that were drawn for the first time since you last looked at the gallery. */
+  newSymbols() { return [...this.gallery.drawn].filter(([, l]) => l.kept.length).map(([symbol]) => symbol).slice(this.looked.gallery); }
+  get galleryNews() { return this.symbolsDrawn > this.looked.gallery; }
+  get wishesSeen() { return Math.min(this.looked.wishes, this.wishes.granted.length); }
+  get wishNews() { return this.wishes.granted.length > this.looked.wishes; }
+  /** How far the sky has become the Mind's own, in the four steps the book names (0: still plain). */
+  get stage() { return stageOf(this.lives); }
+  get universeNews() { return this.stage > this.looked.universe; }
+  get memoryNews() { return this.memories.stars.length > this.memories.seen; }
+  /** Some part of the book holds something you have not looked at. */
+  get news() { return this.unseen > 0 || this.memoryNews || this.galleryNews || this.wishNews || this.universeNews; }
+  /** You look at a part of the book: 1 the gallery, 2 the wishes, 4 the universe. */
+  lookAt(part) {
+    const key = part === 1 ? 'gallery' : part === 2 ? 'wishes' : part === 4 ? 'universe' : null;
+    if (!key) return;
+    const now = part === 1 ? this.symbolsDrawn : part === 2 ? this.wishes.granted.length : Math.max(this.looked.universe, this.stage);
+    if (this.looked[key] === now) return;
+    this.looked[key] = now; this.changes++;
+  }
   has(id) { return this.byId.has(id); }
   of(id) { return this.byId.get(id) ?? null; }
 
@@ -152,7 +176,7 @@ export class Book {
     });
     for (const l of this.later) if (l.before >= this.found.length) found.push(l.raw);
     const seen = this.seen + this.later.filter((l) => l.before < this.seen || (l.before === this.seen && l.seen)).length;
-    return { version: 1, seen, found, ...this.more(), ...this.beside };
+    return { version: 1, seen, found, ...this.more(), looked: { ...this.looked }, ...this.beside };
   }
   /** The parts of the book beside the discoveries: the trail of the lights, the gallery, the wishes and the memories. */
   more() {
@@ -182,6 +206,11 @@ export class Book {
     if (name === 'abilities') { this.abilities.read(value); return true; }
     if (name === 'universe') { this.universe.read(value); return true; }
     if (name === 'rare') { this.rare.read(value); return true; }
+    if (name === 'looked') {
+      const number = (n) => (Number.isInteger(n) ? Math.max(0, n) : 0);
+      if (value && typeof value === 'object') { this.looked = { gallery: number(value.gallery), wishes: number(value.wishes), universe: number(value.universe) }; this.lookedRead = true; }
+      return true;
+    }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
     if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
@@ -214,6 +243,9 @@ export class Book {
     book.seen = Math.min(seenKnown, book.found.length);
     for (const [name, value] of Object.entries(data))
       if (!['version', 'seen', 'found'].includes(name) && !book.readMore(name, value) && Object.keys(book.beside).length < 64) book.beside[name] = value;
+    // A book from before the part "looked" holds no such news, and no count is beyond what is there.
+    if (!book.lookedRead) book.looked = { gallery: book.symbolsDrawn, wishes: book.wishes.granted.length, universe: book.stage };
+    book.looked.gallery = Math.min(book.looked.gallery, book.symbolsDrawn); book.looked.wishes = Math.min(book.looked.wishes, book.wishes.granted.length);
     return book;
   }
 
@@ -221,7 +253,10 @@ export class Book {
 
   /** The book kept in this browser, or a new one if there is none that can be read. */
   static open() {
-    try { return Book.read(JSON.parse(localStorage.getItem(Book.KEY))); } catch (e) { return new Book(); }
+    // A book that cannot be read is put aside before a new one is written in its place: nothing is thrown away.
+    let kept = null;
+    try { kept = localStorage.getItem(Book.KEY); return Book.read(JSON.parse(kept)); }
+    catch (e) { try { if (kept) localStorage.setItem(Book.KEY + '.unreadable', kept); } catch (e2) { /* then it cannot be helped */ } return new Book(); }
   }
 
   /** Writes the book down if it has changed since the last time. */

@@ -13,6 +13,8 @@ partial class View
     bool bookOpen;
     float bookFade, bookTime, bookGlow, bookCardFade;
     int bookNewFrom;                 // the discoveries from this one on were new when the book was opened
+    readonly HashSet<string> galleryNew = new(StringComparer.Ordinal);   // the symbols that were new when the gallery was opened
+    int wishNewFrom;                 // the wishes that came true from this one on were new when the wishes were opened
     Discovery? bookCard;             // the star whose card is shown (it keeps it while it fades out)
     double bookSoundAt = -100;
 
@@ -22,7 +24,7 @@ partial class View
     /// <summary>When the sky last glowed for a quiet light (in viewTime), long ago if never.</summary>
     float lightAt = -100;
     Mind? bookMind;
-    Task bookWrite = Task.CompletedTask;
+    readonly Page bookPage = new();
 
     static string BookFile(int home) => home > 0
         ? Path.Combine(LocalAi.Home, "collections", $"book-{home}.json")
@@ -94,14 +96,22 @@ partial class View
     void KeepBook(float dt)
     {
         bookGlow = MathF.Max(0, bookGlow - dt / 6);
-        if (bookOpen) { bookTime += dt; book.Look(); }
+        if (bookOpen)
+        {
+            // What a part of the book holds is looked at once that part is shown, not before.
+            bookTime += dt;
+            if (bookPart == 0) book.Look();
+            else if (bookPart == 1) book.LookAtGallery();
+            else if (bookPart == 2) book.LookAtWishes();
+            else if (bookPart == 4) book.LookAtUniverse();
+        }
         DiscoverAround();
         if (!keepsWorld) return;   // a picture for checking keeps nothing
         int home = WorldKept ? LocalAi.Collection : 0;
         if (home != bookHome || mind != bookMind)
         {
-            if (bookHome >= 0 && (book.Changes != bookWritten || book.TrailChanges != trailWritten)) WriteBook();
-            bookWrite.Wait();
+            if (bookHome >= 0 && (book.Changes != bookWritten || book.TrailChanges != trailWritten)) WriteBook(wait: true);
+            bookPage.Writing.Wait();
             bool goesOn = mind == bookMind && bookHome == 0 && home > 0 && !File.Exists(BookFile(home));
             if (!goesOn) { book = Book.Open(BookFile(home)); bookWritten = book.Changes; bookNewFrom = book.Found.Count; bookCard = null; }
             else bookWritten = -1;
@@ -112,28 +122,19 @@ partial class View
         if (book.Changes != bookWritten || (book.TrailChanges != trailWritten && Raylib.GetTime() - bookWrittenAt > 60)) WriteBook();
     }
 
-    void WriteBook()
+    /// <summary>Writes the book down beside the picture. While the last writing is still under way it waits for the next frame ("wait": for the writing itself).</summary>
+    void WriteBook(bool wait = false)
     {
+        if (bookPage.Busy) { if (!wait) return; bookPage.Writing.Wait(); }
         bookWritten = book.Changes; trailWritten = book.TrailChanges; bookWrittenAt = Raylib.GetTime();
-        byte[] data = book.Bytes();
-        string file = BookFile(bookHome);
-        bookWrite = bookWrite.ContinueWith(_ =>
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                File.WriteAllBytes(file + ".new", data);
-                File.Move(file + ".new", file, true);
-            }
-            catch { /* then the book of the last time stays */ }
-        });
+        bookPage.Keep(BookFile(bookHome), bookPage.Json(book.Write, indented: true));
     }
 
     /// <summary>At the end of the app: whatever is still being written is finished first.</summary>
     void CloseBook()
     {
-        if (keepsWorld && bookHome >= 0 && (book.Changes != bookWritten || book.TrailChanges != trailWritten)) WriteBook();
-        bookWrite.Wait();
+        if (keepsWorld && bookHome >= 0 && (book.Changes != bookWritten || book.TrailChanges != trailWritten)) WriteBook(wait: true);
+        bookPage.Writing.Wait();
     }
 
     void ToggleBook()
@@ -142,9 +143,17 @@ partial class View
         if (!bookOpen) return;
         proof = false; help = false; ai = false;
         bookTime = 0; bookCard = null; bookCardFade = 0;
-        bookNewFrom = book.Seen;
-        memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0;
-        galleryPick = null;   // the gallery begins with what was drawn last, and plays its story once
+        TurnBook(bookPart);
+    }
+
+    /// <summary>A part of the book is opened: what is new in it stays marked for as long as it is shown.</summary>
+    void TurnBook(int part)
+    {
+        bookPart = part;
+        if (part == 0) bookNewFrom = book.Seen;
+        if (part == 1) { galleryPick = null; galleryNew.Clear(); galleryNew.UnionWith(book.NewSymbols); }   // the gallery begins with what was drawn last, and plays its story once
+        if (part == 2) { wishPick = null; wishPage = 0; wishNewFrom = book.WishesSeen; }
+        if (part == 3) { bookTime = 0; memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0; }
     }
 
     // ---- what the view itself sees for the first time: the Minds in the distance, the breath in unison, the local AI
@@ -212,18 +221,21 @@ partial class View
         string about = gallery ? L("Wie der Geist seine Symbole zeichnen lernt", "How the Mind learns to draw its symbols")
                      : wishes ? L("Was du dem Geist mitgibst", "What you give the Mind to take along")
                      : memories ? L("Was die Leben nach Hause gebracht haben", "What the lives have brought home")
-                     : cosmos ? (universe.Depth < .12f ? L("Noch ist dieser Himmel schlicht. Mit jedem Leben wird er mehr der eigene.", "This sky is still plain. With every life it becomes more its own.")
-                                : universe.Depth < .5f ? L("Dieser Himmel beginnt, der eigene zu werden", "This sky begins to become its own")
-                                : universe.Depth < .8f ? L("Dieser Himmel trägt die Züge dieses Geistes", "This sky bears the features of this Mind")
+                     : cosmos ? (Universe.Stage(universe.Depth) == 0 ? L("Noch ist dieser Himmel schlicht. Mit jedem Leben wird er mehr der eigene.", "This sky is still plain. With every life it becomes more its own.")
+                                : Universe.Stage(universe.Depth) == 1 ? L("Dieser Himmel beginnt, der eigene zu werden", "This sky begins to become its own")
+                                : Universe.Stage(universe.Depth) == 2 ? L("Dieser Himmel trägt die Züge dieses Geistes", "This sky bears the features of this Mind")
                                 : L("Diesen Himmel gibt es nur einmal", "There is this sky only once"))
                      : L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time");
         float aboutSize = TextWidth(about, 22) <= tabs - 46 ? 22 : 17;
         Text(Shorten(about, aboutSize, tabs - 46), 30, 46 + (22 - aboutSize) * .7f, aboutSize, Ivory);
-        if (Button(TabAt(0), 33, wide[0], 30, parts[0], bookPart == 0)) bookPart = 0;
-        if (Button(TabAt(1), 33, wide[1], 30, parts[1], gallery) && !gallery) { bookPart = 1; galleryPick = null; }
-        if (Button(TabAt(2), 33, wide[2], 30, parts[2], wishes) && !wishes) { bookPart = 2; wishPick = null; wishPage = 0; }
-        if (Button(TabAt(3), 33, wide[3], 30, parts[3], memories) && !memories) { bookPart = 3; bookTime = 0; memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0; }
-        if (Button(TabAt(4), 33, wide[4], 30, parts[4], cosmos)) bookPart = 4;
+        // A part that holds something new carries the small star of the book's button until it is opened.
+        for (int k = 0; k < parts.Length; k++)
+        {
+            if (Button(TabAt(k), 33, wide[k], 30, parts[k], bookPart == k) && bookPart != k) TurnBook(k);
+            bool news = k switch { 0 => book.Unseen > 0, 1 => book.GalleryNews, 2 => book.WishNews, 3 => book.MemoryNews, _ => book.UniverseNews };
+            if (news && bookPart != k) NewMark(TabAt(k) + wide[k] - 8, 33 + 7);
+        }
+        (gallery, wishes, memories, cosmos) = (bookPart == 1, bookPart == 2, bookPart == 3, bookPart == 4);
         if (RoundButton(w - 48, 48, Glyph.Close, L("Schließen", "Close"))) bookOpen = false;
         if (gallery) { DrawGallery(); return; }
         if (wishes) { DrawWishes(); return; }
@@ -415,8 +427,16 @@ partial class View
     /// <summary>On the button of the book: a small star while it holds something you have not looked at, brighter just after a discovery.</summary>
     void BookMark(float x, float y)
     {
-        if ((book.Unseen <= 0 && book.Remembered.Count <= book.RememberedSeen) || bookOpen) return;
-        float pulse = .5f + .5f * MathF.Sin(viewTime * 1.6f), glow = Smooth(bookGlow);
+        if (book.News && !bookOpen) NewMark(x, y, Smooth(bookGlow));
+    }
+
+    /// <summary>
+    /// The small star that says "something new is here": on a button, on a part of the book, on the new thing itself.
+    /// It breathes slowly and is brighter for a moment (glow) just after the new thing came.
+    /// </summary>
+    void NewMark(float x, float y, float glow = 0)
+    {
+        float pulse = .5f + .5f * MathF.Sin(viewTime * 1.6f);
         var p = new Vector2(x, y);
         Raylib.DrawCircleGradient(p, 7 + 6 * glow, Faded(Alpha(Gold, .22f + .3f * glow)), Alpha(Gold, 0));
         Raylib.DrawCircleV(p, 2.2f + .5f * pulse + glow, Faded(Alpha(Gold, .75f + .25f * pulse)));

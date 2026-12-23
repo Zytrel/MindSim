@@ -39,6 +39,9 @@ sealed record Universe(float Depth, Vector3 TintA, Vector3 TintB, Vector3 TintC,
     /// <summary>The sky every Mind begins with.</summary>
     public static readonly Universe Plain = new(0, PlainA, PlainB, PlainC, 0, 0, .5f, Array.Empty<Cloud>(), Array.Empty<Star>(), Array.Empty<(int, int)>());
 
+    /// <summary>How far a sky has become the Mind's own, in the four steps the book names (0: still plain).</summary>
+    public static int Stage(float depth) => depth < .12f ? 0 : depth < .5f ? 1 : depth < .8f ? 2 : 3;
+
     // The catalogue (web/universe.json, shared with the web version).
     public static readonly float Grow, Least, Lights, Turns, Calm, CloudLight;
     public static readonly (string Group, float Share)[] Usual;

@@ -59,7 +59,7 @@ export class WishBook {
     const c = this.carried;
     if (!c) return null;
     const g = { id: c.id, at: c.at, came: new Date(), lives: this.livesSince, cycle, who: life.name, path: life.isThis ? null : life.lifePath, line };
-    if (this.granted.length >= MOST) this.granted.shift();
+    if (this.granted.length >= MOST) { this.granted.shift(); if (this.book.looked.wishes > 0) this.book.looked.wishes--; }
     this.granted.push(g);
     this.carried = null;
     this.book.changes++;

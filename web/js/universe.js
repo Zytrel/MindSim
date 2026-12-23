@@ -24,6 +24,8 @@ export const NAMES = { sky: 'vom Himmel~of the sky', living: 'vom Lebendigen~of 
 
 /** How bright the stars of the discoveries stand in the sky: faint in the first hours, full after a day or two. */
 export const shineOf = (depth) => .3 + .7 * Math.min(1, depth / .45);
+/** How far a sky has become the Mind's own after so many lives, in the four steps the book names (0: still plain). */
+export const stageOf = (lives) => { const depth = lives / (lives + catalogue.grow); return depth < .12 ? 0 : depth < .5 ? 1 : depth < .8 ? 2 : 3; };
 
 /** The sky every Mind begins with. */
 export const plain = () => ({ depth: 0, tintA: PLAIN_A, tintB: PLAIN_B, tintC: PLAIN_C, tilt: 0, width: 0, warm: .5, clouds: [], stars: [], lines: [], leading: [] });

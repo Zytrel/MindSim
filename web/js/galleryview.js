@@ -36,7 +36,8 @@ export class GalleryView {
   /** The gallery is opened: it begins with what was drawn last, and plays its story once. */
   show(on) {
     this.root.classList.toggle('off', !on);
-    if (on) { this.pick = null; this.key = this.textKey = null; this.grid.scrollTop = 0; }
+    // A symbol that was drawn for the first time since the last look carries the small star while the gallery is shown.
+    if (on) { this.pick = null; this.key = this.textKey = null; this.grid.scrollTop = 0; this.fresh = new Set(this.view.book.newSymbols()); }
   }
   relabel() {
     $('galEmpty').textContent = L('Noch hat der Geist nichts gezeichnet. Wenn ein Leben mit einem Symbol als seiner stärksten Erfahrung zurückkehrt, zeichnet er es hier zum ersten Mal.',
@@ -80,7 +81,7 @@ export class GalleryView {
           : `<path d="M${s.points.map((n, k) => (k % 2 ? -n : n).toFixed(2)).join(' ')}" opacity="${s.ink.toFixed(2)}"/>`)).join('');
         const name = document.createElement('span');
         name.textContent = star ? str(star.title) : symbol;
-        return `<button class="gal-tile${fav ? ' kept' : ''}" data-symbol="${symbol.replace(/[^\w.-]/g, '')}" style="color:${rgba(ink, 1)}"><svg viewBox="-12.5 -12.5 25 25" aria-hidden="true">${lines}</svg>${name.outerHTML}</button>`;
+        return `<button class="gal-tile${fav ? ' kept' : ''}${this.fresh?.has(symbol) ? ' news' : ''}" data-symbol="${symbol.replace(/[^\w.-]/g, '')}" style="color:${rgba(ink, 1)}"><svg viewBox="-12.5 -12.5 25 25" aria-hidden="true">${lines}</svg>${name.outerHTML}</button>`;
       }).join('');
       this.chosen = null;
     }

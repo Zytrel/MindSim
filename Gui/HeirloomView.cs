@@ -111,11 +111,7 @@ partial class View
     void AfterglowMark(float x, float y)
     {
         afterglowGlow = Max(0, afterglowGlow - Raylib.GetFrameTime() / 5);
-        if (!(book.HeirloomNews || RareWaits) || inMemory) return;
-        float pulse = .5f + .5f * Sin(viewTime * 1.6f), glow = Smooth(Math.Clamp(afterglowGlow, 0, 1));
-        var p = new Vector2(x, y);
-        Raylib.DrawCircleGradient(p, 7 + 6 * glow, Faded(Alpha(Gold, .22f + .3f * glow)), Alpha(Gold, 0));
-        Raylib.DrawCircleV(p, 2.2f + .5f * pulse + glow, Faded(Alpha(Gold, .75f + .25f * pulse)));
+        if ((book.HeirloomNews || RareWaits) && !inMemory) NewMark(x, y, Smooth(Math.Clamp(afterglowGlow, 0, 1)));
     }
 
     /// <summary>For a preview picture: a journey through three lives, MADE UP from the lives in the sky.</summary>

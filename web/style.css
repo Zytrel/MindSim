@@ -525,24 +525,24 @@ button.wish-sign { cursor: pointer; }
 #skyGlow.on { animation: skyGlow 11s ease-in-out both; }
 #skyGlow.held { opacity: 1; }
 @keyframes skyGlow { 0% { opacity: 0; } 20% { opacity: 1; } 28% { opacity: 1; } 100% { opacity: 0; } }
-/* The small star on the button of the book while it holds something new. */
-#bBook { position: relative; }
-#bBook::after { content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
+/* The small star that says "something new is here". On the button of the book while a part of it holds something new,
+   on "Overview" while something has arisen far out that you have not watched yet (see expanseview.js), on "Afterglow"
+   while a memory you gave has been passed on or a rare reality has come home (see heirlooms.js, rare.js). Brighter for
+   a moment just after the new thing came (glow). */
+#bBook, #bOverview, #bMemory, #bookTabs .btn, .wish-sign.came { position: relative; }
+#bBook::after, #bOverview::after, #bMemory::after, #bookTabs .btn::after, .gal-tile::before, .wish-sign.came::after {
+  content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); pointer-events: none;
   box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
-#bBook.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
-#bBook.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
+#bBook.fresh::after, #bOverview.fresh::after, #bMemory.fresh::after, #bookTabs .btn.news::after, .gal-tile.news::before, .wish-sign.came.news::after {
+  opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
+#bBook.fresh.glow::after, #bOverview.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
 @keyframes bookStar { 50% { opacity: .72; } }
-/* The same small star on "Overview" while something has arisen far out that you have not watched yet (see expanseview.js). */
-#bOverview { position: relative; }
-#bOverview::after { content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
-  box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
-#bOverview.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
-#bOverview.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
-/* And on "Afterglow" while a memory you gave has been passed on to a child you have not looked for yet (see heirlooms.js). */
-#bMemory { position: relative; }
-#bMemory::after { content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
-  box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
-#bMemory.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
+/* The same star leads on to the new thing itself: on the part of the book that holds it, on a symbol of the gallery that
+   was drawn for the first time (beside the sign of a favourite), on a wish that came true, and (in the styles of the Afterglow, index.html)
+   on the key of the rare realities. */
+.gal-tile::before { right: 9px; top: 9px; }
+.gal-tile.kept::before { right: 23px; }
+.wish-sign.came::after { right: 1px; top: 1px; }
 /* The card of an expanse far out in the infinity: beside it, scaled like the interface. */
 #farCard { position: fixed; left: 0; top: 0; z-index: 9; width: min(356px, calc((100vw - 20px) / var(--ui))); padding: 14px 18px 12px; border-radius: 22px; pointer-events: none;
   transform: scale(var(--ui)); transform-origin: 0 0; background: #0a1325f4; border: 1px solid #71a6da42; box-shadow: 0 4px 0 #0105105f; transition: opacity .28s ease, visibility .28s; }

@@ -182,10 +182,11 @@ sealed partial class Book
         WriteRare(w);
         WriteAbilities(w);
         WriteUniverse(w);
+        WriteLooked(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "universe" => ReadUniverse(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "universe" => ReadUniverse(value), "looked" => ReadLooked(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -215,6 +216,7 @@ sealed partial class Book
         foreach (var part in e.EnumerateObject())
             if (part.Name is not ("version" or "seen" or "found") && !book.ReadMore(part.Name, part.Value) && book.beside.Count < 64)
                 book.beside.Add((part.Name, part.Value.GetRawText()));
+        book.SettleLooked();
         return book;
     }
 
@@ -227,7 +229,12 @@ sealed partial class Book
             using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
             return Read(doc.RootElement);
         }
-        catch { return new Book(); }
+        catch
+        {
+            // A book that cannot be read is put aside before a new one is written in its place: nothing is thrown away.
+            try { File.Copy(file, Path.ChangeExtension(file, ".unreadable.json"), true); } catch { /* then it cannot be helped */ }
+            return new Book();
+        }
     }
 
     /// <summary>"--book-test": the book without a window. A Mind lives for a while, a scout fills the book, and it is kept and read again.</summary>
@@ -292,6 +299,8 @@ sealed partial class Book
         else Expect(true, "the personal universe: plain at first, colours from the experiences, stars from the discoveries, light from the life paths");
         if (AbilityTest() is { Length: > 0 } unable) { foreach (string w in unable) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
+        if (NewsTest(book) is { Length: > 0 } stale) { foreach (string w in stale) Expect(false, w); }
+        else Expect(true, "the news of the book's parts: a new symbol, a wish come true, kept with the book until looked at");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
         Expect(book.Unseen == 0 && !book.Discover("life.first") && !book.Discover("no.such.star"), "looked at, nothing is new; a known or unknown star is not found again");

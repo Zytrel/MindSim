@@ -81,7 +81,7 @@ sealed partial class Book
     {
         if (Carried is not { } c) return null;
         var g = new Granted(c.Id, c.At, DateTime.Now, LivesSinceWish, cycle, life.Name, life.IsThis ? null : life.LifePath, line);
-        if (granted.Count >= MostGranted) granted.RemoveAt(0);
+        if (granted.Count >= MostGranted) { granted.RemoveAt(0); if (wishesSeen > 0) wishesSeen--; }
         granted.Add(g);
         Carried = null;
         Changes++;

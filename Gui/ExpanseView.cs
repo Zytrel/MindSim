@@ -327,10 +327,6 @@ partial class View
     /// <summary>A small star on the "Overview" button while something waits out there that you have not watched arise.</summary>
     void ExpanseMark(float x, float y)
     {
-        if (!book.ExpanseUnseen || distance > 150) return;
-        float pulse = .5f + .5f * Sin(viewTime * 1.6f), glow = Smooth(Math.Clamp(expanseGlow, 0, 1));
-        var p = new Vector2(x, y);
-        Raylib.DrawCircleGradient(p, 7 + 6 * glow, Faded(Alpha(Gold, .22f + .3f * glow)), Alpha(Gold, 0));
-        Raylib.DrawCircleV(p, 2.2f + .5f * pulse + glow, Faded(Alpha(Gold, .75f + .25f * pulse)));
+        if (book.ExpanseUnseen && distance <= 150) NewMark(x, y, Smooth(Math.Clamp(expanseGlow, 0, 1)));
     }
 }

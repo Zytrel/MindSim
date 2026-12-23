@@ -471,7 +471,7 @@ partial class View
         y += 22 + 14;
 
         // ---- Clearing up
-        if (SureButton("forget", x, y, half, all.Length > 1 ? L($"Sammlung {LocalAi.Collection} löschen", $"Delete collection {LocalAi.Collection}") : L("Sammlung leeren", "Empty the collection"))) { worldWrite.Wait(); LocalAi.Forget(); WorldOfCollection(); }
+        if (SureButton("forget", x, y, half, all.Length > 1 ? L($"Sammlung {LocalAi.Collection} löschen", $"Delete collection {LocalAi.Collection}") : L("Sammlung leeren", "Empty the collection"))) { worldPage.Writing.Wait(); LocalAi.Forget(); WorldOfCollection(); }
         if (disk.Used > 0 && SureButton("remove", x + half + 10, y, half, L($"Alles Geladene löschen ({LocalAi.Size(disk.Used)})", $"Delete all downloads ({LocalAi.Size(disk.Used)})")))
             LocalAi.Remove();
 

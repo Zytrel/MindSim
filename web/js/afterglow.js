@@ -755,18 +755,49 @@ function stopTune(){
 }
 $('tune').onclick=()=>tune.playing?stopTune():startTune();
 // The round key that leads to the next rare reality in the sky (see rare.js).
+// While one has come home that you have not visited yet, the key carries the small star and leads to that one first.
+function newestRare(){
+ const newest=view.book.rare.all[0]?.star;
+ return newest?archive.findIndex(s=>s.rare===newest.rare&&s.subjectiveTime===newest.subjectiveTime&&s.events.length===newest.events.length&&s.reality?.de===newest.reality?.de):-1;
+}
 function syncRare(){
- const key=$('rareKey'),label=L('Zur nächsten seltenen Realität','To the next rare reality');
+ if(view.book.rare.news&&newestRare()<0)view.book.rare.look();   // nothing to lead to: no star stays lit for it
+ const waiting=view.book.rare.news;
+ const key=$('rareKey'),label=waiting?L('Zur seltenen Realität, die zuletzt heimkam','To the rare reality that came home last'):L('Zur nächsten seltenen Realität','To the next rare reality');
  key.hidden=!archive.some(s=>s.rare);
  key.setAttribute('aria-pressed',String(!!archive[selected]?.rare));
+ key.classList.toggle('news',waiting);
  key.title=label;key.setAttribute('aria-label',label);
 }
 $('rareKey').onclick=()=>{
- for(let k=1;k<=archive.length;k++){
+ const waiting=view.book.rare.news?newestRare():-1;
+ view.book.rare.look();
+ if(waiting>=0)choose(waiting,0);
+ else for(let k=1;k<=archive.length;k++){
    const next=(selected+k)%archive.length;
    if(archive[next].rare){choose(next,0);break}
  }
+ syncRare();
 };
+/**
+ * The Afterglow opens where the news is that its button showed: at the life a memory was last passed on to (as far as
+ * that life is in the sky already), or at the rare reality that came home last. Otherwise at the latest life. News it
+ * does not open at stays news: the key of the rare realities carries the star then.
+ */
+function newsInSky(){
+ const book=view.book;
+ if(book.heirlooms.news){
+   const passed=book.heirlooms.all.filter(h=>h.journey.length>1).sort((a,b)=>b.journey.at(-1).at-a.journey.at(-1).at)[0];
+   book.heirlooms.look();
+   const at=passed&&stationsOf(passed).findLast(Boolean);
+   if(at)return at;
+ }
+ if(book.rare.news){
+   const rare=newestRare();
+   if(rare>=0){book.rare.look();return [rare,0]}
+ }
+ return [0];
+}
 function stepTune(dt){
  if(!tune.playing)return;
  if(tune.light>0&&(tune.light-=dt/1.5)<=0){$('tuneWho').classList.remove('lit');for(const n of nodes)n.btn.classList.remove('tune')}
@@ -1115,9 +1146,8 @@ return {
  get open(){return dialog.open},
  show(){
    archive=withGuests(view.mind.archive,view.book.rare);
-   view.book.rare.look();
+   view.scene?.atmosphere?.refreshCopies?.();
    setNetwork(allEchoes);networkFade=Number(allEchoes);
-   view.book.heirlooms.look();
    indexEchoes();
    tune.playing=false;
    for(const node of nodes){world.remove(node.glow);node.glow.material.dispose();}
@@ -1130,7 +1160,8 @@ return {
    resize();last=performance.now();
    void dialog.offsetWidth;dialog.style.opacity='1';
    previous=null;mix=1;opening=true;
-   if(nodes.length)choose(0);
+   if(nodes.length)choose(...newsInSky());
+   syncRare();
    opening=false;
    frame(last);
  },

@@ -16,6 +16,11 @@ partial class View
 
     Universe universe = Universe.Plain;
     Book? skyBook;
+    RenderTexture2D skyNext;     // the sky that is coming: painted strip by strip from skyRow on (−1: none), then it takes over as skyTurn goes from 0 to 1
+    int skyRow = -1;
+    float skyTurn;
+    const int SkyStrips = 12;
+    const float SkyTurnTime = 6;
     long skyLives = -1;
     int skyFound = -1;
     int universeSave;            // a key of the book was pressed: 1 the picture, 2 the moving background (done before the next frame is drawn)
@@ -33,9 +38,28 @@ partial class View
         if (skyShader.Id == 0 || sky.Id == 0) return;
         if (book != skyBook || book.Found.Count != skyFound || book.Lives < skyLives || book.Lives - skyLives >= 5 + skyLives / 50)
         {
-            (skyBook, skyLives, skyFound) = (book, book.Lives, book.Found.Count);
-            universe = book.OwnSky();
-            PaintSky(sky, universe);
+            // Another book has another sky at once. Otherwise the sky changes the way a sky does: the new picture is
+            // painted aside, a strip per frame (a whole picture at once can cost a frame), and then slowly takes over.
+            bool atOnce = book != skyBook || skyNext.Id == 0 || !keepsWorld;   // a picture for checking shows the sky as it is
+            if (atOnce || skyRow < 0 && skyTurn <= 0)
+            {
+                (skyBook, skyLives, skyFound) = (book, book.Lives, book.Found.Count);
+                universe = book.OwnSky();
+                if (atOnce) { PaintSky(sky, universe); (skyRow, skyTurn) = (-1, 0); }
+                else skyRow = 0;
+            }
+        }
+        if (skyRow >= 0)
+        {
+            int to = Math.Min(sky.Texture.Height, skyRow + sky.Texture.Height / SkyStrips);
+            PaintSky(skyNext, universe, skyRow, to);
+            skyRow = to < sky.Texture.Height ? to : -1;
+            if (skyRow < 0) skyTurn = 1e-4f;
+        }
+        else if (skyTurn > 0 && (skyTurn += Raylib.GetFrameTime() / SkyTurnTime) >= 1)
+        {
+            (sky, skyNext) = (skyNext, sky);
+            skyTurn = 0;
         }
         if (universeSave != 0)
         {
@@ -51,9 +75,10 @@ partial class View
     }
 
     /// <summary>Paints a sky into a picture of any size: the nebula by the shared shader, then the stars of the discoveries.</summary>
-    void PaintSky(RenderTexture2D target, Universe u)
+    void PaintSky(RenderTexture2D target, Universe u, int fromRow = 0, int toRow = -1)
     {
         int w = target.Texture.Width, h = target.Texture.Height;
+        if (toRow < 0) toRow = h;
         void Value<T>(string name, T value, ShaderUniformDataType type) where T : unmanaged
         {
             int at = Raylib.GetShaderLocation(skyShader, name);
@@ -68,7 +93,7 @@ partial class View
         }
 
         Raylib.BeginTextureMode(target);
-        Raylib.ClearBackground(Color.Blank);
+        if (fromRow == 0) Raylib.ClearBackground(Color.Blank);
         Raylib.BeginShaderMode(skyShader);
         Raylib.SetShaderValue(skyShader, skyLayer, 0f, ShaderUniformDataType.Float);
         Value("depth", u.Depth, ShaderUniformDataType.Float);
@@ -80,8 +105,10 @@ partial class View
         Value("warm", u.Warm, ShaderUniformDataType.Float);
         if (Raylib.GetShaderLocation(skyShader, "cloudAt") is >= 0 and int clouds) Raylib.SetShaderValueV(skyShader, clouds, at, ShaderUniformDataType.Vec4, 8);
         if (Raylib.GetShaderLocation(skyShader, "cloudTint") is >= 0 and int tints) Raylib.SetShaderValueV(skyShader, tints, tint, ShaderUniformDataType.Vec3, 8);
-        Raylib.DrawTexturePro(skyQuad, new Rectangle(0, 0, 2, 2), new Rectangle(0, 0, w, h), Vector2.Zero, 0, Color.White);
+        // The 2 x 2 quad stands for the whole picture, so a part of it paints just these rows of it.
+        Raylib.DrawTexturePro(skyQuad, new Rectangle(0, 2f * fromRow / h, 2, 2f * (toRow - fromRow) / h), new Rectangle(0, fromRow, w, toRow - fromRow), Vector2.Zero, 0, Color.White);
         Raylib.EndShaderMode();
+        if (toRow < h) { Raylib.EndTextureMode(); return; }
 
         // The constellations of the discoveries: quiet stars among the others, joined by lines one hardly sees.
         float k1 = w / 1920f;

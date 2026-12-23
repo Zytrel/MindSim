@@ -8,6 +8,44 @@ using System.Text.Json;
 
 namespace MindSim;
 
+/// <summary>
+/// A page for writing a file down: the same memory is used every time. A book or a world of a megabyte that is
+/// written every minute would otherwise ask for fresh memory of that size each time, and memory of that size is
+/// only tidied up together with everything else the app holds, which makes the picture stand still for a moment.
+/// What Json returns stays as it is until the next call: whoever writes it to a file beside the picture must be
+/// done before (see Busy).
+/// </summary>
+sealed class Page
+{
+    readonly System.Buffers.ArrayBufferWriter<byte> buffer = new(1 << 16);
+    /// <summary>The file that is being written from this page.</summary>
+    public Task Writing = Task.CompletedTask;
+    public bool Busy => !Writing.IsCompleted;
+
+    public ReadOnlyMemory<byte> Json(Action<Utf8JsonWriter> write, bool indented = false)
+    {
+        buffer.ResetWrittenCount();
+        using (var w = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = indented })) write(w);
+        return buffer.WrittenMemory;
+    }
+
+    /// <summary>Writes the page to a file beside the picture: first under another name, so that a file is never half written.</summary>
+    public void Keep(string file, ReadOnlyMemory<byte> data, Action? before = null)
+    {
+        Writing = Task.Run(() =>
+        {
+            try { before?.Invoke(); } catch { /* it says itself what it does then */ }
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                using (var stream = new FileStream(file + ".new", FileMode.Create, FileAccess.Write)) stream.Write(data.Span);
+                File.Move(file + ".new", file, true);
+            }
+            catch { /* then the file of the last time stays */ }
+        });
+    }
+}
+
 static class Saved
 {
     public const int Version = 1;
@@ -44,7 +82,26 @@ static class Saved
     public static Txt Text(JsonElement e)
     {
         var t = new Txt(e[0].GetString() ?? "", e[1].GetString() ?? "");
-        return e.GetArrayLength() > 3 ? t with { Motif = e[2].GetString(), Generated = e[3].GetBoolean() } : t;
+        if (e.GetArrayLength() > 3) t = t with { Motif = e[2].GetString(), Generated = e[3].GetBoolean() };
+        // The same line stands in thousands of lives: while a file is read, each text is kept once.
+        return shared == null ? t : shared.GetOrAdd(t, t);
+    }
+
+    [ThreadStatic] static System.Collections.Concurrent.ConcurrentDictionary<Txt, Txt>? shared;
+
+    /// <summary>
+    /// While this is open (on this thread), texts that say the same are read as one and the same text. A file of
+    /// thousands of lives, which tell of the same events again and again, takes a fraction of the memory that way.
+    /// Several threads that read one file together share the texts of the first one ("with").
+    /// </summary>
+    public static SharedTexts Sharing(SharedTexts? with = null) => new(with);
+
+    public sealed class SharedTexts : IDisposable
+    {
+        readonly System.Collections.Concurrent.ConcurrentDictionary<Txt, Txt>? before = shared;
+        readonly System.Collections.Concurrent.ConcurrentDictionary<Txt, Txt> texts;
+        public SharedTexts(SharedTexts? with) => shared = texts = with?.texts ?? shared ?? new();
+        public void Dispose() => shared = before;
     }
 
     public static void Moments(Utf8JsonWriter w, string name, IReadOnlyList<Moment> moments)
@@ -326,6 +383,7 @@ partial class Mind
     /// <summary>The Mind as it was written down: awake, with its realities in the middle of their lives.</summary>
     public static Mind Read(JsonElement e, int seed)
     {
+        using var texts = Saved.Sharing();
         var mind = new Mind(seed) { Awake = true };
         mind.number = e.GetProperty("number").GetInt32(); mind.nextVoice = e.GetProperty("voice").GetInt32(); mind.nextLifeId = e.GetProperty("life").GetInt32();
         mind.NewRealityIn = e.GetProperty("next").GetDouble();
@@ -389,24 +447,54 @@ static class LivesFile
         sound = true;
         mark = 0;
         if (!File.Exists(path)) return stars;
-        ReadOnlyMemory<byte> all = File.ReadAllBytes(path);
-        for (int start = 0; start < all.Length;)
+        // The file is read piece by piece (it only grows, and a world that has run for months has a large one), and
+        // the lines of a piece are read on all cores at once. A line that reaches into the next piece waits for it.
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+        byte[] piece = new byte[(int)Math.Min(Piece, Math.Max(1 << 16, file.Length + 1))];
+        int held = 0;
+        var lines = new List<(int Start, int Length)>();
+        using var texts = Saved.Sharing();
+        while (true)
         {
-            int length = all.Span[start..].IndexOf((byte)'\n');
-            if (length < 0) length = all.Length - start;
-            var line = all.Slice(start, length);
-            start += length + 1;
-            if (line.Length == 0) continue;
-            try
+            int read = file.Read(piece, held, piece.Length - held);
+            bool last = read == 0;
+            int filled = held + read, start = 0;
+            lines.Clear();
+            while (start < filled)
             {
-                using var doc = JsonDocument.Parse(line);
-                if (doc.RootElement.TryGetProperty("sky", out var sky)) mark = sky.GetInt64();
-                else if (Saved.Star(doc.RootElement) is { } star) stars.Add(star);
+                int length = piece.AsSpan(start, filled - start).IndexOf((byte)'\n');
+                if (length < 0) { if (!last) break; length = filled - start; }   // the end of the file may lack its line break
+                if (length > 0) lines.Add((start, length));
+                start += length + 1;
             }
-            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException) { sound = false; }
+            start = Math.Min(start, filled);
+            var found = new MemoryStar?[lines.Count];
+            long seen = 0;
+            int broken = 0;
+            Parallel.For(0, lines.Count, () => Saved.Sharing(texts), (i, _, sharing) =>
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(piece.AsMemory(lines[i].Start, lines[i].Length));
+                    if (doc.RootElement.TryGetProperty("sky", out var sky)) Interlocked.Exchange(ref seen, sky.GetInt64());
+                    else found[i] = Saved.Star(doc.RootElement);
+                }
+                catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException) { Interlocked.Exchange(ref broken, 1); }
+                return sharing;
+            }, sharing => sharing.Dispose());
+            if (seen != 0) mark = seen;
+            if (broken != 0) sound = false;
+            foreach (var star in found) if (star != null) stars.Add(star);
+            if (last) break;
+            held = filled - start;
+            // A single line longer than a piece: the piece grows (a life is a few thousand bytes, so this hardly ever happens).
+            if (start == 0 && held == piece.Length) Array.Resize(ref piece, piece.Length * 2);
+            else piece.AsSpan(start, held).CopyTo(piece);
         }
         return stars;
     }
+
+    const int Piece = 1 << 24;
 
     public static void Append(string path, long mark, byte[] lines)
     {

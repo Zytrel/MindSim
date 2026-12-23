@@ -57,22 +57,30 @@ partial class View
     {
         get
         {
+            // Asked for many times a picture (for every star in view): the usual answer must cost nothing, so what
+            // builds the list stands in a method of its own.
             var own = mind.Archive;
             var rare = book.Rare;
             if (rare.Count == 0) return own;
-            var now = (own.Count, own.Count > 0 ? own[0] : null, book, rare.Count, rare[0]);
-            if (skyAll != null && skyOf == now) return skyAll;
-            skyOf = now;
-            static (int, string, int, int) Life(MemoryStar s) => (s.LifeId, s.Life.Reality.De, s.Life.SubjectiveTime, s.Events.Count);
-            var there = own.Select(Life).ToHashSet();
-            // A guest gets a number of its own, and what it had of other lives of its world stays behind: those are not here.
-            var guests = rare.Where(r => !there.Contains(Life(r.Star))).Select(r => r.Star with
-            {
-                Guest = true, Number = 0, LifeId = -1 - (int)(r.At.Ticks / TimeSpan.TicksPerSecond % 100_000_000),
-                Events = r.Star.Events.Select(e => e.Origin == null ? e : e with { Origin = null }).ToList(),
-            }).ToList();
-            return skyAll = guests.Count == 0 ? own : own.Concat(guests).ToList();
+            var newest = own.Count > 0 ? own[0] : null;
+            if (skyAll != null && skyOf.Own == own.Count && ReferenceEquals(skyOf.Newest, newest) && ReferenceEquals(skyOf.Book, book)
+                && skyOf.Rare == rare.Count && ReferenceEquals(skyOf.RareNewest, rare[0])) return skyAll;
+            skyOf = (own.Count, newest, book, rare.Count, rare[0]);
+            return skyAll = WithGuests(own, rare);
         }
+    }
+
+    static List<MemoryStar> WithGuests(List<MemoryStar> own, IReadOnlyList<RareLife> rare)
+    {
+        static (int, string, int, int) Life(MemoryStar s) => (s.LifeId, s.Life.Reality.De, s.Life.SubjectiveTime, s.Events.Count);
+        var there = own.Select(Life).ToHashSet();
+        // A guest gets a number of its own, and what it had of other lives of its world stays behind: those are not here.
+        var guests = rare.Where(r => !there.Contains(Life(r.Star))).Select(r => r.Star with
+        {
+            Guest = true, Number = 0, LifeId = -1 - (int)(r.At.Ticks / TimeSpan.TicksPerSecond % 100_000_000),
+            Events = r.Star.Events.Select(e => e.Origin == null ? e : e with { Origin = null }).ToList(),
+        }).ToList();
+        return guests.Count == 0 ? own : own.Concat(guests).ToList();
     }
 
     float rareKeyFade;
@@ -104,15 +112,33 @@ partial class View
         if (!tracks.Any(t => t.Rarity != Rarity.None)) return false;
         bool here = starIndex < tracks.Count && tracks[starIndex].Rarity != Rarity.None;
         rareKeyFade = Approach(rareKeyFade, here, Raylib.GetFrameTime() / .4f);
-        if (RoundButton(x, 46, Glyph.Rare, L("Zur nächsten seltenen Realität", "To the next rare reality"), active: Smooth(rareKeyFade)))
-            for (int k = 1; k <= tracks.Count; k++)
-            {
-                int next = (starIndex + k) % tracks.Count;
-                if (tracks[next].Rarity == Rarity.None) continue;
-                SelectStar(next, 0);
-                break;
-            }
+        // While one has come home that you have not visited yet, the key carries the small star and leads to that one first.
+        int waiting = book.RareNews ? NewestRare() : -1;
+        if (book.RareNews && waiting < 0) book.LookAtRare();   // nothing to lead to: no star stays lit for it
+        if (RoundButton(x, 46, Glyph.Rare, waiting >= 0 ? L("Zur seltenen Realität, die zuletzt heimkam", "To the rare reality that came home last") : L("Zur nächsten seltenen Realität", "To the next rare reality"), active: Smooth(rareKeyFade)))
+        {
+            if (waiting >= 0) SelectStar(waiting, 0);
+            else
+                for (int k = 1; k <= tracks.Count; k++)
+                {
+                    int next = (starIndex + k) % tracks.Count;
+                    if (tracks[next].Rarity == Rarity.None) continue;
+                    SelectStar(next, 0);
+                    break;
+                }
+            book.LookAtRare();
+        }
+        else if (waiting >= 0) NewMark(x + 15, 46 - 15);
         return true;
+    }
+
+    /// <summary>Where the rare reality that came home last is in the sky, or -1.</summary>
+    int NewestRare()
+    {
+        if (book.Rare.Count == 0) return -1;
+        // One of an earlier world is a guest in this sky and has another number there: it is known by its life.
+        var newest = book.Rare[0].Star;
+        return Tracks.FindIndex(t => t.Rarity == newest.Rarity && t.Life.SubjectiveTime == newest.Life.SubjectiveTime && t.Events.Count == newest.Events.Count && t.Life.Reality.De == newest.Life.Reality.De);
     }
 
     /// <summary>What stands above the life of a rare reality: its name and the sentence that says its rule.</summary>

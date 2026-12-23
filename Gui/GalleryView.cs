@@ -246,6 +246,7 @@ partial class View
                 DrawStrokes(Strokes((fav ?? e.Versions[^1]).Paths), c, small, 1.4f, Mix(has ? Mix(e.Tint, Gold, .5f) : e.Tint, Color.White, .3f + .3f * lit));
             }
             if (has) DrawKept(new Vector2(box.X + box.Width - 11, box.Y + 11), 3.2f);
+            if (e.Sheets != null && galleryNew.Contains(e.Key)) NewMark(box.X + box.Width - (has ? 25 : 11), box.Y + 11);   // drawn for the first time since you last looked
             string name = Shorten(e.Title, 11.5f, box.Width - 8);
             Text(name, box.X + (box.Width - TextWidth(name, 11.5f)) / 2, box.Y + box.Height - 19, 11.5f, chosen ? Ivory : Mix(Gray, Ivory, lit));
             if (Clicked(box)) { ChooseHanging(e.Key); audio.Play(Sfx.Click); }

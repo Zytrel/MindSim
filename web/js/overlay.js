@@ -43,7 +43,7 @@ export class Overlay {
     this.dt = dt;
     // Zooming out towards the infinity, they fade gradually with the distance (gone at 135).
     const far = smooth(clamp((135 - v.remote) / 55, 0, 1));
-    const labelsOn = sceneOn && !document.body.classList.contains('ui-hidden');
+    const labelsOn = sceneOn && !v.bookOpen && !document.body.classList.contains('ui-hidden');
     this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
     this.sceneFade = Math.min(1, Math.max(0, (this.sceneFade ?? 0) + (sceneOn ? dt : -dt) / 0.6));
     if (far > 0 && (this.labelFade > 0 || (this.sceneFade > 0 && v.sleepMarks.length))) {

@@ -112,6 +112,7 @@ partial class View
             float top = Top + 26 + k * Row, tx = rx + 58, wide = right - 58;
             if (k > 0) Raylib.DrawLineEx(new Vector2(rx, top - 8), new Vector2(rx + right, top - 8), 1, Faded(Alpha(Frame, .5f)));
             DrawWishSign(wish, new Vector2(rx + 22, top + 24), 22, 0, false, .5f);
+            if (came.Count - 1 - wishPage * perPage - k >= wishNewFrom) NewMark(rx + 38, top + 8);   // came true since you last looked
             Text(Shorten(wish != null ? wish.Text : g.Id, 15, wide), tx, top, 15, Ivory);
             if (g.Line is { } l && l.De.Length > 0) Text(Shorten(L($"„{l.De}“", $"“{l.En}”"), 14, wide), tx, top + 21, 14, Mix(Ivory, Gold, .45f));
             var who = new List<string>();
