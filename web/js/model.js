@@ -191,6 +191,9 @@ export class Reality {
     this.say(good ? Kind.Good : Kind.Bad, text);
   }
 
+  /** A line about this reality that is not one of its experiences (a wish it brings home, see wishes.js). */
+  tell(text) { this.say(Kind.System, text); }
+
   say(kind, text) {
     // Whatever an alien reality experiences can only be written down in its own script.
     if (this.alien) text = ensureCryptic(text);
@@ -223,6 +226,9 @@ export class Mind {
     this.onStarted = this.onComputed = this.onCompleted = this.onAborted = this.onReportedBack = this.onEcho = null;
     this.addToLog = (e) => { this.log.push(e); if (this.log.length > 200) this.log.shift(); };
   }
+  /** The wish the Mind carries (see wishes.js), or null: what fits it happens a little more often. */
+  get wish() { return this.stories.wish; }
+  set wish(w) { this.stories.wish = w; }
 
 
   /** After the supernova: your own reality begins first, then the others follow one by one. */

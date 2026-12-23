@@ -140,7 +140,7 @@ export class UI {
       $(id).classList.add('symbol');
     }
     // Every button ticks softly.
-    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round')) v.audio.play(Sfx.Click); }, true);
+    document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round, button.wish-sign')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
     $('startTour').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();
     $('tourNow').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();

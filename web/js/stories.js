@@ -1,6 +1,10 @@
 import catalogue from '../stories.json' with { type: 'json' };
 import { txt, crypticTxt } from './lang.js';
 
+// The lean of a wish (see wishes.js; it lives here because that file needs the symbols, and they need the model):
+// with this chance a good event that fits the wish comes in place of the one drawn, and a bright life takes a path that fits.
+export const LEAN = .3, PATH_LEAN = .35;
+
 // Mirrors Gui/Stories.cs. Regular entries carry a motif and both captions,
 // with another triple for each subsequent moment in the same life.
 const phases = ['Baby','Child','Youth','Adult','Later'];
@@ -26,7 +30,7 @@ for (const [name,rows] of Object.entries(catalogue)) {
 // One order per pool and Mind. After the first shuffle, prefer the oldest
 // fifth, looking farther only to avoid repeating an event within one life.
 export class Stories {
-  constructor() { this.orders = new Map(); }
+  constructor() { this.orders = new Map(); this.wish = null; }   // the wish the Mind carries (see wishes.js), or null
   draw(pool,rnd,seen) {
     let order = this.orders.get(pool);
     if (!order) {
@@ -45,6 +49,24 @@ export class Stories {
     if (fresh>0) order.fresh--;
     return value;
   }
+  /** Of a pool, the entry that fits and has waited longest (and that this life does not know). Null if none fits. */
+  drawWhere(pool,fits,seen) {
+    let order = this.orders.get(pool);
+    if (!order) {
+      order = {queue:pool.slice(),fresh:pool.length};
+      this.orders.set(pool,order);
+    }
+    const {queue} = order;
+    for (let i=0;i<queue.length;i++) {
+      const value = queue[i];
+      if (!fits(value) || seen?.has(value)) continue;
+      queue.copyWithin(i,i+1);
+      queue[queue.length-1] = value;
+      if (i<order.fresh) order.fresh--;
+      return value;
+    }
+    return null;
+  }
   signal(name,rnd) { return this.draw(scenes.get(name),rnd).text; }
   event(setting,phase,good,rnd,seen) {
     const group = setting!=='Settled' ? setting
@@ -53,6 +75,12 @@ export class Stories {
     let scene = this.draw(scenes.get(group+sign),rnd,seen);
     if (phase!==0 && setting!=='Alien' && seen.has(scene))
       scene = this.draw(scenes.get('Quiet'+sign),rnd,seen);
+    // The wish tilts the chances: now and then a good event that fits it comes in place of the one drawn.
+    const wish = this.wish;
+    if (good && wish && setting!=='Alien' && !wish.fits(scene.text) && rnd()<LEAN) {
+      const wished = this.drawWhere(scenes.get(group+sign),s => wish.fits(s.text),seen);
+      if (wished) scene = wished;
+    }
     seen.add(scene);
     return scene;
   }

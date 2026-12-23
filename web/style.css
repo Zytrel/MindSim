@@ -395,6 +395,93 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
   #bookFoot { inset: auto 18px 12px; }
   #bookLatest { display: none; }
 }
+/* The gallery of the Mind: the second part of the book. */
+#bookTabs { display: flex; gap: 8px; align-self: center; flex: none; }
+@media (min-width: 621px) and (max-width: 820px) { #bookSub, #bookTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #bookSub { font-size: 17px; } #bookTitle { letter-spacing: 2.5px; } }
+#bookTabs .btn, #galKeep { flex: none; padding: 0 16px; border-radius: 15px; }
+#bookTabs .btn.active, #galKeep.active { background: var(--aqua); border-color: var(--aqua); color: var(--ink); }
+#bookView.gallery #bookCanvas { visibility: hidden; }
+#gallery { position: absolute; inset: 92px 30px 46px 30px; display: flex; gap: 26px; }
+#gallery.off, #galEmpty.off, #galDetail.off { display: none; }
+#galGrid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows: max-content; gap: 6px; align-content: start;
+  overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; touch-action: pan-y; padding-right: 4px; }
+.gal-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 4px 4px 6px; border: 1px solid transparent; border-radius: 12px;
+  background: #0a1122c8; font: inherit; cursor: pointer; transition: background .3s ease, border-color .3s ease; }
+.gal-tile svg { width: 100%; max-width: 110px; aspect-ratio: 1; fill: none; stroke: currentColor; stroke-width: .6; stroke-linecap: round; stroke-linejoin: round; }
+.gal-tile svg circle { fill: currentColor; stroke: none; }
+.gal-tile span { max-width: 100%; font-size: 11.5px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gal-tile.chosen { background: #14263ee6; border-color: #70e1decc; }
+.gal-tile.chosen span { color: var(--ivory); }
+.gal-tile.kept::after { content: ''; position: absolute; right: 9px; top: 9px; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 8px 2px #ffe1be66; }
+@media (hover: hover) and (pointer: fine) { .gal-tile:hover { background: #14263ee6; border-color: #70e1de66; } }
+#galDetail { flex: none; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+#bookView #galSheet { position: static; flex: none; cursor: pointer; touch-action: none; }
+#galText { align-self: stretch; min-height: 0; overflow: hidden; }
+#galText header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 26px; }
+#galHead { margin: 0 auto 0 0; font-size: 11px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; color: var(--aqua); }
+#galHead.kept { color: var(--gold); }
+#galKeep { height: 24px; font-size: 13px; padding: 0 12px; }
+#galName { margin: 4px 0 0; font-size: 17px; line-height: 23px; font-weight: 400; color: var(--ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#galWho { margin: 3px 0 0; font-size: 13px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#galLine { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--ivory); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#galWhen { margin: 4px 0 0; font-size: 13px; color: var(--dim); }
+#galEmpty { position: absolute; left: 0; right: 0; top: 40%; margin: 0 auto; max-width: 620px; padding: 0 24px; text-align: center; font-size: 17px; line-height: 24px; color: var(--gray); }
+#gallery.upright { flex-direction: column; gap: 10px; }
+#gallery.upright #galDetail { order: -1; }
+@media (max-width: 620px) {
+  #bookHeader { flex-wrap: wrap; }
+  #bookHeader > div { flex: 1 1 0; }
+  #bookTabs { order: 3; width: 100%; margin-top: 2px; }
+  #gallery { inset: 142px 18px 40px 18px; }
+  #galGrid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+}
+/* The wishes to the Mind: the third part of the book (see js/wishview.js). */
+#wishes { position: absolute; inset: 92px 30px 46px 30px; display: flex; gap: 40px; }
+#wishes.off, #wishChoose.off, #wishCarried.off, #wishNone.off, #wishGive.off { display: none; }
+#wishNow, #wishCame { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#wishes h5 { margin: 0 0 10px; font-size: 11px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); flex: none; }
+#wishChoose, #wishCarried { display: flex; flex-direction: column; align-items: center; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; touch-action: pan-y; }
+#wishIntro { align-self: stretch; margin: 0 0 14px; font-size: 14px; line-height: 19px; color: var(--gray); }
+#wishGrid { display: grid; grid-template-columns: repeat(6, minmax(0, 92px)); gap: 12px; justify-content: center; width: 100%; }
+.wish-sign { display: block; aspect-ratio: 1; padding: 0; border-radius: 50%; border: 1px solid #a6c0e94d; background: #0a1224e1; color: #c6d6ee; font: inherit;
+  transition: background .3s ease, border-color .3s ease, color .3s ease; }
+button.wish-sign { cursor: pointer; }
+.wish-sign svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: .62; stroke-linecap: round; stroke-linejoin: round; }
+.wish-sign svg circle { fill: currentColor; stroke: none; }
+.wish-sign.chosen { background: #182c46f0; border-color: #70e1dee6; color: #b4f0ee; }
+@media (hover: hover) and (pointer: fine) { button.wish-sign:hover { background: #182c46f0; border-color: #a6c0e9bf; color: #eef3fb; } }
+#wishSays { margin: 18px 0 14px; min-height: 26px; font-size: 20px; line-height: 26px; text-align: center; color: var(--ivory); }
+#wishSays.none { color: var(--dim); }
+#wishGive, #wishBack { flex: none; padding: 0 18px; border-radius: 15px; }
+#wishGive { height: 30px; font-size: 15px; background: var(--aqua); border-color: var(--aqua); color: var(--ink); }
+#wishBack { height: 24px; font-size: 13px; margin-top: 16px; }
+.wish-sign.carried { width: clamp(90px, 22%, 140px); flex: none; margin-top: 14px; border-color: #ffe1bea6; color: #f6e6cf; box-shadow: 0 0 44px 8px #ffe1be24; animation: wishBreath 7s ease-in-out infinite; }
+@keyframes wishBreath { 50% { box-shadow: 0 0 56px 14px #ffe1be33; } }
+@media (prefers-reduced-motion: reduce) { .wish-sign.carried { animation: none; } }
+#wishText { margin: 22px 0 6px; font-size: 21px; line-height: 28px; text-align: center; color: var(--ivory); }
+#wishSince { margin: 0 0 10px; font-size: 13px; line-height: 18px; text-align: center; color: var(--gray); }
+#wishOpen { margin: 0; max-width: 460px; font-size: 14px; line-height: 19px; text-align: center; color: var(--dim); }
+#wishNone { margin: 0; max-width: 460px; font-size: 14px; line-height: 19px; color: var(--dim); }
+#wishList { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--frame) transparent; touch-action: pan-y; padding-right: 4px; }
+#wishList article { display: flex; gap: 14px; padding: 10px 0 12px; }
+#wishList article + article { border-top: 1px solid #30476380; }
+.wish-sign.came { width: 44px; flex: none; align-self: flex-start; border-color: #ffe1be73; color: #e6dccd; }
+#wishList article > div:last-child { min-width: 0; }
+#wishList h4 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--ivory); }
+#wishList p { margin: 2px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wishList .line { font-size: 14px; color: #f4e6d2; }
+#wishList .who { font-size: 13px; color: var(--gray); }
+#wishList .when { font-size: 12px; color: var(--dim); }
+@media (max-width: 760px), (max-aspect-ratio: 87/100) {
+  #wishes { flex-direction: column; gap: 14px; overflow-y: auto; scrollbar-width: thin; touch-action: pan-y; }
+  #wishNow, #wishCame { flex: none; }
+  #wishChoose, #wishCarried, #wishList { overflow: visible; }
+  #wishGrid { grid-template-columns: repeat(4, minmax(0, 76px)); gap: 10px; }
+  #wishList p { white-space: normal; }
+}
+@media (max-width: 620px) { #wishes { inset: 142px 18px 40px 18px; } #wishSays { font-size: 17px; } #wishText { font-size: 18px; line-height: 24px; } }
+/* A wish that came true: the same veil as for a quiet light, in a soft rose. */
+#skyGlow.wish { background: radial-gradient(ellipse 95% 85% at 50% -20%, #ffc4de26, transparent 72%), linear-gradient(#ffc4de21, transparent 66%); }
 #bookMeaning { margin: 8px 0 0; font-size: 14px; line-height: 20px; color: #fff0d6; }
 #bookMeaning.off { display: none; }
 /* The sky glows softly once for a quiet light (see js/lights.js): a wide, pale gold veil from above that comes within

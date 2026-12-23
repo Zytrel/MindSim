@@ -4,6 +4,7 @@
 // The data itself lives in data.js (generated from the desktop app).
 import { PATHS } from './data.js';
 import { txt, pair, both, EMPTY, crypticTxt } from './lang.js';
+import { PATH_LEAN } from './stories.js';
 
 export const Setting = { Settled: 'Settled', Street: 'Street', Criminal: 'Criminal', Prison: 'Prison', Addiction: 'Addiction', Power: 'Power', Seclusion: 'Seclusion', Alien: 'Alien' };
 
@@ -76,6 +77,12 @@ export const darkShare = (practice) => 0.01 + 0.39 * (1 - Math.min(1, Math.max(0
 export function pickCourse(rnd, practice, stories) {
   const w = rnd();
   const pool = w < 0.10 ? ALIEN : w < 0.25 ? TURN : w < 0.25 + darkShare(practice) ? DARK : LIGHT;
+  // The wish the Mind carries (see wishes.js) tilts the chances: now and then a bright life takes a path that fits it.
+  const wish = stories.wish;
+  if (pool === LIGHT && wish?.paths.size && rnd() < PATH_LEAN) {
+    const fitting = stories.drawWhere(pool, (c) => wish.paths.has(c.name.en));
+    if (fitting) return fitting;
+  }
   return stories.draw(pool,rnd);
 }
 

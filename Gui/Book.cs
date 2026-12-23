@@ -156,7 +156,7 @@ sealed partial class Book
         foreach (var l in later) if (l.Before >= found.Count) w.WriteRawValue(l.Raw);
         w.WriteEndArray();
         WriteMore(w);
-        // The parts beside the discoveries: the ones this version knows (WriteMore, ReadMore: see Lights.cs), then the others.
+        // The parts beside the discoveries: the ones this version knows, then the others.
         foreach (var (name, raw) in beside) { w.WritePropertyName(name); w.WriteRawValue(raw); }
         w.WriteEndObject();
     }
@@ -168,6 +168,17 @@ sealed partial class Book
         using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true })) Write(w);
         return stream.ToArray();
     }
+
+    /// <summary>The parts of the book beside the discoveries: the trail of the lights (Lights.cs) and the gallery (Gallery.cs).</summary>
+    void WriteMore(Utf8JsonWriter w)
+    {
+        WriteTrail(w);
+        WriteGallery(w);
+        WriteWishes(w);
+    }
+
+    /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
+    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -216,10 +227,11 @@ sealed partial class Book
     public static int SelfTest(string[]? args = null)
     {
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
+        if (args != null && args.Contains("wishes")) { WishProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int most ? most : 600); return 0; }
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 13 && Stars.Count == 150 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 13 && Stars.Count == 152 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -251,6 +263,10 @@ sealed partial class Book
         Expect(book.Lines().Count() == joined.Count - joined.Select(d => Stars[d.Id].Group).Distinct().Count(), "every star but the first of its constellation is joined to an earlier one");
         if (Scout.LightsTest(book, mind, scout) is { Length: > 0 } wrong) { foreach (string w in wrong) Expect(false, w); }
         else Expect(true, "the quiet lights: hidden until found, each says what it was, the trail is kept");
+        if (GalleryTest(book) is { Length: > 0 } off) { foreach (string w in off) Expect(false, w); }
+        else Expect(true, "the gallery: sheets from the first crooked lines to the symbol as it is, favourites, kept with the book");
+        if (WishTest() is { Length: > 0 } unmet) { foreach (string w in unmet) Expect(false, w); }
+        else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
         Expect(book.Unseen == 0 && !book.Discover("life.first") && !book.Discover("no.such.star"), "looked at, nothing is new; a known or unknown star is not found again");
@@ -276,7 +292,7 @@ sealed partial class Book
         finally { try { File.Delete(file); } catch { } }
 
         // A book that a newer version wrote: its stars and parts are unknown here, and they stay in it.
-        using (var newer = JsonDocument.Parse("""{"version":7,"seen":3,"found":[{"id":"life.first","at":"2026-12-01T10:00:00","cycle":3},{"id":"star.of.tomorrow","at":"2026-12-02T10:00:00","cycle":4,"more":[1,2]},{"id":"echo.first","at":"2026-12-03T10:00:00","cycle":5},{"id":"another.one","at":"2026-12-04T10:00:00"}],"wishes":{"sea":1},"gallery":[1,2,3]}"""))
+        using (var newer = JsonDocument.Parse("""{"version":7,"seen":3,"found":[{"id":"life.first","at":"2026-12-01T10:00:00","cycle":3},{"id":"star.of.tomorrow","at":"2026-12-02T10:00:00","cycle":4,"more":[1,2]},{"id":"echo.first","at":"2026-12-03T10:00:00","cycle":5},{"id":"another.one","at":"2026-12-04T10:00:00"}],"hopes":{"sea":1},"tomorrow":[1,2,3]}"""))
         {
             var kept = Read(newer.RootElement);
             Expect(kept.Found.Count == 2 && kept.Seen == 2, "a book of a newer version: the known stars are read, and what was looked at stays looked at");
@@ -285,8 +301,8 @@ sealed partial class Book
             var ids = back.RootElement.GetProperty("found").EnumerateArray().Select(x => x.GetProperty("id").GetString()).ToArray();
             Expect(string.Join(" ", ids) == "life.first star.of.tomorrow echo.first life.own another.one" || string.Join(" ", ids) == "life.first star.of.tomorrow echo.first another.one life.own",
                 $"its unknown stars are written back at their place ({string.Join(" ", ids)})");
-            Expect(back.RootElement.GetProperty("found")[1].GetProperty("more").GetArrayLength() == 2 && back.RootElement.GetProperty("wishes").GetProperty("sea").GetInt32() == 1
-                && back.RootElement.GetProperty("gallery").GetArrayLength() == 3 && back.RootElement.GetProperty("seen").GetInt32() == 3, "and so are its unknown parts, untouched");
+            Expect(back.RootElement.GetProperty("found")[1].GetProperty("more").GetArrayLength() == 2 && back.RootElement.GetProperty("hopes").GetProperty("sea").GetInt32() == 1
+                && back.RootElement.GetProperty("tomorrow").GetArrayLength() == 3 && back.RootElement.GetProperty("seen").GetInt32() == 3, "and so are its unknown parts, untouched");
             var again = Read(back.RootElement);
             Expect(again.Found.Count == 3 && again.Seen == 2 && again.Unseen == 1, "read once more it is the same book");
         }
@@ -315,6 +331,7 @@ sealed partial class Scout
         Book = book;
         // What the lives of a world that was kept had lived before is not new.
         foreach (var i in mind.Active) lived[i] = State(i);
+        CarryWish();
         mind.Computed += Lived;
         mind.Completed += Ended;
         mind.Aborted += i => { lived.Remove(i); Forget(i); };
@@ -406,7 +423,9 @@ sealed partial class Scout
         // every symbol becomes a star the first time a life leaves with it.
         string? symbol = core != null ? View.SymbolOf(i.Alien, i.Moments[Math.Clamp(i.Peak, 0, i.Moments.Count - 1)]) : null;
         if (symbol != null) Note("sym." + symbol, i, core);
+        if (symbol != null) book.Draw(symbol, i, core);   // the gallery: the Mind draws the symbol once more
         LightEnded(i, i.Alien ? null : symbol, core);
+        if (core != null) WishEnded(i, Math.Clamp(i.Peak, 0, i.Moments.Count - 1), core);
         if (i.IsThis) { Note("life.own", i, core); return; }
         string? kind = i.Course.Kind switch { PathKind.Light => "life.light", PathKind.Dark => "life.dark", PathKind.Turn => "life.turn", PathKind.Alien => "life.alien", _ => null };
         if (kind != null) Note(kind, i, core);

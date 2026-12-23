@@ -162,6 +162,11 @@ export class View {
     if (q.has('light')) document.getElementById('skyGlow').classList.add('held');   // for checking: the sky at the height of its glow
     addEventListener('pagehide', () => this.book.keep(true));
     if (q.has('book')) { this.bookView.openView(); this.fixed = 'book'; this.bookView.newFrom = Math.max(0, this.book.found.length - 3); }
+    // ?gallery: the same for the gallery of the Mind, the second part of the book.
+    if (q.has('gallery')) { this.bookView.part = 1; this.bookView.openView(); this.fixed = 'book'; }
+    // ?wishes: the same for the wishes to the Mind, the third part of the book.
+    if (q.has('wishes')) { this.bookView.part = 2; this.bookView.openView(); this.fixed = 'book'; }
+    if (q.has('light') && q.get('light') === 'wish') document.getElementById('skyGlow').classList.add('wish');
     if (q.has('help')) this.setHelp(true);
     // ?gift=40: for a trial the look back comes after 40 seconds without the mouse (20 seconds of running are enough).
     if (parseFloat(q.get('gift')) > 0) { this.GIFT_AWAY = parseFloat(q.get('gift')); this.GIFT_RUN = this.GIFT_AWAY / 2; }
@@ -190,6 +195,7 @@ export class View {
     this.witness = new Witness(m, [this.sinceSeen]);
     this.scout = new Scout(m, this.book);
     this.scout.made = (d) => this.discovered(d);
+    this.scout.came = () => this.wishCame();
   }
 
   /** The mouse or a finger moved: you are here, or you have just come back after a long while (see gift.js). */
@@ -954,15 +960,29 @@ export class View {
 
   // ---------------------------------------------------------------- the book of discoveries (see book.js)
 
+  /** A wish has come true: the sky glows softly once, in another light than for a quiet light, and a quiet chord sounds. */
+  wishCame() {
+    this.bookGlow = 1;
+    this.book.keep(true);
+    if (!this.introDone || this.fixed) return;
+    this.skyGlow(true);
+    if (this.audio.ready) this.audio.play(Sfx.Light, this.bookOpen ? .45 : .7, 0, 1.19);
+    this.bookSoundAt = this.viewTime;
+  }
+  skyGlow(wish = false) {
+    const glow = document.getElementById('skyGlow');
+    glow.classList.remove('on'); void glow.offsetWidth;
+    glow.classList.toggle('wish', wish); glow.classList.add('on');
+    glow.onanimationend = () => glow.classList.remove('on');
+  }
+
   /** Something happened for the first time: the button of the book glows, and now and then a quiet note sounds. */
   discovered(d) {
     this.bookGlow = 1;
     // A quiet light (see lights.js): the sky glows softly once and a quiet chord sounds, nothing more.
     if (d && STARS.get(d.id)?.group.rare) {
       if (!this.introDone || this.fixed) return;
-      const glow = document.getElementById('skyGlow');
-      glow.classList.remove('on'); void glow.offsetWidth; glow.classList.add('on');
-      glow.onanimationend = () => glow.classList.remove('on');
+      this.skyGlow();
       if (this.audio.ready) this.audio.play(Sfx.Light, this.bookOpen ? .6 : 1);
       this.bookSoundAt = this.viewTime;
       return;

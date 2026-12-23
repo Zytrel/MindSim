@@ -56,7 +56,7 @@ sealed partial class Book
         return before;
     }
 
-    void WriteMore(Utf8JsonWriter w)
+    void WriteTrail(Utf8JsonWriter w)
     {
         if (Lives == 0 && left.Count == 0 && touched.Count == 0) return;
         w.WriteStartObject("trail");
@@ -70,9 +70,8 @@ sealed partial class Book
         w.WriteEndObject();
     }
 
-    bool ReadMore(string name, JsonElement value)
+    bool ReadTrail(JsonElement value)
     {
-        if (name != "trail") return false;
         if (value.ValueKind != JsonValueKind.Object) return true;
         if (value.TryGetProperty("lives", out var lives) && lives.TryGetInt64(out long n)) Lives = Math.Max(0, n);
         void Into(string part, Dictionary<string, long> list)
@@ -267,6 +266,7 @@ sealed partial class Scout
     /// <summary>A look at all realities together, after the Mind has computed: who sleeps, who dreams of what, how the day is.</summary>
     public void Look()
     {
+        CarryWish();
         int awake = 0, good = 0;
         sleepers.Clear();
         foreach (var i in mind.Active)

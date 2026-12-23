@@ -391,6 +391,9 @@ partial class Reality
         return true;
     }
 
+    /// <summary>A line about this reality that is not one of its experiences (a wish it brings home, see Wishes.cs).</summary>
+    internal void Tell(Txt text) => Report(Kind.System, text);
+
     void Report(Kind kind, Txt text)
     {
         // Whatever an alien reality experiences can only be written down in its own script.
@@ -411,6 +414,8 @@ record Premonition(Txt Thought, Txt Outcome, bool Good, EchoOrigin? Origin = nul
 partial class Mind
 {
     readonly Stories stories = new();
+    /// <summary>The wish the Mind carries (see Wishes.cs): events and life paths that fit it come a little more often.</summary>
+    public Wish? Wish { get => stories.Wish; set => stories.Wish = value; }
     public static readonly Premonition[] Echoes = Stories.Echoes;
 
     readonly Random r;

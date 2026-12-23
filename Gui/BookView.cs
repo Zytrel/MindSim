@@ -35,6 +35,15 @@ partial class View
         double begun = Raylib.GetTime();
         scout = new Scout(mind, book)
         {
+            // A wish has come true: the sky glows softly once, in another light than for a quiet light, and a quiet chord sounds.
+            Came = _ =>
+            {
+                bookGlow = 1;
+                if (!IntroDone) return;
+                wishAt = viewTime;
+                audio.Play(Sfx.Light, bookOpen ? .45f : .7f, 0, 1.19f);
+                bookSoundAt = Raylib.GetTime();
+            },
             Made = d =>
             {
                 bookGlow = 1;
@@ -113,6 +122,7 @@ partial class View
         proof = false; help = false; ai = false;
         bookTime = 0; bookCard = null; bookCardFade = 0;
         bookNewFrom = book.Seen;
+        galleryPick = null;   // the gallery begins with what was drawn last, and plays its story once
     }
 
     // ---- what the view itself sees for the first time: the Minds in the distance, the breath in unison, the local AI
@@ -166,9 +176,22 @@ partial class View
         // In a small window the stars lie closer together, so they are drawn finer.
         float fine = Math.Clamp(scale / 330, .5f, 1);
 
-        Text(Caps(L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
-        Text(L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time"), 30, 46, 22, Ivory);
+        // The book has three parts: the sky of the discoveries, the gallery of the drawings (GalleryView.cs) and the wishes (WishView.cs).
+        bool gallery = bookPart == 1, wishes = bookPart == 2;
+        float Tab = w < 900 ? 96 : 112;
+        float tabs = w - 48 - 22 - 16 - 3 * Tab - 16;
+        Text(Caps(gallery ? L("Die Galerie des Geistes", "The gallery of the Mind") : wishes ? L("Wünsche an den Geist", "Wishes to the Mind") : L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
+        string about = gallery ? L("Wie der Geist seine Symbole zeichnen lernt", "How the Mind learns to draw its symbols")
+                     : wishes ? L("Was du dem Geist mitgibst", "What you give the Mind to take along")
+                     : L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time");
+        float aboutSize = TextWidth(about, 22) <= tabs - 46 ? 22 : 17;
+        Text(Shorten(about, aboutSize, tabs - 46), 30, 46 + (22 - aboutSize) * .7f, aboutSize, Ivory);
+        if (Button(tabs, 33, Tab, 30, L("Der Himmel", "The sky"), bookPart == 0)) bookPart = 0;
+        if (Button(tabs + Tab + 8, 33, Tab, 30, L("Die Galerie", "The gallery"), gallery) && !gallery) { bookPart = 1; galleryPick = null; }
+        if (Button(tabs + 2 * (Tab + 8), 33, Tab, 30, L("Die Wünsche", "The wishes"), wishes) && !wishes) { bookPart = 2; wishPick = null; wishPage = 0; }
         if (RoundButton(w - 48, 48, Glyph.Close, L("Schließen", "Close"))) bookOpen = false;
+        if (gallery) { DrawGallery(); return; }
+        if (wishes) { DrawWishes(); return; }
 
         var found = book.Found;
         if (found.Count == 0)
@@ -335,11 +358,15 @@ partial class View
     /// </summary>
     void DrawLightGlow()
     {
-        float t = viewTime - lightAt;
+        SkyGlow(viewTime - lightAt, new Color(255, 226, 170, 255), 1);
+        SkyGlow(viewTime - wishAt, new Color(255, 196, 222, 255), 1);   // a wish that came true: the same veil in a soft rose
+    }
+
+    void SkyGlow(float t, Color pale, float strength)
+    {
         if (t < 0 || t > 11 || !IntroDone) return;
-        float glow = Smooth(Math.Clamp(t / 2.2f, 0, 1)) * (1 - Smooth(Math.Clamp((t - 3) / 8f, 0, 1)));
+        float glow = strength * Smooth(Math.Clamp(t / 2.2f, 0, 1)) * (1 - Smooth(Math.Clamp((t - 3) / 8f, 0, 1)));
         int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
-        var pale = new Color(255, 226, 170, 255);
         Raylib.BeginBlendMode(BlendMode.Additive);
         Raylib.DrawRectangleGradientV(0, 0, w, (int)(h * .66f), Alpha(pale, .13f * glow), Alpha(pale, 0));
         Raylib.DrawCircleGradient(new Vector2(w * .5f, -h * .2f), h * .95f, Alpha(pale, .15f * glow), Alpha(pale, 0));

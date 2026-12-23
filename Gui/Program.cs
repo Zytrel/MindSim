@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
@@ -303,7 +303,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light") speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai") LocalAi.Preview(focus is not ("ai-live" or "gift-ai"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -389,6 +389,60 @@ namespace MindSim
                     bookNewFrom = Math.Max(0, book.Found.Count - 3);
                     if (focus == "book-card") { bookCard = book.Found.LastOrDefault(d => d.Id.StartsWith("sym.") && d.Line != null); bookCardFade = 1; }
                     if (focus == "book-light") { bookCard = book.Found.LastOrDefault(d => Book.Stars[d.Id].Group.Rare && d.Line != null); bookCardFade = 1; }
+                }
+                // The gallery with what the warm-up drew: the symbol drawn most often, at its latest sheet ("gallery",
+                // with one favourite), at its first ("gallery-first") or between its third and fourth ("gallery-mid").
+                // MADE UP for the picture: that symbol is drawn until it has fourteen generations.
+                // "gallery-ai": a thing the local AI drew, from the sketchbook of the collection in its folder (if there is one).
+                if (focus is "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai")
+                {
+                    selected = null;
+                    ToggleBook();
+                    bookPart = 1;
+                    if (focus == "gallery-ai") LocalAi.Start();
+                    if (focus == "gallery-ai" && LocalAi.Sketchbook() is { Length: > 0 } pages)
+                    {
+                        galleryThings = true;
+                        var (thing, versions) = pages[0];
+                        if (versions.Length > 1) book.ToggleFavourite(thing, versions[1].Paths, versions[1].Hand, versions[1].Copied);
+                        galleryPick = "thing:" + thing; galleryLed = true; galleryAt = versions.Length - 1;
+                    }
+                    if (book.Leaves().OrderByDescending(l => l.Count).FirstOrDefault() is { Symbol: { } most } && focus != "gallery-ai")
+                    {
+                        for (int k = book.Sheets(most)[^1].Generation; k < 14 && mind.Active.Count > 0; k++) book.Draw(most, mind.Active[k % mind.Active.Count], book.Sheets(most)[^1].Line);
+                        var sheets = book.Sheets(most);
+                        if (focus == "gallery" && sheets.Count > 4) book.ToggleFavourite(most, sheets[4]);
+                        galleryPick = most; galleryLed = true;
+                        galleryAt = focus == "gallery" ? sheets.Count - 1 : focus == "gallery-first" ? 0 : MathF.Min(2.5f, sheets.Count - 1);
+                    }
+                }
+                // The wishes: the signs to choose from ("wishes", one of them chosen), or a wish the Mind carries beside
+                // wishes that came true ("wishes-carried": MADE UP for the picture from the lives that are running).
+                // "wish": the world while the Mind carries a wish, at the height of the glow of one that just came true.
+                if (focus == "wish") { book.Give("sea"); wishAt = viewTime - 2.6f; }
+                if (focus is "wishes" or "wishes-carried")
+                {
+                    selected = null;
+                    ToggleBook();
+                    bookPart = 2;
+                    if (focus == "wishes") wishPick = "sea";
+                    else
+                    {
+                        var made = new (string Id, Txt Line, int Lives)[]
+                        {
+                            ("home", new("Die erste Nacht in der eigenen Wohnung", "The first night in a place of one’s own"), 41),
+                            ("heard", new("Sagt das erste Wort", "Says the first word"), 17),
+                            ("stars", new("Beim Blick durchs Teleskop sind die Saturnringe zu sehen", "Saturn’s rings come into focus"), 86),
+                        };
+                        foreach (var (wish, life) in made.Zip(mind.Active.Where(i => !i.Alien && !i.IsThis)))
+                        {
+                            book.Give(wish.Id);
+                            for (int k = 0; k < wish.Lives; k++) book.Leave(null);
+                            book.Come(life, wish.Line, 3 + wish.Lives % 40);
+                        }
+                        book.Give("sea");
+                        for (int k = 0; k < 12; k++) book.Leave(null);
+                    }
                 }
                 if (focus is "gift" or "gift-away" or "gift-ai") PreviewGift(focus);
                 if (focus is "theses" or "theses-de") { theses = true; thesis = 4; thesisTime = 3; }
