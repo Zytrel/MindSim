@@ -1123,57 +1123,124 @@ static partial class LocalAi
             Live(world, minds, 6000);
             Say($"the world that was read lived on: {world.CompletedCount - before} more realities completed, {world.Active.Count} running");
 
-            // The Afterglow: the very first lives stay for good (the childhood memories), the others make room for newer ones.
+            // The Afterglow keeps every life. The world file holds the latest 24 (what older versions can show), and every
+            // life is written once to the file of lives beside it, when the world is kept the next time.
             static string Childhood(Mind m) => string.Join(" ", m.Archive.Where(star => star.Childhood).Select(star => star.Number));
+            static string Names(Mind m) => string.Join(" ", m.Archive.Select(star => $"{star.Number}:{star.LifeId}"));
             string first5 = string.Join(" ", Enumerable.Range(1, Mind.ChildhoodLives).Reverse());
-            for (int k = 0; k < 60 && world.CompletedCount < Mind.AfterglowLives + 30; k++) Live(world, minds, 1000);
-            bool full = world.Archive.Count == Mind.AfterglowLives && Childhood(world) == first5
-                && world.Archive.TakeLast(Mind.ChildhoodLives).All(star => star.Childhood)
-                && world.Archive[Mind.AfterglowLives - Mind.ChildhoodLives - 1].Number == world.Archive[0].Number - (Mind.AfterglowLives - Mind.ChildhoodLives - 1);
-            Say($"after {world.CompletedCount} lives the Afterglow has {world.Archive.Count} stars, childhood memories: lives {Childhood(world)}, the others: lives {world.Archive[Mind.AfterglowLives - Mind.ChildhoodLives - 1].Number} to {world.Archive[0].Number} · {(full ? "as it should be" : "WRONG")}");
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            byte[] fullWorld = Write(world, minds);
-            double writing = watch.Elapsed.TotalMilliseconds;
-            using (var doc = System.Text.Json.JsonDocument.Parse(fullWorld))
+            string folder = Path.Combine(Path.GetTempPath(), "mindsim-lives-" + Environment.ProcessId);
+            Directory.CreateDirectory(folder);
+            string lives = Path.Combine(folder, "lives-1.jsonl");
+            var sky = new Mind(7);
+            var far = new Community(new Random(3), 6);
+            sky.Awaken();
+            var written = new HashSet<int>();
+            byte[] keptWorld = [];
+            int keeping = 0, largest = 0;
+            double writing = 0;
+            void Keep(bool whole = true)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                if (whole) keptWorld = Write(sky, far);
+                byte[] lines = LivesFile.Lines(sky.Archive.Where(star => written.Add(star.LifeId)).Reverse());
+                if (lines.Length > 0) LivesFile.Append(lives, sky.Mark, lines);
+                writing = watch.Elapsed.TotalMilliseconds;
+                largest = Math.Max(largest, lines.Length);
+                keeping++;
+            }
+            while (sky.CompletedCount < 77) { Live(sky, far, 500); Keep(); }
+            int stars = sky.Archive.Count;
+            bool full = stars >= 70 && Childhood(sky) == first5 && sky.Archive.TakeLast(Mind.ChildhoodLives).All(star => star.Childhood)
+                && sky.Archive.Zip(sky.Archive.Skip(1)).All(pair => pair.First.Number > pair.Second.Number);
+            Say($"after {sky.CompletedCount} lives the Afterglow has {stars} stars (every life that left moments), childhood memories: lives {Childhood(sky)}, they lie at the end · {(full ? "as it should be" : "WRONG")}");
+            string before77 = Names(sky);
+            using (var doc = System.Text.Json.JsonDocument.Parse(keptWorld))
             {
                 var mindKept = doc.RootElement.GetProperty("mind");
                 var again = Mind.Read(mindKept, 11);
-                bool equal = fullWorld.AsSpan().SequenceEqual(Write(again, Community.Read(doc.RootElement.GetProperty("minds"), new Random(5), 6)));
-                // Versions up to 1.1.0-Alpha1 have room for 24 stars and read the list "archive" only.
+                bool equal = keptWorld.AsSpan().SequenceEqual(Write(again, Community.Read(doc.RootElement.GetProperty("minds"), new Random(5), 6)));
                 int forOld = mindKept.GetProperty("archive").GetArrayLength();
-                full &= equal && forOld == 24 && Childhood(again) == first5;
-                Say($"the full Afterglow written down: {fullWorld.Length / 1024} KB in {writing:0.0} ms, {forOld} stars where older versions look · read and written again: {(equal ? "identical" : "DIFFERENT")}");
+                var earlier = LivesFile.Read(lives, out bool sound, out long mark);
+                bool all = again.Join(earlier, out bool foreign);
+                bool back = sound && all && !foreign && mark == again.Mark && Names(again) == before77
+                    && LivesFile.Lines(again.Archive).AsSpan().SequenceEqual(LivesFile.Lines(sky.Archive));
+                full &= equal && forOld == LivesFile.Latest && back;
+                Say($"kept {keeping} times: the world file has {keptWorld.Length / 1024} KB with {forOld} stars (written in {writing:0.0} ms with the new lives), the file of lives {new FileInfo(lives).Length / 1024} KB, at most {largest / 1024} KB added at a time · world read and written again: {(equal ? "identical" : "DIFFERENT")} · all {earlier.Count} lives back in the Afterglow: {(back ? "yes" : "NO")}");
             }
+            // The file of lives was written, the world was not (the computer went off in between): the lives the world does
+            // not know yet are left out, and a line that was cut off is noticed.
+            {
+                while (sky.Archive.Count < stars + 3) { Live(sky, far, 500); Keep(false); }
+                File.AppendAllText(lives, "{\"name\":[\"cut o");
+                using var doc = System.Text.Json.JsonDocument.Parse(keptWorld);
+                var again = Mind.Read(doc.RootElement.GetProperty("mind"), 11);
+                var earlier = LivesFile.Read(lives, out bool sound, out _);
+                bool all = again.Join(earlier, out bool foreign);
+                bool ahead = !sound && !all && !foreign && earlier.Count == sky.Archive.Count && Names(again) == before77;
+                // The lives of another world are not taken, whether its file names that world or not.
+                var other = new Mind(9);
+                var others = new Community(new Random(4), 6);
+                other.Awaken();
+                while (other.CompletedCount < 30) Live(other, others, 500);
+                string own = Names(other);
+                other.Join(earlier, out bool strange);
+                ahead &= strange && Names(other) == own;
+                full &= ahead;
+                Say($"lives written after the world are left out, a line cut off is noticed, the lives of another world are not taken · {(ahead ? "as it should be" : "WRONG")}");
+            }
+            // A long-lived world: what a thousand lives cost.
+            {
+                var long1000 = Mind.Read(System.Text.Json.JsonDocument.Parse(keptWorld).RootElement.GetProperty("mind"), 11);
+                long1000.Join(LivesFile.Read(lives, out _, out _), out _);
+                long1000.PreviewLives(1000);
+                string file = Path.Combine(folder, "lives-2.jsonl");
+                LivesFile.Replace(file, long1000.Mark, LivesFile.Lines(long1000.Archive.AsEnumerable().Reverse()), false);
+                byte[] large = Write(long1000, far);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var again = Mind.Read(System.Text.Json.JsonDocument.Parse(large).RootElement.GetProperty("mind"), 11);
+                double worldRead = watch.Elapsed.TotalMilliseconds;
+                var earlier = LivesFile.Read(file, out bool sound, out long mark);
+                bool all = again.Join(earlier, out bool foreign);
+                double reading = watch.Elapsed.TotalMilliseconds - worldRead;
+                bool there = sound && all && !foreign && mark == again.Mark && again.Archive.Count == 1000 && Names(again) == Names(long1000) && Childhood(again) == first5;
+                full &= there;
+                Say($"a world of 1000 lives: world file {large.Length / 1024} KB, file of lives {new FileInfo(file).Length / 1024 / 1024.0:0.0} MB, read in {reading:0} ms (the world itself in {worldRead:0} ms) · {(there ? "all there" : "WRONG")}");
+            }
+            try { Directory.Delete(folder, true); } catch (IOException) { }
 
-            // A world kept by version 1.1.0-Alpha1: at most 24 stars, the lives not numbered yet.
-            static Mind Old(byte[] world, int lives)
+            // Worlds kept by earlier versions. 1.1.0-Alpha1: at most 24 stars, the lives not numbered yet. The build of
+            // 2026-12-22: 45 stars, those beyond the 24th in a list "older".
+            static Mind Old(byte[] world, Mind whole, int lives, int room, bool numbered)
             {
                 var root = System.Text.Json.Nodes.JsonNode.Parse(world)!;
                 var mind = root["mind"]!.AsObject();
-                var stars = mind["archive"]!.AsArray();
-                if (mind["older"] is System.Text.Json.Nodes.JsonArray more) foreach (var star in more.ToArray()) { more.Remove(star); stars.Add(star); }
-                mind.Remove("older");
+                var archive = new System.Text.Json.Nodes.JsonArray();
+                var older = new System.Text.Json.Nodes.JsonArray();
                 // Back to the moment when this many lives had found their result.
-                while (stars.Count > 0 && stars[0]!["nr"]!.GetValue<long>() > lives) stars.RemoveAt(0);
-                while (stars.Count > 0 && stars[^1]!["nr"]!.GetValue<long>() <= lives - 24) stars.RemoveAt(stars.Count - 1);
-                foreach (var star in stars) star!.AsObject().Remove("nr");
+                foreach (var star in whole.Archive.Where(star => star.Number <= lives && (star.Number > lives - room || numbered && star.Childhood)))
+                {
+                    var kept = System.Text.Json.Nodes.JsonNode.Parse(LivesFile.Lines([star]))!.AsObject();
+                    if (!numbered) kept.Remove("nr");
+                    (archive.Count < 24 ? archive : older).Add(kept);
+                }
+                mind["archive"] = archive;
+                if (older.Count > 0) mind["older"] = older;
+                mind.Remove("sky");
                 mind["completed"] = lives;
                 using var doc = System.Text.Json.JsonDocument.Parse(root.ToJsonString());
-                return Mind.Read(doc.RootElement.GetProperty("mind"), 11);
+                var read = Mind.Read(doc.RootElement.GetProperty("mind"), 11);
+                read.Join([], out _);
+                return read;
             }
-            // A world of 40 lives, all of them still in the Afterglow: the worlds of the old version are cut from it.
-            var all = new Mind(7);
-            var far = new Community(new Random(3), 6);
-            all.Awaken();
-            while (all.CompletedCount < 40) Live(all, far, 100);
-            byte[] long40 = Write(all, far);
-            var young = Old(long40, 8);       // eight lives so far: all of them are still there
-            var middle = Old(long40, 27);     // 27 lives: the first three have gone, the fourth and fifth are still there
-            var old = Old(long40, 40);        // 40 lives: nothing of the childhood is left
+            var young = Old(keptWorld, sky, 8, 24, false);       // eight lives so far: all of them are still there
+            var middle = Old(keptWorld, sky, 27, 24, false);     // 27 lives: the first three have gone, the fourth and fifth are still there
+            var old = Old(keptWorld, sky, 40, 24, false);        // 40 lives: nothing of the childhood is left
+            var later = Old(keptWorld, sky, 70, 40, true);       // the build with 45 stars: 40 lives and the childhood memories
             bool olden = young.Archive.Count == 8 && Childhood(young) == first5
                 && middle.Archive.Count == 24 && Childhood(middle) == "5 4"
-                && old.Archive.Count == 24 && Childhood(old) == "";
-            Say($"worlds kept by 1.1.0-Alpha1: after 8 lives the childhood memories are lives {Childhood(young)}, after 27 lives {Childhood(middle)}, after 40 lives none ({Childhood(old).Length}) · {(olden ? "as it should be" : "WRONG")}");
+                && old.Archive.Count == 24 && Childhood(old) == ""
+                && later.Archive.Count == 45 && Childhood(later) == first5 && later.Mark == 0;
+            Say($"worlds kept by 1.1.0-Alpha1: after 8 lives the childhood memories are lives {Childhood(young)}, after 27 lives {Childhood(middle)}, after 40 lives none ({Childhood(old).Length}); kept with 45 stars: {later.Archive.Count} come back, childhood {Childhood(later)} · {(olden ? "as it should be" : "WRONG")}");
             return same && world.CompletedCount > before && full && olden ? 0 : 1;
         }
 

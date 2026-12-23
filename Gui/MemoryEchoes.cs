@@ -56,12 +56,13 @@ partial class View
     {
         memoryLinks.Clear();
         linkedTicks.Clear();
+        var places=new Dictionary<int,int>();
+        for (int i=0;i<Tracks.Count;i++) places.TryAdd(Tracks[i].LifeId,i);
         for (int b=0;b<Tracks.Count;b++)
         for (int j=0;j<Tracks[b].Events.Count;j++)
         {
             if (Tracks[b].Events[j].Origin is not { } origin) continue;
-            int a=Tracks.FindIndex(track=>track.LifeId==origin.LifeId);
-            if (a<0 || a==b) continue;
+            if (!places.TryGetValue(origin.LifeId,out int a) || a==b) continue;
             // Sending can happen between recorded moments.
             var events=Tracks[a].Events;
             int i=0;
@@ -100,8 +101,12 @@ partial class View
                 if (link.Fade>=.15f && link.Active(starIndex,momentIndex) && link.Other(starIndex).star==hit) return link;
                 continue;
             }
-            if (link.Touches(starIndex) ? link.Local<.15f : !allEchoes || networkFade<.15f) continue;
+            if (link.Touches(starIndex) ? link.Local<.15f : !allEchoes || networkFade*NetworkLight<.15f) continue;
             var p=starPoints[link.A];
+            // An arc stays within its two stars and the bulge between them.
+            var end=starPoints[link.B];
+            float bulge=.26f*Abs(link.Bend)*(Abs(end.X-p.X)+Abs(end.Y-p.Y))+9;
+            if (Mouse.X<Min(p.X,end.X)-bulge || Mouse.X>Max(p.X,end.X)+bulge || Mouse.Y<Min(p.Y,end.Y)-bulge || Mouse.Y>Max(p.Y,end.Y)+bulge) continue;
             for (int k=1;k<=LinkSteps;k++)
             {
                 var q=LinkPoint(link,k/(float)LinkSteps);
@@ -115,9 +120,13 @@ partial class View
         return closest;
     }
 
+    /// <summary>From afar and in a sky of many lives the quiet network steps back: thousands of arcs would only lay a haze over the stars.</summary>
+    float NetworkLight => Ramp((StarSize-.5f)/.35f)*Min(1,Sqrt(120f/Max(1,memoryLinks.Count)));
+
     void DrawEchoes(int previewMoment)
     {
         float dt=Min(.09f,Raylib_cs.Raylib.GetFrameTime());
+        float w=LogicalWidth, h=LogicalHeight, quiet=NetworkLight;
         var hover=spinning || guideOpen ? null : NearLink(NearStar());
         if (hover!=null && !guideOpen) pointerHand=true;
         foreach (var (key,tick) in linkedTicks)
@@ -134,8 +143,13 @@ partial class View
             link.Fade=Approach(link.Fade,active||preview,dt/(preview?.31f:.46f));
             link.Hover=Approach(link.Hover,link==hover,dt/.21f);
             float focus=Smooth(link.Fade), local=Smooth(link.Local), over=Smooth(link.Hover);
-            float field=Smooth(networkFade);
+            float field=Smooth(networkFade)*quiet;
+            if (field<.13f) field=0;   // too faint to be seen
             if (local+field+focus+over<=0) continue;
+            // An arc outside the picture is not drawn (it stays within its two stars and the bulge between them).
+            Vector2 from=starPoints[link.A], to=starPoints[link.B];
+            float span=Abs(to.X-from.X)+Abs(to.Y-from.Y), bulge=.26f*Abs(link.Bend)*span+40;
+            if (Max(from.X,to.X)<-bulge || Min(from.X,to.X)>w+bulge || Max(from.Y,to.Y)<-bulge || Min(from.Y,to.Y)>h+bulge) continue;
             float send=Smooth(linkedTicks[link.Source].Light), receive=Smooth(linkedTicks[link.Target].Light);
             float baseLight=float.Lerp(.19f*field,.39f,local);
             var tint=Mix(Bands[1],Bands[2],Max(local,Max(over,focus)));
@@ -152,7 +166,7 @@ partial class View
             // Only an arc that carries the moving light needs fine steps: the quiet ones of the network look the same with few.
             var p=starPoints[link.A];
             float phase=(skyTime*.23f)%1;
-            int steps=focus>0 ? LinkSteps : QuietSteps;
+            int steps=focus>0 ? LinkSteps : Math.Clamp((int)(span/14),4,QuietSteps);
             for (int k=1;k<=steps;k++)
             {
                 float u=k/(float)steps;

@@ -73,21 +73,77 @@ partial class View
         Recall();
     }
     List<MemoryStar> Tracks => mind.Archive;
-    readonly Vector2[] starPoints = new Vector2[Mind.AfterglowLives];
-    readonly Color[] starTints = new Color[Mind.AfterglowLives];
+    // What the sky knows of every star: its place on its orbit, and each picture where that lies on the screen.
+    Vector3[] starPlace = [];
+    Vector2[] starFlat = [], starPoints = [];
+    Color[] starTints = [];
+    float[] starHover = [];
+    int[] starRing = [];
+    float[] ringCos = [], ringSin = [];
     static readonly Color[] Bands = { new(255,195,131,255), new(141,185,255,255), new(116,227,223,255) };
     static readonly float[] Radii = { 4.4f, 7.25f, 10.25f };
-    // The places on the three orbits, from the inside out: together Mind.AfterglowLives, and about equally far apart
-    // on every orbit. The newest life stands innermost, the childhood memories at the end of the outer orbit.
-    static readonly int[] Places = { 9, 15, 21 };
+    // The sky has no edge: every finished life is a star, the newest innermost, and whenever an orbit is full a
+    // further one begins outside it. The orbits lie three units apart and their stars about three units from each
+    // other, so orbit k has 9 + 6k places (9, 15, 21, 27 ...) and the first k orbits together 3k² + 6k.
+    static int PlacesOn(int k) => 9 + 6*k;
+    static int FirstOn(int k) => 3*k*k + 6*k;
+    static int RingOf(int i)
+    {
+        int k = Math.Max(0, (int)Sqrt(i/3f + 1) - 1);
+        while (FirstOn(k+1) <= i) k++;
+        while (k > 0 && FirstOn(k) > i) k--;
+        return k;
+    }
+    static float Radius(int k) => k < 3 ? Radii[k] : Radii[2] + 3*(k-2);
     static readonly float[] FirstPlace = { .2f, .39f, .14f };
-    static int Band(int i) => i < Places[0] ? 0 : i < Places[0]+Places[1] ? 1 : 2;
     static float StarAngle(int i)
     {
-        int k = Band(i);
-        for (int j = 0; j < k; j++) i -= Places[j];
-        return FirstPlace[k] + Tau*i/Places[k];
+        int k = RingOf(i);
+        return (k < 3 ? FirstPlace[k] : .14f + 2.4f*k) + Tau*(i-FirstOn(k))/PlacesOn(k);
     }
+    /// <summary>How fast an orbit turns: the farther out, the slower.</summary>
+    static float Turn(int k) => k < 3 ? .036f - .0085f*k : .019f*Pow(Radii[2]/Radius(k), 1.1f);
+    static float RingWidth(int k) => Min(.44f + .22f*k, 1);
+    /// <summary>The colour of an orbit: gold, blue and turquoise for the inner three, then cooler and paler ones in turn.</summary>
+    static Color RingTint(int k) => k < 3 ? Bands[k]
+        : Mix(Mix(Bands[1 + k%2], new Color(201,136,255,255), .18f + .14f*(k%3)), new Color(150,170,215,255), Min(.5f, .07f*(k-2)));
+    /// <summary>The orbits the sky has now: three at least, as it always had.</summary>
+    int Rings => Math.Max(3, Tracks.Count == 0 ? 0 : RingOf(Tracks.Count-1) + 1);
+
+    // The view: how near (1: the three inner orbits fill the picture) and where its middle lies. Seen from afar the
+    // Mind is the middle; coming nearer, the picture moves over to the chosen star, as the main view does with a reality.
+    float skyZoom = 1, skyZoomGoal = 1, skyAway;
+    Vector2 skyShift;   // from the Mind to the middle of the picture, in units of the sky
+    bool skySettled;
+    const float ZoomIn = 2.6f;
+    /// <summary>The zoom at which orbit k just fits into the picture.</summary>
+    static float FitZoom(int k) => 12.1f/(Radius(k) + 1.85f);
+    float ZoomOut => Min(1, FitZoom(Rings-1));
+    float OpenZoom => Max(.45f, ZoomOut);
+    bool skyByHand;   // the wheel has chosen the distance
+
+    void LayOutSky()
+    {
+        int n = Tracks.Count, rings = Rings;
+        if (ringCos.Length != rings) { ringCos = new float[rings]; ringSin = new float[rings]; }
+        if (starPlace.Length == n) return;
+        starPlace = new Vector3[n]; starFlat = new Vector2[n]; starPoints = new Vector2[n];
+        starTints = new Color[n]; starHover = new float[n]; starRing = new int[n];
+        for (int i = 0; i < n; i++)
+        {
+            int k = starRing[i] = RingOf(i);
+            starPlace[i] = OrbitPoint(k, StarAngle(i), Radius(k));
+            starTints[i] = Mix(RingTint(k), Hsv(Tracks[i].Hue,.59f,1,1), .53f);
+        }
+    }
+
+    /// <summary>Sets the view at once (for the opening and for preview pictures).</summary>
+    void SkyView(float zoom)
+    {
+        skyZoom = skyZoomGoal = Math.Clamp(zoom, ZoomOut, ZoomIn);
+        skySettled = false;
+    }
+
     static readonly Color Cradle = new(255,204,214,255);
     static string ChildhoodMemory => L("Kindheitserinnerung","Childhood memory");
     float TrackWidth => Min(LogicalWidth * .66f, 760);
@@ -102,7 +158,6 @@ partial class View
     // Keep outgoing content separate from the live selection and its controls.
     int shownStar=-1, shownMoment, priorStar=-1, priorMoment;
     float lastAge, priorAge, memoryMix=1, mixDuration=.48f, peakGlow;
-    readonly float[] starHover = new float[Mind.AfterglowLives];
 
     // The caption crossfades like a page turn in the theses: the old text fades out (0.6 s)
     // while the new one builds up letter by letter. Separate from the sky's crossfade.
@@ -177,26 +232,15 @@ partial class View
         previewShape=null;
         preview.Clear();
         memoryMix=peakGlow=1;
-        Array.Clear(starHover);
+        starPlace=[];
+        LayOutSky();
+        // The sky opens with all its orbits in the picture, as far as they can be told apart; where the wheel left it, it stays.
+        SkyView(skyByHand ? skyZoomGoal : OpenZoom);
         pressedStory=null;
         storyButtonFade=0;
         networkFade=allEchoes ? 1 : 0;
         IndexEchoes();
-        storyArcs = Tracks.Select(track => {
-            var arcs = new List<StoryArc>();
-            for (int end=0; end<track.Events.Count; end++)
-            {
-                int start=track.Events[end].StoryStart;
-                if (start<0 || start>=end) continue;
-                // Stories never overlap. Adjacent arcs share one list of actual moments.
-                var previous=arcs.Count>0 && arcs[^1].End==start ? arcs[^1] : null;
-                if (previous!=null) previous.Continues=true;
-                var arc=new StoryArc(start,end,previous?.Parts);
-                arc.Parts.Add(end);
-                arcs.Add(arc);
-            }
-            return arcs;
-        }).ToArray();
+        storyArcs.Clear();
         if (Tracks.Count > 0) SelectStar(0);
     }
 
@@ -210,7 +254,7 @@ partial class View
     void Recall()
     {
         memoryElapsed = echoAge = 0;
-        float pan = starPoints[starIndex] == Vector2.Zero ? 0 : starPoints[starIndex].X / LogicalWidth - .5f;
+        float pan = starIndex >= starPoints.Length || starPoints[starIndex] == Vector2.Zero ? 0 : Math.Clamp(starPoints[starIndex].X / LogicalWidth - .5f, -.5f, .5f);
         var life = Tracks[starIndex];
         audio.Play(Sfx.Echo, .56f + .27f*(float)life.Events[momentIndex].Strength, pan, StepOf(life.Hue));
     }
@@ -227,6 +271,9 @@ partial class View
             return;
         }
         if (Raylib.IsKeyPressed(KeyboardKey.Escape)) { CloseMemory(); return; }
+        // The mouse wheel brings the sky nearer or takes it farther away, as softly as the camera of the main view.
+        float wheel = Raylib.GetMouseWheelMove();
+        if (wheel != 0) { skyZoomGoal = Math.Clamp(skyZoomGoal*Pow(1.12f, wheel), ZoomOut, ZoomIn); skyByHand = true; }
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             pressStart = Mouse;
@@ -284,11 +331,14 @@ partial class View
         }
     }
 
+    /// <summary>How large the stars are drawn: smaller from afar, a little larger from near.</summary>
+    float StarSize => Math.Clamp(Pow(skyZoom,.55f), .3f, 1.35f);
+
     int NearStar()
     {
-        float nearest = 20;
+        float nearest = Max(9, 20*StarSize);
         int hit = -1;
-        for (int i = 0; i < Tracks.Count; i++)
+        for (int i = 0; i < starPoints.Length; i++)
         {
             float d = Vector2.Distance(starPoints[i], Mouse);
             if (d < nearest) { hit = i; nearest = d; }
@@ -296,8 +346,10 @@ partial class View
         return hit;
     }
 
-    // Precalculate a warped disk for each lane. Only the projection changes as it turns.
+    // Precalculate a warped disk for each of the three inner lanes. Only the projection changes as it turns.
     readonly record struct Grain(Vector3 Local, Color Tint, float Size);
+    const int LaneGrains = 9000;
+    static readonly Color Violet = new(201,136,255,255);
     static readonly Lazy<Grain[][]> grains = new(() =>
     {
         var rng = new Random(733);
@@ -305,20 +357,58 @@ partial class View
         var streams = new Grain[3][];
         for (int k = 0; k < 3; k++)
         {
-            var lane = streams[k] = new Grain[9000];
+            var lane = streams[k] = new Grain[LaneGrains];
             for (int j = 0; j < lane.Length; j++)
             {
                 float a = rng.NextSingle()*Tau, strand = j%7, fuzz = j%4 == 0 ? 1.4f : .22f;
-                float width = .44f + k*.22f;
+                float width = RingWidth(k);
                 float r = Radii[k]+width*(.62f*Sin(2*a+strand*1.7f+k)+.32f*Sin(4*a+strand*.75f)+fuzz*Noise());
                 float z = width*(.28f*Cos(3*a+strand)+Noise()*fuzz*.5f);
-                var tint = Mix(Bands[k], new Color(201,136,255,255), .5f+.45f*Sin(2*a+strand*.41f+k));
+                var tint = Mix(Bands[k], Violet, .5f+.45f*Sin(2*a+strand*.41f+k));
                 float glow = Pow(rng.NextSingle(), 4);
                 lane[j] = new(OrbitPoint(k,a,r,z), Alpha(tint, (.08f+glow*.52f)*(.72f+.27f*Cos(3*a+strand*.23f))), .78f+glow*1.12f);
             }
         }
         return streams;
     });
+
+    // The lanes farther out have no end, so their dust is not kept grain by grain. Three stretches of dust, each as
+    // long as the third lane, are laid around an orbit as often as it takes; only the part in the picture is worked out.
+    // A stretch is cut into pieces along the orbit, and the grains of a piece come in no order, so that from afar
+    // any first few of them stand for all.
+    readonly record struct Speck(float Along, float Out, float Up, float Violet, float Light, float Size);
+    const int Pieces = 32, PieceSpecks = 430;
+    static readonly Lazy<Speck[][]> stretches = new(() =>
+    {
+        var all = new Speck[3][];
+        for (int n = 0; n < 3; n++)
+        {
+            var rng = new Random(734+n);
+            float Noise() => rng.NextSingle()+rng.NextSingle()+rng.NextSingle()+rng.NextSingle()-2;
+            var stretch = all[n] = new Speck[Pieces*PieceSpecks];
+            for (int j = 0; j < stretch.Length; j++)
+            {
+                float along = (j/PieceSpecks + rng.NextSingle())/Pieces, a = along*Tau, strand = j%7, fuzz = j%4 == 0 ? 1.4f : .22f;
+                float glow = Pow(rng.NextSingle(), 4);
+                stretch[j] = new(along,
+                    .62f*Sin(2*a+strand*1.7f+n)+.32f*Sin(4*a+strand*.75f)+fuzz*Noise(),
+                    .28f*Cos(3*a+strand)+Noise()*fuzz*.5f,
+                    .5f+.45f*Sin(2*a+strand*.41f+n),
+                    (.08f+glow*.52f)*(.72f+.27f*Cos(3*a+strand*.23f)), .78f+glow*1.12f);
+            }
+        }
+        return all;
+    });
+    /// <summary>How many stretches of dust lie around orbit k, and how many grains of each piece it shows (as dense as the third lane).</summary>
+    static (int stretches, int specks) Dust(int k)
+    {
+        float lengths = Radius(k)/Radii[2];
+        int count = Math.Max(1, (int)Round(lengths));
+        return (count, Math.Min(PieceSpecks, (int)Round(LaneGrains*lengths/count/Pieces)));
+    }
+    readonly List<(int ring, int stretch, int piece)> dustInView = new();
+    readonly List<int> starsInView = new();
+    const int DustBudget = 32000;
 
     static Vector3 OrbitPoint(int k, float a, float r, float z=0) =>
         new(r*Cos(a),r*Sin(a),z+.22f*Sin(2*a+k)+.12f*Sin(3*a+2*k));
@@ -369,8 +459,8 @@ partial class View
         float pw = MathF.Min(440, w * .9f), inner = pw - 60;
         string[] paragraphs =
         {
-            L($"Die letzten {Mind.AfterglowLives-Mind.ChildhoodLives} abgeschlossenen Leben erscheinen als Sterne, dazu die {Mind.ChildhoodLives} allerersten: Diese Kindheitserinnerungen liegen in einer kleinen Wiege und bleiben für immer. Eine goldene Umlaufbahn kennzeichnet deine eigenen Leben. Ziehe am Himmel, um ihn zu drehen.",
-              $"Stars show the last {Mind.AfterglowLives-Mind.ChildhoodLives} completed lives and the very first {Mind.ChildhoodLives}: these childhood memories lie in a small cradle and stay for good. A gold orbit marks each of your own lives. Drag the sky to turn it."),
+            L($"Jedes abgeschlossene Leben bleibt als Stern: die jüngsten innen, die älteren auf immer weiteren Bahnen. Ganz außen liegen die {Mind.ChildhoodLives} allerersten in einer kleinen Wiege, die Kindheitserinnerungen. Eine goldene Umlaufbahn kennzeichnet deine eigenen Leben. Ziehe am Himmel, um ihn zu drehen. Das Mausrad holt ihn näher oder rückt ihn weiter weg.",
+              $"Every completed life stays as a star: the latest innermost, the earlier ones on ever wider orbits. Farthest out lie the very first {Mind.ChildhoodLives} in a small cradle, the childhood memories. A gold orbit marks each of your own lives. Drag the sky to turn it. The mouse wheel brings it nearer or moves it farther away."),
             L("Ziehe über die Spur oder starte die Wiedergabe. Helle Striche zeigen intensive Momente, Gold den prägendsten. Lila Bögen verbinden die Teile einer Geschichte. Tippe auf einen Bogen zum Springen oder auf die lila Play-Taste für die ganze Geschichte.", "Drag along the track or press play. Brighter marks show stronger moments. Gold marks the strongest. Lilac arcs link parts of a story. Tap an arc to jump between parts or the lilac play button to watch the whole story."),
             L("Türkise Bögen führen zu anderen Leben. Der aktuelle Bogen leuchtet auf. Tippe darauf, um ihm zu folgen. Das Netzsymbol zeigt alle Verbindungen oder nur die des gewählten Sterns.", "Teal arcs lead to other lives. The current arc lights up. Tap it to follow it. The network button shows all connections or just those of the selected star."),
         };
@@ -405,32 +495,148 @@ partial class View
         }
     }
 
+    /// <summary>Moves the view: the zoom follows the wheel softly, the middle of the picture the chosen star.</summary>
+    void StepSkyView(float dt)
+    {
+        skyZoomGoal = Math.Clamp(skyZoomGoal, ZoomOut, ZoomIn);
+        float zoom = skySettled ? Exp(Log(skyZoom) + (Log(skyZoomGoal)-Log(skyZoom))*(1-Exp(-8*dt))) : skyZoomGoal;
+        var goal = Vector2.Zero;
+        if (Tracks.Count > 0 && starIndex < starFlat.Length)
+        {
+            // While the orbit of the chosen star fits into the picture, the Mind stays in the middle.
+            // Nearer than that the picture moves over to the star.
+            float fits = Min(1, FitZoom(starRing[starIndex]));
+            goal = starFlat[starIndex]*Ramp(Log(zoom/fits)/Log(1.6f));
+        }
+        skyShift = skySettled ? skyShift + (goal-skyShift)*(1-Exp(-5*dt)) : goal;
+        skyZoom = zoom;
+        bool away = Rings > 3 || skyZoom > 1.01f || skyShift.LengthSquared() > .01f;
+        skyAway = skySettled ? Approach(skyAway, away, dt/.4f) : away ? 1 : 0;
+        skySettled = true;
+    }
+
     void DrawMemoryOrbits(float w, float h, int previewMoment)
     {
-        float unit=Min(w/24.2f,(h-152)/14.6f), t=skyTime;
-        var center = new Vector2(w/2, (h-145)*.51f);
+        float dt=Min(.08f, Raylib.GetFrameTime()), t=skyTime;
+        var middle = new Vector2(w/2, (h-145)*.51f);
         var tilt = Matrix3x2.CreateRotation(-.136f-.025f*Cos(t*.09f));
-        BeginAdditive();
-        for (int k=0; k<3; k++)
+        float v = inclination+.02f*Sin(.135f*t);
+        LayOutSky();
+        int rings = Rings;
+        for (int k=0; k<rings; k++) (ringSin[k], ringCos[k]) = SinCos(spin + t*Turn(k));
+        // Where a point of orbit k lies in the flat picture, in units of the sky and seen from the Mind.
+        Vector2 Flat(int k, float x, float y, float z) =>
+            Vector2.Transform(new Vector2(ringCos[k]*x-ringSin[k]*y, -(ringSin[k]*x+ringCos[k]*y)*v-z), tilt);
+        for (int i=0; i<starFlat.Length; i++) starFlat[i] = Flat(starRing[i], starPlace[i].X, starPlace[i].Y, starPlace[i].Z);
+        StepSkyView(dt);
+        float unit = Min(w/24.2f,(h-152)/14.6f)*skyZoom;
+        var center = middle - unit*skyShift;   // the Mind
+        Vector2 Project(int k, Vector3 p) => center + unit*Flat(k, p.X, p.Y, p.Z);
+        bool Seen(Vector2 p, float reach) => p.X > -reach && p.X < w+reach && p.Y > -reach && p.Y < h+reach;
+        for (int i=0; i<starFlat.Length; i++) starPoints[i] = center + unit*starFlat[i];
+
+        // The part of the sky in the picture, as radii of orbits: only those orbits are looked at.
+        float nearest = float.MaxValue, farthest = 0;
+        Matrix3x2.Invert(tilt, out var upright);
+        for (int j=0; j<32; j++)
         {
-            float a = spin + t*(.036f-.0085f*k), c=Cos(a), s=Sin(a), v=inclination+.02f*Sin(.135f*t);
-            Vector2 Project(Vector3 p) => center + unit*Vector2.Transform(new Vector2(c*p.X-s*p.Y, -(s*p.X+c*p.Y)*v-p.Z), tilt);
-            foreach (var g in grains.Value[k])
+            float u = j%8/8f;
+            var edge = (j/8) switch { 0 => new Vector2(u*w,0), 1 => new Vector2(w,u*h), 2 => new Vector2(w-u*w,h), _ => new Vector2(0,h-u*h) };
+            var e = Vector2.Transform((edge-center)/unit, upright);
+            float radius = Sqrt(e.X*e.X + e.Y*e.Y/(v*v));
+            nearest = Min(nearest, radius); farthest = Max(farthest, radius);
+        }
+        if (Seen(center, 0)) nearest = 0;
+        float slack = 3 + 2/v;
+        int firstRing = Math.Max(3, (int)Ceiling(2 + (nearest-slack-Radii[2])/3)), lastRing = Math.Min(rings-1, (int)Floor(2 + (farthest+slack-Radii[2])/3));
+
+        // From afar a part of the dust stands for all of it, and never more grains than the picture can carry.
+        dustInView.Clear();
+        int inView = 0;
+        bool inner = nearest-slack < Radii[2];
+        if (inner) inView += 3*LaneGrains;
+        for (int k=firstRing; k<=lastRing; k++)
+        {
+            var (count, specks) = Dust(k);
+            float radius = Radius(k), reach = unit*(PI*radius/(count*Pieces) + 2.4f);
+            for (int m=0; m<count; m++)
+            for (int piece=0; piece<Pieces; piece++)
             {
-                var point = Project(g.Local);
-                Raylib.DrawRectangleV(point,new Vector2(g.Size),g.Tint);
+                if (!Seen(Project(k, OrbitPoint(k, 1.3f*k + Tau*(m+(piece+.5f)/Pieces)/count, radius)), reach)) continue;
+                dustInView.Add((k,m,piece));
+                inView += specks;
             }
-            var prev = Project(OrbitPoint(k,0,Radii[k]));
+        }
+        float share = Math.Clamp(Pow(skyZoom,1.3f), .02f, 1);
+        if (inView*share > DustBudget) share = DustBudget/(float)inView;
+        float grainSize = Math.Clamp(Sqrt(skyZoom), .85f, 1.5f);
+        float lineLight = Math.Clamp(.25f + skyZoom, .4f, 1);
+
+        BeginAdditive();
+        if (inner) for (int k=0; k<3; k++)
+        {
+            var lane = grains.Value[k];
+            int shown = (int)(lane.Length*share);
+            for (int j=0; j<shown; j++)
+            {
+                var point = Project(k, lane[j].Local);
+                if (Seen(point, 2)) Raylib.DrawRectangleV(point,new Vector2(lane[j].Size*grainSize),lane[j].Tint);
+            }
+        }
+        int lit = -1;
+        float waveSin = 0, waveCos = 0, waveSin2 = 0, waveCos2 = 0;
+        Color tint = default;
+        foreach (var (k, m, piece) in dustInView)
+        {
+            var (count, specks) = Dust(k);
+            float radius = Radius(k), start = 1.3f*k;
+            if (k != lit)
+            {
+                lit = k;
+                tint = RingTint(k);
+                (waveSin, waveCos) = SinCos(k);
+                (waveSin2, waveCos2) = SinCos(2*k);
+            }
+            var stretch = stretches.Value[(k+m)%3];
+            int from = piece*PieceSpecks, shown = Math.Max(1, (int)(specks*share));
+            for (int j=from; j<from+shown; j++)
+            {
+                var speck = stretch[j];
+                // The same wave as OrbitPoint, worked out from one sine and cosine.
+                var (sin, cos) = SinCos(start + Tau*(m+speck.Along)/count);
+                float sin2 = 2*sin*cos, cos2 = cos*cos-sin*sin, sin3 = sin*(3-4*sin*sin), cos3 = cos*(4*cos*cos-3);
+                float r = radius + speck.Out;
+                var point = center + unit*Flat(k, r*cos, r*sin,
+                    speck.Up + .22f*(sin2*waveCos+cos2*waveSin) + .12f*(sin3*waveCos2+cos3*waveSin2));
+                if (!Seen(point, 2)) continue;
+                Raylib.DrawRectangleV(point, new Vector2(speck.Size*grainSize),
+                    Alpha(Mix(tint, Violet, speck.Violet), speck.Light));
+            }
+        }
+        // The lines of the orbits after all the dust: one kind of shape at a time is drawn in one go.
+        if (inner) for (int k=0; k<3; k++)
+        {
+            var prev = Project(k, OrbitPoint(k,0,Radii[k]));
             for (int j=1; j<=240; j++)
             {
-                var p = Project(OrbitPoint(k,j*Tau/240,Radii[k]));
-                Line(prev,p,1,Alpha(Bands[k],.17f+.08f*Sin(j*Tau/120))); prev=p;
+                var p = Project(k, OrbitPoint(k,j*Tau/240,Radii[k]));
+                Line(prev,p,1,Alpha(Bands[k],(.17f+.08f*Sin(j*Tau/120))*lineLight)); prev=p;
             }
-            for (int i=0; i<Tracks.Count; i++)
+        }
+        lit = -1;
+        foreach (var (k, m, piece) in dustInView)
+        {
+            int count = Dust(k).stretches;
+            float radius = Radius(k), start = 1.3f*k;
+            if (k != lit) { lit = k; tint = RingTint(k); }
+            float a0 = start + Tau*(m+piece/(float)Pieces)/count, step = Tau/(count*Pieces);
+            int parts = skyZoom > .45f ? 4 : 1;
+            var prev = Project(k, OrbitPoint(k,a0,radius));
+            for (int j=1; j<=parts; j++)
             {
-                if (Band(i)!=k) continue;
-                starPoints[i]=Project(OrbitPoint(k,StarAngle(i),Radii[k]));
-                starTints[i]=Mix(Bands[k],Hsv(Tracks[i].Hue,.59f,1,1),.53f);
+                float a = a0 + step*j/parts;
+                var p = Project(k, OrbitPoint(k,a,radius));
+                Line(prev,p,1,Alpha(tint,(.17f+.08f*Sin(2*a))*lineLight)); prev=p;
             }
         }
         EndAdditive();
@@ -438,48 +644,139 @@ partial class View
         {
             DrawEchoes(previewMoment);
             float mix=Smooth(memoryMix);
+            float figure = Min(w/24.2f,(h-152)/14.6f);
             if (priorStar>=0)
             {
                 if (priorStar!=shownStar) DrawMemoryThread(center,priorStar,priorMoment,priorAge,1-mix);
-                DrawRecollection(center,unit,priorStar,priorMoment,priorAge,1-mix);
+                DrawRecollection(center,figure,priorStar,priorMoment,priorAge,1-mix);
             }
             DrawMemoryThread(center,shownStar,shownMoment,echoAge,StarWeight(shownStar));
-            DrawRecollection(center,unit,shownStar,shownMoment,lastAge,mix);
+            DrawRecollection(center,figure,shownStar,shownMoment,lastAge,mix);
         }
         float pulse = Tracks.Count > 0 ? .45f*Exp(-Pow((echoAge-1.68f)*2.65f,2)) : 0;
-        SceneMind(center,unit*.91f,1,.17f+pulse,t);
+        if (Seen(center, unit*4)) SceneMind(center,unit*.91f,1,.17f+pulse,t);
 
+        // Stars: first all their light in one go, then their bodies and marks, at last what belongs to the pointer.
+        float size = StarSize, frame = Min(.06f,Raylib.GetFrameTime());
+        // From near a star is drawn as it always was. From the middle distance, where hundreds are in the picture,
+        // its light comes from one soft texture, and from afar it is a glow and a dot.
+        bool whole = size >= .62f, fine = size >= .9f;
         int hover=NearStar();
-        for(int i=0;i<Tracks.Count;i++)
+        starsInView.Clear();
+        for (int i=0; i<Tracks.Count; i++)
         {
-            var p=starPoints[i]; var tint=starTints[i];
-            float r=(4.5f+2*Min(1,(float)Tracks[i].Life.Insight/42))*(.96f+.09f*Sin(t*1.7f+i*2.7f));
-            Glow(p,r*6,tint,.67f); Glow(p,r*2.6f,tint,.9f);
+            if (Seen(starPoints[i], 12+34*size)) starsInView.Add(i);
+            else if (i!=hover && starHover[i]>0) starHover[i]=Approach(starHover[i],false,frame/.22f);
+        }
+        float StarRadius(int i) => size*(4.5f+2*Min(1,(float)Tracks[i].Life.Insight/42))*(.96f+.09f*Sin(t*1.7f+i*2.7f));
+        var whole64 = new Rectangle(0,0,softDot.Width,softDot.Height);
+        void Halo(Vector2 p, float r, Color c, float a) =>
+            Raylib.DrawTexturePro(softDot, whole64, new Rectangle(p.X,p.Y,2*r,2*r), new Vector2(r), 0, Alpha(c,a));
+        BeginAdditive();
+        foreach (int i in starsInView)
+        {
+            var p=starPoints[i]; var colour=starTints[i];
+            float r=StarRadius(i);
+            if (fine)
+            {
+                Raylib.DrawCircleGradient(p,r*6,Alpha(colour,.335f),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*2.7f,Alpha(colour,.335f),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*2.6f,Alpha(colour,.45f),Alpha(colour,0));
+                Raylib.DrawCircleGradient(p,r*1.17f,Alpha(colour,.45f),Alpha(colour,0));
+            }
+            else if (whole) { Halo(p,r*5.4f,colour,.5f); Halo(p,r*2.5f,colour,.8f); }
+            else Halo(p,Max(3.5f,r*(2.5f+4.5f*size)),colour,.8f);
+        }
+        // The small light that travels on the gold orbit of an own life.
+        if (whole) foreach (int i in starsInView)
+        {
+            if (!Tracks[i].IsThis) continue;
+            var p=starPoints[i]+size*new Vector2(24.1f,-9.75f);
+            if (fine)
+            {
+                Raylib.DrawCircleGradient(p,9*size,Alpha(Gold,.4f),Alpha(Gold,0));
+                Raylib.DrawCircleGradient(p,4.05f*size,Alpha(Gold,.4f),Alpha(Gold,0));
+            }
+            else Halo(p,8*size,Gold,.7f);
+        }
+        EndAdditive();
+        // Then the bodies, one kind of shape after the other: rays, discs, the marks of own lives and of the childhood.
+        if (whole) foreach (int i in starsInView)
+        {
+            var p=starPoints[i];
+            float r=StarRadius(i);
             for (int j=0;j<4;j++)
             {
                 float angle=j*Tau/4-.14f;
-                Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(tint,.65f));
+                Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(starTints[i],.65f));
             }
-            Dot(p,r*.86f,tint); Dot(p,r*.62f,Ivory);
-            if (Tracks[i].IsThis) DrawOwnOrbit(p);
-            if (Tracks[i].Childhood) DrawCradle(p);
-            starHover[i]=Approach(starHover[i],i==hover,Min(.06f,Raylib.GetFrameTime())/.22f);
+        }
+        foreach (int i in starsInView)
+        {
+            var p=starPoints[i]; var colour=starTints[i];
+            float r=StarRadius(i);
+            if (fine) { Dot(p,r*.86f,colour); Dot(p,r*.62f,Ivory); }
+            else if (whole)
+            {
+                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,r*1.9f,r*1.9f), new Vector2(r*.95f), 0, colour);
+                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,r*1.4f,r*1.4f), new Vector2(r*.7f), 0, Ivory);
+            }
+            else
+            {
+                float d=Max(2.2f,r*1.9f);
+                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,d,d), new Vector2(d/2), 0, Mix(colour,Ivory,.6f));
+            }
+        }
+        foreach (int i in starsInView)
+        {
+            if (!Tracks[i].IsThis && !Tracks[i].Childhood) continue;
+            var p=starPoints[i];
+            if (whole)
+            {
+                if (Tracks[i].IsThis) DrawOwnOrbit(p,size);
+                if (Tracks[i].Childhood) DrawCradle(p,size);
+            }
+            else
+            {
+                // From afar own lives keep a touch of gold, childhood memories of rose.
+                float d=Max(2.2f,StarRadius(i)*1.9f);
+                if (Tracks[i].IsThis) Raylib.DrawRing(p,d*.5f+1.7f,d*.5f+2.7f,0,360,16,Alpha(Gold,.9f));
+                if (Tracks[i].Childhood) Arc(p,d*.5f+(Tracks[i].IsThis?4.6f:2.6f),1.3f,25,155,Alpha(Cradle,.95f));
+            }
+        }
+        float mark=Max(size,.55f);
+        foreach (int i in starsInView)
+        {
+            var p=starPoints[i]; var colour=starTints[i];
+            starHover[i]=Approach(starHover[i],i==hover,frame/.22f);
             float focus=StarWeight(i), over=Smooth(starHover[i]);
-            if (focus+over>0) Ring(p,15+2*Max(over,focus),1.2f,Alpha(Mix(tint,Ivory,focus),Max(over,focus)));
+            if (focus+over<=0) continue;
+            Ring(p,(15+2*Max(over,focus))*mark,1.2f,Alpha(Mix(colour,Ivory,focus),Max(over,focus)));
             if(focus>0) for(int j=0;j<36;j++)
-                Dot(p+22*new Vector2(Cos(j*Tau/36),Sin(j*Tau/36)),.85f,Alpha(tint,.85f*focus));
-            if(over>0) Centered(Tracks[i].Life.LifePath,Math.Clamp(p.X,135,w-135),p.Y-48,15,Alpha(Ivory,over));
-            if(over>0 && Tracks[i].Childhood) Centered(ChildhoodMemory,Math.Clamp(p.X,135,w-135),p.Y-66,12,Alpha(Cradle,over));
+                Dot(p+22*mark*new Vector2(Cos(j*Tau/36),Sin(j*Tau/36)),.85f,Alpha(colour,.85f*focus));
+            float lift=27+21*mark;
+            if(over>0) Centered(Tracks[i].Life.LifePath,Math.Clamp(p.X,135,w-135),p.Y-lift,15,Alpha(Ivory,over));
+            if(over>0 && Tracks[i].Childhood) Centered(ChildhoodMemory,Math.Clamp(p.X,135,w-135),p.Y-lift-18,12,Alpha(Cradle,over));
         }
         if(hover>=0) pointerHand=true;
+
+        // Where the sky reaches down behind the words, it grows dark so that they stay readable.
+        float veil=Smooth(skyAway);
+        if (veil>0)
+        {
+            var night=new Color(4,5,14,255);
+            Raylib.DrawRectangleGradientV(0,(int)h-300,(int)w+1,100,Alpha(night,0),Alpha(night,.9f*veil));
+            Raylib.DrawRectangle(0,(int)h-200,(int)w+1,201,Alpha(night,.9f*veil));
+            Raylib.DrawRectangleGradientV(0,0,(int)w+1,150,Alpha(night,.7f*veil),Alpha(night,0));
+        }
     }
 
     // The inclined gold orbit stays distinct from the round selection and echo rings.
-    void DrawOwnOrbit(Vector2 p)
+    void DrawOwnOrbit(Vector2 p, float size=1)
     {
         Vector2 At(float a)
         {
-            float x=26*Cos(a), y=9*Sin(a);
+            float x=26*size*Cos(a), y=9*size*Sin(a);
             return p+new Vector2(.927f*x+.375f*y,-.375f*x+.927f*y);
         }
         var previous=At(0);
@@ -490,24 +787,23 @@ partial class View
             Line(previous,next,1.35f,Alpha(Gold,.80f+.15f*Sin(a)));
             previous=next;
         }
-        Glow(At(0),9,Gold,.8f);
-        Dot(At(0),2.45f,Gold);
+        Dot(At(0),2.45f*size,Gold);   // its glow is drawn with the light of the stars
     }
 
     // A childhood memory lies in a small cradle: a pale crescent below the star, thin at its ends.
-    void DrawCradle(Vector2 p)
+    void DrawCradle(Vector2 p, float size=1)
     {
         Vector2 At(float u)
         {
             float a=PI*(.13f+.74f*u);
-            return p+13*new Vector2(Cos(a),Sin(a));
+            return p+13*size*new Vector2(Cos(a),Sin(a));
         }
         var previous=At(0);
         for (int k=1;k<=18;k++)
         {
             var next=At(k/18f);
             float body=Sin(PI*(k-.5f)/18);
-            Line(previous,next,.8f+1.7f*body,Alpha(Cradle,.5f+.45f*body));
+            Line(previous,next,(.8f+1.7f*body)*Max(size,.7f),Alpha(Cradle,.5f+.45f*body));
             previous=next;
         }
     }
@@ -631,8 +927,28 @@ partial class View
         public bool Touches(int i) => i==Start || i==End;
         public int Target(int current) => current==Start ? End : Start;
     }
-    List<StoryArc>[] storyArcs = [];
+    // The stories of a life are looked up when its star is first shown.
+    readonly Dictionary<int,List<StoryArc>> storyArcs = new();
     StoryArc? pressedStory, hoveredStory;
+
+    List<StoryArc> Arcs(int index)
+    {
+        if (storyArcs.TryGetValue(index, out var arcs)) return arcs;
+        var track = Tracks[index];
+        arcs = new List<StoryArc>();
+        for (int end=0; end<track.Events.Count; end++)
+        {
+            int start=track.Events[end].StoryStart;
+            if (start<0 || start>=end) continue;
+            // Stories never overlap. Adjacent arcs share one list of actual moments.
+            var previous=arcs.Count>0 && arcs[^1].End==start ? arcs[^1] : null;
+            if (previous!=null) previous.Continues=true;
+            var arc=new StoryArc(start,end,previous?.Parts);
+            arc.Parts.Add(end);
+            arcs.Add(arc);
+        }
+        return storyArcs[index]=arcs;
+    }
 
     // Reserve the centre of the timeline for scrubbing. In the small gap
     // between adjacent arcs the nearest endpoint wins.
@@ -644,7 +960,7 @@ partial class View
         float step=TrackWidth/Max(1,Tracks[starIndex].Events.Count-1);
         StoryArc? closest=null;
         float best=5;
-        foreach (var arc in storyArcs[starIndex])
+        foreach (var arc in Arcs(starIndex))
         {
             float distance=Abs(offset-Math.Clamp(offset,step*arc.Start,step*arc.End));
             if (distance<best) { best=distance; closest=arc; }
@@ -798,7 +1114,7 @@ partial class View
                     Dot(point,1.8f+.85f*lit,Alpha(Mix(Bands[2],Ivory,.76f*lit),opacity));
                 }
             }
-            foreach (var arc in storyArcs[index])
+            foreach (var arc in Arcs(index))
             {
                 int preview=index==starIndex ? previewMoment : -1;
                 bool lit=hoveredStory?.Parts==arc.Parts ? arc==hoveredStory
@@ -863,7 +1179,7 @@ partial class View
     void DrawStoryButton(float x,float y,float h)
     {
         List<int>? parts=null;
-        foreach (var arc in storyArcs[starIndex])
+        foreach (var arc in Arcs(starIndex))
             if (arc.Touches(momentIndex)) { parts=arc.Parts; break; }
         float dt=Min(.05f,Raylib.GetFrameTime());
         bool active=playingMemories && playbackStory!=null;

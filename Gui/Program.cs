@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
@@ -303,7 +303,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light") speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai") LocalAi.Preview(focus is not ("ai-live" or "gift-ai"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -340,8 +340,18 @@ namespace MindSim
                 showCard = focus == "card";
                 cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind" or "trade";
                 if (focus == "tour") showUiFade = 1;
-                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood") { OpenMemory(); memoryFade = 1; echoAge = 1.15f; }
+                if (focus != null && focus.StartsWith("afterglow"))
+                {
+                    // "MINDSIM_PREVIEW_LIVES": a sky of so many lives, to see and to measure what a long-lived world looks like.
+                    if (int.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_LIVES"), out int lives)) mind.PreviewLives(lives);
+                    OpenMemory(); memoryFade = 1; echoAge = 1.15f;
+                }
                 if (focus == "afterglow-childhood" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count - 1); echoAge = 1.15f; }   // the very first life
+                if (focus == "afterglow-old" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count * 3 / 5); echoAge = 1.15f; }   // a life far out, seen from as near as the sky opens
+                if (focus == "afterglow-far") SkyView(0);        // the whole sky
+                if (focus == "afterglow-near") SkyView(2.2f);    // close to the chosen star
+                if (focus is "afterglow-old" or "afterglow-childhood") SkyView(1);
+                if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_ZOOM"), System.Globalization.CultureInfo.InvariantCulture, out float near)) SkyView(near);
                 if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
@@ -349,11 +359,13 @@ namespace MindSim
                 {
                     // Only for checking: the world is kept, a new one begins, and the kept one comes back.
                     keepsWorld = true;
-                    int before = mind.Active.Count;
+                    if (int.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_LIVES"), out int many)) mind.PreviewLives(many);
+                    int before = mind.Active.Count, lives = mind.Archive.Count;
                     SaveWorld();
                     FreshWorld();
                     for (int f = 0; f < 120; f++) Update(1 / 60f);
-                    Console.WriteLine($"kept {before} realities, new world {mind.Active.Count}, " + (OpenWorld() ? $"back with {mind.Active.Count}" : "NOT read"));
+                    Console.WriteLine($"kept {before} realities and {lives} lives in the Afterglow, new world {mind.Active.Count} and {mind.Archive.Count}, " + (OpenWorld() ? $"back with {mind.Active.Count} and {mind.Archive.Count}" : "NOT read"));
+                    SaveWorld();   // nothing new: the file of lives stays as it is
                     for (int f = 0; f < 240; f++) Update(1 / 60f);
                     selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                     keepsWorld = false;

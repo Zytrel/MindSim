@@ -3,6 +3,7 @@
 // they have lived so far, what the Mind has gathered, the lives in the Afterglow, and how far the Minds in the
 // distance have practised. What a file cannot give back (a text that is no longer known, a story that was to be
 // continued) is simply left out; a file that cannot be read at all means a new world.
+using System.Text;
 using System.Text.Json;
 
 namespace MindSim;
@@ -71,6 +72,36 @@ static class Saved
             list.Add(new(m[0].GetInt32(), Text(m[6]), m[1].GetDouble(), m[2].GetBoolean(),
                          m[4].GetInt32() > 0 ? new EchoOrigin(m[4].GetInt32(), m[5].GetInt32()) : null, m[3].GetInt32()));
         return list;
+    }
+
+    /// <summary>A life of the Afterglow, written down. Versions up to 1.1.0-Alpha1 do not know "nr" and leave it out.</summary>
+    public static void Star(Utf8JsonWriter w, MemoryStar star)
+    {
+        w.WriteStartObject();
+        var l = star.Life;
+        Text(w, "name", l.Reality); Text(w, "path", l.LifePath); Text(w, "core", l.CoreExperience);
+        w.WriteNumber("time", l.SubjectiveTime); w.WriteNumber("insight", l.Insight); w.WriteNumber("mindset", l.MindsetAtEnd);
+        w.WriteNumber("good", l.GoodCount); w.WriteNumber("bad", l.BadCount);
+        w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
+        w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
+        w.WriteNumber("nr", star.Number);
+        Given(w, star.Signs);
+        Moments(w, "moments", star.Events);
+        w.WriteEndObject();
+    }
+
+    /// <summary>A life of the Afterglow as it was written down. Null: it has no moments. "Number": what it is if the file does not say.</summary>
+    public static MemoryStar? Star(JsonElement s, long number = 0)
+    {
+        if (s.TryGetProperty("nr", out var nr)) number = nr.GetInt64();
+        var moments = Moments(s.GetProperty("moments"));
+        if (moments.Count == 0) return null;
+        var result = new Result(Text(s.GetProperty("name")), Text(s.GetProperty("path")), s.GetProperty("time").GetInt32(), s.GetProperty("insight").GetDouble(),
+                                s.GetProperty("mindset").GetDouble(), s.GetProperty("good").GetInt32(), s.GetProperty("bad").GetInt32(), Text(s.GetProperty("core")));
+        var star = new MemoryStar(result, s.GetProperty("hue").GetSingle(), moments, Math.Clamp(s.GetProperty("peak").GetInt32(), 0, moments.Count - 1),
+                                  s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()) { Number = number };
+        Given(s, star.Signs);
+        return star;
     }
 
     /// <summary>Every scene that can be found again by its text: the catalogue with its continuations, and the open collection.</summary>
@@ -253,31 +284,15 @@ partial class Mind
         w.WriteNumber("next", NewRealityIn);
         w.WriteNumber("completed", CompletedCount); w.WriteNumber("feedback", FeedbackCount); w.WriteNumber("aborts", Aborts);
         w.WriteNumber("insight", TotalInsight);
+        w.WriteNumber("sky", Mark);
         w.WriteStartArray("active");
         foreach (var i in Active) i.Write(w, clock[i], account[i]);
         w.WriteEndArray();
-        // Versions up to 1.1.0-Alpha1 have a sky of 24 stars and read "archive" only: the lives beyond that stand in a list of their own.
-        void Stars(string name, IEnumerable<MemoryStar> stars)
-        {
-            w.WriteStartArray(name);
-            foreach (var star in stars)
-            {
-                w.WriteStartObject();
-                var l = star.Life;
-                Saved.Text(w, "name", l.Reality); Saved.Text(w, "path", l.LifePath); Saved.Text(w, "core", l.CoreExperience);
-                w.WriteNumber("time", l.SubjectiveTime); w.WriteNumber("insight", l.Insight); w.WriteNumber("mindset", l.MindsetAtEnd);
-                w.WriteNumber("good", l.GoodCount); w.WriteNumber("bad", l.BadCount);
-                w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
-                w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
-                w.WriteNumber("nr", star.Number);
-                Saved.Given(w, star.Signs);
-                Saved.Moments(w, "moments", star.Events);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
-        }
-        Stars("archive", Archive.Take(24));
-        if (Archive.Count > 24) Stars("older", Archive.Skip(24));
+        // The latest lives only: versions up to 1.1.0-Alpha1 have a sky of 24 stars and read no more than this list.
+        // Every life of the Afterglow is kept once, in a file of its own beside the world (see LivesFile).
+        w.WriteStartArray("archive");
+        foreach (var star in Archive.Take(LivesFile.Latest)) Saved.Star(w, star);
+        w.WriteEndArray();
         // The log, as far as it tells of lives that are still running.
         w.WriteStartArray("log");
         foreach (var e in Log.Skip(Math.Max(0, Log.Count - 60)))
@@ -297,6 +312,7 @@ partial class Mind
         mind.NewRealityIn = e.GetProperty("next").GetDouble();
         mind.CompletedCount = e.GetProperty("completed").GetInt64(); mind.FeedbackCount = e.GetProperty("feedback").GetInt32(); mind.Aborts = e.GetProperty("aborts").GetInt32();
         mind.TotalInsight = e.GetProperty("insight").GetDouble();
+        mind.Mark = e.TryGetProperty("sky", out var sky) ? sky.GetInt64() : 0;   // 0: kept by a version that knew no file of lives
         var scenes = Saved.Scenes();
         foreach (var a in e.GetProperty("active").EnumerateArray())
         {
@@ -305,29 +321,96 @@ partial class Mind
             mind.clock[life] = Math.Clamp(clock, .3, 2); mind.account[life] = Math.Clamp(account, 0, 2);
         }
         if (mind.Active.Count(i => i.IsThis) != 1) throw new InvalidDataException("this reality");
+        // "older": the build of 2026-12-22 wrote the stars beyond the 24th there, before every life got a file of its own.
         var stars = e.GetProperty("archive").EnumerateArray().AsEnumerable();
         if (e.TryGetProperty("older", out var older)) stars = stars.Concat(older.EnumerateArray());
         int place = 0;
         foreach (var s in stars)
-        {
             // A world kept before lives were numbered: the newest star is the life that finished last, and so on back.
             // Where a life left no star the numbers come out too high, so nothing becomes a childhood memory by mistake.
-            long number = s.TryGetProperty("nr", out var nr) ? nr.GetInt64() : Math.Max(0, mind.CompletedCount - place);
-            place++;
-            var moments = Saved.Moments(s.GetProperty("moments"));
-            if (moments.Count == 0) continue;
-            var result = new Result(Saved.Text(s.GetProperty("name")), Saved.Text(s.GetProperty("path")), s.GetProperty("time").GetInt32(), s.GetProperty("insight").GetDouble(),
-                                    s.GetProperty("mindset").GetDouble(), s.GetProperty("good").GetInt32(), s.GetProperty("bad").GetInt32(), Saved.Text(s.GetProperty("core")));
-            mind.Archive.Add(new(result, s.GetProperty("hue").GetSingle(), moments, Math.Clamp(s.GetProperty("peak").GetInt32(), 0, moments.Count - 1),
-                                 s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()) { Number = number });
-            Saved.Given(s, mind.Archive[^1].Signs);
-        }
-        mind.MakeRoom();
+            if (Saved.Star(s, Math.Max(0, mind.CompletedCount - place++)) is { } star) mind.Archive.Add(star);
         foreach (var l in e.GetProperty("log").EnumerateArray())
             if (mind.Active.FirstOrDefault(i => i.LifeId == l[0].GetInt32()) is { } source)
                 mind.Log.Add(new Entry(source, l[1].GetInt32(), (Kind)l[2].GetInt32(), Saved.Text(l[3])));
         return mind;
     }
+}
+
+/// <summary>
+/// Every life of the Afterglow, written once: a file of lines beside the world of a collection, one life a line. The
+/// world itself is written again every two minutes, so it holds only the latest lives; this file only grows.
+/// </summary>
+static class LivesFile
+{
+    /// <summary>So many of the latest lives stand in the world file as well (what older versions can show).</summary>
+    public const int Latest = 24;
+
+    /// <summary>The first line of the file names the world whose lives these are (Mind.Mark).</summary>
+    static byte[] Head(long mark) => Encoding.UTF8.GetBytes($"{{\"sky\":{mark}}}\n");
+
+    public static byte[] Lines(IEnumerable<MemoryStar> stars)
+    {
+        using var stream = new MemoryStream();
+        foreach (var star in stars)
+        {
+            using (var w = new Utf8JsonWriter(stream)) Saved.Star(w, star);
+            stream.WriteByte((byte)'\n');
+        }
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// The lives of the file and the mark of their world (0: none). "Sound": every line could be read (a line cut off
+    /// by a power failure cannot).
+    /// </summary>
+    public static List<MemoryStar> Read(string path, out bool sound, out long mark)
+    {
+        var stars = new List<MemoryStar>();
+        sound = true;
+        mark = 0;
+        if (!File.Exists(path)) return stars;
+        ReadOnlyMemory<byte> all = File.ReadAllBytes(path);
+        for (int start = 0; start < all.Length;)
+        {
+            int length = all.Span[start..].IndexOf((byte)'\n');
+            if (length < 0) length = all.Length - start;
+            var line = all.Slice(start, length);
+            start += length + 1;
+            if (line.Length == 0) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                if (doc.RootElement.TryGetProperty("sky", out var sky)) mark = sky.GetInt64();
+                else if (Saved.Star(doc.RootElement) is { } star) stars.Add(star);
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException) { sound = false; }
+        }
+        return stars;
+    }
+
+    public static void Append(string path, long mark, byte[] lines)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+        if (file.Length == 0) file.Write(Head(mark));
+        file.Write(lines);
+    }
+
+    /// <summary>Writes the file anew. "Aside": lives of another world lie there, they are moved aside first (one such file is kept).</summary>
+    public static void Replace(string path, long mark, byte[] lines, bool aside)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (aside && File.Exists(path)) File.Move(path, Aside(path), true);
+        if (lines.Length == 0) { File.Delete(path); return; }
+        using (var file = new FileStream(path + ".new", FileMode.Create, FileAccess.Write))
+        {
+            file.Write(Head(mark));
+            file.Write(lines);
+        }
+        File.Move(path + ".new", path, true);
+    }
+
+    public static string Aside(string path) => Path.ChangeExtension(path, ".old.jsonl");
 }
 
 partial class Community

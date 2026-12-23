@@ -257,6 +257,8 @@ static partial class LocalAi
     public static int Collection { get; private set; } = 1;
     /// <summary>Where the world of the open collection is kept: its realities and the state of the Mind (see SavedWorld.cs).</summary>
     public static string WorldFile => Path.Combine(Home, "collections", $"world-{Collection}.json");
+    /// <summary>Every life of the collection's Afterglow, a line each (see LivesFile in SavedWorld.cs).</summary>
+    public static string LivesOfWorld => Path.Combine(Home, "collections", $"lives-{Collection}.jsonl");
     static readonly List<int> collections = new() { 1 };
     /// <summary>The numbers of all collections on this computer, in order.</summary>
     public static int[] Collections() { lock (gate) return collections.ToArray(); }
@@ -316,12 +318,12 @@ static partial class LocalAi
     public static void Forget()
     {
         Interrupt();
-        string file = LibraryFile, world = WorldFile, book = Path.Combine(Home, "collections", $"book-{Collection}.json");   // its book of discoveries goes with it (see BookView.cs)
+        string file = LibraryFile, world = WorldFile, lives = LivesOfWorld, book = Path.Combine(Home, "collections", $"book-{Collection}.json");   // its book of discoveries goes with it (see BookView.cs)
         int gone = Collection;
         lock (gate)
         {
             Empty();
-            try { File.Delete(file); File.Delete(world); File.Delete(book); } catch { }
+            try { File.Delete(file); File.Delete(world); File.Delete(book); File.Delete(lives); File.Delete(LivesFile.Aside(lives)); } catch { }
             if (collections.Count > 1)
             {
                 int at = collections.IndexOf(gone);
@@ -385,10 +387,10 @@ static partial class LocalAi
             long saved = 0, allSaved = 0;
             string kept = Path.Combine(Home, "collections");
             if (Directory.Exists(kept))
-                foreach (var f in new DirectoryInfo(kept).EnumerateFiles("*.json"))
+                foreach (var f in new DirectoryInfo(kept).EnumerateFiles("*.json*"))
                 {
                     allSaved += f.Length;
-                    if (f.Name == Path.GetFileName(LibraryFile) || f.Name == Path.GetFileName(WorldFile)) saved += f.Length;
+                    if (f.Name == Path.GetFileName(LibraryFile) || f.Name == Path.GetFileName(WorldFile) || f.Name == Path.GetFileName(LivesOfWorld)) saved += f.Length;
                 }
             shelf = new(bytes, whole, sum, EnginePath() != null, saved, allSaved);
         }

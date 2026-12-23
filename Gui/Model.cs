@@ -422,9 +422,10 @@ partial class Mind
 
     public List<Reality> Active { get; } = new();
     public List<MemoryStar> Archive { get; } = new();
-    /// <summary>The Afterglow has this many stars: the childhood memories and the latest lives (the sky in MemorySky.cs has as many places).</summary>
-    public const int AfterglowLives = 45;
-    /// <summary>The very first lives of a world stay in the Afterglow for good, whatever comes after them.</summary>
+    /// <summary>
+    /// The very first lives of a world are its childhood memories. Windows keeps every life in the Afterglow (the sky
+    /// grows orbit by orbit); the web keeps these and the latest ones.
+    /// </summary>
     public const int ChildhoodLives = 5;
     public long CompletedCount { get; private set; }
     public List<Entry> Log { get; } = new();
@@ -443,10 +444,53 @@ partial class Mind
     /// <summary>Along an echo the two passed each other drawings: the things the sender got, and those the target got.</summary>
     public event Action<Reality, Reality, string[], string[]>? Traded;
 
-    /// <summary>When the Afterglow is full, the oldest life that is no childhood memory makes room.</summary>
-    void MakeRoom()
+    /// <summary>Only for preview pictures and for measuring: fills the Afterglow up to so many lives with copies of those it has.</summary>
+    public void PreviewLives(int count)
     {
-        while (Archive.Count > AfterglowLives) Archive.RemoveAt(Archive.FindLastIndex(star => !star.Childhood));
+        var own = Archive.ToList();
+        for (int block = 1; own.Count > 0 && Archive.Count < count; block++)
+        {
+            int shift = block * 100000;
+            foreach (var star in own.TakeWhile(_ => Archive.Count < count))
+                Archive.Add(star with { LifeId = star.LifeId + shift,
+                    Events = star.Events.Select(e => e.Origin is { } o ? e with { Origin = new(o.LifeId + shift, o.Cycle) } : e).ToList() });
+        }
+        CompletedCount = Math.Max(CompletedCount, Archive.Count);
+        if (Archive.Count > 0) nextLifeId = Math.Max(nextLifeId, Archive.Max(star => star.LifeId));
+        for (int i = 0; i < Archive.Count; i++) Archive[i] = Archive[i] with { Number = CompletedCount - i };
+    }
+
+    /// <summary>
+    /// Names this world, so that the file of its lives (LivesFile in SavedWorld.cs) is never taken for another world's.
+    /// </summary>
+    public long Mark { get; set; } = NewMark();
+    public static long NewMark() => Random.Shared.NextInt64(1, 1L << 52);
+
+    /// <summary>
+    /// Lives that were kept elsewhere (see LivesFile in SavedWorld.cs) come back into the Afterglow, each once, the newest
+    /// first. A life that is running again, or that belongs to a time this world has not reached, is left out: its file
+    /// was written after the world was. Returns whether all of them belong here, each named once. "Foreign": they are
+    /// the lives of another world (one of them bears the number of a life here and is not that life); none is taken.
+    /// </summary>
+    public bool Join(IReadOnlyList<MemoryStar> kept, out bool foreign)
+    {
+        var known = new Dictionary<int, int>();
+        for (int i = 0; i < Archive.Count; i++) known.TryAdd(Archive[i].LifeId, i);
+        foreign = kept.Any(star => known.TryGetValue(star.LifeId, out int at)
+            && (Archive[at].Events.Count != star.Events.Count || Archive[at].Hue != star.Hue || Archive[at].Life.SubjectiveTime != star.Life.SubjectiveTime));
+        if (foreign) return false;
+        var running = Active.Select(i => i.LifeId).ToHashSet();
+        var seen = new HashSet<int>();
+        bool all = true;
+        foreach (var star in kept)
+        {
+            if (star.LifeId > nextLifeId || star.Number > CompletedCount || running.Contains(star.LifeId) || !seen.Add(star.LifeId)) { all = false; continue; }
+            // A world kept in between by a version that did not number its lives only guesses the numbers: the file knows them.
+            if (known.TryGetValue(star.LifeId, out int at)) { if (Archive[at].Number != star.Number) Archive[at] = Archive[at] with { Number = star.Number }; }
+            else Archive.Add(star);
+        }
+        Archive.Sort((a, b) => a.Number != b.Number ? b.Number.CompareTo(a.Number) : b.LifeId.CompareTo(a.LifeId));
+        return all;
     }
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
@@ -554,7 +598,6 @@ partial class Mind
                 if (i.Moments.Count > 0)
                 {
                     Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs, Number = CompletedCount });
-                    MakeRoom();
                 }
                 Completed?.Invoke(i);
                 // When your own reality has found its result, a new one begins. You take your mindset with you.

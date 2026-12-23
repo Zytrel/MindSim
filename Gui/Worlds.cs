@@ -59,6 +59,10 @@ namespace MindSim
         int liveWorld;              // the collection whose world is on the screen (0: a world of its own, not kept yet)
         double worldSavedAt;
         Task worldWrite = Task.CompletedTask;
+        // The lives of the Afterglow are kept once each, in a file beside the world (LivesFile in SavedWorld.cs).
+        readonly HashSet<int> livesKept = new();   // the lives that stand in that file
+        int livesOf;                               // the collection whose file that is (0: none yet, it is written anew)
+        volatile bool livesAnew;                   // the file has to be written anew: a line was lost or could not be written
 
         /// <summary>The world belongs to the open collection while the local AI is switched on.</summary>
         bool WorldKept => keepsWorld && LocalAi.Enabled;
@@ -141,10 +145,23 @@ namespace MindSim
         {
             worldSavedAt = Raylib.GetTime();
             if (!keepsWorld || WorldBytes() is not { } data) return;
-            string file = LocalAi.WorldFile;
+            string file = LocalAi.WorldFile, lives = LocalAi.LivesOfWorld;
             liveWorld = LocalAi.Collection;
+            // The lives that are new since the last time, or all of them if the file is not this world's (or has a gap).
+            bool another = livesOf != LocalAi.Collection, anew = another || livesAnew;
+            long mark = mind.Mark;
+            if (anew) livesKept.Clear();
+            byte[] lines = LivesFile.Lines(mind.Archive.Where(star => livesKept.Add(star.LifeId)).Reverse());
+            livesOf = LocalAi.Collection;
+            livesAnew = false;
             worldWrite = worldWrite.ContinueWith(_ =>
             {
+                try
+                {
+                    if (anew) LivesFile.Replace(lives, mark, lines, another);
+                    else if (lines.Length > 0) LivesFile.Append(lives, mark, lines);
+                }
+                catch { livesAnew = true; /* the next time all of them are written */ }
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -162,6 +179,9 @@ namespace MindSim
             if (!keepsWorld) return false;
             worldWrite.Wait();
             Mind kept;
+            var earlier = new List<MemoryStar>();
+            bool sound = true;
+            long mark = 0;
             var story = new Chronicle();
             Journal? journal = null;
             try
@@ -170,6 +190,7 @@ namespace MindSim
                 var root = doc.RootElement;
                 if (root.GetProperty("version").GetInt32() != Saved.Version) return false;
                 kept = Mind.Read(root.GetProperty("mind"), r.Next());
+                try { earlier = LivesFile.Read(LocalAi.LivesOfWorld, out sound, out mark); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { sound = false; }
                 var minds = Community.Read(root.GetProperty("minds"), r, DistantMinds);
                 if (root.TryGetProperty("chronicle", out var told)) story = Chronicle.Read(told);
                 if (root.TryGetProperty("gift", out var lately)) journal = Journal.Read(lately);
@@ -177,6 +198,21 @@ namespace MindSim
                 PlaceMinds(minds, root.TryGetProperty("places", out var places) ? places : null);
             }
             catch { return false; }
+            // Every life this world ever kept comes back into its Afterglow. What the file holds besides (a life that is
+            // running again, a line that cannot be read) is tidied away with the next writing. The lives of another
+            // world (a collection deleted by an older version leaves its file behind) are moved aside then.
+            bool foreign = mark != 0 && kept.Mark != 0 && mark != kept.Mark;
+            if (!foreign) sound &= kept.Join(earlier, out foreign);
+            livesKept.Clear();
+            if (foreign) { livesOf = 0; if (kept.Mark == 0) kept.Mark = Mind.NewMark(); }
+            else
+            {
+                if (kept.Mark == 0) kept.Mark = mark != 0 ? mark : Mind.NewMark();
+                var there = kept.Archive.Select(star => star.LifeId).ToHashSet();
+                foreach (var star in earlier) if (there.Contains(star.LifeId)) livesKept.Add(star.LifeId);
+                livesOf = LocalAi.Collection;
+                livesAnew = !sound || (earlier.Count > 0 && mark != kept.Mark);
+            }
             NewMind(kept);
             NewJournals(journal);
             chronicle = story;
@@ -198,6 +234,7 @@ namespace MindSim
             mind.Awaken();
             community.Balls[0].Present = true;
             ballArrival[0] = 1;
+            livesOf = 0;
             liveWorld = LocalAi.Collection;
             mindPulse = 1;
         }
