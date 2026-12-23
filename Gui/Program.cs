@@ -416,9 +416,20 @@ namespace MindSim
                     if (focus == "wishes") wishPick = "sea";
                     else
                     {
-                        foreach (var (id, life) in new[] { "home", "heard", "stars" }.Zip(mind.Active.Where(i => !i.Alien && i.Moments.Count > 0)))
-                        { book.Give(id); book.Come(life, Witness.Plain(life.Moments[^1].Text), life.Moments[^1].Time); }
+                        var made = new (string Id, Txt Line, int Lives)[]
+                        {
+                            ("home", new("Die erste Nacht in der eigenen Wohnung", "The first night in a place of one’s own"), 41),
+                            ("heard", new("Sagt das erste Wort", "Says the first word"), 17),
+                            ("stars", new("Beim Blick durchs Teleskop sind die Saturnringe zu sehen", "Saturn’s rings come into focus"), 86),
+                        };
+                        foreach (var (wish, life) in made.Zip(mind.Active.Where(i => !i.Alien && !i.IsThis)))
+                        {
+                            book.Give(wish.Id);
+                            for (int k = 0; k < wish.Lives; k++) book.Leave(null);
+                            book.Come(life, wish.Line, 3 + wish.Lives % 40);
+                        }
                         book.Give("sea");
+                        for (int k = 0; k < 12; k++) book.Leave(null);
                     }
                 }
                 if (focus is "gift" or "gift-away" or "gift-ai") PreviewGift(focus);
