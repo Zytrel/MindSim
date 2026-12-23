@@ -3,11 +3,17 @@
 # It only ever works in its own folder (-Work, below Release\ai-trial, which git ignores) and on a COPY of the
 # collection; the real one under %LOCALAPPDATA%\MindSim is read, never written. Nothing is downloaded, and a
 # MindSim that is already running is never closed: the step stops and says so.
-# Steps, each by itself:  check | gen | big1 | big2 | model
+# Steps, each by itself:  check | gen | big1 | big2 | model | fresh | fine-big | fine-fresh | old
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\measure.ps1 -Step check
 #   gen:   makes a kept world of 6000 lives and a book to go with it (made up by the app itself)
 #   big1, big2: the walk through that world, without a model
 #   model: the walk through a copy of the real collection, with the local AI as it is set there
+#   fresh: the walk through a new world, as the app starts without the local AI
+#   fine-big, fine-fresh: the same walks, and the log also says which part of the picture took how long
+#   old:   half a minute of a new world with each exe in Release\Ideen, one after the other at the place of
+#          Release\MindSim3D.exe (the graphics card may run at full speed only for that path); the exe that was
+#          there is put back at the end
+# While the app runs, the state of the graphics card is noted every two seconds (results\gpu-*.csv).
 param(
     [string]$Step = 'check',
     [string]$Exe = 'C:\Development\MindSim\Release\MindSim3D.exe',
@@ -31,11 +37,17 @@ function Card {
     return 'nvidia-smi not found'
 }
 
-function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$more, [int]$minutes) {
+# Messages go to the host, so that the function's only value is whether the run ended by itself.
+function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$more, [int]$minutes, [string]$tag = '') {
     $busy = Running
-    if ($busy -ne '') { Write-Output "STOP: already running: $busy. Nothing was measured and nothing was closed."; exit 2 }
-    Write-Output "== $name"
-    Write-Output ("card before: " + (Card))
+    if ($busy -ne '') { Write-Host "STOP: already running: $busy. Nothing was measured and nothing was closed."; exit 2 }
+    Write-Host "== $name"
+    Write-Host ("card before: " + (Card))
+    $watch = $null
+    $csv = Join-Path $out "gpu-$tag.csv"
+    if ($tag -ne '' -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+        $watch = Start-Process -FilePath 'nvidia-smi' -ArgumentList @('--query-gpu=timestamp,pstate,utilization.gpu,clocks.current.graphics,power.draw,temperature.gpu', '--format=csv,noheader', '-l', '2') -RedirectStandardOutput $csv -WindowStyle Hidden -PassThru
+    }
     $env:MINDSIM_AI_HOME = $folder
     foreach ($k in $more.Keys) { Set-Item -Path "env:$k" -Value $more[$k] }
     $started = Get-Date
@@ -43,9 +55,23 @@ function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$m
     $ended = $p.WaitForExit($minutes * 60000)
     foreach ($k in $more.Keys) { Remove-Item -Path "env:$k" }
     Remove-Item -Path env:MINDSIM_AI_HOME
-    if (-not $ended) { Write-Output "STOP: $name did not end within $minutes minutes. It was left running (process $($p.Id)), nothing was closed."; exit 3 }
-    Write-Output ("ended after {0:0} s" -f ((Get-Date) - $started).TotalSeconds)
-    Write-Output ("card after: " + (Card))
+    # Only what this script started itself is ever stopped: its own watch of the card, and its own run that did not end.
+    if ($watch) { Stop-Process -Id $watch.Id -Force -ErrorAction SilentlyContinue }
+    if (-not $ended) {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        Write-Host "STOP: $name did not end within $minutes minutes. The run this script had started (process $($p.Id)) was ended."
+        return $false
+    }
+    Write-Host ("ended after {0:0} s" -f ((Get-Date) - $started).TotalSeconds)
+    if ($watch -and (Test-Path $csv)) {
+        $rows = @(Get-Content $csv | Where-Object { $_ -match ',' })
+        $states = ($rows | ForEach-Object { ($_ -split ',')[1].Trim() } | Group-Object | ForEach-Object { $_.Name + ' x' + $_.Count }) -join ', '
+        $use = @($rows | ForEach-Object { [int](($_ -split ',')[2] -replace '[^0-9]', '') } | Sort-Object)
+        if ($use.Count -gt 0) { Write-Host ("card while it ran: $states; in use {0} to {1} %, half of the time up to {2} %" -f $use[0], $use[-1], $use[[int]($use.Count / 2)]) }
+        Write-Host "card every 20 s (time, state, in use, clock, power, heat):"
+        for ($i = 0; $i -lt $rows.Count; $i += 10) { Write-Host ("  " + $rows[$i]) }
+    }
+    return $true
 }
 
 function Result([string]$folder, [string]$name) {
@@ -93,9 +119,9 @@ if ($Step -eq 'gen') {
     if (Test-Path $big) { Remove-Item $big -Recurse -Force }
     New-Item -ItemType Directory -Force (Join-Path $big 'collections') | Out-Null
     Set-Content -Path (Join-Path $big 'settings.json') -Value '{"enabled":true,"collection":1}' -Encoding ASCII
-    Run 'making a book of 6000 lives' $big @('--book-test', 'universe', '6000', 'book-1.json') @{} 10
+    if (-not (Run 'making a book of 6000 lives' $big @('--book-test', 'universe', '6000', 'book-1.json') @{} 10)) { exit 3 }
     if (-not (Test-Path (Join-Path $here 'book-1.json'))) { Write-Output 'STOP: the book was not made'; exit 9 }
-    Run 'making a world of 6000 lives' $big @('--screenshot', 'gen.png', '900', 'ai-saved') @{ MINDSIM_PREVIEW_LIVES = '6000' } 5
+    if (-not (Run 'making a world of 6000 lives' $big @('--screenshot', 'gen.png', '900', 'ai-saved') @{ MINDSIM_PREVIEW_LIVES = '6000' } 5)) { exit 3 }
     Copy-Item (Join-Path $here 'book-1.json') (Join-Path $big 'collections\book-1.json') -Force
     Get-ChildItem (Join-Path $big 'collections') -File | ForEach-Object { "  {0}  {1}" -f $_.Name, $_.Length }
     exit 0
@@ -103,7 +129,7 @@ if ($Step -eq 'gen') {
 
 if ($Step -eq 'big1' -or $Step -eq 'big2') {
     if (-not (Test-Path (Join-Path $big 'collections\lives-1.jsonl'))) { Write-Output 'STOP: run step gen first'; exit 5 }
-    Run "walk through a world of 6000 lives, no model ($Step)" $big @('--frame-log', '0', 'walk') @{} 10
+    if (-not (Run "walk through a world of 6000 lives, no model ($Step)" $big @('--frame-log', '0', 'walk') @{} 10 $Step)) { exit 3 }
     Result $big "walk-$Step"
     exit 0
 }
@@ -126,10 +152,56 @@ if ($Step -eq 'model') {
     $arguments = @('--frame-log', '0', 'walk')
     if (-not $settings.enabled) { Write-Output 'the local AI is switched off in the real settings: for this run it is switched on at 100 % on the graphics card'; $arguments += @('ai', 'gpu') }
     Write-Output ("model {0}, engine {1}, share {2}, graphics card {3}" -f $file, $engine.FullName, $settings.share, $settings.gpu)
-    Run 'walk through a copy of the real collection, with the model' $mine $arguments @{ MINDSIM_AI_MODEL = $model; MINDSIM_AI_ENGINE = $engine.FullName } 14
+    if (-not (Run 'walk through a copy of the real collection, with the model' $mine $arguments @{ MINDSIM_AI_MODEL = $model; MINDSIM_AI_ENGINE = $engine.FullName } 14 'model')) { exit 3 }
     Result $mine 'walk-model'
     $left = Running
     if ($left -ne '') { Write-Output "NOTE: still running afterwards: $left (not closed)" }
+    exit 0
+}
+
+$fresh = Join-Path $here 'fresh'
+
+if ($Step -eq 'fresh' -or $Step -eq 'fine-fresh' -or $Step -eq 'fine-big') {
+    $arguments = @('--frame-log', '0', 'walk')
+    if ($Step -ne 'fresh') { $arguments += 'fine' }
+    $folder = $big
+    if ($Step -eq 'fine-big') {
+        if (-not (Test-Path (Join-Path $big 'collections\lives-1.jsonl'))) { Write-Output 'STOP: run step gen first'; exit 5 }
+    } else {
+        if (Test-Path $fresh) { Remove-Item $fresh -Recurse -Force }
+        New-Item -ItemType Directory -Force $fresh | Out-Null
+        $folder = $fresh
+    }
+    if (-not (Run "walk ($Step)" $folder $arguments @{} 10 $Step)) { exit 3 }
+    Result $folder "walk-$Step"
+    exit 0
+}
+
+if ($Step -eq 'old') {
+    $busy = Running
+    if ($busy -ne '') { Write-Output "STOP: already running: $busy. Nothing was measured and nothing was closed."; exit 2 }
+    $kept = Join-Path $here 'MindSim3D-current.exe'
+    Copy-Item $Exe $kept -Force
+    $builds = @(Get-ChildItem (Join-Path (Split-Path -Parent $Exe) 'Ideen') -Filter '*.exe' | Sort-Object Name) + @(Get-Item $kept)
+    try {
+        foreach ($build in $builds) {
+            Copy-Item $build.FullName $Exe -Force
+            if (Test-Path $fresh) { Remove-Item $fresh -Recurse -Force }
+            New-Item -ItemType Directory -Force $fresh | Out-Null
+            $tag = 'old-' + $build.BaseName
+            if (Run ("{0} ({1} bytes)" -f $build.Name, $build.Length) $fresh @('--frame-log', '30') @{} 2 $tag) {
+                $frames = Join-Path $fresh 'frames.txt'
+                if (Test-Path $frames) {
+                    Copy-Item $frames (Join-Path $out "$tag.txt") -Force
+                    Get-Content $frames | Where-Object { $_ -like 'MindSim *' -or $_ -like 'all pictures:*' -or $_ -like 'while it was not writing:*' -or $_ -like 'the hitches spent*' }
+                } else { Write-Output 'no frames.txt' }
+            }
+        }
+    } finally {
+        Copy-Item $kept $Exe -Force
+        $f = Get-Item $Exe
+        Write-Output ("put back: {0} is {1} bytes again" -f $Exe, $f.Length)
+    }
     exit 0
 }
 

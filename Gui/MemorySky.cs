@@ -520,6 +520,7 @@ partial class View
         if (guideFade > 0) Faded(Smooth(guideFade) * alpha, () => DrawGuide(LogicalWidth, LogicalHeight));
         Rlgl.PopMatrix();
         inputOff = under;
+        frameWatch.Lap("Afterglow: the rest (thread, track, keys)");
         if (inMemory) Raylib.SetMouseCursor(pointerHand?MouseCursor.PointingHand:spinning?MouseCursor.ResizeAll:MouseCursor.Default);
     }
 
@@ -639,6 +640,7 @@ partial class View
         float slack = 3 + 2/v;
         int firstRing = Math.Max(3, (int)Ceiling(2 + ((nearest-slack)/(1+LeanMost)-Radii[2])/3)), lastRing = Math.Min(rings-1, (int)Floor(2 + ((farthest+slack)/(1-LeanMost)-Radii[2])/3));
 
+        frameWatch.Lap("Afterglow: laying out");
         // From afar a part of the dust stands for all of it, and never more grains than the picture can carry.
         dustInView.Clear();
         int inView = 0;
@@ -703,6 +705,7 @@ partial class View
                     Alpha(Mix(tint, Violet, speck.Violet), speck.Light*ringShare[k]));
             }
         }
+        frameWatch.Lap("Afterglow: dust");
         // The lines of the orbits after all the dust: one kind of shape at a time is drawn in one go.
         if (inner) for (int k=0; k<3; k++)
         {
@@ -747,6 +750,7 @@ partial class View
         float pulse = Tracks.Count > 0 ? .45f*Exp(-Pow((echoAge-1.68f)*2.65f,2)) : 0;
         if (Seen(center, unit*4)) SceneMind(center,unit*.91f,1,.17f+pulse,t);
 
+        frameWatch.Lap("Afterglow: orbit lines");
         // Stars: first all their light in one go, then their bodies and marks, at last what belongs to the pointer.
         float size = StarSize, frame = Min(.06f,Raylib.GetFrameTime());
         // From near a star is drawn as it always was. From the middle distance, where hundreds are in the picture,
@@ -791,6 +795,7 @@ partial class View
             else Halo(p,8*size,Gold,.7f);
         }
         EndAdditive();
+        frameWatch.Lap("Afterglow: light of the stars");
         // Then the bodies, one kind of shape after the other: rays, discs, the marks of own lives and of the childhood.
         if (whole) foreach (int i in starsInView)
         {
@@ -854,6 +859,7 @@ partial class View
         }
         if(hover>=0) pointerHand=true;
 
+        frameWatch.Lap("Afterglow: bodies of the stars");
         // Where the sky reaches down behind the words, it grows dark so that they stay readable.
         float veil=Smooth(skyAway);
         if (veil>0)

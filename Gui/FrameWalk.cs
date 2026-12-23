@@ -12,6 +12,8 @@ partial class View
 {
     /// <summary>The frame log walks through the views by itself and ends after the last one.</summary>
     public bool FrameWalk;
+    /// <summary>The walk also measures each part of the picture by itself (see FrameWatch.Lap).</summary>
+    public bool FrameFine { set => frameWatch.Fine = value; }
     int walkAt = -1;
     double walkNext;
     (string Name, double Seconds, Action Go)[] walk = [];

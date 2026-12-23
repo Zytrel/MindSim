@@ -26,7 +26,8 @@ if (args.Contains("--book-test")) return MindSim.Book.SelfTest(args);
 if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 
 // "--frame-log [seconds] [ai] [gpu] [walk]": shows the app as usual, writes every late picture to frames.txt in the folder
-// of the local AI and ends by itself. With "walk" it goes through all views by itself and ends after the last (see FrameWalk.cs). With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
+// of the local AI and ends by itself. With "walk" it goes through all views by itself and ends after the last (see FrameWalk.cs);
+// with "fine" on top the log says which part of the picture took how long (slower, because each part is waited for). With "ai" the local AI is switched on for it at a share of 100 %, with "gpu"
 // on the graphics card as well (both are kept as settings: use a folder of its own, MINDSIM_AI_HOME).
 double frameLog = 0;
 if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
@@ -35,7 +36,7 @@ if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
     if (args.Contains("ai")) { LocalAi.Start(); LocalAi.Set(share: 1, gpu: args.Contains("gpu")); LocalAi.Switch(true); }
 }
 
-new View { FrameLog = frameLog, FrameWalk = frameLog > 0 && args.Contains("walk") }.Run(screenshot, warmup, focus);
+new View { FrameLog = frameLog, FrameWalk = frameLog > 0 && args.Contains("walk"), FrameFine = args.Contains("fine") }.Run(screenshot, warmup, focus);
 return 0;
 
 namespace MindSim
@@ -1191,12 +1192,14 @@ namespace MindSim
             Raylib.BeginDrawing();
             Raylib.ClearBackground(new Color(4, 5, 14, 255));
             DrawSky();
+            frameWatch.Lap("sky");
             StepMemoryFades(MathF.Min(Raylib.GetFrameTime(), .1f));
             if (inMemory && memoryFade >= 1)
             {
                 DrawMemory();
                 (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
                 DrawDebug();
+                frameWatch.Lap("the rest");
                 frameWatch.Presenting();
                 Raylib.EndDrawing();
                 return;
@@ -1218,9 +1221,13 @@ namespace MindSim
                 float near = Math.Clamp((Vector3.Distance(pos, camera.Position) - 12) / 18, 0, 1);
                 if (near > 0) Raylib.DrawSphereEx(pos, gr * .65f, 4, 6, Alpha(Ivory, near * starLight * (.55f + .3f * MathF.Sin(viewTime + pos.X))));
             }
+            frameWatch.Lap("stars");
             DrawInfinity();
+            frameWatch.Lap("infinity");
             DrawMind();
+            frameWatch.Lap("the Mind");
             DrawLightBalls();
+            frameWatch.Lap("minds in the distance");
             DrawSupernova();
 
             foreach (var b in bubbles.Values)
@@ -1232,15 +1239,19 @@ namespace MindSim
                     Raylib.DrawLine3D(wobble[0], b.Position, Alpha(Raylib.ColorFromHSV(b.Reality.Physics.Hue, 0.4f, 0.9f), (0.18f + b.Light * 0.15f + .34f*heartbeat)*(b.Returning ? b.Size : 1)*(1-.83f*LookBack)));
             }
 
+            frameWatch.Lap("life threads");
             // The particles of all realities, gathered with one camera basis and drawn together.
             var front = Vector3.Normalize(camera.Position - camera.Target);
             var right = Vector3.Normalize(Vector3.Cross(camera.Up, front));
             var up = Vector3.Cross(front, right);
             foreach (var b in bubbles.Values)
                 if (b.Size > .01f) DrawParticles(b, front, right, up);
+            frameWatch.Lap("particles");
             GatherSparks(front);
             DrawParticleLights();
+            frameWatch.Lap("lights of the particles");
             DrawDetails3D();
+            frameWatch.Lap("details in the realities");
 
             foreach (var p in pulses)
             {
@@ -1314,7 +1325,9 @@ namespace MindSim
             }
             Rlgl.EnableDepthMask();
 
+            frameWatch.Lap("flows, homecomings, threads");
             DrawAccents();
+            frameWatch.Lap("accents");
             // Transparent shells last.
             Rlgl.DisableDepthMask();
             foreach (var b in bubbles.Values.OrderByDescending(b => Vector3.Distance(camera.Position, b.Position)))
@@ -1350,10 +1363,12 @@ namespace MindSim
                 if (i.IsThis) Raylib.DrawCircle3D(b.Position, rad * 1.3f, Vector3.UnitX, 90 + viewTime * 20, new Color(120, 200, 255, 200));
                 if (i.Rarity != Rarity.None) DrawRareRings(b, rad);
             }
+            frameWatch.Lap("shells of the realities");
             DrawLifeRings(front);
             Rlgl.DrawRenderBatchActive();
             Rlgl.EnableDepthMask();
             Raylib.EndMode3D();
+            frameWatch.Lap("life rings");
         }
 
         void DrawOverlay()
@@ -1361,7 +1376,9 @@ namespace MindSim
             // The glow at the edge lies behind the panels, but over the theses (they have no panels at the edge).
             bool covered = IntroDone && thesesFade >= 1;
             if (!covered) DrawEdgeGlow();
+            frameWatch.Lap("glow at the edge");
             DrawLightGlow();
+            frameWatch.Lap("glow of the lights");
 
             // The interface is drawn in "logical" pixels and scaled up with ui.
             uiAreasNew.Clear();
@@ -1388,7 +1405,9 @@ namespace MindSim
                         DrawSleepMarks();
                         drawFade = 1;
                     }
+                    frameWatch.Lap("sleep marks, caption");
                     if (uiFade > 0) DrawFadingInterface();
+                    frameWatch.Lap("panels and labels");
                     // What the mouse rests on far out in the infinity (see ExpanseView.cs).
                     HoverExpanse();
                     DrawExpanseHint();
@@ -1403,6 +1422,7 @@ namespace MindSim
                         DrawProof();
                         drawFade = 1; inputOff = false;
                     }
+                    frameWatch.Lap("expanse card, proof");
                     // The book of discoveries lies over the world like the proof (see BookView.cs).
                     if (bookFade > 0)
                     {
@@ -1410,6 +1430,7 @@ namespace MindSim
                         DrawBook();
                         drawFade = 1; inputOff = false;
                     }
+                    frameWatch.Lap("book");
                     // The look back lies over everything else, also while the panels are hidden.
                     if (giftFade > 0)
                     {
@@ -1420,10 +1441,13 @@ namespace MindSim
                 }
                 Rlgl.PopMatrix();
             }
+            frameWatch.Lap("look back, help");
             if (IntroDone && thesesFade > 0) DrawThesesLayer();
+            frameWatch.Lap("theses");
             if (memoryFade > 0) DrawMemory();   // Afterglow fading in or out over the frozen world
             (uiAreas, uiAreasNew) = (uiAreasNew, uiAreas);
             DrawDebug();
+            frameWatch.Lap("the rest");
             frameWatch.Presenting();
             Raylib.SetMouseCursor(pointerHand ? MouseCursor.PointingHand : draggingCamera && Raylib.IsMouseButtonDown(MouseButton.Left) ? MouseCursor.ResizeAll : MouseCursor.Default);
             Raylib.EndDrawing();

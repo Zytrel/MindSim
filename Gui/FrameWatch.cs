@@ -52,7 +52,7 @@ sealed class FrameWatch
                                   (float)((input - begun) * 1000), (float)((world - input) * 1000), (float)(Tidied() - tidied));
             recent.Enqueue(frame);
             while (recent.Count > 0 && recent.Peek().At < now - Span) recent.Dequeue();
-            if (log != null) Note(frame);
+            if (log != null) { Note(frame); if (Fine) lapPictures++; }
         }
         begun = updated = presenting = input = world = now;
         tidied = Tidied();
@@ -67,7 +67,37 @@ sealed class FrameWatch
     public void WorldMoved() => world = clock.Elapsed.TotalSeconds;
 
     /// <summary>The world is computed, now it is drawn.</summary>
-    public void Updated() => updated = presenting = clock.Elapsed.TotalSeconds;
+    public void Updated() => updated = presenting = lapAt = clock.Elapsed.TotalSeconds;
+
+    /// <summary>
+    /// Only for a fine walk: a part of the picture is drawn. What was handed to the graphics card is sent off and
+    /// waited for, so that the time of this part holds all it cost (the processor's work and the card's). That makes
+    /// the whole picture slower than usual: the parts can be compared with each other, not with a run without "fine".
+    /// </summary>
+    public bool Fine;
+    double lapAt;
+    readonly Dictionary<string, double> laps = new();
+    readonly List<(string Station, int Pictures, KeyValuePair<string, double>[] Parts)> lapped = new();
+    int lapPictures;
+
+    public void Lap(string part)
+    {
+        if (!Fine || log == null) return;
+        Raylib_cs.Rlgl.DrawRenderBatchActive();
+        try { if (OperatingSystem.IsWindows()) FinishWindows(); else FinishLinux(); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
+        double now = clock.Elapsed.TotalSeconds;
+        laps[part] = laps.GetValueOrDefault(part) + (now - lapAt) * 1000;
+        lapAt = now;
+    }
+
+    [System.Runtime.InteropServices.DllImport("opengl32.dll", EntryPoint = "glFinish")] static extern void FinishWindows();
+    [System.Runtime.InteropServices.DllImport("libGL.so.1", EntryPoint = "glFinish")] static extern void FinishLinux();
+
+    void CloseLaps()
+    {
+        if (stations.Count > 0 && lapPictures > 0) lapped.Add((stations[^1].Name, lapPictures, laps.ToArray()));
+        laps.Clear(); lapPictures = 0;
+    }
 
     /// <summary>Everything is drawn, now the graphics card has to show it.</summary>
     public void Presenting() => presenting = clock.Elapsed.TotalSeconds;
@@ -120,6 +150,7 @@ sealed class FrameWatch
     public void Station(string name)
     {
         if (log == null) return;
+        CloseLaps();
         stations.Add(Stamp(name));
         Say($"== {N(stations[^1].At)} s: {name}");
     }
@@ -193,6 +224,7 @@ sealed class FrameWatch
     public void EndLog(string closing)
     {
         if (log == null) return;
+        CloseLaps();
         Say("in fixed measures (they compare runs with a different beat of the picture):");
         Say($"all pictures: {Measure(logged.Select(f => f.Interval))}");
         foreach (bool reading in new[] { true, false })
@@ -221,6 +253,12 @@ sealed class FrameWatch
                 Say($"      {N(there.Average(f => f.Update))} / {N(there.Average(f => f.Draw))} / {N(there.Average(f => f.Present))} ms · the longest at {N(worst.At)} s: {N(worst.Update)} / {N(worst.Draw)} / {N(worst.Present)} ms" +
                     $"{(worst.Tidying >= 1 ? $", tidying memory {N(worst.Tidying)} ms" : "")} · memory {N((to.Asked - from.Asked) / 1024.0 / there.Length)} KB a picture, tidied {to.Small - from.Small} / {to.Middle - from.Middle} / {to.Whole - from.Whole}");
             }
+        }
+        if (Fine)
+        {
+            Say("part by part (the average picture of each station, ms; each part was waited for, so the sum is more than a usual picture takes):");
+            foreach (var (station, pictures, parts) in lapped)
+                Say($"{station}: " + string.Join(" · ", parts.OrderByDescending(p => p.Value).Where(p => p.Value / pictures >= .05).Select(p => $"{p.Key} {(p.Value / pictures).ToString("0.00", CultureInfo.InvariantCulture)}")));
         }
         Say($"the hitches spent most of their time: {byPart[0]} computing the world, {byPart[1]} drawing, {byPart[2]} waiting to be shown");
         Say(closing);
