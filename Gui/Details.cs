@@ -322,14 +322,14 @@ namespace MindSim
                         bool red = ((int)(t * 2.5f)) % 2 == 0;
                         Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
                         Raylib.DrawSphereEx(cp, 0.22f * s, 8, 8, red ? new Color(255, 60, 70, (int)(60 * b.Light)) : new Color(70, 120, 255, (int)(60 * b.Light)));
-                        Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+                        Raylib.EndBlendMode(); DepthMaskOn();
                         Raylib.DrawSphereEx(cp, 0.05f * s, 5, 5, red ? new Color(255, 140, 140, 170) : new Color(150, 180, 255, 170));
                         break;
                     case Setting.Seclusion:
                         // A quiet, pale veil inside.
                         Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
                         Raylib.DrawSphereEx(P, R * (0.55f + 0.03f * MathF.Sin(t * 0.7f + b.Phase)), 14, 14, new Color(220, 225, 255, (int)(16 * b.Light)));
-                        Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+                        Raylib.EndBlendMode(); DepthMaskOn();
                         Raylib.DrawCircle3D(P, R * 0.6f, Vector3.UnitY, t * 6, new Color(220, 225, 255, (int)(42 * b.Light)));
                         break;
                     case Setting.Alien:
@@ -360,7 +360,7 @@ namespace MindSim
                     Raylib.DrawSphereEx(P, R * (1.05f + 0.5f * (1 - b.ThoughtFlash)), 16, 16, new Color(130, 220, 240, (int)(60 * b.ThoughtFlash)));
                 if (b.PhaseFlash > 0)
                     Raylib.DrawSphereEx(P, R * (1.05f + 0.7f * Smooth(1 - b.PhaseFlash)), 16, 16, Alpha(PathColor(i.Course.Kind), 0.22f * b.PhaseFlash * b.PhaseFlash));
-                Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+                Raylib.EndBlendMode(); DepthMaskOn();
             }
 
             // Waves from the Mind when a result has arrived.
@@ -373,7 +373,7 @@ namespace MindSim
                     Radiance(glass,wobble[0],radius*3.1f,Alpha(tint,.34f*fade));
                     Raylib.DrawSphereEx(wobble[0],radius,24,24,Alpha(Mix(tint,Gold,.5f),.085f*fade));
                 }
-                Raylib.EndBlendMode(); Rlgl.EnableDepthMask();
+                Raylib.EndBlendMode(); DepthMaskOn();
             }
         }
 

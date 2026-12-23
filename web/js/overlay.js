@@ -120,6 +120,8 @@ export class Overlay {
     const v = this.view, w = this.w / v.ui, h = this.h / v.ui;
     const occupied = [...(v.panels.bounds || [])];
     const reserve = (p, r) => occupied.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
+    // The card of an open decision stands below its sphere, where a caption likes to stand: the caption gives way.
+    if (v.wingView?.area) occupied.push(v.wingView.area);
     const origin = this.screen(v.wobble[0]);
     const edge = this.screen(v.wobble[0].clone().addScaledVector(right, 2));
     const core = origin && edge ? Math.hypot(edge.x - origin.x, edge.y - origin.y) : 0;

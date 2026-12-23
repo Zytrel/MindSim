@@ -149,6 +149,6 @@ partial class View
             lenses.Add((c,r/depth));
         }
         Raylib.EndBlendMode();
-        Rlgl.EnableDepthMask();
+        DepthMaskOn();
     }
 }

@@ -40,6 +40,8 @@ partial class View
         float logWidth = LogicalWidth - Margin - ButtonWidth - Gap - left;
         if (mind.Log.Count > 0 && logWidth >= 220)
             occupied.Add(new Rectangle(left, bottom - ButtonHeight, logWidth, ButtonHeight));
+        // The card of an open decision stands below its sphere, where a caption likes to stand: the caption gives way.
+        if (forkFade > 0 && forkBubble != null) occupied.Add(forkArea);
         var origin = OnScreen(wobble[0]);
         float core = Vector2.Distance(origin, OnScreen(wobble[0] + Vector3.Normalize(Vector3.Cross(camera.Position - camera.Target, camera.Up)) * 2));
         void Reserve(Vector2 p, float radius) => occupied.Add(new Rectangle(p.X - radius, p.Y - radius, 2 * radius, 2 * radius));

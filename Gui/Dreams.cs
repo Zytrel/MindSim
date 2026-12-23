@@ -157,7 +157,7 @@ partial class View
         foreach (var (center, diameter, tint) in particleGlows) SoftDot(center, diameter, tint);
         Raylib.EndBlendMode();
         foreach (var (center, diameter, tint) in particleDots) Disc(center, diameter, tint);
-        Rlgl.EnableDepthMask();
+        DepthMaskOn();
         particleGlows.Clear(); particleDots.Clear();
     }
 

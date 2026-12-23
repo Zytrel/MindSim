@@ -1311,7 +1311,7 @@ namespace MindSim
                 if (!f.Sender.Returning)
                     Raylib.DrawSphereEx(ReturnFlowPlace(f, f.T), 0.13f, 6, 6, Alpha(f.Color, 0.08f * MathF.Min(1, MathF.Min(f.T * 8, (1 - f.T) * 6))));
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
 
             // Completed lives return along a colored arc. An abort has no result.
             Rlgl.DisableDepthMask();
@@ -1320,7 +1320,7 @@ namespace MindSim
             foreach (var b in bubbles.Values)
                 if (b.Returning && !b.Bluescreen) DrawHomecoming(b);
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
 
             // A fading thread must not write an invisible line into the depth buffer.
             Rlgl.DisableDepthMask();
@@ -1360,7 +1360,7 @@ namespace MindSim
                 Raylib.EndBlendMode();
                 trades.Clear();
             }
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
 
             frameWatch.Lap("flows, homecomings, threads");
             DrawAccents();
@@ -1403,7 +1403,7 @@ namespace MindSim
             frameWatch.Lap("shells of the realities");
             DrawLifeRings(front);
             Rlgl.DrawRenderBatchActive();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
             Raylib.EndMode3D();
             frameWatch.Lap("life rings");
         }
@@ -1599,7 +1599,7 @@ namespace MindSim
             float strength = Smooth(Math.Clamp((s - .65f) / .35f, 0, 1))*(1-.88f*LookBack);
             if (strength > 0) WorldMindRays(o, radius, strength);
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
             float rings = Math.Clamp((introTime - AwakenAt + 1.5f) / 1.5f, 0, 1);
             for (int k = 0; k < 3 && rings > 0; k++)
             {
@@ -1628,7 +1628,7 @@ namespace MindSim
             if (wave < 1)
                 Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * strength * MathF.Pow(1 - wave, 2))));
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
         }
 
         static readonly List<Moon> NoMoons = new();
@@ -1671,7 +1671,7 @@ namespace MindSim
                     Radiance(pearl, mp, 1.65f * moon.Size * (.6f + .4f * grow), Alpha(moon.Color, .55f * grow));
                 }
                 Raylib.EndBlendMode();
-                Rlgl.EnableDepthMask();
+                DepthMaskOn();
                 if (ballSelection[i]>0) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Alpha(Color.White,Smooth(ballSelection[i])));
             }
 
@@ -1700,7 +1700,7 @@ namespace MindSim
                 Radiance(corona, headPos, 2.1f, Alpha(Color.White, .7f * ending));
             }
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
         }
 
         static readonly Color Gold = new(255, 225, 190, 255), Ivory = new(235, 235, 245, 255), Gray = new(170, 175, 200, 255),
@@ -1828,11 +1828,15 @@ namespace MindSim
 
         void DrawLabels()
         {
-            if (Remote > 135) return;
-            DrawDetails2D();
-            foreach (var b in bubbles.Values)
-                if (b.Bluescreen) DrawBluescreen(b);
-            DrawNameplates();
+            if (Remote <= 135)
+            {
+                DrawDetails2D();
+                foreach (var b in bubbles.Values)
+                    if (b.Bluescreen) DrawBluescreen(b);
+                DrawNameplates();
+            }
+            // The small decisions: a butterfly at every reality whose decision is open (see WingView.cs).
+            DrawFlutters();
         }
 
         /// <summary>The "z" belong to the scene, not to the interface: they stay when the panels are hidden.</summary>
@@ -1991,7 +1995,7 @@ namespace MindSim
             float middleRight = shownB != null || shownG != null ? rightX - Gap : viewWidth - Margin;
             DrawSkill(viewWidth, middleLeft, middleRight);
             DrawLog(middleLeft, viewWidth - Margin - ButtonWidth - Gap, buttonTop);
-            // The small decisions: butterflies, and the card of the one that is pointed at (see WingView.cs).
+            // The small decisions: the card of the one that is pointed at (see WingView.cs).
             DrawForks();
 
             // Hovering over a reality (in the list or in the scene) shows a small card with everything about it.

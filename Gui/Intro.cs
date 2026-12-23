@@ -156,7 +156,7 @@ namespace MindSim
                 }
             }
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
         }
 
         void DrawIntroCaption(float t)
@@ -203,7 +203,7 @@ namespace MindSim
                 Raylib.DrawSphereEx(pos + back * length * u, 0.9f * (1 - u) + 0.1f, 6, 6, Alpha(color, 0.25f * (1 - u) * seen));
             }
             Raylib.EndBlendMode();
-            Rlgl.EnableDepthMask();
+            DepthMaskOn();
         }
     }
 }

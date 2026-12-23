@@ -1,11 +1,14 @@
-// The butterfly effect in the scene (see wings.js): a small butterfly flutters at a reality while its one decision is
-// open; whoever points at that reality (or has it selected) gets a small card with the two ways and may decide.
+// The butterfly effect in the scene (see wings.js): a small, quiet butterfly flutters at a reality while its one decision is
+// open; whoever points at that reality (on a touch screen: selects it) gets a small card with the two ways and may decide.
 // Nothing waits for it: after a few cycles the reality decides by itself and the butterfly flies off. Mirrors the
 // scene half of Gui/WingView.cs (the Afterglow half is in afterglow.js).
 import { L, str, lang } from './lang.js';
 
 const $ = (id) => document.getElementById(id);
 const smooth = (t) => t * t * (3 - 2 * t);
+const RADIUS = 1.5;   // of a reality's sphere, as in scene.js
+/** A screen that nothing can point at: there the card of the selected reality comes up, since no pointer can rest on it. */
+const noPointer = matchMedia('(hover: none)');
 /** The pale green of a brimstone butterfly; what a hand decided is golden. */
 export const WING_TINT = [176, 236, 196], WING_GOLD = [255, 225, 190];
 
@@ -42,43 +45,59 @@ export class WingView {
   /** The card of an open decision stands for this reality: it takes the place of the small hover card. */
   shows(i) { return this.life === i && this.el.classList.contains('on'); }
 
-  /** The butterflies at the realities with an open decision (drawn with the labels of the scene). */
+  /** The butterflies at the realities with an open decision (drawn with the labels of the scene): quiet, brighter at the reality
+   *  that is pointed at or selected, dimmed behind a sphere that stands in front and gone behind the Mind. */
   draw(c, right, infront, dt) {
-    const v = this.view, t0 = v.viewTime ?? performance.now() / 1000;
+    const v = this.view, t0 = v.viewTime ?? performance.now() / 1000, eye = v.scene.camera.position;
+    const look = v.scene.camera.getWorldDirection(this.look ??= right.clone()), above = (this.above ??= right.clone()).crossVectors(right, look);
+    const at = this.at ??= right.clone();
     this.circles.clear();
     for (const b of v.bubbles.values()) {
       const open = !!b.reality.fork && !b.returning;
       const now = Math.min(1, Math.max(0, (this.flutters.get(b) ?? 0) + (open ? dt / 0.8 : -dt / 0.5)));
       if (now <= 0) { this.flutters.delete(b); continue; }
       this.flutters.set(b, now);
-      if (!infront(b.position)) continue;
+      if (at.subVectors(b.position, eye).dot(look) <= 0) continue;
       const circle = v.overlay.circle(b, right);
-      if (!circle) continue;
-      if (open) this.circles.set(b.reality, circle);
-      // It circles the upper right of the sphere in a loose loop and beats its wings.
-      const t = t0 * 0.9 + b.phase * 7, light = smooth(now), angle = -0.75 + 0.35 * Math.sin(t * 0.7), reach = circle.r + 12 + 5 * Math.sin(t * 1.3);
-      const x = circle.m.x + Math.cos(angle) * reach, y = circle.m.y + Math.sin(angle) * reach - (1 - light) * 26;   // it comes down to the sphere and rises away from it
-      const size = Math.min(15, Math.max(10, circle.r * 0.2)), beat = 0.5 + 0.5 * Math.sin(t0 * 11 + b.phase * 5);
-      const glow = c.createRadialGradient(x, y, 0, x, y, size * 2.4);
-      glow.addColorStop(0, `rgba(${WING_TINT},${0.2 * light})`); glow.addColorStop(1, `rgba(${WING_TINT},0)`);
+      if (!circle || circle.r < 1) continue;
+      if (open && infront(b.position)) this.circles.set(b.reality, circle);
+      // It circles the upper right of the sphere, just outside its ring of life, in a loose loop and beats its wings, unhurried.
+      const t = t0 * 0.6 + b.phase * 7, angle = -0.75 + 0.35 * Math.sin(t * 0.7), reach = circle.r * 1.17 + 10 + 4 * Math.sin(t * 1.3);
+      const x = circle.m.x + Math.cos(angle) * reach, y = circle.m.y + Math.sin(angle) * reach - (1 - smooth(now)) * 26;   // it comes down to the sphere and rises away from it
+      // Where it flies in the scene: the Mind hides it, and a sphere in front of it lets it through only dimly.
+      const perPixel = RADIUS * b.size / circle.r;
+      if (!infront(at.copy(b.position).addScaledVector(right, (x - circle.m.x) * perPixel).addScaledVector(above, -(y - circle.m.y) * perPixel))) continue;
+      const depth = b.position.distanceToSquared(eye);
+      let covered = 0;
+      for (const other of v.bubbles.values()) {
+        if (other === b || other.returning || other.size < 0.3 || other.position.distanceToSquared(eye) >= depth) continue;
+        const o = v.overlay.circle(other, right);
+        if (o) covered = Math.max(covered, Math.min(1, Math.max(0, (o.r - Math.hypot(x - o.m.x, y - o.m.y)) / 6)));
+      }
+      const i = b.reality, close = b === v.selected || v.hoverScene === i || v.hoverFromList === i || this.shows(i);
+      const light = smooth(now) * (close ? 0.85 : 0.5) * (1 - 0.7 * covered);
+      const size = Math.min(11, Math.max(7, circle.r * 0.15)), beat = 0.5 + 0.5 * Math.sin(t0 * 6.5 + b.phase * 5);
+      const glow = c.createRadialGradient(x, y, 0, x, y, size * 2);
+      glow.addColorStop(0, `rgba(${WING_TINT},${0.12 * light})`); glow.addColorStop(1, `rgba(${WING_TINT},0)`);
       const alpha = c.globalAlpha;
-      c.fillStyle = glow; c.beginPath(); c.arc(x, y, size * 2.4, 0, Math.PI * 2); c.fill();
-      butterfly(c, x, y, size, beat, 0.25 * Math.sin(t * 1.9), WING_TINT, 0.95 * light);
+      c.fillStyle = glow; c.beginPath(); c.arc(x, y, size * 2, 0, Math.PI * 2); c.fill();
+      butterfly(c, x, y, size, beat, 0.25 * Math.sin(t * 1.9), WING_TINT, light);
       c.globalAlpha = alpha;
     }
     for (const b of this.flutters.keys()) if (v.bubbles.get(b.reality) !== b) this.flutters.delete(b);
   }
 
-  /** The card: the one the pointer rests on, else the reality the pointer is over, else the selected one. */
+  /** The card: the one the pointer rests on, else the reality the pointer is over. It does not come up on its own; only where
+   *  nothing can point (a touch screen) the selected reality shows it. */
   card(shown) {
     const v = this.view, card = this.el;
     let want = null;
     if (shown && !v.bookOpen && !v.help) {
       if (this.over && this.life?.fork && this.circles.has(this.life)) want = this.life;
       else if (v.hoverScene?.fork && this.circles.has(v.hoverScene)) want = v.hoverScene;
-      else if (v.selected?.reality.fork && !v.selected.returning && this.circles.has(v.selected.reality)) want = v.selected.reality;
+      else if (noPointer.matches && v.selected?.reality.fork && !v.selected.returning && this.circles.has(v.selected.reality)) want = v.selected.reality;
     }
-    if (!want) { card.classList.remove('on'); if (!this.life?.fork) this.over = false; return; }
+    if (!want) { card.classList.remove('on'); this.area = null; if (!this.life?.fork) this.over = false; return; }
     const fork = want.fork, key = want.lifeId + ':' + fork.choice.id + ':' + lang.english;
     if (this.key !== key) {
       // Another one: the card fades out first, then shows the new decision.
@@ -87,7 +106,7 @@ export class WingView {
       this.swapAt = 0; this.key = key; this.life = want;
       card.querySelector('p').textContent = str(fork.choice.text);
       this.ways.forEach((b, option) => { b.textContent = str(fork.choice.options[option].label); });
-      card.querySelector('small').textContent = L('Sonst entscheidet die Realität gleich selbst.', 'Otherwise the reality will soon decide by itself.');
+      card.querySelector('small').textContent = L('Sonst entscheidet die Realität gleich von allein.', 'Otherwise the reality will soon decide by itself.');
     }
     this.life = want;
     // Below its sphere, or above it where the panels or the edge of the window leave no room.
@@ -97,6 +116,7 @@ export class WingView {
     const below = circle.m.y + circle.r + 12, above = circle.m.y - circle.r - 12 - h;
     const y = free(below) ? below : free(above) ? above : Math.min(Math.max(8, below), Math.max(8, H - h - 8));
     card.style.left = x + 'px'; card.style.top = y + 'px';
+    this.area = { x, y, w, h };
     card.classList.add('on');
   }
 }

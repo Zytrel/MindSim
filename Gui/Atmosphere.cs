@@ -75,6 +75,11 @@ partial class View
         return texture;
     }
 
+    /// <summary>Lets what follows write depth again. What was drawn while the mask was off may still wait in Raylib's batch (switching the
+    /// mask hands nothing over), and a batch handed over later would write the whole rectangle of every dot into the depth buffer: the
+    /// dots of a particle's trail then cut pieces out of each other and out of every light behind them. So the batch goes first.</summary>
+    static void DepthMaskOn() { Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthMask(); }
+
     /// <summary>A soft camera-facing glow (call inside additive blending with the depth mask off).</summary>
     void SoftDot(Vector3 center, float diameter, Color tint) => Billboard(softDot, center, diameter, tint);
 

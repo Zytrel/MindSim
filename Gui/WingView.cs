@@ -1,5 +1,5 @@
-// The butterfly effect in the picture (see Wings.cs). In the scene a small butterfly flutters at a reality while its
-// one decision is open; whoever points at that reality (or has it selected) gets a small card with the two ways and
+// The butterfly effect in the picture (see Wings.cs). In the scene a small, quiet butterfly flutters at a reality while its
+// one decision is open; whoever points at that reality gets a small card with the two ways and
 // may decide. Nothing waits for it: after a few cycles the reality decides by itself and the butterfly flies off.
 // In the Afterglow a decision and its late effects carry a small butterfly below their tick (golden when the hand
 // of whoever watches made it), a line says where a moment came from, a round key leads from one to the other, and
@@ -41,14 +41,19 @@ partial class View
     Bubble? forkBubble;
     Fork? forkShown;
     float forkFade;
+    bool forkPinned;   // only for a preview picture: the card stays without a pointer
     Rectangle forkArea;
     readonly Dictionary<Bubble, float> flutters = new();
 
-    /// <summary>The butterflies at the realities with an open decision, and the card of the one that is pointed at or selected.</summary>
-    void DrawForks()
+    /// <summary>The butterflies at the realities with an open decision. They belong to the labels of the scene: quiet, below the panels,
+    /// brighter at the reality that is pointed at or selected, dimmed behind a sphere that stands in front and gone behind the Mind.</summary>
+    void DrawFlutters()
     {
         float dt = Min(.1f, Raylib.GetFrameTime());
         bool shown = Remote <= 135;
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        var side = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY) + new Vector3(.001f, 0, 0));
+        var above = Vector3.Cross(side, forward);
         foreach (var b in bubbles.Values)
         {
             bool open = shown && b.Reality.Fork != null && !b.Returning;
@@ -56,29 +61,49 @@ partial class View
             float now = Approach(was, open, dt / (open ? .8f : .5f));
             if (now <= 0) { flutters.Remove(b); continue; }
             flutters[b] = now;
-            if (!InFront(b.Position)) continue;
+            if (Vector3.Dot(b.Position - camera.Position, forward) <= 0) continue;
             var (middle, radius) = ScreenCircle(b);
-            // It circles the upper right of the sphere in a loose loop and beats its wings.
-            float t = viewTime * .9f + b.Phase * 7, light = Smooth(now) * FarFade;
-            var p = middle + new Vector2(Cos(-.75f + .35f * Sin(t * .7f)), Sin(-.75f + .35f * Sin(t * .7f))) * (radius + 12 + 5 * Sin(t * 1.3f))
+            if (radius < 1) continue;
+            // It circles the upper right of the sphere, just outside its ring of life, in a loose loop and beats its wings, unhurried.
+            float t = viewTime * .6f + b.Phase * 7, light = Smooth(now) * FarFade;
+            var p = middle + new Vector2(Cos(-.75f + .35f * Sin(t * .7f)), Sin(-.75f + .35f * Sin(t * .7f))) * (radius * 1.17f + 10 + 4 * Sin(t * 1.3f))
                     + new Vector2(0, -(1 - Smooth(now)) * 26);   // it comes down to the sphere and rises away from it
-            float beat = .5f + .5f * Sin(viewTime * 11 + b.Phase * 5);
-            float size = Math.Clamp(radius * .2f, 10, 15);
-            Raylib.DrawCircleGradient(p, size * 2.4f, Faded(Alpha(WingTint, .2f * light)), Alpha(WingTint, 0));
-            Butterfly(p, size, beat, Faded(Alpha(WingTint, .95f * light)), .25f * Sin(t * 1.9f));
+            // Where it flies in the scene: the Mind hides it, and a sphere in front of it lets it through only dimly.
+            float perPixel = Bubble.Radius * b.Size / radius;
+            if (!InFront(b.Position + (side * (p.X - middle.X) - above * (p.Y - middle.Y)) * perPixel)) continue;
+            float depth = Vector3.DistanceSquared(b.Position, camera.Position), covered = 0;
+            foreach (var other in bubbles.Values)
+            {
+                if (other == b || other.Returning || other.Size < .3f || Vector3.DistanceSquared(other.Position, camera.Position) >= depth) continue;
+                var (m, r) = ScreenCircle(other);
+                covered = Max(covered, Math.Clamp((r - Vector2.Distance(p, m)) / 6, 0, 1));
+            }
+            bool close = b == selected || hoverCard?.Reality == b.Reality || forkBubble == b && forkFade > 0;
+            light *= (close ? .85f : .5f) * (1 - .7f * covered);
+            float beat = .5f + .5f * Sin(viewTime * 6.5f + b.Phase * 5);
+            float size = Math.Clamp(radius * .15f, 7, 11);
+            Raylib.DrawCircleGradient(p, size * 2, Faded(Alpha(WingTint, .12f * light)), Alpha(WingTint, 0));
+            Butterfly(p, size, beat, Faded(Alpha(WingTint, light)), .25f * Sin(t * 1.9f));
         }
         foreach (var gone in flutters.Keys.Where(b => !bubbles.ContainsValue(b)).ToList()) flutters.Remove(gone);
+    }
 
-        // Which card: the one the pointer rests on, else the reality the pointer is over, else the selected one.
-        Bubble? want = null;
-        if (shown && !inputOff && !draggingCamera)
+    /// <summary>The card of the open decision at the reality that is pointed at. It does not come up on its own: a selected reality
+    /// shows it like any other, while the pointer rests on it.</summary>
+    void DrawForks()
+    {
+        float dt = Min(.1f, Raylib.GetFrameTime());
+        bool shown = Remote <= 135;
+
+        // Which card: the one the pointer rests on, else the reality the pointer is over.
+        Bubble? want = forkPinned && shown ? forkBubble : null;
+        if (want == null && shown && !inputOff && !draggingCamera)
         {
             bool onCard = forkFade > 0 && forkBubble?.Reality.Fork != null
                 && Raylib.CheckCollisionPointRec(Mouse, new Rectangle(forkArea.X - 14, forkArea.Y - 22, forkArea.Width + 28, forkArea.Height + 36));
             if (onCard) want = forkBubble;
             else if (!uiAreasNew.Any(f => Raylib.CheckCollisionPointRec(Mouse, f))
                      && PickAt(Raylib.GetScreenToWorldRay(Raylib.GetMousePosition(), camera)).Bubble is { Reality.Fork: not null } over) want = over;
-            else if (selected is { Reality.Fork: not null, Returning: false }) want = selected;
         }
         bool swap = want != null && forkBubble != null && want != forkBubble && forkFade > 0;
         forkFade = Approach(forkFade, want != null && !swap, dt / (swap ? .15f : .3f));
@@ -110,7 +135,7 @@ partial class View
             for (int option = 0; option < 2; option++)
                 if (Button(x + 16 + option * (half + 10), ty, half, 34, choice.Of(option).Label.ToString()) && live) mind.Decide(at.Reality, option);
             ty += 34 + 10;
-            Text(Shorten(L("Sonst entscheidet die Realität gleich selbst.", "Otherwise the reality will soon decide by itself."), 13, w - 32), x + 16, ty, 13, Gray);
+            Text(Shorten(L("Sonst entscheidet die Realität gleich von allein.", "Otherwise the reality will soon decide by itself."), 13, w - 32), x + 16, ty, 13, Gray);
         });
         inputOff = before;
     }
@@ -220,7 +245,7 @@ partial class View
     {
         flutters[b] = 1;
         if (far) { selected = null; focusBubble = null; camera.Target = Vector3.Zero; zoomTarget = distance = 30; Update(0); return; }
-        forkBubble = b; forkShown = b.Reality.Fork; forkFade = 1;
+        forkBubble = b; forkShown = b.Reality.Fork; forkFade = 1; forkPinned = true;
     }
 
     /// <summary>For a preview picture: a life that came home with a decision a hand made, its late effect, and an effect in another life that came home too.</summary>

@@ -160,6 +160,6 @@ partial class View
             if (farLight[id] > 0) Raylib.DrawSphereEx(stars[id].End,.74f*stars[id].Size,4,6,Alpha(Ivory,farLight[id]));
         DrawGathered();
         Raylib.EndBlendMode();
-        Rlgl.EnableDepthMask();
+        DepthMaskOn();
     }
 }
