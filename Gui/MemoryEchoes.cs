@@ -63,26 +63,35 @@ partial class View
         memoryLinks.Clear();
         linkedTicks.Clear();
         wingFar.Clear();
+        // The list of lives and the moments of a life are fetched once each, not for every moment: with thousands
+        // of lives the opening of the Afterglow otherwise waits for this.
+        var tracks=Tracks;
         var places=new Dictionary<int,int>();
-        for (int i=0;i<Tracks.Count;i++) places.TryAdd(Tracks[i].LifeId,i);
-        for (int b=0;b<Tracks.Count;b++)
-        for (int j=0;j<Tracks[b].Events.Count;j++)
+        for (int i=0;i<tracks.Count;i++) places.TryAdd(tracks[i].LifeId,i);
+        for (int b=0;b<tracks.Count;b++)
         {
-            if (Tracks[b].Events[j].Origin is not { } origin) continue;
-            var wing=Tracks[b].Events[j].Wing;
-            if (wing is { After: true }) wingFar.Add((origin.LifeId,origin.Cycle));
-            if (!places.TryGetValue(origin.LifeId,out int a) || a==b) continue;
-            // Sending can happen between recorded moments.
-            var events=Tracks[a].Events;
-            int i=0;
-            for (int k=1;k<events.Count;k++)
-                if (Abs(events[k].Time-origin.Cycle)<=Abs(events[i].Time-origin.Cycle)) i=k;
-            // The late effect of a decision starts at the decision itself.
-            if (wing is { After: true } && Reality.TurnOf(events) is >= 0 and int turn) i=turn;
-            memoryLinks.Add(new(a,i,b,j) { Wing=wing is { After: true }, Hand=wing is { After: true, ByHand: true }, Story=Tracks[b].Events[j].Handed });
-            linkedTicks.TryAdd((a,i),new());
-            linkedTicks.TryAdd((b,j),new());
+            var moments=tracks[b].Events;
+            int count=moments.Count;
+            for (int j=0;j<count;j++)
+            {
+                var moment=moments[j];
+                if (moment.Origin is not { } origin) continue;
+                var wing=moment.Wing;
+                if (wing is { After: true }) wingFar.Add((origin.LifeId,origin.Cycle));
+                if (!places.TryGetValue(origin.LifeId,out int a) || a==b) continue;
+                // Sending can happen between recorded moments.
+                var events=tracks[a].Events;
+                int i=0;
+                for (int k=1;k<events.Count;k++)
+                    if (Abs(events[k].Time-origin.Cycle)<=Abs(events[i].Time-origin.Cycle)) i=k;
+                // The late effect of a decision starts at the decision itself.
+                if (wing is { After: true } && Reality.TurnOf(events) is >= 0 and int turn) i=turn;
+                memoryLinks.Add(new(a,i,b,j) { Wing=wing is { After: true }, Hand=wing is { After: true, ByHand: true }, Story=moment.Handed });
+                linkedTicks.TryAdd((a,i),new());
+                linkedTicks.TryAdd((b,j),new());
+            }
         }
+
         IndexHeirlooms(places);
         IndexWings();
         // Separate repeated echoes; the reverse direction naturally curves to the other side.
