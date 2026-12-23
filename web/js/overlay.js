@@ -205,7 +205,8 @@ export class Overlay {
       if (plate.height > 42.5) extra(plate.stage, 2, '#ffe1be');
     };
     const mindPlate = this.mindPlate ??= { level: 0 };
-    if (core || mindPlate.level > 0) caption(mindPlate, core ? origin : null, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be');
+    if (core || mindPlate.level > 0) caption(mindPlate, core ? origin : null, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be',
+      this.view.book?.wishes.carried ? L('trägt einen Wunsch', 'carries a wish') : '');   // while the Mind carries a wish (see wishes.js), its name says so
     for (const { m, r, b, focus, plate } of visible) {
       const i = b.reality;
       const extra = i.state !== State.Awake || i.nightMode > 0 ? ' · ' + stateWord(i) : '';

@@ -1,0 +1,14 @@
+{
+  "sea": {"icon": "boat", "text": "Ich möchte das Meer sehen.~I would like to see the sea.", "motifs": ["boat", "fish", "drop", "anchor"], "paths": ["Traveller"]},
+  "make": {"icon": "hammer", "text": "Ich möchte etwas erschaffen.~I would like to create something.", "motifs": ["camera", "cake", "loaf", "shop", "kite", "hammer", "scissors", "guitar"], "paths": ["Carpenter", "Writer", "Musician", "Cook", "Programmer"]},
+  "find": {"icon": "reunion", "text": "Ich möchte jemanden wiederfinden.~I would like to find someone again.", "motifs": ["reunion", "letter", "phone"], "paths": ["Traveller"]},
+  "stars": {"icon": "star", "text": "Ich möchte die Sterne verstehen.~I would like to understand the stars.", "motifs": ["star", "orbit", "aurora", "infinity", "crystal"], "paths": ["Researcher"]},
+  "love": {"icon": "heart", "text": "Ich möchte geliebt werden.~I would like to be loved.", "motifs": ["heart", "hand", "cradle"], "paths": ["Midwife"]},
+  "home": {"icon": "home", "text": "Ich möchte nach Hause kommen.~I would like to come home.", "motifs": ["home", "key", "soup", "bench", "lamp", "bed", "chair"], "paths": ["Farmer", "Gardener"]},
+  "far": {"icon": "suitcase", "text": "Ich möchte weit fort reisen.~I would like to travel far away.", "motifs": ["suitcase", "train", "bus", "passport", "airplane", "bicycle"], "paths": ["Traveller", "Mountaineer"]},
+  "animal": {"icon": "paw", "text": "Ich möchte ein Tier zum Freund haben.~I would like an animal for a friend.", "motifs": ["paw", "bird", "cat", "rabbit", "snail", "butterfly"], "paths": ["Farmer", "Country doctor"]},
+  "grow": {"icon": "tree", "text": "Ich möchte etwas wachsen sehen.~I would like to see something grow.", "motifs": ["tree", "bloom", "rose", "leaf", "wateringCan", "apple", "mushroom"], "paths": ["Gardener", "Farmer", "Teacher"]},
+  "heard": {"icon": "voice", "text": "Ich möchte gehört werden.~I would like to be heard.", "motifs": ["voice", "melody", "wave"], "paths": ["Musician", "Teacher", "Writer"], "without": ["silence", "keeps quiet", "secret", "rumour"]},
+  "light": {"icon": "candle", "text": "Ich möchte ein Licht im Dunkeln finden.~I would like to find a light in the dark.", "motifs": ["candle", "fireflies", "sun", "campfire"], "paths": ["Country doctor", "Midwife"]},
+  "learn": {"icon": "book", "text": "Ich möchte etwas begreifen.~I would like to grasp something.", "motifs": ["book", "exam", "glasses"], "paths": ["Researcher", "Teacher", "Programmer"]}
+}

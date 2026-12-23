@@ -266,6 +266,7 @@ sealed partial class Scout
     /// <summary>A look at all realities together, after the Mind has computed: who sleeps, who dreams of what, how the day is.</summary>
     public void Look()
     {
+        CarryWish();
         int awake = 0, good = 0;
         sleepers.Clear();
         foreach (var i in mind.Active)

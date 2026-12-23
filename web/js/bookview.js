@@ -6,6 +6,7 @@ import { clamp, smooth, hsv } from './gfx.js';
 import { SKY, STARS, chance } from './book.js';
 import { symbolPaths } from './dreams.js';
 import { GalleryView } from './galleryview.js';
+import { WishView } from './wishview.js';
 
 const FADE = .6;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -28,9 +29,11 @@ export class BookView {
     this.card = document.getElementById('bookCard');
     this.open = false; this.time = 0; this.newFrom = 0; this.shownCard = null; this.pointer = null;
     document.getElementById('bkClose').onclick = () => this.close();
-    // The book has two parts: the sky of the discoveries and the gallery of the drawings (galleryview.js).
+    // The book has three parts: the sky of the discoveries, the gallery of the drawings (galleryview.js) and the wishes (wishview.js).
     this.part = 0;
     this.gallery = new GalleryView(view);
+    this.wishes = new WishView(view);
+    document.getElementById('bkWishes').onclick = () => this.turnTo(2);
     document.getElementById('bkSky').onclick = () => this.turnTo(0);
     document.getElementById('bkGallery').onclick = () => this.turnTo(1);
     // The mouse shows the card of the star under it; a finger shows it with a tap and puts it away with a tap beside the stars.
@@ -40,13 +43,15 @@ export class BookView {
   }
 
   toggle() { if (this.open) this.close(); else this.openView(); }
-  /** Turns to a part of the book: 0 the sky, 1 the gallery. */
+  /** Turns to a part of the book: 0 the sky, 1 the gallery, 2 the wishes. */
   turnTo(part) {
     this.part = part;
-    this.root.classList.toggle('gallery', part === 1);
+    this.root.classList.toggle('gallery', part !== 0);
     document.getElementById('bkSky').classList.toggle('active', part === 0);
     document.getElementById('bkGallery').classList.toggle('active', part === 1);
+    document.getElementById('bkWishes').classList.toggle('active', part === 2);
     this.gallery.show(part === 1);
+    this.wishes.show(part === 2);
     this.pointer = null;
     this.relabel();
   }
@@ -71,12 +76,14 @@ export class BookView {
     this.fadeTimer = setTimeout(() => { this.root.style.display = 'none'; }, FADE * 1000);
   }
   relabel() {
-    const gallery = this.part === 1;
-    document.getElementById('bookTitle').textContent = gallery ? L('Die Galerie des Geistes', 'The gallery of the Mind') : L('Das Buch der Entdeckungen', 'The book of discoveries');
-    document.getElementById('bookSub').textContent = gallery ? L('Wie der Geist seine Symbole zeichnen lernt', 'How the Mind learns to draw its symbols') : L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
+    const gallery = this.part === 1, wishes = this.part === 2;
+    document.getElementById('bookTitle').textContent = gallery ? L('Die Galerie des Geistes', 'The gallery of the Mind') : wishes ? L('Wünsche an den Geist', 'Wishes to the Mind') : L('Das Buch der Entdeckungen', 'The book of discoveries');
+    document.getElementById('bookSub').textContent = gallery ? L('Wie der Geist seine Symbole zeichnen lernt', 'How the Mind learns to draw its symbols') : wishes ? L('Was du dem Geist mitgibst', 'What you give the Mind to take along') : L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
     document.getElementById('bkSky').textContent = L('Der Himmel', 'The sky');
     document.getElementById('bkGallery').textContent = L('Die Galerie', 'The gallery');
+    document.getElementById('bkWishes').textContent = L('Die Wünsche', 'The wishes');
     this.gallery.relabel(); this.gallery.footKey = null;
+    this.wishes.relabel();
     document.getElementById('bookEmpty').textContent = L('Noch ist der Himmel leer. Was zum ersten Mal geschieht, wird hier ein Stern.', 'The sky is still empty. Whatever happens for the first time becomes a star here.');
     document.getElementById('bkClose').title = L('Schließen', 'Close');
     document.getElementById('bkClose').setAttribute('aria-label', L('Schließen', 'Close'));
@@ -105,11 +112,11 @@ export class BookView {
     const fine = clamp(this.scale / 330, .5, 1);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    if (this.part === 1) {
+    if (this.part !== 0) {
       document.getElementById('bookEmpty').classList.add('off');
       this.root.style.cursor = '';
       this.showCard(null);
-      this.gallery.update(dt, w, h);
+      if (this.part === 1) this.gallery.update(dt, w, h); else this.wishes.update();
       return;
     }
     document.getElementById('bookEmpty').classList.toggle('off', found.length > 0);

@@ -40,7 +40,9 @@
     ["echo.yours", "Ein Echo aus deiner Realität~An echo from your reality"],
     ["bond.kin", "Zwei Realitäten erleben dasselbe~Two realities live through the same thing"],
     ["bond.unison", "Alle atmen im Gleichtakt~All breathe in unison"],
-    ["trade.first", "Zwei Realitäten geben einander Zeichnungen weiter~Two realities pass drawings on to each other"]
+    ["trade.first", "Zwei Realitäten geben einander Zeichnungen weiter~Two realities pass drawings on to each other"],
+    ["wish.first", "Ein Wunsch erfüllt sich~A wish comes true"],
+    ["wish.own", "Ein Wunsch erfüllt sich in deiner Realität~A wish comes true in your reality"]
   ] },
   "minds": { "name": "Die Geister in der Ferne~The minds in the distance", "at": [0.6, -0.55], "stars": [
     ["mind.arrival", "Ein Geist erscheint in der Ferne~A mind appears in the distance"],

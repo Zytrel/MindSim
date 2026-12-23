@@ -261,7 +261,12 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
         // Windows only: the local AI contributes life paths of its own (see LocalAiPaths.cs).
         var (written, wait) = LocalAi.LifePath(kind, pool.Length, r, mayWait);
         if (written != null) return written;
-        return wait ? null : stories.Draw(pool,r);
+        if (wait) return null;
+        // The wish the Mind carries (see Wishes.cs) tilts the chances: now and then a bright life takes a path that fits it.
+        if (kind == PathKind.Light && stories.Wish is { Paths.Count: > 0 } wish && r.NextDouble() < Wishes.PathLean
+            && stories.DrawWhere(pool, c => wish.Paths.Contains(c.Name.En)) is { } fitting)
+            return fitting;
+        return stories.Draw(pool,r);
     }
 
     /// <summary>Your own reality has no predetermined path and no life phases.</summary>

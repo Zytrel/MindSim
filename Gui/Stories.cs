@@ -63,6 +63,35 @@ sealed class Stories
             if (fresh>0) fresh--;
             return value;
         }
+
+        /// <summary>The entry that has waited longest among those that fit (and that this life does not know), or −1.</summary>
+        public int TakeWhere<T>(T[] pool, Func<T,bool> fits, HashSet<T>? seen)
+        {
+            for (int index=0; index<queue.Length; index++)
+            {
+                int value = queue[index];
+                if (!fits(pool[value]) || (seen != null && seen.Contains(pool[value]))) continue;
+                Array.Copy(queue,index+1,queue,index,queue.Length-index-1);
+                queue[^1] = value;
+                if (index<fresh) fresh--;
+                return value;
+            }
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// The wish the Mind carries (see Wishes.cs), or null. While there is one, good events and life paths that fit
+    /// it come a little more often. Without a wish nothing changes, not even the order of the random numbers.
+    /// </summary>
+    public Wish? Wish;
+
+    /// <summary>Of a pool, the entry that fits and has waited longest. Null if none fits.</summary>
+    public T? DrawWhere<T>(T[] pool, Func<T,bool> fits, HashSet<T>? seen = null) where T : class
+    {
+        if (!orders.TryGetValue(pool,out var order))
+            orders[pool] = order = new Order(pool.Length);
+        return order.TakeWhere(pool,fits,seen) is >= 0 and int index ? pool[index] : null;
     }
 
     readonly Dictionary<Array,Order> orders = new();
@@ -101,6 +130,10 @@ sealed class Stories
         // anywhere, but infants and alien lives always stay in their own pools.
         if (phase!=0 && setting!=Setting.Alien && seen.Contains(scene))
             scene = Draw(scenes["Quiet"+sign],random,seen);
+        // The wish tilts the chances: now and then a good event that fits it comes in place of the one drawn.
+        if (good && Wish is { } wish && setting!=Setting.Alien && !wish.Fits(scene.Text) && random.NextDouble()<Wishes.Lean
+            && DrawWhere(scenes[group+sign], s => wish.Fits(s.Text), seen) is { } wished)
+            scene = wished;
         seen.Add(scene);
         return scene;
     }

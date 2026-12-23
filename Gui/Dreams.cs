@@ -59,10 +59,15 @@ partial class View
     }
 
     /// <summary>The symbol that belongs to a line: the one it names, or the one its words point to. Null if it has none of its own.</summary>
-    static Motif? Symbol(bool alien, Moment e)
+    static Motif? Symbol(bool alien, Moment e) => Symbol(alien, e.Text);
+
+    /// <summary>The name of the symbol a line of a human reality points to, whoever wrote it and whatever is drawn for it (for the wishes, see Wishes.cs).</summary>
+    internal static string? SymbolName(Txt line) => Symbol(false, line) is { } shape ? symbolNames[shape] : null;
+
+    static Motif? Symbol(bool alien, Txt caption)
     {
-        if (e.Text.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
-        string text = e.Text.En;
+        if (caption.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
+        string text = caption.En;
         if (!pictures.TryGetValue(text, out var shape))
         {
             // Only match the outcome, not the quoted premonition that follows it.

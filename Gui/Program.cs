@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
@@ -402,6 +402,23 @@ namespace MindSim
                         if (focus == "gallery" && sheets.Count > 4) book.ToggleFavourite(most, sheets[4]);
                         galleryPick = most; galleryLed = true;
                         galleryAt = focus == "gallery" ? sheets.Count - 1 : focus == "gallery-first" ? 0 : MathF.Min(2.5f, sheets.Count - 1);
+                    }
+                }
+                // The wishes: the signs to choose from ("wishes", one of them chosen), or a wish the Mind carries beside
+                // wishes that came true ("wishes-carried": MADE UP for the picture from the lives that are running).
+                // "wish": the world while the Mind carries a wish, at the height of the glow of one that just came true.
+                if (focus == "wish") { book.Give("sea"); wishAt = viewTime - 2.6f; }
+                if (focus is "wishes" or "wishes-carried")
+                {
+                    selected = null;
+                    ToggleBook();
+                    bookPart = 2;
+                    if (focus == "wishes") wishPick = "sea";
+                    else
+                    {
+                        foreach (var (id, life) in new[] { "home", "heard", "stars" }.Zip(mind.Active.Where(i => !i.Alien && i.Moments.Count > 0)))
+                        { book.Give(id); book.Come(life, Witness.Plain(life.Moments[^1].Text), life.Moments[^1].Time); }
+                        book.Give("sea");
                     }
                 }
                 if (focus is "gift" or "gift-away" or "gift-ai") PreviewGift(focus);
