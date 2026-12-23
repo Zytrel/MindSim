@@ -482,6 +482,8 @@ button.wish-sign { cursor: pointer; }
 @media (max-width: 620px) { #wishes { inset: 142px 18px 40px 18px; } #wishSays { font-size: 17px; } #wishText { font-size: 18px; line-height: 24px; } }
 /* A wish that came true: the same veil as for a quiet light, in a soft rose. */
 #skyGlow.wish { background: radial-gradient(ellipse 95% 85% at 50% -20%, #ffc4de26, transparent 72%), linear-gradient(#ffc4de21, transparent 66%); }
+/* A constellation from memories has formed: the veil in a pale silver blue. */
+#skyGlow.asterism { background: radial-gradient(ellipse 95% 85% at 50% -20%, #c8d6ff2b, transparent 72%), linear-gradient(#c8d6ff25, transparent 66%); }
 #bookMeaning { margin: 8px 0 0; font-size: 14px; line-height: 20px; color: #fff0d6; }
 #bookMeaning.off { display: none; }
 /* The sky glows softly once for a quiet light (see js/lights.js): a wide, pale gold veil from above that comes within

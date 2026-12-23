@@ -24,6 +24,7 @@
     <EmbeddedResource Include="../web/soundbank.json" LogicalName="soundbank.json" />
     <EmbeddedResource Include="../web/book.json" LogicalName="book.json" />
     <EmbeddedResource Include="../web/wishes.json" LogicalName="wishes.json" />
+    <EmbeddedResource Include="../web/asterisms.json" LogicalName="asterisms.json" />
     <EmbeddedResource Include="../web/icons/icon16.png" LogicalName="icon16.png" />
     <EmbeddedResource Include="../web/icons/icon24.png" LogicalName="icon24.png" />
     <EmbeddedResource Include="../web/icons/icon32.png" LogicalName="icon32.png" />

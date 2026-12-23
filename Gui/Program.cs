@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs).
@@ -418,6 +418,41 @@ namespace MindSim
                 }
                 // The wishes: the signs to choose from ("wishes", one of them chosen), or a wish the Mind carries beside
                 // wishes that came true ("wishes-carried": MADE UP for the picture from the lives that are running).
+                // The constellations from memories ("memories"): three that have formed and some memories that still stand
+                // alone, MADE UP for the picture from the lives that are running. "memories-new": the latest ones are new to you.
+                // "asterism": the world at the height of the glow when a constellation forms.
+                if (focus == "asterism") asterismAt = viewTime - 2.6f;
+                if (focus is "memories" or "memories-new")
+                {
+                    var made = new (string Id, Txt Line)[]
+                    {
+                        ("homecoming", new("Die beste Freundin zieht ans andere Ende der Welt", "A best friend moves halfway across the world")),
+                        ("lullaby", new("Derselbe Albtraum kehrt zum dritten Mal zurück", "The same nightmare returns for the third time")),
+                        ("comfort", new("Schreckt beim ersten Donner auf", "Startles at the first clap of thunder")),
+                        ("spring", new("Ein langer, einsamer Winter", "A long, lonely winter")),
+                        ("homecoming", new("Ein Brief kommt ungeöffnet zurück", "A letter comes back unopened")),
+                        ("bread", new("Das Ersparte reicht nicht mehr für den Einkauf", "Savings no longer cover the groceries")),
+                        ("comfort", new("Eine fremde Hand zieht im letzten Moment nach oben", "A stranger’s hand pulls someone up just in time")),
+                        ("courage", new("Wird beim Mannschaftswählen zuletzt aufgerufen", "Is picked last for the team")),
+                        ("spring", new("Die Bohne im Marmeladenglas schlägt Wurzeln", "The bean in the jam jar sprouts roots")),
+                        ("homecoming", new("Ein alter Freund meldet sich nach Jahren spontan", "An old friend gets in touch out of the blue after years")),
+                        ("freedom", new("Eine Nacht in der Zelle", "A night in the cell")),
+                        ("summer", new("Entdeckt den Sonnenfleck auf dem Teppich", "Discovers a patch of sun on the rug")),
+                        ("comfort", new("Die erste Wärme nach einer langen Regenzeit", "The first warmth after a long spell of rain")),
+                        ("bread", new("Die Suppe schmeckt genau wie früher", "The soup tastes just like it used to")),
+                        ("farewell", new("Ein alter Weggefährte geht", "An old companion passes away")),
+                        ("summer", new("Der erste Drachen steigt über die Bäume", "A first kite soars above the trees")),
+                        ("spring", new("Der einst gepflanzte Baum spendet jetzt Schatten", "A tree planted long ago now gives shade")),
+                    };
+                    var lives = mind.Active.Where(i => !i.Alien).ToList();
+                    for (int k = 0; k < made.Length; k++)
+                        book.Remember(Asterisms.Of(made[k].Id)!, lives[k * 7 % lives.Count], made[k].Line, 4 + k * 13 % 60);
+                    if (focus == "memories") book.LookAtMemories();
+                    selected = null;
+                    ToggleBook();
+                    bookPart = 3;
+                    if (focus == "memories-new") memoryNewFrom = made.Length - 5;
+                }
                 // "wish": the world while the Mind carries a wish, at the height of the glow of one that just came true.
                 if (focus == "wish") { book.Give("sea"); wishAt = viewTime - 2.6f; }
                 if (focus is "wishes" or "wishes-carried")

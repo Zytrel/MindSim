@@ -30,7 +30,9 @@
     ["story.mend", "Ein Missgeschick nimmt ein gutes Ende~A mishap ends well"],
     ["story.long", "Eine Geschichte über zwanzig Zyklen~A story across twenty cycles"],
     ["story.open", "Eine Geschichte bleibt offen~A story stays open"],
-    ["story.closed", "Eine offene Geschichte findet ihr Ende~An open story finds its ending"]
+    ["story.closed", "Eine offene Geschichte findet ihr Ende~An open story finds its ending"],
+    ["mem.first", "Eine Erinnerung findet ihren Platz am Himmel~A memory finds its place in the sky"],
+    ["mem.sky", "Erinnerungen fügen sich zu einem Sternbild~Memories join into a constellation"]
   ] },
   "bonds": { "name": "Die Verbindungen~The connections", "at": [0.02, -0.5], "stars": [
     ["echo.first", "Ein Quantenecho~A quantum echo"],

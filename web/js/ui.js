@@ -255,7 +255,7 @@ export class UI {
     put('aiNote', v.aiNote, (a) => { $('aiNote').classList.toggle('off', !a); $('bAi').classList.toggle('active', a); });
     put('gift', v.giftOpen + L('', ' '), () => this.showGift());
     // A small star on the button of the book while it holds something you have not looked at, brighter just after a discovery.
-    put('bookNew', v.book.unseen > 0 && !v.bookOpen, (fresh) => $('bBook').classList.toggle('fresh', fresh));
+    put('bookNew', (v.book.unseen > 0 || v.book.memories.stars.length > v.book.memories.seen) && !v.bookOpen, (fresh) => $('bBook').classList.toggle('fresh', fresh));
     put('bookGlow', v.bookGlow > .05, (glow) => $('bBook').classList.toggle('glow', glow));
     put('mine', v.selected?.reality.isThis === true, (m) => $('bMine').classList.toggle('active', m));
     const muted = v.audio.muted, level = Math.round(v.audio.level * 100);

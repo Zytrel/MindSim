@@ -44,6 +44,16 @@ partial class View
                 audio.Play(Sfx.Light, bookOpen ? .45f : .7f, 0, 1.19f);
                 bookSoundAt = Raylib.GetTime();
             },
+            // A memory has found its place in the sky: the button of the book glows. When a constellation forms, the sky
+            // glows softly once, in a pale silver, and a quiet chord sounds.
+            Placed = _ => bookGlow = 1,
+            Formed = _ =>
+            {
+                if (!IntroDone) return;
+                asterismAt = viewTime;
+                audio.Play(Sfx.Light, bookOpen ? .45f : .7f, 0, .84f);
+                bookSoundAt = Raylib.GetTime();
+            },
             Made = d =>
             {
                 bookGlow = 1;
@@ -122,6 +132,7 @@ partial class View
         proof = false; help = false; ai = false;
         bookTime = 0; bookCard = null; bookCardFade = 0;
         bookNewFrom = book.Seen;
+        memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0;
         galleryPick = null;   // the gallery begins with what was drawn last, and plays its story once
     }
 
@@ -176,22 +187,29 @@ partial class View
         // In a small window the stars lie closer together, so they are drawn finer.
         float fine = Math.Clamp(scale / 330, .5f, 1);
 
-        // The book has three parts: the sky of the discoveries, the gallery of the drawings (GalleryView.cs) and the wishes (WishView.cs).
-        bool gallery = bookPart == 1, wishes = bookPart == 2;
-        float Tab = w < 900 ? 96 : 112;
-        float tabs = w - 48 - 22 - 16 - 3 * Tab - 16;
-        Text(Caps(gallery ? L("Die Galerie des Geistes", "The gallery of the Mind") : wishes ? L("Wünsche an den Geist", "Wishes to the Mind") : L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
+        // The book has four parts: the sky of the discoveries, the gallery of the drawings (GalleryView.cs), the wishes
+        // (WishView.cs) and the constellations from memories (AsterismView.cs).
+        bool gallery = bookPart == 1, wishes = bookPart == 2, memories = bookPart == 3;
+        string[] parts = { L("Der Himmel", "The sky"), L("Die Galerie", "The gallery"), L("Die Wünsche", "The wishes"), L("Die Erinnerungen", "The memories") };
+        var wide = parts.Select(p => MathF.Max(w < 1100 ? 84 : 104, TextWidth(p, 15) + (w < 1100 ? 18 : 30))).ToArray();
+        float tabs = w - 48 - 22 - 16 - wide.Sum() - 24;
+        float TabAt(int k) => tabs + wide.Take(k).Sum() + 8 * k;
+        Text(Caps(gallery ? L("Die Galerie des Geistes", "The gallery of the Mind") : wishes ? L("Wünsche an den Geist", "Wishes to the Mind")
+                  : memories ? L("Sternbilder aus Erinnerungen", "Constellations from memories") : L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
         string about = gallery ? L("Wie der Geist seine Symbole zeichnen lernt", "How the Mind learns to draw its symbols")
                      : wishes ? L("Was du dem Geist mitgibst", "What you give the Mind to take along")
+                     : memories ? L("Was die Leben nach Hause gebracht haben", "What the lives have brought home")
                      : L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time");
         float aboutSize = TextWidth(about, 22) <= tabs - 46 ? 22 : 17;
         Text(Shorten(about, aboutSize, tabs - 46), 30, 46 + (22 - aboutSize) * .7f, aboutSize, Ivory);
-        if (Button(tabs, 33, Tab, 30, L("Der Himmel", "The sky"), bookPart == 0)) bookPart = 0;
-        if (Button(tabs + Tab + 8, 33, Tab, 30, L("Die Galerie", "The gallery"), gallery) && !gallery) { bookPart = 1; galleryPick = null; }
-        if (Button(tabs + 2 * (Tab + 8), 33, Tab, 30, L("Die Wünsche", "The wishes"), wishes) && !wishes) { bookPart = 2; wishPick = null; wishPage = 0; }
+        if (Button(TabAt(0), 33, wide[0], 30, parts[0], bookPart == 0)) bookPart = 0;
+        if (Button(TabAt(1), 33, wide[1], 30, parts[1], gallery) && !gallery) { bookPart = 1; galleryPick = null; }
+        if (Button(TabAt(2), 33, wide[2], 30, parts[2], wishes) && !wishes) { bookPart = 2; wishPick = null; wishPage = 0; }
+        if (Button(TabAt(3), 33, wide[3], 30, parts[3], memories) && !memories) { bookPart = 3; bookTime = 0; memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0; }
         if (RoundButton(w - 48, 48, Glyph.Close, L("Schließen", "Close"))) bookOpen = false;
         if (gallery) { DrawGallery(); return; }
         if (wishes) { DrawWishes(); return; }
+        if (memories) { DrawAsterisms(middle, scale, fine); return; }
 
         var found = book.Found;
         if (found.Count == 0)
@@ -360,6 +378,7 @@ partial class View
     {
         SkyGlow(viewTime - lightAt, new Color(255, 226, 170, 255), 1);
         SkyGlow(viewTime - wishAt, new Color(255, 196, 222, 255), 1);   // a wish that came true: the same veil in a soft rose
+        SkyGlow(viewTime - asterismAt, new Color(200, 214, 255, 255), 1.15f);   // a constellation from memories: in a pale silver blue
     }
 
     void SkyGlow(float t, Color pale, float strength)
@@ -376,7 +395,7 @@ partial class View
     /// <summary>On the button of the book: a small star while it holds something you have not looked at, brighter just after a discovery.</summary>
     void BookMark(float x, float y)
     {
-        if (book.Unseen <= 0 || bookOpen) return;
+        if ((book.Unseen <= 0 && book.Remembered.Count <= book.RememberedSeen) || bookOpen) return;
         float pulse = .5f + .5f * MathF.Sin(viewTime * 1.6f), glow = Smooth(bookGlow);
         var p = new Vector2(x, y);
         Raylib.DrawCircleGradient(p, 7 + 6 * glow, Faded(Alpha(Gold, .22f + .3f * glow)), Alpha(Gold, 0));

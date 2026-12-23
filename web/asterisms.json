@@ -1,0 +1,66 @@
+{
+  "homecoming": {"name": "Heimkehr~Homecoming", "at": [-1.28, -0.55], "parts": [
+    {"title": "Eine verlorene Nähe~A closeness lost", "good": false, "motifs": ["brokenHeart", "heart", "reunion"]},
+    {"title": "Ein Brief ohne Antwort~A letter without an answer", "good": false, "motifs": ["letter"]},
+    {"title": "Ein unerwartetes Wiedersehen~An unexpected reunion", "good": true, "motifs": ["reunion"]}]},
+  "wanderlust": {"name": "Fernweh~Wanderlust", "at": [0.87, 0.02], "parts": [
+    {"title": "Ein Bahnsteig~A platform", "good": false, "motifs": ["train", "bus"]},
+    {"title": "Ein Aufbruch~A setting out", "good": true, "motifs": ["suitcase"]},
+    {"title": "Am Wasser~By the water", "good": true, "motifs": ["boat"]}]},
+  "comfort": {"name": "Trost~Comfort", "at": [0.64, -0.55], "parts": [
+    {"title": "Ein Unwetter~A storm", "good": false, "motifs": ["storm"]},
+    {"title": "Eine Hand~A hand", "good": true, "motifs": ["hand"]},
+    {"title": "Ein Licht~A light", "good": true, "motifs": ["sun", "candle"]}]},
+  "lullaby": {"name": "Wiegenlied~Lullaby", "at": [-0.87, 0.02], "parts": [
+    {"title": "Eine schlaflose Nacht~A sleepless night", "good": false, "motifs": ["moon"]},
+    {"title": "Ein Lied~A song", "good": true, "motifs": ["melody"]},
+    {"title": "Ein ruhiger Schlaf~A quiet sleep", "good": true, "motifs": ["moon"]}]},
+  "newhome": {"name": "Ein neues Zuhause~A new home", "at": [-1.28, 0.58], "parts": [
+    {"title": "Ein Zuhause wankt~A home is shaken", "good": false, "motifs": ["home"]},
+    {"title": "Ein Schlüssel~A key", "good": true, "motifs": ["key"]},
+    {"title": "Ein Ort zum Bleiben~A place to stay", "good": true, "motifs": ["home", "door"]}]},
+  "spring": {"name": "Frühling~Spring", "at": [-0.64, -0.55], "parts": [
+    {"title": "Ein Winter~A winter", "good": false, "motifs": ["snow"]},
+    {"title": "Etwas blüht~Something blooms", "good": true, "motifs": ["bloom", "rose"]},
+    {"title": "Ein Baum~A tree", "good": true, "motifs": ["tree"]}]},
+  "recovery": {"name": "Genesung~Recovery", "at": [1.45, 0.02], "parts": [
+    {"title": "Eine Krankheit~An illness", "good": false, "motifs": ["health"]},
+    {"title": "Ein langes Warten~A long wait", "good": false, "motifs": ["clock"]},
+    {"title": "Ein Aufatmen~A sigh of relief", "good": true, "motifs": ["health"]}]},
+  "courage": {"name": "Mut~Courage", "at": [1.28, -0.55], "parts": [
+    {"title": "Eine Niederlage~A defeat", "good": false, "motifs": ["trophy", "exam"]},
+    {"title": "Eine eigene Stimme~A voice of one's own", "good": true, "motifs": ["voice"]},
+    {"title": "Ein Sieg~A win", "good": true, "motifs": ["trophy", "exam"]}]},
+  "companion": {"name": "Der treue Gefährte~The faithful companion", "at": [0.64, 0.58], "parts": [
+    {"title": "Ein Tier fehlt~An animal is missing", "good": false, "motifs": ["paw"]},
+    {"title": "Ein Gast mit Flügeln~A guest with wings", "good": true, "motifs": ["bird"]},
+    {"title": "Ein Tier bleibt~An animal stays", "good": true, "motifs": ["paw"]}]},
+  "bread": {"name": "Das tägliche Brot~Daily bread", "at": [-0.29, 0.02], "parts": [
+    {"title": "Ein leerer Geldbeutel~An empty purse", "good": false, "motifs": ["coin"]},
+    {"title": "Eine warme Mahlzeit~A warm meal", "good": true, "motifs": ["soup", "loaf"]},
+    {"title": "Etwas bleibt übrig~Something is left over", "good": true, "motifs": ["coin"]}]},
+  "farewell": {"name": "Abschied~Farewell", "at": [-0.64, 0.58], "parts": [
+    {"title": "Ein letztes Licht~A last light", "good": false, "motifs": ["candle"]},
+    {"title": "Ein verblassendes Bild~A fading picture", "good": false, "motifs": ["camera"]},
+    {"title": "Ein Bild, das bleibt~A picture that stays", "good": true, "motifs": ["camera"]}]},
+  "freedom": {"name": "Freiheit~Freedom", "at": [0, -0.55], "parts": [
+    {"title": "Eine Zelle~A cell", "good": false, "motifs": ["cell"]},
+    {"title": "Ein Brief kommt an~A letter arrives", "good": true, "motifs": ["letter"]},
+    {"title": "Eine Tür geht auf~A door opens", "good": true, "motifs": ["door", "cell", "passport"]}]},
+  "summer": {"name": "Ein heller Sommer~A bright summer", "at": [-1.45, 0.02], "parts": [
+    {"title": "Ein heller Morgen~A bright morning", "good": true, "motifs": ["sun"]},
+    {"title": "Ein Sommertag~A summer's day", "good": true, "motifs": ["kite"]},
+    {"title": "Ein Leuchten am Abend~A glow in the evening", "good": true, "motifs": ["fireflies", "aurora"]}]},
+  "ownway": {"name": "Der eigene Weg~A way of one's own", "at": [1.28, 0.58], "parts": [
+    {"title": "Ein verlorenes Blatt~A page lost", "good": false, "motifs": ["book"]},
+    {"title": "Ein aufgeschlagenes Buch~An open book", "good": true, "motifs": ["book"]},
+    {"title": "Ein eigener Anfang~A start of one's own", "good": true, "motifs": ["shop"]}]},
+  "peace": {"name": "Versöhnung~Reconciliation", "at": [0.29, 0.02], "parts": [
+    {"title": "Ein Wort zu viel~One word too many", "good": false, "motifs": ["voice"]},
+    {"title": "Ein stummes Telefon~A silent phone", "good": false, "motifs": ["phone"]},
+    {"title": "Ein Schritt aufeinander zu~A step towards each other", "good": true, "motifs": ["bridge", "heart"]}]},
+  "longnight": {"name": "Die lange Nacht~The long night", "at": [0, 0.58], "parts": [
+    {"title": "Kälte~The cold", "good": false, "motifs": ["snow"]},
+    {"title": "Eine verschlossene Tür~A closed door", "good": false, "motifs": ["door", "key"]},
+    {"title": "Eine Nacht ohne Schlaf~A night without sleep", "good": false, "motifs": ["moon"]}]}
+}

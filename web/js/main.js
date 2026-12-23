@@ -166,6 +166,9 @@ export class View {
     if (q.has('gallery')) { this.bookView.part = 1; this.bookView.openView(); this.fixed = 'book'; }
     // ?wishes: the same for the wishes to the Mind, the third part of the book.
     if (q.has('wishes')) { this.bookView.part = 2; this.bookView.openView(); this.fixed = 'book'; }
+    // ?memories: the same for the constellations from memories, the fourth part of the book.
+    if (q.has('memories')) { this.bookView.part = 3; this.bookView.openView(); this.fixed = 'book'; }
+    if (q.has('light') && q.get('light') === 'asterism') document.getElementById('skyGlow').classList.add('asterism');
     if (q.has('light') && q.get('light') === 'wish') document.getElementById('skyGlow').classList.add('wish');
     if (q.has('help')) this.setHelp(true);
     // ?gift=40: for a trial the look back comes after 40 seconds without the mouse (20 seconds of running are enough).
@@ -196,6 +199,16 @@ export class View {
     this.scout = new Scout(m, this.book);
     this.scout.made = (d) => this.discovered(d);
     this.scout.came = () => this.wishCame();
+    // A memory has found its place in the sky: the button of the book glows. When a constellation forms, the sky
+    // glows softly once, in a pale silver, and a quiet chord sounds.
+    this.scout.placed = () => { this.bookGlow = 1; };
+    this.scout.formed = () => {
+      this.book.keep(true);
+      if (!this.introDone || this.fixed) return;
+      this.skyGlow('asterism');
+      if (this.audio.ready) this.audio.play(Sfx.Light, this.bookOpen ? .45 : .7, 0, .84);
+      this.bookSoundAt = this.viewTime;
+    };
   }
 
   /** The mouse or a finger moved: you are here, or you have just come back after a long while (see gift.js). */
@@ -965,14 +978,14 @@ export class View {
     this.bookGlow = 1;
     this.book.keep(true);
     if (!this.introDone || this.fixed) return;
-    this.skyGlow(true);
+    this.skyGlow('wish');
     if (this.audio.ready) this.audio.play(Sfx.Light, this.bookOpen ? .45 : .7, 0, 1.19);
     this.bookSoundAt = this.viewTime;
   }
-  skyGlow(wish = false) {
+  skyGlow(kind = '') {
     const glow = document.getElementById('skyGlow');
     glow.classList.remove('on'); void glow.offsetWidth;
-    glow.classList.toggle('wish', wish); glow.classList.add('on');
+    glow.classList.toggle('wish', kind === 'wish'); glow.classList.toggle('asterism', kind === 'asterism'); glow.classList.add('on');
     glow.onanimationend = () => glow.classList.remove('on');
   }
 

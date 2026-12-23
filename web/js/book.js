@@ -12,6 +12,7 @@ import { symbolOf } from './dreams.js';
 import { Lights } from './lights.js';
 import { Gallery } from './gallery.js';
 import { WishBook, WishWatch } from './wishes.js';
+import { Memories, MemoryWatch, useChance } from './asterisms.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -20,6 +21,8 @@ export function chance(name, salt = 0) {
   h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13;
   return (h & 0xffff) / 65536;
 }
+
+useChance(chance);
 
 /** The constellations with their stars. A star has its place in the sky: x from −1.6 to 1.6, y from −0.9 to 0.9, y pointing down. */
 export const SKY = [];
@@ -63,6 +66,7 @@ export class Book {
     this.trailChanges = 0;    // counts up when the trail changes: it is written down now and then, not with every life
     this.gallery = new Gallery(this);   // the sheets of the symbols and the favourites (see gallery.js)
     this.wishes = new WishBook(this);   // the wish the Mind carries and the ones that came true (see wishes.js)
+    this.memories = new Memories(this); // the memories that found their place in the sky (see asterisms.js)
   }
 
   /** A life has ended. With a symbol: how many lives ago a life last left with it (0: never before). */
@@ -134,18 +138,20 @@ export class Book {
     const seen = this.seen + this.later.filter((l) => l.before < this.seen || (l.before === this.seen && l.seen)).length;
     return { version: 1, seen, found, ...this.more(), ...this.beside };
   }
-  /** The parts of the book beside the discoveries: the trail of the lights, the gallery and the wishes. */
+  /** The parts of the book beside the discoveries: the trail of the lights, the gallery, the wishes and the memories. */
   more() {
-    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON();
+    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON();
     if (this.lives || this.left.size || this.touched.size) more.trail = { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) };
     if (gallery) more.gallery = gallery;
     if (wishes) more.wishes = wishes;
+    if (asterisms) more.asterisms = asterisms;
     return more;
   }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
   readMore(name, value) {
     if (name === 'gallery') { this.gallery.read(value); return true; }
     if (name === 'wishes') { this.wishes.read(value); return true; }
+    if (name === 'asterisms') { this.memories.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
     if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
@@ -208,9 +214,11 @@ export class Scout {
     this.book = book;
     this.made = null;   // called for every new discovery (the view lets it glow)
     this.came = null;   // called when a wish has come true
+    this.placed = this.formed = null;   // called when a memory has found its place in the sky, and when a constellation has formed of them
     this.lived = new Map();
     this.lights = new Lights(this, mind);
     this.wish = new WishWatch(this, mind, chance);
+    this.memory = new MemoryWatch(this);
     const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
     mind.onComputed = (i) => { computed?.(i); this.live(i); };
     mind.onCompleted = (i) => { completed?.(i); this.ended(i); };
@@ -285,6 +293,7 @@ export class Scout {
     if (symbol) this.book.gallery.draw(symbol, i, core);   // the gallery: the Mind draws the symbol once more
     this.lights.ended(i, i.alien ? null : symbol, core);
     if (core) this.wish.ended(i, Math.min(i.peak, i.moments.length - 1), core);
+    if (core) this.memory.ended(i, Math.min(i.peak, i.moments.length - 1), core);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
     if (i.subjectiveTime >= 85) this.life('life.long', i, core);
