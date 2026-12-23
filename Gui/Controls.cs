@@ -7,7 +7,7 @@ namespace MindSim;
 
 partial class View
 {
-    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye, Network, Candle, Note }
+    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye, Network, Candle, Note, Rare }
 
     /// <summary>A round button (44 px like the web's), centered at (cx, cy). The hint shows below or above it on hover.</summary>
     bool RoundButton(float cx, float cy, Glyph glyph, string hint, bool hintBelow = true, float size = 44, float active = 0)
@@ -101,6 +101,18 @@ partial class View
             case Glyph.Note:
                 L(9.5f,17.5f,9.5f,5.5f); L(18.5f,15.5f,18.5f,3.5f); L(9.5f,5.5f,18.5f,3.5f,2.2f);
                 L(6.3f,18,7.9f,17.6f,4.4f); L(15.3f,16,16.9f,15.6f,4.4f);
+                break;
+            case Glyph.Rare:
+                // A small light with two rings that lean against each other.
+                for (int ring = 0; ring < 2; ring++)
+                    for (int j = 0; j < 16; j++)
+                    {
+                        float u = j * MathF.Tau / 16, v = (j + 1) * MathF.Tau / 16, lean = ring == 0 ? .62f : -.62f;
+                        float x1 = 9.6f * MathF.Cos(u), y1 = 4 * MathF.Sin(u), x2 = 9.6f * MathF.Cos(v), y2 = 4 * MathF.Sin(v);
+                        L(12 + x1 * MathF.Cos(lean) - y1 * MathF.Sin(lean), 12 + x1 * MathF.Sin(lean) + y1 * MathF.Cos(lean),
+                          12 + x2 * MathF.Cos(lean) - y2 * MathF.Sin(lean), 12 + x2 * MathF.Sin(lean) + y2 * MathF.Cos(lean), 1.5f);
+                    }
+                Raylib.DrawCircleV(P(12, 12), 2.2f * s, ink);
                 break;
             case Glyph.Candle:
                 L(9,12,9,21); L(15,12,15,21); L(9,21,15,21); L(9,12,15,12); L(12,12,12,9.5f);

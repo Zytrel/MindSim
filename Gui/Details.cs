@@ -137,6 +137,7 @@ namespace MindSim
                 else if (b.LastState == State.Sleeping && i.State == State.Awake) PlayAt(Sfx.Wake, b.Position, b);
                 b.LastState = i.State;
             }
+            HearRare(b);
             bool night = i.NightMode > 0;
             if (night && !b.WasNight) PlayAt(Sfx.Dim, b.Position, b);
             b.WasNight = night;
@@ -252,8 +253,8 @@ namespace MindSim
             var i = b.Reality;
             float hue = i.Physics.Hue;
             if (i.Setting == Setting.Addiction) hue = (hue + 40 * MathF.Sin(viewTime * 2 + k * 0.4f) + 360) % 360;
-            var c = Raylib.ColorFromHSV(hue, 0.7f, 1f);
-            if (i.HasPhases && i.Phase == 4) c = Mix(c, new Color(255, 215, 160, 255), 0.35f);
+            var c = Raylib.ColorFromHSV(hue, 0.7f * (float)i.Colour, 1f);
+            if (i.HasPhases && i.Phase == 4) c = Mix(c, new Color(255, 215, 160, 255), 0.35f * (float)i.Colour);
             if (i.Setting == Setting.Street) c = Mix(c, new Color(150, 150, 160, 255), 0.5f);
             return Brighten(c, 0.25f + 0.75f * b.Light);
         }

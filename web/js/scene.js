@@ -60,6 +60,9 @@ const RING = { q: new THREE.Quaternion(), turn: new THREE.Quaternion(), axis: ne
 const brighten = ([r, g, b], f) => [Math.min(1, r * f), Math.min(1, g * f), Math.min(1, b * f)];
 const MOON = new THREE.Vector3();
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** A colour with only so much of its colour left (0: grey). A rare reality that knows no colours yet is grey (see rare.js). */
+const pale = (c, colour) => { if (colour >= 1) return c; const grey = Math.min(1, .3 * c[0] + .52 * c[1] + .18 * c[2] + .055); return mix([grey, grey, grey], c, Math.max(0, colour)); };
+const RARE_GOLD = [250 / 255, 226 / 255, 170 / 255], RARE_AXIS_A = new THREE.Vector3(1, .35, 0), RARE_AXIS_B = new THREE.Vector3(.2, 0, 1);
 const c255 = (r, g, b) => [r / 255, g / 255, b / 255];
 const WHITE = [1, 1, 1];
 
@@ -227,15 +230,22 @@ export class Scene {
       }
       const breath = v.breath(b) * (b.sleep+(1-b.sleep)*v.unison);
       const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
-      const aura = mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7);
-      this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
+      const colour = i.colour;
+      const aura = pale(mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7), colour);
+      this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5 * colour, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
       this.shellWires.add(P.x, P.y, P.z, rad, aura, (.05 + .12 * b.light)*(1-v.lookBack));
-      const tint = brighten(mix(aura, hsv(i.physics.hue, .48, 1), .35), 1.28);
+      const tint = brighten(mix(aura, hsv(i.physics.hue, .48 * colour, 1), .35), 1.28);
       this.atmosphere.glow(this.atmosphere.glass, P, rad * 3.1, tint, (.45 + .55 * b.light)*(1-.82*v.lookBack));
       drawDream(this, b, rad);
       if (b.sleep > 0.01) this.shellGlow.add(P.x, P.y, P.z, rad * 1.2, c255(110, 130, 255), (0.09 + 0.08 * (v.breath(b) + 1) / 2) * b.sleep);
       if (b.selection>0) this.ring(ln, P, rad * 1.45, WHITE, smooth(b.selection));
       if (i.isThis) this.ring(ln, P, rad * 1.3, c255(120, 200, 255), 200 / 255, null, 0, 90 + t * 20);
+      if (i.rare) {
+        // Two thin rings around a rare reality, turning slowly against each other.
+        const gold = (.3 + .1 * Math.sin(t * .9 + b.phase)) * b.size * (1 - .8 * v.lookBack);
+        this.ring(ln, P, rad * 1.2, RARE_GOLD, gold, RARE_AXIS_A, 74 + t * 9, 0);
+        this.ring(ln, P, rad * 1.2, RARE_GOLD, gold, RARE_AXIS_B, 62 - t * 7, 0);
+      }
     }
 
     this.solid.end(); this.glowSpheres.end(); this.shells.end(); this.shellWires.end(); this.shellGlow.end();
@@ -249,8 +259,8 @@ export class Scene {
     const i = b.reality;
     let hue = i.physics.hue;
     if (i.setting === 'Addiction') hue = (hue + 40 * Math.sin(this.view.viewTime * 2 + k * 0.4) + 360) % 360;
-    let c = hsv(hue, 0.7, 1);
-    if (i.hasPhases && i.phase === 4) c = mix(c, c255(255, 215, 160), 0.35);
+    let c = hsv(hue, 0.7 * i.colour, 1);
+    if (i.hasPhases && i.phase === 4) c = mix(c, c255(255, 215, 160), 0.35 * i.colour);
     if (i.setting === 'Street') c = mix(c, c255(150, 150, 160), 0.5);
     return brighten(c, 0.25 + 0.75 * b.light);
   }

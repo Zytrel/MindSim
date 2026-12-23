@@ -11,6 +11,7 @@ import {day} from './bookview.js';
 import {isStation} from './heirlooms.js';
 import {DARK, pitchOf, tonesOf, moodOf} from './symphony.js';
 import {chordAt} from './synth.js';
+import { withGuests, rareOf } from './rare.js';
 
 const TAU=Math.PI*2;
 const rand=Math.random, bell=()=>rand()+rand()+rand()+rand()-2;
@@ -96,7 +97,8 @@ for(let k=0;k<3;k++){
 const places=[9,15,21];
 const childhoodMemory=()=>L('Kindheitserinnerung','Childhood memory');
 function makeNode(life,i){
- const lane=i<places[0]?0:i<places[0]+places[1]?1:2, index=i-[0,places[0],places[0]+places[1]][lane],count=places[lane];
+ // (Rare realities the book kept from an earlier visit stand on the outer orbit as well: it makes room for them.)
+ const lane=i<places[0]?0:i<places[0]+places[1]?1:2, index=i-[0,places[0],places[0]+places[1]][lane],count=lane<2?places[lane]:Math.max(places[2],archive.length-places[0]-places[1]);
  const angle=TAU*index/count+[.2,.39,.14][lane];
  const color=blend(lanes[lane].tint,hsv(life.hue,.59,1),.53);
  const pos=lanes[lane].path(angle), p=new T.Vector3(), btn=document.createElement('button');
@@ -108,6 +110,12 @@ function makeNode(life,i){
    const early=document.createElement('small');early.textContent=childhoodMemory();tip.prepend(early);
    const cradle=document.createElement('i');cradle.className='cradle';cradle.setAttribute('aria-hidden','true');
    btn.append(cradle);
+ }
+ if(life.rare){
+   // A rare reality wears two thin rings (see rare.js).
+   const kind=document.createElement('small');kind.className='rare-kind';kind.textContent=str(rareOf(life.rare).name);tip.prepend(kind);
+   const rings=document.createElement('i');rings.className='rare-rings';rings.setAttribute('aria-hidden','true');
+   btn.append(rings);
  }
  if(life.isThis){
    const orbit=document.createElement('i');orbit.className='own-orbit';orbit.setAttribute('aria-hidden','true');
@@ -412,6 +420,12 @@ function choose(index,at=null){
  nodes.forEach(({btn},k)=>{btn.classList.toggle('chosen',k===selected);btn.setAttribute('aria-pressed',String(k===selected));});
  host.style.setProperty('--accent',life.isThis?'#ffdfaa':css(blend(nodes[selected].color,white,.33)));
  $('who').textContent=(life.childhood?childhoodMemory()+'  ·  ':'')+str(life.reality)+'  ·  '+str(life.lifePath);
+ if(life.rare){
+   // Above the life of a rare reality stands its name and the sentence that says its rule.
+   const kind=rareOf(life.rare),rule=document.createElement('small');
+   rule.className='rare-rule';rule.textContent=str(kind.name)+'  ·  '+str(kind.rule);$('who').prepend(rule);
+ }
+ syncRare();
  $('ticks').replaceChildren();$('seek').max=life.events.length-1;
  life.events.forEach((e,j)=>{
   const tick=document.createElement('i');
@@ -681,6 +695,19 @@ function stopTune(){
  syncTune();
 }
 $('tune').onclick=()=>tune.playing?stopTune():startTune();
+// The round key that leads to the next rare reality in the sky (see rare.js).
+function syncRare(){
+ const key=$('rareKey'),label=L('Zur nächsten seltenen Realität','To the next rare reality');
+ key.hidden=!archive.some(s=>s.rare);
+ key.setAttribute('aria-pressed',String(!!archive[selected]?.rare));
+ key.title=label;key.setAttribute('aria-label',label);
+}
+$('rareKey').onclick=()=>{
+ for(let k=1;k<=archive.length;k++){
+   const next=(selected+k)%archive.length;
+   if(archive[next].rare){choose(next,0);break}
+ }
+};
 function stepTune(dt){
  if(!tune.playing)return;
  if(tune.light>0&&(tune.light-=dt/1.5)<=0){$('tuneWho').classList.remove('lit');for(const n of nodes)n.btn.classList.remove('tune')}
@@ -1018,7 +1045,8 @@ function frame(now){
 return {
  get open(){return dialog.open},
  show(){
-   archive=view.mind.archive;
+   archive=withGuests(view.mind.archive,view.book.rare);
+   view.book.rare.look();
    setNetwork(allEchoes);networkFade=Number(allEchoes);
    view.book.heirlooms.look();
    indexEchoes();
@@ -1027,7 +1055,7 @@ return {
    $('stars').replaceChildren();
    nodes=archive.map(makeNode);
    starfield.points.visible=nodes.length>0;
-   labels();syncSound();updatePause();syncTune();
+   labels();syncSound();updatePause();syncTune();syncRare();
    clearTimeout(fadeTimer);
    if(!dialog.open)dialog.showModal();
    resize();last=performance.now();

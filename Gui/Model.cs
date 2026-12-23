@@ -51,6 +51,10 @@ record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak
     public Signs Signs { get; init; } = new(LifeId);
     /// <summary>The how-manieth life of its world this was to find its result (1: the very first one, 0: not known).</summary>
     public long Number { get; init; }
+    /// <summary>A rare reality (see Rare.cs): it followed rules of its own.</summary>
+    public Rarity Rarity { get; init; }
+    /// <summary>A rare reality of an earlier world, which the book kept: a guest in the Afterglow of this one (see RareView.cs).</summary>
+    public bool Guest { get; init; }
     /// <summary>A childhood memory: one of the very first lives of its world. The Afterglow keeps it for good.</summary>
     public bool Childhood => Number is >= 1 and <= Mind.ChildhoodLives;
 }
@@ -84,7 +88,7 @@ partial class Reality
     /// <summary>Life phase 0 to 4: baby, childhood, youth, adulthood, retirement (alien paths have their own phases).</summary>
     public int Phase { get; private set; }
     /// <summary>This reality (you) has no life phases: its path is not predetermined.</summary>
-    public bool HasPhases => !IsThis;
+    public bool HasPhases => !IsThis && Rarity != Rarity.Moment;
     public int Ending { get; }                    // which of the possible life evenings was drawn
     public Txt PhaseName => HasPhases ? Course.PhaseName(Phase, Ending) : Txt.Empty;
     public Txt Stage => HasPhases ? Course.Stage(Phase, Ending) : Txt.Empty;
@@ -215,21 +219,26 @@ partial class Reality
 
         if (!midCycle)
         {
+            // A rare reality made of a single moment: once that moment is there, nothing more happens inside.
+            if (Rarity == Rarity.Moment && SubjectiveTime >= 1) return Hold();
             SubjectiveTime++;
             if (NightMode > 0) NightMode--;
             // Your own mindset finds its way back to the basic attitude you set.
             if (IsThis) Mindset += (Attitude - Mindset) * Homing;
 
             // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
-            int phase = LifeCourse.PhaseAt(SubjectiveTime, Physics.Lifespan);
+            // (A rare reality that lives backwards begins in the evening of its life and ends as a newborn.)
+            int phase = LifeCourse.PhaseAt(LivedTime, Physics.Lifespan);
             if (HasPhases && phase != Phase)
             {
                 Phase = phase;
                 Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
-                Report(Kind.System, Course.Transition(phase, Ending));
+                Report(Kind.System, Rarity == Rarity.Backwards ? Younger(phase) : Course.Transition(phase, Ending));
             }
+            FindColours();
 
             todo = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
+            if (Rarity == Rarity.Moment) todo = 1;
             midCycle = true;
         }
         // An event that has to wait for its text holds the whole cycle: no subjective time passes meanwhile.
@@ -253,7 +262,7 @@ partial class Reality
 
         // "Suicide is a blue screen": rarely, a reality aborts before it has found its result.
         // Then it is worthless: no result and no feedback to the mind. Your own reality is exempt.
-        if (!IsThis && Phase >= 2 && r.NextDouble() < AbortChance)
+        if (!IsThis && Rarity == Rarity.None && Phase >= 2 && r.NextDouble() < AbortChance)
         {
             State = State.Aborted;
             Report(Kind.System, new("Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist", "Suicide: blue screen, the reality ends without a result and without feedback to the Mind"));
@@ -275,6 +284,8 @@ partial class Reality
     /// <summary>Before falling asleep, the reality tells the mind what it has experienced since its last sleep.</summary>
     void EndDay(Random r)
     {
+        // A reality that only dreams never wakes, and a single moment has no days.
+        if (Rarity is Rarity.Dreamer or Rarity.Moment) return;
         awakeSinceSleep = waitedSinceSleep = 0;
         if (goodSinceSleep + badSinceSleep == 0)
         {
@@ -322,6 +333,7 @@ partial class Reality
             double chanceGood = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling + (r.NextDouble() - 0.5) * Physics.Noise, 0, 1);
             good = r.NextDouble() < chanceGood;
             strength = 0.2 + r.NextDouble() * 0.8;
+            if (Rarity == Rarity.Moment) strength = 1;
         }
         Txt text;
 
@@ -335,8 +347,10 @@ partial class Reality
             text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
             Premonition = null;
         }
+        // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see Rare.cs).
+        else if (!again && Rarity != Rarity.None && RareEvent(good, r, ref origin) is { } rare) text = rare;
         // A memory the Mind passes on comes up in a child (see Heirlooms.cs).
-        else if (!again && good && !Alien && HasPhases && Phase == 1 && stories.Gift?.Invoke(this) is { } gift) text = gift;
+        else if (!again && good && !Alien && Rarity == Rarity.None && HasPhases && Phase == 1 && stories.Gift?.Invoke(this) is { } gift) text = gift;
         // Windows only, local AI: the life comes back to the story it left open (see LocalAiStories.cs).
         else if (!again && Closing(good) is { } closing) (text, storyStart) = closing;
         else
@@ -499,11 +513,12 @@ partial class Mind
             else Archive.Add(star);
         }
         Archive.Sort((a, b) => a.Number != b.Number ? b.Number.CompareTo(a.Number) : b.LifeId.CompareTo(a.LifeId));
+        FindEarlier();   // a rare reality that remembers an earlier life finds it among them
         return all;
     }
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
-    public Mind(int seed) => r = new Random(seed);
+    public Mind(int seed) { r = new Random(seed); rareDice = new Random(seed ^ 0x52617265); }
 
     /// <summary>After the supernova: your own reality begins first, then the others follow one by one (see Spawn).</summary>
     public void Awaken()
@@ -540,7 +555,10 @@ partial class Mind
         owedKind = course == null ? kind : null;
         if (course == null) return false;
         int n = ++number;
-        Start(Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, course));
+        var life = Reality.CreateRandom(new($"Realität {n}", $"Reality {n}"), r, AddToLog, stories, course);
+        PerhapsRare(life);
+        Start(life);
+        if (life.Rarity != Rarity.None) life.Tell(Rare.Of(life.Rarity).Arises);
         return true;
     }
 
@@ -577,12 +595,12 @@ partial class Mind
         double flow = Flow;
         foreach (var i in Active.ToList())
         {
-            account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.Alien ? flow : 1);
+            account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.OwnLines ? flow : 1);
             while (account[i] >= 1 && i.State is not (State.Completed or State.Aborted))
             {
                 account[i] -= 1;
                 var before = i.State;
-                bool counts = sole && !i.Alien && before == State.Awake;
+                bool counts = sole && !i.OwnLines && before == State.Awake;
                 // Only an awake reality is computed further and can send out quantum echoes.
                 bool moved = i.Step(r);
                 if (counts) { flowOffered++; if (moved) flowDone++; }
@@ -606,7 +624,7 @@ partial class Mind
                 TotalInsight += life.Insight;
                 if (i.Moments.Count > 0)
                 {
-                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs, Number = CompletedCount });
+                    Archive.Insert(0, new(life, i.Physics.Hue, i.Moments, i.Peak, i.Alien, i.Voice, i.LifeId, i.IsThis) { Signs = i.Signs, Number = CompletedCount, Rarity = i.Rarity });
                 }
                 Completed?.Invoke(i);
                 // When your own reality has found its result, a new one begins. You take your mindset with you.
@@ -649,7 +667,7 @@ partial class Mind
     void SendEcho(Reality sender)
     {
         // Whoever sleeps or is just falling asleep receives no echoes. Alien realities do not understand our thoughts.
-        var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Alien).ToList();
+        var targets = Active.Where(a => a != sender && a.State == State.Awake && a.Premonition == null && !a.Apart).ToList();
         if (targets.Count == 0) return;
         var target = targets[r.Next(targets.Count)];
         // Windows only: the local AI may contribute a premonition of its own (see LocalAi.cs).

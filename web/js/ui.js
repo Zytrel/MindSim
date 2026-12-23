@@ -6,6 +6,7 @@ import { LIMITS } from './lifepaths.js';
 import { Sfx } from './audio.js';
 import { clamp } from './gfx.js';
 import { picture } from './dreams.js';
+import { rareOf } from './rare.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -27,7 +28,7 @@ const markOf = (k) => ({ [Kind.System]: 'sys', [Kind.Sleep]: 'sleep', [Kind.Wake
 /** Alien realities: even their state can only be written in their own script. */
 export const say = (i, de, en) => (i.alien ? cryptic(de) : L(de, en));
 export const stateWord = (i) => i.state === State.Sleeping ? say(i, 'schläft', 'asleep') : i.state === State.Reporting ? say(i, 'meldet zurück', 'reporting back')
-  : i.nightMode > 0 ? say(i, 'Nachtmodus', 'night mode') : say(i, 'wach', 'awake');
+  : i.dreaming ? say(i, 'träumt', 'dreaming') : i.nightMode > 0 ? say(i, 'Nachtmodus', 'night mode') : say(i, 'wach', 'awake');
 /** Something that happens in a reality, good or bad (not a signal and not a note of the system). */
 export const isEvent = (e) => e.kind === Kind.Good || e.kind === Kind.Bad;
 export const lastEvent = (i) => [...i.history].reverse().find(isEvent) ?? i.history[i.history.length - 1];
@@ -414,6 +415,8 @@ export class UI {
   fillReality(i) {
     const r = this.ref, p = i.physics;
     r.name.textContent = str(i.name); r.name.style.color = i.isThis ? '#8cd2ff' : '';
+    // A rare reality: its name beside it (the sentence that says its rule stands in the log, where it arose).
+    if (i.rare) { const kind = el('small', 'rare-name', '· ' + str(rareOf(i.rare).name)); r.name.append(' ', kind); }
     if (i.isThis) { r.path.textContent = L('Die Realität, die du gerade erlebst', 'The reality you are experiencing right now'); r.path.style.color = ''; }
     else { r.path.textContent = ''; const a = el('span', '', L('Lebenspfad: ', 'Life path: ')); const b = el('span', '', str(i.lifePath)); b.style.color = css(pathColor(i.course.kind)); r.path.append(a, b); }
     r.stage.textContent = i.hasPhases ? `${str(i.phaseName)}: ${str(i.stage)}` : '';
@@ -421,8 +424,12 @@ export class UI {
     const state = i.state === State.Sleeping ? say(i, 'schläft, ruht und wechselwirkt mit nichts', 'asleep, resting and interacting with nothing')
       : i.state === State.Reporting ? say(i, 'wird müde, meldet sich beim Geist zurück', 'getting tired, reporting back to the Mind')
       : i.state === State.Completed ? say(i, 'abgeschlossen', 'completed') : i.state === State.Aborted ? say(i, 'Suizid, Bluescreen ohne Ergebnis', 'suicide, blue screen without a result')
+      : i.dreaming ? say(i, 'träumt und wacht nie auf', 'dreaming, and never wakes')
+      : i.rare === 'moment' ? say(i, 'ein einziger, sehr langer Moment', 'one single, very long moment')
       : i.nightMode > 0 ? say(i, 'wach, Licht im Nachtmodus', 'awake, light in night mode') : say(i, 'wach', 'awake');
-    r.state.textContent = `${L('Zustand', 'State')}: ${state}`;
+    const rule = i.rare === 'backwards' ? L(' · lebt rückwärts', ' · living backwards') : i.rare === 'colourless' && i.colour < 1 ? L(' · sucht die Farben', ' · looking for the colours')
+      : i.rare === 'music' ? L(' · hört nur Musik', ' · hears only music') : i.rare === 'returner' ? L(' · erinnert sich', ' · remembers') : '';
+    r.state.textContent = `${L('Zustand', 'State')}: ${state}${rule}`;
     r.time.textContent = L(`Subjektive Zeit: ${i.subjectiveTime} von ${p.lifespan} Zyklen`, `Subjective time: ${i.subjectiveTime} of ${p.lifespan} cycles`);
     r.mLabel.textContent = `Mindset ${signed(i.mindset)}`;
     const col = css(mindsetColor(i.mindset));

@@ -47,7 +47,7 @@ namespace MindSim
         public readonly Nameplate Plate = new();
         public float OrbitRadius, Tilt, Node, Phase, Angle;
         public float Light = 1, Size = 0, Pulse, Selection;
-        public int SeenMoments;
+        public int SeenMoments, HeardMoments;
         public string? RecentText;
         public int[]? RecentShape;
         public float RecentAt;
@@ -214,7 +214,7 @@ namespace MindSim
                 Tilt = Rnd(-0.45f, 0.45f),
                 Node = Rnd(0, MathF.Tau),
                 Phase = Rnd(0, MathF.Tau),
-                SeenMoments = i.Moments.Count,
+                SeenMoments = i.Moments.Count, HeardMoments = i.Moments.Count,
             };
             b.Angle = b.Phase;
             // A reality that was kept with its collection comes back on its orbit, with the trail of its mindset.
@@ -303,12 +303,13 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai") speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && focus.StartsWith("afterglow-rare")) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
+                var rareKind = focus != null && focus.StartsWith("rare-") ? Rare.Of(focus[5..]) : null;
                 Bubble? FocusBubble() => focus switch
                 {
                     "feedback" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.State == State.Reporting && returnFlows.Count(f => f.Sender == b) >= 5),
@@ -320,11 +321,21 @@ namespace MindSim
                     "figure" => bubbles.Values.FirstOrDefault(b => b.FigureAge is > 1.35f and < 2 && b.FigureFade == 1 && b.Grown >= 12),
                     "sleep" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Resting && b.Sleep > 0.95f && b.DreamLight > .85f && sleepMarks.Count(a => a.Sender == b) >= 2),
                     "setting" => bubbles.Values.FirstOrDefault(b => !b.Returning && !b.Reality.Resting && b.Reality.Setting is not (Setting.Settled or Setting.Alien) && b.Size > 0.99f),
+                    // "rare-dreamer", "rare-colourless" …: a rare reality of that kind, well into its life.
+                    _ when rareKind != null => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Rarity == rareKind.Rarity && b.Size > .99f
+                        && (rareKind.Rarity == Rarity.Moment ? b.Reality.Moments.Count == 1 : b.Reality.SubjectiveTime * 5 > b.Reality.Physics.Lifespan * 2) && (!b.Reality.Dreaming || b.DreamLight > .85f)),
                     _ => null,
                 };
-                bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep";
-                for (int f = 0; bubbleFocus && f < 120 * 60 && FocusBubble() == null; f++) Update(1 / 60f);
-                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" ? 14 : 22; camera.Target = g.Position; Update(0); }
+                bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep" || rareKind != null;
+                if (rareKind != null) mind.NextRare = rareKind.Rarity;
+                // "afterglow-rare-dreamer" …: one of that kind has come home.
+                if (focus != null && focus.StartsWith("afterglow-rare-") && Rare.Of(focus[15..]) is { } home)
+                {
+                    mind.NextRare = home.Rarity;
+                    for (int f = 0; f < 240 * 60 && !mind.Archive.Any(a => a.Rarity == home.Rarity); f++) Update(1 / 60f);
+                }
+                for (int f = 0; bubbleFocus && f < (rareKind != null ? 600 : 120) * 60 && FocusBubble() == null; f++) Update(1 / 60f);
+                if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" || rareKind != null ? 14 : 22; camera.Target = g.Position; Update(0); }
                 // Two realities passing drawings along a quantum thread (for the picture: two to the target, one back).
                 var awake = bubbles.Values.Where(b => !b.Returning && !b.Reality.Alien && b.Size > .9f).ToArray();
                 // The two whose thread passes farthest from the bright Mind in the middle.
@@ -349,6 +360,7 @@ namespace MindSim
                 if (focus == "afterglow-childhood" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count - 1); echoAge = 1.15f; }   // the very first life
                 if (focus == "afterglow-old" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count * 3 / 5); echoAge = 1.15f; }   // a life far out, seen from as near as the sky opens
                 if (focus == "afterglow-far") SkyView(0);        // the whole sky
+                if (focus is { } rareFocus && rareFocus.StartsWith("afterglow-rare")) { PreviewRare(rareFocus.Length > 15 ? rareFocus[15..] : null); echoAge = 1.15f; }   // a rare reality of the archive
                 if (focus == "afterglow-tune") PreviewSymphony();   // the symphony of the Mind is sounding
                 if (focus == "afterglow-gift") { PreviewHeirloom(); echoAge = 1.15f; }   // a memory the Mind passed on through three lives (made up)
                 if (focus == "afterglow-near") SkyView(2.2f);    // close to the chosen star
@@ -1044,7 +1056,7 @@ namespace MindSim
             b.Size = MathF.Min(1, b.Size + dt * 0.7f);
             b.Pulse = MathF.Max(0, b.Pulse - dt * 3);
             WatchBubble(b, dt);
-            bool resting = i.Resting;
+            bool resting = i.Resting || i.Dreaming;   // a rare reality that only dreams never wakes
             b.Sleep = resting ? MathF.Min(1, b.Sleep + dt * 0.6f) : MathF.Max(0, b.Sleep - dt * 1.5f);
 
             UpdateDream(b, dt);
@@ -1291,11 +1303,13 @@ namespace MindSim
                 // During sleep the shell rises and falls gently with the breath.
                 float breath = Breath(b) * (b.Sleep + (1-b.Sleep)*unison);
                 float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
-                var aura = Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f);
-                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
+                // A rare reality that knows no colours yet is grey, and gains them as it discovers them (see Rare.cs).
+                float colour = (float)i.Colour;
+                var aura = Pale(Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f), colour);
+                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f * colour, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
                 Raylib.DrawSphereWires(b.Position, rad, 8, 12, Alpha(aura, (.05f + .12f * b.Light)*(1-LookBack)));
                 Raylib.BeginBlendMode(BlendMode.Additive);
-                var tint = Mix(aura, Raylib.ColorFromHSV(i.Physics.Hue, .48f, 1), .35f);
+                var tint = Mix(aura, Raylib.ColorFromHSV(i.Physics.Hue, .48f * colour, 1), .35f);
                 Radiance(glass, b.Position, rad * 3.1f, Alpha(Brighten(tint, 1.28f), (.45f + .55f * b.Light)*(1-.82f*LookBack)));
                 DrawDream(b, rad);
                 // Night-blue shimmer of rest, swelling and fading with the breath.
@@ -1304,6 +1318,7 @@ namespace MindSim
                 Raylib.EndBlendMode();
                 if (b.Selection > 0) Raylib.DrawCircle3D(b.Position, rad * 1.45f, Vector3.UnitX, 90, Alpha(Color.White,Smooth(b.Selection)));
                 if (i.IsThis) Raylib.DrawCircle3D(b.Position, rad * 1.3f, Vector3.UnitX, 90 + viewTime * 20, new Color(120, 200, 255, 200));
+                if (i.Rarity != Rarity.None) DrawRareRings(b, rad);
             }
             DrawLifeRings(front);
             Rlgl.DrawRenderBatchActive();
@@ -1751,7 +1766,7 @@ namespace MindSim
         {
             State.Sleeping => Say(i, "schläft", "asleep"),
             State.Reporting => Say(i, "meldet zurück", "reporting back"),
-            _ => i.Waiting ? Say(i, "wartet", "waiting") : i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
+            _ => i.Waiting ? Say(i, "wartet", "waiting") : i.Dreaming ? Say(i, "träumt", "dreaming") : i.NightMode > 0 ? Say(i, "Nachtmodus", "night mode") : Say(i, "wach", "awake"),
         };
 
         // The panel of the selected reality (or mind) and the help let the scene shine through.
@@ -2364,6 +2379,8 @@ namespace MindSim
             h = MathF.Max(h, 1);
             Panel(x, y, w, h, SeeThrough);
             Text(i.Name, x + 16, y + 10, 25, i.IsThis ? Blue : Ivory);
+            // A rare reality: its name beside it (the sentence that says its rule stands in the log, where it arose).
+            if (i.Rarity != Rarity.None) Text(Shorten("· " + Rare.Of(i.Rarity).Name, 15, inner - TextWidth(i.Name, 25) - 12), x + 24 + TextWidth(i.Name, 25), y + 19, 15, RareGold);
             Rule(x + 16, y + 60, inner - 4, 1);
             if (i.IsThis) Text(L("Die Realität, die du gerade erlebst", "The reality you are experiencing right now"), x + 14, y + 40, 15, Gray);
             else
@@ -2391,8 +2408,14 @@ namespace MindSim
                 State.Completed => Say(i, "abgeschlossen", "completed"),
                 State.Aborted => Say(i, "Suizid, Bluescreen ohne Ergebnis", "suicide, blue screen without a result"),
                 _ => i.Waiting ? Say(i, "wartet, bis die lokale KI weitergeschrieben hat", "waiting until the local AI has written on")
+                    : i.Dreaming ? Say(i, "träumt und wacht nie auf", "dreaming, and never wakes")
+                    : i.Rarity == Rarity.Moment ? Say(i, "ein einziger, sehr langer Moment", "one single, very long moment")
                     : i.NightMode > 0 ? Say(i, "wach, Licht im Nachtmodus", "awake, light in night mode") : Say(i, "wach", "awake"),
             };
+            if (i.Rarity == Rarity.Backwards) state += L(" · lebt rückwärts", " · living backwards");
+            if (i.Rarity == Rarity.Colourless && i.Colour < 1) state += L(" · sucht die Farben", " · looking for the colours");
+            if (i.Rarity == Rarity.Music) state += L(" · hört nur Musik", " · hears only music");
+            if (i.Rarity == Rarity.Returner) state += L(" · erinnert sich", " · remembers");
             if (i.Open != null && !i.Alien) state += L(" · eine Geschichte ist offen", " · one story is open");
             Text(Shorten($"{L("Zustand", "State")}: {state}", 16, inner), x + 14, y + 86, 16, Ivory);
             Text(Shorten(L($"Subjektive Zeit: {i.SubjectiveTime} von {i.Physics.Lifespan} Zyklen", $"Subjective time: {i.SubjectiveTime} of {i.Physics.Lifespan} cycles"), 16, inner), x + 14, y + 108, 16, Ivory);

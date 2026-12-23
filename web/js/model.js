@@ -2,6 +2,7 @@
 import { txt, both, EMPTY, ensureCryptic, str } from './lang.js';
 import { Stories, ECHOES } from './stories.js';
 import { LifeCourse, pickCourse, YOU } from './lifepaths.js';
+import { rules as rare, perhapsRare, rareOf } from './rare.js';
 
 export const State = { Awake: 'Awake', Reporting: 'Reporting', Sleeping: 'Sleeping', Completed: 'Completed', Aborted: 'Aborted' };
 // What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo),
@@ -54,10 +55,16 @@ export class Reality {
     this.sleepRest = 0; this.awakeSinceSleep = 0; this.feedbackRest = 0;
     this.goodSinceSleep = 0; this.badSinceSleep = 0; this.insightSinceSleep = 0;
     this.lastFeedback = null;
+    // A rare reality follows rules of its own (see rare.js): 'dreamer', 'backwards', 'colourless', 'music', 'returner', 'moment'. Most are none.
+    this.rare = null; this.held = 0;
   }
   get lifePath() { return this.course.name; }
   get alien() { return this.course.alien; }
-  get hasPhases() { return !this.isThis; }
+  get hasPhases() { return !this.isThis && this.rare !== 'moment'; }
+  /** It only ever dreams: it never wakes, so it has no days and no nights. */
+  get dreaming() { return this.rare === 'dreamer'; }
+  /** How much colour it has by now (only a rare reality that knows no colours yet has less than all). */
+  get colour() { return rare.colour(this); }
   /** You move the slider: the basic attitude goes there, and the mindset keeps its distance from it. */
   steer(attitude) {
     attitude = clamp(attitude, -1, 1);
@@ -95,21 +102,32 @@ export class Reality {
       return false;
     }
 
+    // A rare reality made of a single moment: once that moment is there, nothing more happens inside.
+    if (this.rare === 'moment' && this.subjectiveTime >= 1) {
+      if (++this.held >= this.physics.lifespan) {
+        this.state = State.Completed;
+        this.say(Kind.System, txt('hat ihr Ergebnis gefunden und ist abgeschlossen', 'has found its result and is complete'));
+      }
+      return true;
+    }
     this.subjectiveTime++;
     if (this.nightMode > 0) this.nightMode--;
     // Your own mindset finds its way back to the basic attitude you set.
     if (this.isThis) this.mindset += (this.attitude - this.mindset) * HOMING;
 
     // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
-    const phase = LifeCourse.phaseAt(this.subjectiveTime, this.physics.lifespan);
+    // (A rare reality that lives backwards begins in the evening of its life and ends as a newborn.)
+    const phase = LifeCourse.phaseAt(rare.livedTime(this), this.physics.lifespan);
     if (this.hasPhases && phase !== this.phase) {
       this.phase = phase;
       this.mindset = clamp(this.mindset * 0.5 + this.course.mood[phase] * 0.5, -1, 1);
-      this.say(Kind.System, this.course.transition(phase, this.ending));
+      this.say(Kind.System, this.rare === 'backwards' ? rare.younger(this, phase) : this.course.transition(phase, this.ending));
     }
+    const colour = rare.findColour(this);
+    if (colour) this.say(Kind.Signal, colour);
 
     const ed = this.physics.eventDensity;
-    const count = Math.floor(ed) + (rnd() < ed % 1 ? 1 : 0);
+    const count = this.rare === 'moment' ? 1 : Math.floor(ed) + (rnd() < ed % 1 ? 1 : 0);
     for (let i = 0; i < count; i++) this.happening();
 
     // "The light control goes straight into night mode when I cling to something for too long."
@@ -119,7 +137,7 @@ export class Reality {
     }
 
     // "Suicide is a blue screen": rarely, a reality aborts before it has found its result.
-    if (!this.isThis && this.phase >= 2 && rnd() < config.abortChance) {
+    if (!this.isThis && !this.rare && this.phase >= 2 && rnd() < config.abortChance) {
       this.state = State.Aborted;
       this.say(Kind.System, txt('Suizid: Bluescreen, die Realität endet ohne Ergebnis und ohne Rückmeldung an den Geist', 'Suicide: blue screen, the reality ends without a result and without feedback to the Mind'));
       return true;
@@ -132,7 +150,8 @@ export class Reality {
       return true;
     }
 
-    if (++this.awakeSinceSleep >= 6 && rnd() < 0.3) {
+    // (A reality that only dreams never wakes, and a single moment has no days.)
+    if (++this.awakeSinceSleep >= 6 && rnd() < 0.3 && this.rare !== 'dreamer' && this.rare !== 'moment') {
       // Before falling asleep, it tells the mind what it has experienced since its last sleep.
       this.state = State.Reporting; this.feedbackRest = 1; this.awakeSinceSleep = 0;
       this.lastFeedback = { sender: this, good: this.goodSinceSleep, bad: this.badSinceSleep, insight: round(this.insightSinceSleep, 1) };
@@ -150,19 +169,22 @@ export class Reality {
     const p = this.physics;
     const chanceGood = clamp(0.5 + this.mindset * p.mindsetCoupling + (rnd() - 0.5) * p.noise, 0, 1);
     const good = rnd() < chanceGood;
-    const strength = 0.2 + rnd() * 0.8;
+    const strength = this.rare === 'moment' ? 1 : 0.2 + rnd() * 0.8;
     let text;
 
     // A premonition (perhaps via the quantum channel of another reality) comes true.
-    let origin = null, storyStart = -1, gift = null;
+    let origin = null, storyStart = -1, gift = null, own = null;
     if (this.premonition && this.premonition.good === good) {
       const pm = this.premonition;
       origin = pm.origin;
       text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
       text.motif = pm.outcome.motif;
       this.premonition = null;
+    // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see rare.js).
+    } else if (this.rare && (own = rare.event(this, good))) {
+      text = own.text; origin = own.origin;
     // A memory the Mind passes on comes up in a child (see heirlooms.js).
-    } else if (good && !this.alien && this.hasPhases && this.phase === 1 && (gift = this.stories.gift?.(this))) {
+    } else if (good && !this.alien && !this.rare && this.hasPhases && this.phase === 1 && (gift = this.stories.gift?.(this))) {
       text = gift;
     } else {
       let scene;
@@ -226,6 +248,7 @@ export class Mind {
     this.maxActive = 14;
     this.equilibrium = 10;   // around this many realities the mind settles
     this.awake = false;
+    this.nextRare = null;   // the next reality that arises is a rare one of this kind (for trials)
     this.onStarted = this.onComputed = this.onCompleted = this.onAborted = this.onReportedBack = this.onEcho = null;
     this.addToLog = (e) => { this.log.push(e); if (this.log.length > 200) this.log.shift(); };
   }
@@ -251,7 +274,10 @@ export class Mind {
 
   startRandom() {
     const n = ++this.number;
-    this.start(Reality.createRandom(txt(`Realität ${n}`, `Reality ${n}`), this.addToLog, this.practice, this.stories));
+    const life = Reality.createRandom(txt(`Realität ${n}`, `Reality ${n}`), this.addToLog, this.practice, this.stories);
+    perhapsRare(this, life);
+    this.start(life);
+    if (life.rare) life.tell(rareOf(life.rare).arises);
   }
 
   start(i) {
@@ -296,10 +322,10 @@ export class Mind {
         if (i.moments.length) {
           const number = this.completedCount;   // the how-manieth life to find its result
           this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice, lifeId: i.lifeId, isThis: i.isThis,
-            number, childhood: number <= CHILDHOOD_LIVES });
+            number, childhood: number <= CHILDHOOD_LIVES, rare: i.rare ?? undefined });
           while (this.archive.length > AFTERGLOW_LIVES) {
             let oldest = this.archive.length - 1;
-            while (oldest > 0 && (this.archive[oldest].childhood || this.archive[oldest].heirloom)) oldest--;
+            while (oldest > 0 && (this.archive[oldest].childhood || this.archive[oldest].heirloom || this.archive[oldest].rare)) oldest--;
             this.archive.splice(oldest, 1);
           }
         }
@@ -334,7 +360,7 @@ export class Mind {
   /** "The realities possibly communicate via quantum processes." */
   sendEcho(sender) {
     // Whoever sleeps or is just falling asleep receives no echoes. Alien realities do not understand our thoughts.
-    const targets = this.active.filter((a) => a !== sender && a.state === State.Awake && !a.premonition && !a.alien);
+    const targets = this.active.filter((a) => a !== sender && a.state === State.Awake && !a.premonition && !rare.apart(a));
     if (targets.length === 0) return;
     const target = targets[randInt(0, targets.length)];
     const v = { ...this.stories.draw(ECHOES,rnd), origin: {lifeId: sender.lifeId, cycle: sender.subjectiveTime} };

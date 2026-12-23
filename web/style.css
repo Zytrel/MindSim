@@ -589,3 +589,6 @@ button.wish-sign { cursor: pointer; }
 @media (max-height: 570px) {
   #dots button { height: 23px; }
 }
+
+/* A rare reality: its name beside the reality's name in the panel (see js/rare.js). */
+.rare-name { font-size: .58em; font-weight: 400; color: #fae2aa; letter-spacing: .2px; white-space: nowrap; }

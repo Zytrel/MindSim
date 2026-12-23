@@ -1,0 +1,105 @@
+{
+  "chance": 0.01,
+  "youth": 12,
+  "kinds": {
+    "dreamer": {
+      "name": "Die Träumende~The dreamer",
+      "rule": "Sie wacht nie auf. Alles, was sie erlebt, träumt sie.~It never wakes. All it lives through, it dreams.",
+      "arises": "ist eine seltene Realität: Sie träumt ausschließlich~is a rare reality: it only ever dreams",
+      "star": "Eine Realität, die nur träumt~A reality that only dreams"
+    },
+    "backwards": {
+      "name": "Die Rückwärtslebende~The one living backwards",
+      "rule": "Ihre Zeit läuft rückwärts: Sie beginnt am Lebensabend und endet als Neugeborenes.~Its time runs backwards: it begins in the evening of life and ends as a newborn.",
+      "arises": "ist eine seltene Realität: Sie erlebt ihre Zeit rückwärts~is a rare reality: it lives its time backwards",
+      "star": "Eine Realität, die rückwärts lebt~A reality that lives backwards"
+    },
+    "colourless": {
+      "name": "Die Farbenfinderin~The finder of colours",
+      "rule": "Sie beginnt ohne Farben und entdeckt sie nach und nach.~It begins without colours and discovers them one by one.",
+      "arises": "ist eine seltene Realität: Sie kennt noch keine Farben~is a rare reality: it knows no colours yet",
+      "star": "Eine Realität, die die Farben entdeckt~A reality that discovers the colours"
+    },
+    "music": {
+      "name": "Die Klingende~The sounding one",
+      "rule": "Sie nimmt alles, was geschieht, nur als Musik wahr.~It perceives everything that happens as music alone.",
+      "arises": "ist eine seltene Realität: Sie erlebt alles nur als Musik~is a rare reality: it lives everything as music alone",
+      "star": "Eine Realität, die nur Musik hört~A reality that hears only music"
+    },
+    "returner": {
+      "name": "Die Erinnernde~The one who remembers",
+      "rule": "Sie erinnert sich an ein früheres Leben des Geistes.~It remembers an earlier life of the Mind.",
+      "arises": "ist eine seltene Realität: Sie erinnert sich an ein früheres Leben~is a rare reality: it remembers an earlier life",
+      "star": "Eine Realität, die sich an ein früheres Leben erinnert~A reality that remembers an earlier life"
+    },
+    "moment": {
+      "name": "Der eine Moment~The single moment",
+      "rule": "Sie besteht aus einem einzigen, sehr langen Moment.~It consists of one single, very long moment.",
+      "arises": "ist eine seltene Realität: Sie besteht aus einem einzigen Moment~is a rare reality: it consists of one single moment",
+      "star": "Eine Realität aus einem einzigen Moment~A reality made of one single moment"
+    }
+  },
+  "dreams": {
+    "good": [
+      "Ein Schmetterling trägt das Haus über den Fluss~A butterfly carries the house across the river|butterfly",
+      "Die Leiter reicht bis in den Mond~The ladder reaches all the way into the moon|ladder",
+      "Ein Fahrrad fährt über das Wasser, und das Wasser hält~A bicycle rides across the water, and the water holds|bicycle",
+      "Im Zelt ist Platz für alle, die je fehlten~The tent has room for everyone who was ever missed|tent",
+      "Ein Apfel schmeckt nach dem ersten Sommer~An apple tastes of the very first summer|apple",
+      "Die Schaukel schwingt bis über die Wolken~The swing swings out beyond the clouds|swing",
+      "Ein Ballon kennt den Weg nach Hause~A balloon knows the way home|balloon",
+      "Die Katze spricht, und alles ergibt Sinn~The cat speaks, and everything makes sense|cat",
+      "Am Lagerfeuer sitzen alle Lebensalter zugleich~Every age of life sits by the campfire at once|campfire",
+      "Die Lampe leuchtet, ohne zu brennen~The lamp shines without burning|lamp",
+      "Ein Hase zeigt einen Garten hinter der Wand~A rabbit shows a garden behind the wall|rabbit",
+      "Der Berg lässt sich mit einem Schritt besteigen~The mountain can be climbed in a single step|mountain",
+      "Ein Schneemann bleibt den ganzen Sommer~A snowman stays all summer long|snowman",
+      "Das Geschenk enthält einen vergessenen Tag~The gift holds a forgotten day|gift"
+    ],
+    "bad": [
+      "Der Regenschirm hält den Regen nicht auf~The umbrella does not stop the rain|umbrella",
+      "Die Schere schneidet den Weg entzwei~The scissors cut the path in two|scissors",
+      "Der Anker zieht nach oben statt nach unten~The anchor pulls upwards instead of down|anchor",
+      "Das Flugzeug hebt ohne Flügel ab~The airplane takes off without wings|airplane",
+      "Das Bett steht mitten auf dem Marktplatz~The bed stands in the middle of the market square|bed",
+      "Der Stiefel passt keinem Fuß mehr~The boot no longer fits any foot|boot",
+      "Die Schnecke ist schneller als alles Laufen~The snail is faster than any running|snail",
+      "Der Stuhl steht leer, wo immer jemand saß~The chair stands empty where someone always sat|chair",
+      "Ein Blatt fällt und kommt nie unten an~A leaf falls and never reaches the ground|leaf",
+      "Der Hut wächst über die Augen~The hat grows down over the eyes|hat",
+      "Der Hammer trifft und macht kein Geräusch~The hammer strikes and makes no sound|hammer",
+      "Die Pilze wachsen schneller als die Türen~The mushrooms grow faster than the doors|mushroom",
+      "Das Eis schmilzt, bevor jemand kostet~The ice cream melts before anyone can taste it|iceCream",
+      "Die Gießkanne ist leer, der Garten wartet~The watering can is empty, the garden waits|wateringCan",
+      "Der Kristall zerspringt in lauter Fragen~The crystal bursts into nothing but questions|crystal",
+      "Die Bonbons schmecken nach nichts~The sweets taste of nothing|candy"
+    ]
+  },
+  "music": {
+    "good": [
+      "Eine helle Melodie steigt auf~A bright melody rises|melody",
+      "Zwei Stimmen finden denselben Ton~Two voices find the same note|voice",
+      "Ein Akkord löst sich in Wärme auf~A chord resolves into warmth|guitar",
+      "Ein leiser Walzer dreht sich im Kreis~A soft waltz turns in circles|melody",
+      "Ein Lied kehrt wieder und ist vertraut~A song returns and is familiar|melody",
+      "Ein Chor setzt ein, weit und offen~A choir comes in, wide and open|voice",
+      "Ein Rhythmus trägt wie ein ruhiger Schritt~A rhythm carries like a steady step|wave",
+      "Eine Saite schwingt lange nach~A string goes on ringing for a long time|guitar",
+      "Eine Quinte öffnet den Raum~A fifth opens the room|wave",
+      "Ein Wiegenlied aus einem einzigen Ton~A lullaby made of a single note|cradle"
+    ],
+    "bad": [
+      "Ein Ton reißt mitten im Klang ab~A note breaks off in the middle of its sound|wave",
+      "Eine Dissonanz will nicht weichen~A dissonance will not give way|guitar",
+      "Der Takt gerät aus dem Tritt~The beat falls out of step|wave",
+      "Eine Melodie verliert ihren Grundton~A melody loses its keynote|melody",
+      "Ein tiefes Grollen liegt unter allem~A low rumble lies beneath everything|storm",
+      "Eine Stimme singt allein gegen die Stille~One voice sings alone against the silence|voice",
+      "Eine Saite reißt~A string snaps|guitar",
+      "Ein Lied in Moll, das nicht enden mag~A song in a minor key that does not want to end|melody",
+      "Die Pause dauert zu lange~The rest lasts too long|wave",
+      "Ein Echo kommt verzerrt zurück~An echo comes back distorted|voice"
+    ]
+  },
+  "colours": ["Rot~Red", "Orange~Orange", "Gelb~Yellow", "Grün~Green", "Blau~Blue", "Violett~Violet"]
+}

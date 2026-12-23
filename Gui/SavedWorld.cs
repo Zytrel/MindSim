@@ -85,6 +85,7 @@ static class Saved
         w.WriteNumber("hue", star.Hue); w.WriteNumber("peak", star.Peak); w.WriteBoolean("alien", star.Alien);
         w.WriteNumber("voice", star.Voice); w.WriteNumber("id", star.LifeId); w.WriteBoolean("this", star.IsThis);
         w.WriteNumber("nr", star.Number);
+        if (star.Rarity != Rarity.None) w.WriteString("rare", Rare.Id(star.Rarity));
         Given(w, star.Signs);
         Moments(w, "moments", star.Events);
         w.WriteEndObject();
@@ -99,7 +100,8 @@ static class Saved
         var result = new Result(Text(s.GetProperty("name")), Text(s.GetProperty("path")), s.GetProperty("time").GetInt32(), s.GetProperty("insight").GetDouble(),
                                 s.GetProperty("mindset").GetDouble(), s.GetProperty("good").GetInt32(), s.GetProperty("bad").GetInt32(), Text(s.GetProperty("core")));
         var star = new MemoryStar(result, s.GetProperty("hue").GetSingle(), moments, Math.Clamp(s.GetProperty("peak").GetInt32(), 0, moments.Count - 1),
-                                  s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean()) { Number = number };
+                                  s.GetProperty("alien").GetBoolean(), s.GetProperty("voice").GetInt32(), s.GetProperty("id").GetInt32(), s.GetProperty("this").GetBoolean())
+            { Number = number, Rarity = s.TryGetProperty("rare", out var rare) && rare.ValueKind == JsonValueKind.String ? Rare.Of(rare.GetString())?.Rarity ?? Rarity.None : Rarity.None };
         Given(s, star.Signs);
         return star;
     }
@@ -153,6 +155,7 @@ partial class Reality
         if (IsThis) w.WriteNumber("attitude", Attitude);
         w.WriteNumber("good", GoodCount); w.WriteNumber("bad", BadCount); w.WriteNumber("points", Points);
         if (Freed) w.WriteBoolean("freed", true);
+        WriteRare(w);
         if (Open is { } story)
         {
             w.WriteStartObject("open");
@@ -237,6 +240,7 @@ partial class Reality
         // A world kept by an earlier version did not count the points yet: about what such a life would have by now.
         life.Points = Math.Clamp(e.TryGetProperty("points", out var points) ? points.GetInt32() : 2 + life.GoodCount / 4, 1, MaxPoints);
         life.Freed = e.TryGetProperty("freed", out var freed) && freed.ValueKind == JsonValueKind.True;
+        life.ReadRare(e);
         // The attitude you set; a world saved before it existed takes the mindset of that moment for it.
         if (e.TryGetProperty("attitude", out var attitude) && attitude.ValueKind == JsonValueKind.Number) life.Attitude = Math.Clamp(attitude.GetDouble(), -1, 1);
         if (e.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.Object)
@@ -329,6 +333,7 @@ partial class Mind
             // A world kept before lives were numbered: the newest star is the life that finished last, and so on back.
             // Where a life left no star the numbers come out too high, so nothing becomes a childhood memory by mistake.
             if (Saved.Star(s, Math.Max(0, mind.CompletedCount - place++)) is { } star) mind.Archive.Add(star);
+        mind.FindEarlier();
         foreach (var l in e.GetProperty("log").EnumerateArray())
             if (mind.Active.FirstOrDefault(i => i.LifeId == l[0].GetInt32()) is { } source)
                 mind.Log.Add(new Entry(source, l[1].GetInt32(), (Kind)l[2].GetInt32(), Saved.Text(l[3])));

@@ -16,6 +16,7 @@ import { Memories, MemoryWatch, useChance } from './asterisms.js';
 import { Farness, FarWatch } from './expanses.js';
 import { Heirlooms, HeirloomWatch, useChanceForHeirlooms } from './heirlooms.js';
 import { Symphony, TuneWatch } from './symphony.js';
+import { RareArchive, RareWatch } from './rare.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -73,6 +74,7 @@ export class Book {
     this.memories = new Memories(this); // the memories that found their place in the sky (see asterisms.js)
     this.far = new Farness(this);       // what lives have brought home, and the expanses that arose from it (see expanses.js)
     this.heirlooms = new Heirlooms(this);   // the memories given to the Mind and their journeys (see heirlooms.js)
+    this.rare = new RareArchive(this);      // the rare realities that came home, with their whole lives (see rare.js)
     this.symphony = new Symphony(this);     // the tones the lives left, grown into a piece of music (see symphony.js)
   }
 
@@ -147,7 +149,7 @@ export class Book {
   }
   /** The parts of the book beside the discoveries: the trail of the lights, the gallery, the wishes and the memories. */
   more() {
-    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON(), expanses = this.far.toJSON(), heirlooms = this.heirlooms.toJSON(), symphony = this.symphony.toJSON();
+    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON(), expanses = this.far.toJSON(), heirlooms = this.heirlooms.toJSON(), symphony = this.symphony.toJSON(), rare = this.rare.toJSON();
     if (this.lives || this.left.size || this.touched.size) more.trail = { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) };
     if (gallery) more.gallery = gallery;
     if (wishes) more.wishes = wishes;
@@ -155,6 +157,7 @@ export class Book {
     if (expanses) more.expanses = expanses;
     if (heirlooms) more.heirlooms = heirlooms;
     if (symphony) more.symphony = symphony;
+    if (rare) more.rare = rare;
     return more;
   }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
@@ -165,6 +168,7 @@ export class Book {
     if (name === 'expanses') { this.far.read(value); return true; }
     if (name === 'heirlooms') { this.heirlooms.read(value); return true; }
     if (name === 'symphony') { this.symphony.read(value); return true; }
+    if (name === 'rare') { this.rare.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
     if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
@@ -236,6 +240,7 @@ export class Scout {
     this.farWatch = new FarWatch(this);
     this.heir = new HeirloomWatch(this, mind);
     this.tune = new TuneWatch(this);
+    this.rareWatch = new RareWatch(this, mind);
     const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
     mind.onComputed = (i) => { computed?.(i); this.live(i); };
     mind.onCompleted = (i) => { completed?.(i); this.heir.home(i); this.ended(i); };
@@ -314,6 +319,7 @@ export class Scout {
     if (core) this.memory.ended(i, Math.min(i.peak, i.moments.length - 1), core);
     this.farWatch.ended(i, symbol, core);
     this.tune.ended(i);
+    this.rareWatch.ended(i);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
     if (i.subjectiveTime >= 85) this.life('life.long', i, core);

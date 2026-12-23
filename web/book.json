@@ -78,7 +78,13 @@
     ["sym.orbit", "Die Bahn~The orbit"],
     ["sym.infinity", "Die Unendlichkeit~Infinity"],
     ["sym.crystal", "Der Kristall~The crystal"],
-    ["far.first", "In der Ferne entsteht etwas Neues~Something new arises in the distance"]
+    ["far.first", "In der Ferne entsteht etwas Neues~Something new arises in the distance"],
+    ["rare.dreamer", "Eine Realität, die nur träumt~A reality that only dreams"],
+    ["rare.backwards", "Eine Realität, die rückwärts lebt~A reality that lives backwards"],
+    ["rare.colourless", "Eine Realität, die die Farben entdeckt~A reality that discovers the colours"],
+    ["rare.music", "Eine Realität, die nur Musik hört~A reality that hears only music"],
+    ["rare.returner", "Eine Realität, die sich an ein früheres Leben erinnert~A reality that remembers an earlier life"],
+    ["rare.moment", "Eine Realität aus einem einzigen Moment~A reality made of one single moment"]
   ] },
   "sky": { "name": "Der Himmel~The sky", "at": [-1.34, 0.42], "stars": [
     ["sym.moon", "Der Mond~The moon"],

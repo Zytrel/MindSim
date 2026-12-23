@@ -179,10 +179,11 @@ sealed partial class Book
         WriteExpanses(w);
         WriteHeirlooms(w);
         WriteSymphony(w);
+        WriteRare(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -232,6 +233,7 @@ sealed partial class Book
     {
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         if (args != null && args.Contains("asterisms")) { AsterismProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 3000); return 0; }
+        if (args != null && args.Contains("rare")) { RareProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int many ? many : 3000); return 0; }
         if (args != null && args.Contains("symphony")) { SymphonyProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int far ? far : 3000); return 0; }
         if (args != null && args.Contains("heirlooms")) { HeirloomProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int reach ? reach : 3000); return 0; }
         if (args != null && args.Contains("expanses")) { ExpanseProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int span ? span : 3000); return 0; }
@@ -239,7 +241,7 @@ sealed partial class Book
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 13 && Stars.Count == 161 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 13 && Stars.Count == 167 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -278,6 +280,7 @@ sealed partial class Book
         if (ExpanseTest() is { Length: > 0 } astray) { foreach (string w in astray) Expect(false, w); }
         if (HeirloomTest() is { Length: > 0 } lost) { foreach (string w in lost) Expect(false, w); }
         if (SymphonyTest() is { Length: > 0 } silent) { foreach (string w in silent) Expect(false, w); }
+        if (RareTest() is { Length: > 0 } common) { foreach (string w in common) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
@@ -446,6 +449,7 @@ sealed partial class Scout
         if (core != null) AsterismEnded(i, Math.Clamp(i.Peak, 0, i.Moments.Count - 1), core);
         ExpanseEnded(i, symbol, core);
         SymphonyEnded(i);
+        RareEnded(i);
         if (i.IsThis) { Note("life.own", i, core); return; }
         string? kind = i.Course.Kind switch { PathKind.Light => "life.light", PathKind.Dark => "life.dark", PathKind.Turn => "life.turn", PathKind.Alien => "life.alien", _ => null };
         if (kind != null) Note(kind, i, core);

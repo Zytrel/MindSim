@@ -111,7 +111,7 @@ partial class View
     void AfterglowMark(float x, float y)
     {
         afterglowGlow = Max(0, afterglowGlow - Raylib.GetFrameTime() / 5);
-        if (!book.HeirloomNews || inMemory) return;
+        if (!(book.HeirloomNews || RareWaits) || inMemory) return;
         float pulse = .5f + .5f * Sin(viewTime * 1.6f), glow = Smooth(Math.Clamp(afterglowGlow, 0, 1));
         var p = new Vector2(x, y);
         Raylib.DrawCircleGradient(p, 7 + 6 * glow, Faded(Alpha(Gold, .22f + .3f * glow)), Alpha(Gold, 0));

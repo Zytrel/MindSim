@@ -615,7 +615,7 @@ export class View {
     b.size = Math.min(1, b.size + dt * 0.7);
     b.pulse = Math.max(0, b.pulse - dt * 3);
     this.details.watch(b, dt);
-    const resting = i.resting;
+    const resting = i.resting || i.dreaming;   // a rare reality that only dreams never wakes
     b.sleep = resting ? Math.min(1, b.sleep + dt * 0.6) : Math.max(0, b.sleep - dt * 1.5);
 
     updateDream(b, dt);
@@ -1108,7 +1108,7 @@ export class View {
   /** Intro caption and which parts of the interface are shown. */
   syncChrome() {
     // A small star on "Afterglow" while a memory you gave has come up in a child you have not looked for yet.
-    document.getElementById('bMemory')?.classList.toggle('fresh', this.book.heirlooms.news);
+    document.getElementById('bMemory')?.classList.toggle('fresh', this.book.heirlooms.news || this.book.rare.news);
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
     intro.classList.toggle('on', !done);   // fades out, also when the intro is skipped

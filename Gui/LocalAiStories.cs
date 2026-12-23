@@ -181,7 +181,7 @@ static partial class LocalAi
         Expect(!opened && ended.Count > 5 && ended.All(l => l.StoriesClosed == 0), $"without the local AI no story is left open ({ended.Count} lives)");
 
         everyLine = true;
-        var world = new Mind(7);
+        var world = new Mind(7) { RareChance = 0 };   // ordinary lives only: a rare reality lives by other rules (see Rare.cs)
         ended = new List<Reality>();
         world.Completed += ended.Add;
         world.Awaken();

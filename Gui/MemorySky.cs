@@ -72,7 +72,6 @@ partial class View
         momentIndex = index;
         Recall();
     }
-    List<MemoryStar> Tracks => mind.Archive;
     // What the sky knows of every star: its place on its orbit, and each picture where that lies on the screen.
     Vector3[] starPlace = [];
     Vector2[] starFlat = [], starPoints = [];
@@ -286,6 +285,7 @@ partial class View
         networkFade=allEchoes ? 1 : 0;
         giftButtonFade=giftButtonLit=0;
         book.LookAtHeirlooms();
+        book.LookAtRare();
         IndexEchoes();
         storyArcs.Clear();
         if (Tracks.Count > 0) SelectStar(0);
@@ -796,8 +796,9 @@ partial class View
         }
         foreach (int i in starsInView)
         {
-            if (!Tracks[i].IsThis && !Tracks[i].Childhood) continue;
+            if (!Tracks[i].IsThis && !Tracks[i].Childhood && Tracks[i].Rarity == Rarity.None) continue;
             var p=starPoints[i];
+            if (Tracks[i].Rarity != Rarity.None) DrawRareStar(p,whole ? 20*Max(size,.55f) : Max(1.7f,StarRadius(i)*1.9f)*.5f+4.5f,whole ? 1 : .8f);
             if (whole)
             {
                 if (Tracks[i].IsThis) DrawOwnOrbit(p,size);
@@ -824,6 +825,7 @@ partial class View
             float lift=27+21*mark;
             if(over>0) Centered(Tracks[i].Life.LifePath,Math.Clamp(p.X,135,w-135),p.Y-lift,15,Alpha(Ivory,over));
             if(over>0 && Tracks[i].Childhood) Centered(ChildhoodMemory,Math.Clamp(p.X,135,w-135),p.Y-lift-18,12,Alpha(Cradle,over));
+            if(over>0 && Tracks[i].Rarity != Rarity.None) Centered(Rare.Of(Tracks[i].Rarity).Name,Math.Clamp(p.X,135,w-135),p.Y-lift-(Tracks[i].Childhood ? 34 : 18),12,Alpha(RareGold,over));
         }
         if(hover>=0) pointerHand=true;
 
@@ -1110,7 +1112,9 @@ partial class View
         if (Tracks.Count == 0) return;
         // The symphony of the Mind (see SymphonyView.cs).
         rx -= 54;
-        SymphonyKey(rx);
+        if (SymphonyKey(rx)) rx -= 54;
+        // The rare realities of the archive (see RareView.cs).
+        RareKey(rx);
         bool hoverTrack=previewMoment>=0;
         float dt=Min(.05f,Raylib.GetFrameTime());
         UpdateSymphony(dt);
@@ -1131,6 +1135,11 @@ partial class View
             var lines=Wrap(quote,size,TrackWidth,3);
             if (title>0)
                 Centered((track.Childhood ? ChildhoodMemory+"   ·   " : "")+$"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(track.IsThis ? Gold : Mix(starTints[index],Ivory,.48f),title));
+            if (title>0 && track.Rarity != Rarity.None)
+            {
+                var rule=Wrap(RareLine(track),13,Min(TrackWidth+160,w-40),2);
+                for (int row=0;row<rule.Count;row++) Centered(rule[row],mid,y-140-lift-17*(rule.Count-1-row),13,Alpha(RareGold,.92f*title));
+            }
             int glyph=0;
             for(int j=0;j<lines.Count;j++)
             {

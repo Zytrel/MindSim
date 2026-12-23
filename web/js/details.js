@@ -11,6 +11,7 @@ import { Kind, State, MAX_POINTS } from './model.js';
 import { Audio, Sfx } from './audio.js';
 import { pathColor } from './ui.js';
 import { chordAt } from './synth.js';
+import { SCALE, notesOf } from './symphony.js';
 
 /** Chord tones for the feedback piano notes, in semitones from D5: I = D major, IV = G major, V = A major. */
 /** Up the tones and back down again: 0 1 2 … n-1 n-2 … 1 0 1 … */
@@ -84,7 +85,7 @@ export class Details {
   /** New fields of a bubble. */
   init(b) {
     const i = b.reality;
-    b.grown = b.lastPoints = particlesFor(i); b.lastPhase = i.phase; b.lastState = i.state;
+    b.grown = b.lastPoints = particlesFor(i); b.lastPhase = i.phase; b.lastState = i.state; b.heardMoments = i.moments.length;
     b.hadThought = false; b.wasNight = false; b.thoughtFlash = 0; b.phaseFlash = 0;
     b.knot = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(0.45);
     b.trail = []; b.marks = [];
@@ -126,6 +127,12 @@ export class Details {
       else if (b.lastState === State.Sleeping && i.state === State.Awake) this.playAt(Sfx.Wake, b.position, b);
       b.lastState = i.state;
     }
+    // A rare reality that hears only music: every new moment is a quiet tone of its voice, a low one where the moment was hard.
+    if (b.heardMoments < i.moments.length && i.rare === 'music' && !this.view.theses && !this.audio.muted && this.view.introDone) {
+      const m = i.moments[i.moments.length - 1], step = notesOf(i.voice)[i.moments.length % 3];
+      this.playAt(Sfx.Signature, b.position, b, .3 + .3 * m.strength, Math.pow(2, (SCALE[step] - (m.good ? 0 : 12)) / 12));
+    }
+    b.heardMoments = i.moments.length;
     const night = i.nightMode > 0;
     if (night && !b.wasNight) this.playAt(Sfx.Dim, b.position, b);
     b.wasNight = night;
