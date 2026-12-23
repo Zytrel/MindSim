@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MindSim;
 
 // Shared with web/js/stories.js. The catalogue is immutable. Only the order belongs to a Mind.
-sealed class Stories
+sealed partial class Stories
 {
     internal sealed record Scene(Txt Text, Scene? Later);
     static readonly Dictionary<string,Scene[]> scenes = new();

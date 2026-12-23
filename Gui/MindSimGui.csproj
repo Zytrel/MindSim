@@ -27,6 +27,7 @@
     <EmbeddedResource Include="../web/asterisms.json" LogicalName="asterisms.json" />
     <EmbeddedResource Include="../web/expanses.json" LogicalName="expanses.json" />
     <EmbeddedResource Include="../web/rare.json" LogicalName="rare.json" />
+    <EmbeddedResource Include="../web/choices.json" LogicalName="choices.json" />
     <EmbeddedResource Include="../web/icons/icon16.png" LogicalName="icon16.png" />
     <EmbeddedResource Include="../web/icons/icon24.png" LogicalName="icon24.png" />
     <EmbeddedResource Include="../web/icons/icon32.png" LogicalName="icon32.png" />

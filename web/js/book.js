@@ -284,7 +284,13 @@ export class Scout {
       if (i.alien) continue;   // nobody can read what happens there
       const m = moments[k], line = plain(m.text);
       this.heir.lived(i, m);
-      if (m.origin && m.origin.lifeId !== i.lifeId) {
+      // A decision made by the hand of whoever watches, and its late effects (see wings.js).
+      if (m.wing?.byHand) {
+        const far = !!m.origin && m.origin.lifeId !== i.lifeId;
+        this.life(!m.wing.after ? 'wing.first' : far ? 'wing.far' : 'wing.after', i, line, m.time);
+        if (m.wing.after) this.rippled?.(i, m, far);
+      }
+      if (m.origin && m.origin.lifeId !== i.lifeId && !m.wing) {
         this.life('echo.true', i, line, m.time);
         if (m.text.motif) this.life('echo.shared', i, line, m.time);
         this.lights.fulfilled(i, m, line);

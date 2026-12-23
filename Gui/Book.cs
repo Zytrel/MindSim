@@ -233,6 +233,7 @@ sealed partial class Book
     {
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         if (args != null && args.Contains("asterisms")) { AsterismProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 3000); return 0; }
+        if (args != null && args.Contains("wings")) { WingProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 600); return 0; }
         if (args != null && args.Contains("rare")) { RareProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int many ? many : 3000); return 0; }
         if (args != null && args.Contains("symphony")) { SymphonyProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int far ? far : 3000); return 0; }
         if (args != null && args.Contains("heirlooms")) { HeirloomProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int reach ? reach : 3000); return 0; }
@@ -241,7 +242,7 @@ sealed partial class Book
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 13 && Stars.Count == 167 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 13 && Stars.Count == 170 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -281,6 +282,7 @@ sealed partial class Book
         if (HeirloomTest() is { Length: > 0 } lost) { foreach (string w in lost) Expect(false, w); }
         if (SymphonyTest() is { Length: > 0 } silent) { foreach (string w in silent) Expect(false, w); }
         if (RareTest() is { Length: > 0 } common) { foreach (string w in common) Expect(false, w); }
+        if (WingTest() is { Length: > 0 } wings) { foreach (string w in wings) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
@@ -399,8 +401,9 @@ sealed partial class Scout
             HeirloomLived(i, m);
             if (i.Alien) continue;   // nobody can read what happens there
             var line = Witness.Plain(m.Text);
+            WingLived(i, m, line);
             if (m.Text.Generated) Note("ai.line", i, line, m.Time);
-            if (m.Origin is { } origin && origin.LifeId != i.LifeId)
+            if (m.Origin is { } origin && origin.LifeId != i.LifeId && m.Wing == null)
             {
                 Note("echo.true", i, line, m.Time);
                 if (m.Text.Motif is { Length: > 0 }) Note("echo.shared", i, line, m.Time);

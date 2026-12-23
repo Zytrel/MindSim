@@ -3,6 +3,7 @@ import { txt, both, EMPTY, ensureCryptic, str } from './lang.js';
 import { Stories, ECHOES } from './stories.js';
 import { LifeCourse, pickCourse, YOU } from './lifepaths.js';
 import { rules as rare, perhapsRare, rareOf } from './rare.js';
+import { wings, WingField, WING_LIVES } from './wings.js';
 
 export const State = { Awake: 'Awake', Reporting: 'Reporting', Sleeping: 'Sleeping', Completed: 'Completed', Aborted: 'Aborted' };
 // What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo),
@@ -57,7 +58,11 @@ export class Reality {
     this.lastFeedback = null;
     // A rare reality follows rules of its own (see rare.js): 'dreamer', 'backwards', 'colourless', 'music', 'returner', 'moment'. Most are none.
     this.rare = null; this.held = 0;
+    // The one small decision of a life (see wings.js): the open one, the one that was made, when it comes up
+    // (0: not settled yet, -1: none), when its late effect arrives here, and late effects on their way from elsewhere.
+    this.fork = null; this.turn = null; this.forkAt = 0; this.afterDue = -1; this.ripples = [];
   }
+  get ended() { return this.state === State.Completed || this.state === State.Aborted; }
   get lifePath() { return this.course.name; }
   get alien() { return this.course.alien; }
   get hasPhases() { return !this.isThis && this.rare !== 'moment'; }
@@ -125,6 +130,7 @@ export class Reality {
     }
     const colour = rare.findColour(this);
     if (colour) this.say(Kind.Signal, colour);
+    wings.flutter(this);
 
     const ed = this.physics.eventDensity;
     const count = this.rare === 'moment' ? 1 : Math.floor(ed) + (rnd() < ed % 1 ? 1 : 0);
@@ -201,6 +207,12 @@ export class Reality {
         this.sequel = {scene:scene.later,due:this.subjectiveTime+randInt(3,8),start:this.moments.length};
     }
 
+    this.live(text, strength, good, origin, storyStart);
+  }
+
+  /** An experience takes its place in the life: it counts, it colours the mindset, and it is told. */
+  live(text, strength, good, origin, storyStart, wing = undefined) {
+    const p = this.physics;
     if (good) { this.goodCount++; this.goodSinceSleep++; } else { this.badCount++; this.badSinceSleep++; }
     this.insightSinceSleep += strength;
     // What happens also colors the mindset in return. You steer "this reality" yourself.
@@ -212,9 +224,12 @@ export class Reality {
     if (this.points < MAX_POINTS && rnd() < strength * (good ? 0.25 + 1.6 * Math.pow(Math.max(0, this.mindset), 1.5) : 0.05)) this.points++;
     this.fixation = clamp(this.fixation + (good ? -0.25 : 0.2) + (this.mindset < -0.3 ? 0.1 : 0), 0, 1);
     if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; this.peak = this.moments.length; }
-    this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good, origin, storyStart });
+    this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good, origin, storyStart, wing });
     this.say(good ? Kind.Good : Kind.Bad, text);
   }
+
+  /** A signal from inside this reality (a small decision comes up or is made, see wings.js). */
+  signal(text) { this.say(Kind.Signal, text); }
 
   /** A line about this reality that is not one of its experiences (a wish it brings home, see wishes.js). */
   tell(text) { this.say(Kind.System, text); }
@@ -241,6 +256,7 @@ export class Mind {
   constructor() {
     this.clock = new Map(); this.account = new Map();   // every reality gets computation time at its own rhythm
     this.stories = new Stories();
+    this.stories.wings = new WingField(this);   // the small decisions of the lives (see wings.js)
     this.number = 1; this.newRealityIn = 0; this.nextLifeId = 0;
     this.active = []; this.completedCount = this.totalInsight = this.nextVoice = 0; this.archive = []; this.log = [];
     this.feedbackCount = 0; this.aborts = 0;
@@ -252,6 +268,12 @@ export class Mind {
     this.onStarted = this.onComputed = this.onCompleted = this.onAborted = this.onReportedBack = this.onEcho = null;
     this.addToLog = (e) => { this.log.push(e); if (this.log.length > 200) this.log.shift(); };
   }
+
+  /** Whoever watches decides the open decision of this reality (see wings.js). False: there is none (any more). */
+  decide(i, option) { return wings.decide(i, option, true); }
+  /** The share of lives a small decision comes up in (0: none). */
+  get wingShare() { return this.stories.wings.share; }
+  set wingShare(share) { this.stories.wings.share = share; }
   /** The wish the Mind carries (see wishes.js), or null: what fits it happens a little more often. */
   get wish() { return this.stories.wish; }
   set wish(w) { this.stories.wish = w; }
@@ -322,10 +344,12 @@ export class Mind {
         if (i.moments.length) {
           const number = this.completedCount;   // the how-manieth life to find its result
           this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice, lifeId: i.lifeId, isThis: i.isThis,
-            number, childhood: number <= CHILDHOOD_LIVES, rare: i.rare ?? undefined });
+            number, childhood: number <= CHILDHOOD_LIVES, rare: i.rare ?? undefined, wing: i.turn?.byHand || undefined });
+          // The newest few lives in which a hand decided stay as well (see wings.js).
+          this.archive.filter((a) => a.wing).slice(WING_LIVES).forEach((a) => { a.wing = undefined; });
           while (this.archive.length > AFTERGLOW_LIVES) {
             let oldest = this.archive.length - 1;
-            while (oldest > 0 && (this.archive[oldest].childhood || this.archive[oldest].heirloom || this.archive[oldest].rare)) oldest--;
+            while (oldest > 0 && (this.archive[oldest].childhood || this.archive[oldest].heirloom || this.archive[oldest].rare || this.archive[oldest].wing)) oldest--;
             this.archive.splice(oldest, 1);
           }
         }

@@ -303,7 +303,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && focus.StartsWith("afterglow-rare")) speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing"))) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -322,11 +322,13 @@ namespace MindSim
                     "sleep" => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Resting && b.Sleep > 0.95f && b.DreamLight > .85f && sleepMarks.Count(a => a.Sender == b) >= 2),
                     "setting" => bubbles.Values.FirstOrDefault(b => !b.Returning && !b.Reality.Resting && b.Reality.Setting is not (Setting.Settled or Setting.Alien) && b.Size > 0.99f),
                     // "rare-dreamer", "rare-colourless" …: a rare reality of that kind, well into its life.
+                    // "fork": a small decision is open at a reality (see WingView.cs).
+                    "fork" or "fork-far" => bubbles.Values.Where(b => !b.Returning && !b.Reality.IsThis && b.Reality.Fork != null && b.Size > .99f && InFront(b.Position)).MaxBy(b => b.Reality.Fork!.Until - b.Reality.SubjectiveTime),
                     _ when rareKind != null => bubbles.Values.FirstOrDefault(b => !b.Returning && b.Reality.Rarity == rareKind.Rarity && b.Size > .99f
                         && (rareKind.Rarity == Rarity.Moment ? b.Reality.Moments.Count == 1 : b.Reality.SubjectiveTime * 5 > b.Reality.Physics.Lifespan * 2) && (!b.Reality.Dreaming || b.DreamLight > .85f)),
                     _ => null,
                 };
-                bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep" || rareKind != null;
+                bool bubbleFocus = focus is "figure" or "setting" or "feedback" or "farewell" or "bluescreen" or "alien" or "evening" or "dark" or "sleep" or "fork" or "fork-far" || rareKind != null;
                 if (rareKind != null) mind.NextRare = rareKind.Rarity;
                 // "afterglow-rare-dreamer" …: one of that kind has come home.
                 if (focus != null && focus.StartsWith("afterglow-rare-") && Rare.Of(focus[15..]) is { } home)
@@ -334,8 +336,16 @@ namespace MindSim
                     mind.NextRare = home.Rarity;
                     for (int f = 0; f < 240 * 60 && !mind.Archive.Any(a => a.Rarity == home.Rarity); f++) Update(1 / 60f);
                 }
+                // "afterglow-wing": a hand has made decisions, and their late effects have come home.
+                if (focus != null && focus.StartsWith("afterglow-wing"))
+                    for (int f = 0; f < 900 * 60 && PreviewWingLife() == null; f++)
+                    {
+                        foreach (var a in mind.Active) if (a.Fork != null) mind.Decide(a, a.LifeId % 2);
+                        Update(1 / 60f);
+                    }
                 for (int f = 0; bubbleFocus && f < (rareKind != null ? 600 : 120) * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" || rareKind != null ? 14 : 22; camera.Target = g.Position; Update(0); }
+                if (focus is "fork" or "fork-far" && FocusBubble() is { } open) PreviewFork(open, focus == "fork-far");
                 // Two realities passing drawings along a quantum thread (for the picture: two to the target, one back).
                 var awake = bubbles.Values.Where(b => !b.Returning && !b.Reality.Alien && b.Size > .9f).ToArray();
                 // The two whose thread passes farthest from the bright Mind in the middle.
@@ -361,6 +371,7 @@ namespace MindSim
                 if (focus == "afterglow-old" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count * 3 / 5); echoAge = 1.15f; }   // a life far out, seen from as near as the sky opens
                 if (focus == "afterglow-far") SkyView(0);        // the whole sky
                 if (focus is { } rareFocus && rareFocus.StartsWith("afterglow-rare")) { PreviewRare(rareFocus.Length > 15 ? rareFocus[15..] : null); echoAge = 1.15f; }   // a rare reality of the archive
+                if (focus is { } wingFocus && wingFocus.StartsWith("afterglow-wing")) { PreviewWing(wingFocus.EndsWith("late"), wingFocus.EndsWith("far")); echoAge = 1.15f; }   // a decision a hand made, its late effect, or the one in another reality
                 if (focus == "afterglow-tune") PreviewSymphony();   // the symphony of the Mind is sounding
                 if (focus == "afterglow-gift") { PreviewHeirloom(); echoAge = 1.15f; }   // a memory the Mind passed on through three lives (made up)
                 if (focus == "afterglow-near") SkyView(2.2f);    // close to the chosen star
@@ -1900,6 +1911,8 @@ namespace MindSim
             float middleRight = shownB != null || shownG != null ? rightX - Gap : viewWidth - Margin;
             DrawSkill(viewWidth, middleLeft, middleRight);
             DrawLog(middleLeft, viewWidth - Margin - ButtonWidth - Gap, buttonTop);
+            // The small decisions: butterflies, and the card of the one that is pointed at (see WingView.cs).
+            DrawForks();
 
             // Hovering over a reality (in the list or in the scene) shows a small card with everything about it.
             if (!showCard) hoverCard = null;
@@ -1910,7 +1923,8 @@ namespace MindSim
                 if (hit.Bubble is { } b)
                 {
                     pointerHand = true;
-                    hoverCard = (b.Reality, Mouse + new Vector2(18, 14));
+                    // Where the card of an open decision stands, it takes the place of the small card.
+                    if (b != forkBubble || forkFade <= 0) hoverCard = (b.Reality, Mouse + new Vector2(18, 14));
                 }
                 // A mind can be clicked just like a reality, so the pointer shows it too.
                 else if (hit.Mind != null) pointerHand = true;

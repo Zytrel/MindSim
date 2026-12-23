@@ -11,6 +11,7 @@ import catalogue from '../rare.json' with { type: 'json' };
 import { pair, both } from './lang.js';
 import { symbolOf } from './dreams.js';
 import { plain } from './gift.js';
+import { choiceOf } from './wings.js';
 
 /** The chance that a new reality is a rare one, and so many lives come home before the first can arise. */
 export const RARE_CHANCE = catalogue.chance, RARE_YOUTH = catalogue.youth;
@@ -122,7 +123,8 @@ export function starOut(s) {
   return {
     name: textOut(s.reality), path: textOut(s.lifePath), core: textOut(s.coreExperience), time: Math.round(s.subjectiveTime), insight: s.insight, mindset: s.mindsetAtEnd,
     good: s.goodCount, bad: s.badCount, hue: s.hue, peak: s.peak, alien: !!s.alien, voice: s.voice, id: s.lifeId, this: !!s.isThis, nr: s.number ?? 0, rare: s.rare ?? undefined,
-    moments: s.events.map((m) => [m.time, Math.round(m.strength * 1000) / 1000, !!m.good, m.storyStart ?? -1, m.origin?.lifeId > 0 ? m.origin.lifeId : 0, m.origin?.lifeId > 0 ? m.origin.cycle : 0, textOut(m.text)]),
+    moments: s.events.map((m) => [m.time, Math.round(m.strength * 1000) / 1000, !!m.good, m.storyStart ?? -1, m.origin?.lifeId > 0 ? m.origin.lifeId : 0, m.origin?.lifeId > 0 ? m.origin.cycle : 0, textOut(m.text),
+      ...(m.wing ? [[m.wing.choice, m.wing.option, !!m.wing.byHand, !!m.wing.after]] : [])]),
   };
 }
 export function starIn(e) {
@@ -132,7 +134,9 @@ export function starIn(e) {
     const text = Array.isArray(m) ? textIn(m[6]) : null;
     if (!text || !Number.isInteger(m[0])) return null;
     events.push({ time: m[0], text, strength: number(m[1], 0, 1), good: m[2] === true, storyStart: Number.isInteger(m[3]) ? m[3] : -1,
-      origin: Number.isInteger(m[4]) && m[4] > 0 ? { lifeId: m[4], cycle: Number.isInteger(m[5]) ? m[5] : 0 } : null });
+      origin: Number.isInteger(m[4]) && m[4] > 0 ? { lifeId: m[4], cycle: Number.isInteger(m[5]) ? m[5] : 0 } : null,
+      // What it has to do with a small decision (see wings.js).
+      wing: Array.isArray(m[7]) && choiceOf(m[7][0]) ? { choice: m[7][0], option: m[7][1] === 1 ? 1 : 0, byHand: m[7][2] === true, after: m[7][3] === true } : undefined });
   }
   const reality = textIn(e.name), lifePath = textIn(e.path), coreExperience = textIn(e.core);
   if (!events.length || !reality || !lifePath || !coreExperience || !Number.isInteger(e.id) || !Number.isInteger(e.voice)) return null;

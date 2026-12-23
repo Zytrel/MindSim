@@ -523,7 +523,8 @@ export class UI {
     const v = this.view, card = $('card');
     const i = v.hoverFromList ?? v.hoverScene;
     // Without a reality under the pointer the card keeps its last content while it fades out.
-    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open) {
+    // (Where the card of an open decision stands, it takes this card's place, see wingview.js.)
+    if (!i || !v.bubbles.has(i) || v.thesesView.open || v.proofView.open || v.wingView?.shows(i)) {
       card.classList.remove('on','switching'); this.cardFadeAt=0; return;
     }
     if(this.cardLife && this.cardLife!==i && !v.reducedTour){

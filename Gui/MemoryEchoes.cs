@@ -12,6 +12,8 @@ partial class View
         public float Fade, Hover, Local, Bend=.63f;
         /// <summary>Not a quantum echo: a station of a memory the Mind passes on (see Heirlooms.cs), drawn in candle gold.</summary>
         public bool Gift;
+        /// <summary>The late effect of a small decision in another reality (see Wings.cs); Hand: a hand made that decision, so its way stays to be seen.</summary>
+        public bool Wing, Hand;
         public bool Touches(int star) => star==A || star==B;
         public bool Active(int star, int moment) =>
             (star == A && moment == sent) || (star == B && moment == received);
@@ -58,23 +60,29 @@ partial class View
     {
         memoryLinks.Clear();
         linkedTicks.Clear();
+        wingFar.Clear();
         var places=new Dictionary<int,int>();
         for (int i=0;i<Tracks.Count;i++) places.TryAdd(Tracks[i].LifeId,i);
         for (int b=0;b<Tracks.Count;b++)
         for (int j=0;j<Tracks[b].Events.Count;j++)
         {
             if (Tracks[b].Events[j].Origin is not { } origin) continue;
+            var wing=Tracks[b].Events[j].Wing;
+            if (wing is { After: true }) wingFar.Add((origin.LifeId,origin.Cycle));
             if (!places.TryGetValue(origin.LifeId,out int a) || a==b) continue;
             // Sending can happen between recorded moments.
             var events=Tracks[a].Events;
             int i=0;
             for (int k=1;k<events.Count;k++)
                 if (Abs(events[k].Time-origin.Cycle)<=Abs(events[i].Time-origin.Cycle)) i=k;
-            memoryLinks.Add(new(a,i,b,j));
+            // The late effect of a decision starts at the decision itself.
+            if (wing is { After: true } && Reality.TurnOf(events) is >= 0 and int turn) i=turn;
+            memoryLinks.Add(new(a,i,b,j) { Wing=wing is { After: true }, Hand=wing is { After: true, ByHand: true } });
             linkedTicks.TryAdd((a,i),new());
             linkedTicks.TryAdd((b,j),new());
         }
         IndexHeirlooms(places);
+        IndexWings();
         // Separate repeated echoes; the reverse direction naturally curves to the other side.
         foreach (var group in memoryLinks.GroupBy(l=>(l.A,l.B)))
         {
@@ -104,7 +112,7 @@ partial class View
                 if (link.Fade>=.15f && link.Active(starIndex,momentIndex) && link.Other(starIndex).star==hit) return link;
                 continue;
             }
-            if (!link.Gift && (link.Touches(starIndex) ? link.Local<.15f : !allEchoes || networkFade*NetworkLight<.15f)) continue;
+            if (!link.Gift && !link.Hand && (link.Touches(starIndex) ? link.Local<.15f : !allEchoes || networkFade*NetworkLight<.15f)) continue;
             var p=starPoints[link.A];
             // An arc stays within its two stars and the bulge between them.
             var end=starPoints[link.B];
@@ -149,7 +157,8 @@ partial class View
             float field=Smooth(networkFade)*quiet;
             if (field<.13f) field=0;   // too faint to be seen
             if (link.Gift) field=1.7f;   // a journey stays to be seen, whatever the network shows
-            var accent=link.Gift ? Bands[0] : Bands[2];
+            if (link.Hand) field=1.3f;   // and so does the way of a decision a hand made
+            var accent=link.Gift ? Bands[0] : link.Wing ? WingInk(link.Hand) : Bands[2];
             if (local+field+focus+over<=0) continue;
             // An arc outside the picture is not drawn (it stays within its two stars and the bulge between them).
             Vector2 from=starPoints[link.A], to=starPoints[link.B];
@@ -157,7 +166,7 @@ partial class View
             if (Max(from.X,to.X)<-bulge || Min(from.X,to.X)>w+bulge || Max(from.Y,to.Y)<-bulge || Min(from.Y,to.Y)>h+bulge) continue;
             float send=Smooth(linkedTicks[link.Source].Light), receive=Smooth(linkedTicks[link.Target].Light);
             float baseLight=float.Lerp(.19f*field,.39f,local);
-            var tint=link.Gift ? Mix(Bands[0],Gold,Max(over,focus)) : Mix(Bands[1],Bands[2],Max(local,Max(over,focus)));
+            var tint=link.Gift ? Mix(Bands[0],Gold,Max(over,focus)) : link.Wing ? Mix(WingInk(link.Hand),Ivory,.3f*Max(over,focus)) : Mix(Bands[1],Bands[2],Max(local,Max(over,focus)));
             float width=1+.22f*local+.46f*focus+.48f*over;
             void Highlight(int star,float amount)
             {

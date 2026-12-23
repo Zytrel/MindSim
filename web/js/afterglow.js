@@ -12,6 +12,7 @@ import {isStation} from './heirlooms.js';
 import {DARK, pitchOf, tonesOf, moodOf} from './symphony.js';
 import {chordAt} from './synth.js';
 import { withGuests, rareOf } from './rare.js';
+import { choiceOf, decided, turnOf, partnerOf } from './wings.js';
 
 const TAU=Math.PI*2;
 const rand=Math.random, bell=()=>rand()+rand()+rand()+rand()-2;
@@ -117,12 +118,17 @@ function makeNode(life,i){
    const rings=document.createElement('i');rings.className='rare-rings';rings.setAttribute('aria-hidden','true');
    btn.append(rings);
  }
+ if(life.events.some(e=>e.wing?.byHand&&!e.wing.after)){
+   // A life you touched: a small butterfly beside its star (see wings.js).
+   const mark=document.createElement('i');mark.className='wing-mark';mark.setAttribute('aria-hidden','true');
+   btn.append(mark);
+ }
  if(life.isThis){
    const orbit=document.createElement('i');orbit.className='own-orbit';orbit.setAttribute('aria-hidden','true');
    btn.append(orbit);
  }
  btn.onclick=()=>{
-   const link=links.find(l=>(l.gift||l.fade>=.15) && connects(l,selected,eventIndex) && (selected===l.a?l.b:l.a)===i);
+   const link=links.find(l=>(l.gift||l.hand||l.fade>=.15) && connects(l,selected,eventIndex) && (selected===l.a?l.b:l.a)===i);
    if(link)follow(link);else choose(i);
  };
  const glow=glowSprite();world.add(glow);
@@ -382,10 +388,11 @@ function moment(j,animate=true,switching=false){
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
- const echo=links.some(l=>!l.gift&&connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
+ const echo=links.some(l=>!l.gift&&!l.wing&&connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
  lightStories();
  syncStoryButton();
  syncGiftButton();
+ syncWing();
  let story='';
  for(const {arc,target,parts} of storyArcs){
    const dest=target();
@@ -432,7 +439,9 @@ function choose(index,at=null){
   tick.style.height=(j===life.peak?23:2+15*e.strength)+'px';
   tick.style.setProperty('--ink',memoryLight(e.strength));
   if(j===life.peak)tick.className='peak';
-  if(links.some(l=>!l.gift&&connects(l,selected,j)))tick.classList.add('echo');
+  // A small decision and its late effects carry a butterfly where an echo has its dot (see wings.js).
+  if(e.wing)tick.classList.add('wing',...(e.wing.byHand?['hand']:[]));
+  else if(links.some(l=>!l.gift&&connects(l,selected,j)))tick.classList.add('echo');
   else if(stations.has(selected+':'+j))tick.classList.add('gift');
   $('ticks').append(tick);
  });
@@ -580,6 +589,49 @@ $('giveMemory').onclick=()=>{
  if(!view.scout.heir.entrust(life,eventIndex))return;
  if(audio&&!audio.muted)audio.play(Sfx.Light,.5,0,1.06);
  giftChanged();
+};
+// The small decisions (see wings.js): above a moment that belongs to one stands who decided and where it leads or
+// comes from; the butterflies of the two moments that belong together light up, and a key leads from one to the other.
+function wingLine(life,j){
+ const e=life.events[j],wing=e?.wing,choice=wing?choiceOf(wing.choice):null;
+ if(!choice)return null;
+ const who=wing.byHand?L('Ein Flügelschlag von außen','A wingbeat from outside'):L('Selbst entschieden','Decided by itself');
+ if(!wing.after){
+   const late=partnerOf(life,j);
+   const away=archive.some(o=>o.events.some(m=>m.wing?.after&&m.origin?.lifeId===life.lifeId&&m.origin.cycle===e.time));
+   let then=late>=0?L('wirkt in Zyklus '+life.events[late].time+' nach','its effect arrives in cycle '+life.events[late].time):'';
+   if(away)then+=(then?L(' und',' and')+' ':'')+L('erreicht eine andere Realität',then?'reaches another reality':'its effect reaches another reality');
+   return then?who+'   ·   '+then:who;
+ }
+ const made=str(decided(choice,wing.option)),hand=wing.byHand?'   ·   '+who:'';
+ if(e.origin){
+   const source=archive.find(o=>o.lifeId===e.origin.lifeId);
+   const where=source?'in '+str(source.reality):L('in einer anderen Realität','in another reality');
+   return L('Späte Folge einer Entscheidung '+where+': „'+made+'“','Late effect of a decision '+where+': “'+made+'”')+hand;
+ }
+ const turn=partnerOf(life,j);
+ return L('Späte Folge von „'+made+'“','Late effect of “'+made+'”')+(turn>=0?L(' (Zyklus '+life.events[turn].time+')',' (cycle '+life.events[turn].time+')'):'')+hand;
+}
+function syncWing(){
+ const life=archive[selected];if(!life)return;
+ const partner=partnerOf(life,eventIndex),e=life.events[eventIndex];
+ $('who').querySelector('.wing-line')?.remove();
+ const line=life.rare?null:wingLine(life,eventIndex);
+ if(line){
+   const way=document.createElement('small');
+   way.className='wing-line'+(e.wing.byHand?' hand':'');way.textContent=line;$('who').prepend(way);
+ }
+ [...$('ticks').children].forEach((tick,k)=>tick.classList.toggle('near',tick.classList.contains('wing')&&(k===eventIndex||k===partner)));
+ const key=$('wingKey'),back=partner>=0&&partner<eventIndex;
+ key.disabled=partner<0;
+ if(partner<0)return;
+ const label=back?L('Zur Entscheidung','To the decision'):L('Zur späten Folge','To the late effect');
+ key.title=label;key.setAttribute('aria-label',label+L(', Zyklus ',', cycle ')+life.events[partner].time);
+ key.classList.toggle('back',back);key.classList.toggle('hand',!!life.events[partner].wing?.byHand);
+}
+$('wingKey').onclick=()=>{
+ const life=archive[selected],partner=life?partnerOf(life,eventIndex):-1;
+ if(partner>=0){playMemories(false);moment(partner)}
 };
 function syncStoryButton(){
  const key=$('playStory'),parts=selectedStory();
@@ -780,6 +832,7 @@ function updatePause(){
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
 const links=[],stations=new Set(),teal=[.45,.89,.87],candle=[1,.77,.48],steps=40,quietSteps=16;
+const wingTint=[.69,.925,.77],wingGold=[1,.88,.745];   // the pale green of a brimstone butterfly; what a hand decided is golden
 const networkKey='mindsim-afterglow-network';
 let allEchoes=true,networkFade=0,arcs=null;
 try { allEchoes=localStorage.getItem(networkKey)!=='false'; } catch { /* Storage may be blocked. */ }
@@ -808,7 +861,10 @@ function indexEchoes(){
    let i=0;
    for(let k=1;k<events.length;k++)
      if(Math.abs(events[k].time-origin.cycle)<=Math.abs(events[i].time-origin.cycle))i=k;
-   const link={a,i,b,j,fade:0,hover:0,preview:0,local:0,bend:.63};
+   // The late effect of a small decision starts at the decision itself; the way of one a hand made stays to be seen.
+   const wing=life.events[j].wing?.after?life.events[j].wing:null, turn=wing?turnOf(events):-1;
+   if(turn>=0)i=turn;
+   const link={a,i,b,j,fade:0,hover:0,preview:0,local:0,bend:.63,wing:!!wing,hand:!!wing?.byHand};
    links.push(link);
    const key=a*archive.length+b;
    if(!pairs.has(key))pairs.set(key,[]);
@@ -848,7 +904,7 @@ function follow(link){
 function nearLink(x,y){
  let closest=null,limit=phone?15:9;
  for(const l of links){
-   if(!l.gift && ((l.a===selected||l.b===selected) ? l.local<.15 : !allEchoes||networkFade<.15))continue;
+   if(!l.gift && !l.hand && ((l.a===selected||l.b===selected) ? l.local<.15 : !allEchoes||networkFade<.15))continue;
    const a=nodes[l.a],b=nodes[l.b],dx=b.x-a.x,dy=b.y-a.y;
    let px=a.x,py=a.y;
    for(let k=1;k<=steps;k++){
@@ -878,12 +934,12 @@ function drawEchoes(dt){
    l.hover=reduced?Number(l===hover):T.MathUtils.lerp(l.hover,Number(l===hover),1-Math.exp(-13*dt));
    const related=l.a===selected||l.b===selected;
    l.local=reduced?Number(related):clamp(l.local+(related?dt:-dt)/.5,0,1);
-   if(!l.gift&&!l.fade&&!l.local&&!field&&l.hover<.005)continue;
+   if(!l.gift&&!l.hand&&!l.fade&&!l.local&&!field&&l.hover<.005)continue;
    const a=nodes[l.a].p,b=nodes[l.b].p,dx=b.x-a.x,dy=b.y-a.y;
    const weight=smooth(l.fade),local=smooth(l.local);
    // A journey stays to be seen, whatever the network shows, in candle gold.
-   const base=l.gift?.5:T.MathUtils.lerp(.2*field,.4,local);
-   const tint=l.gift?blend(candle,white,.4*Math.max(l.hover,weight)):blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
+   const base=l.gift?.5:l.hand?.42:T.MathUtils.lerp(.2*field,.4,local);
+   const tint=l.gift?blend(candle,white,.4*Math.max(l.hover,weight)):l.wing?blend(l.hand?wingGold:wingTint,white,.3*Math.max(l.hover,weight)):blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
    const light=T.MathUtils.lerp(base,.81+.13*smooth(l.preview),weight)+.29*l.hover;
    // Only an arc that carries the moving light needs fine steps: the quiet ones of the network look the same with few.
    let px=a.x,py=a.y;
@@ -897,7 +953,7 @@ function drawEchoes(dt){
    if(!weight)continue;
    const f=l.bend*phase*(1-phase),x=a.x+dx*phase+dy*f,y=a.y+dy*phase-dx*f;
    const glow=weight*Math.sin(Math.PI*phase);
-   dots.add(x,y,0,13/unit,...(l.gift?candle:teal),.35*glow);
+   dots.add(x,y,0,13/unit,...(l.gift?candle:l.wing?(l.hand?wingGold:wingTint):teal),.35*glow);
    dots.add(x,y,0,5/unit,...white,glow);
  }
  arcs.end();

@@ -1,0 +1,221 @@
+{
+  "patience": 5,
+  "share": 1,
+  "from": 0.2,
+  "to": 0.55,
+  "far": 0.35,
+  "soonest": 10,
+  "latest": 34,
+  "choices": {
+    "letter": {
+      "motif": "letter",
+      "text": "Auf dem Bahnsteig liegt ein verlorener Brief~A lost letter lies on the platform",
+      "name": "der verlorene Brief~the lost letter",
+      "a": {
+        "label": "Mitnehmen~Take it along",
+        "done": "mitgenommen~taken along",
+        "bright": "Die Empfängerin des Briefes wird eine Freundin fürs Leben~The woman the letter was meant for becomes a friend for life",
+        "hard": "Der Brief zieht in einen Streit hinein, der nie der eigene war~The letter draws into a quarrel that was never one’s own",
+        "far": "Ein verloren geglaubter Brief kommt doch noch an~A letter believed lost arrives after all",
+        "farGood": true
+      },
+      "b": {
+        "label": "Liegen lassen~Leave it",
+        "done": "liegen gelassen~left there",
+        "bright": "Der Zug wird erreicht, und im Abteil beginnt ein langes Gespräch~The train is caught, and a long conversation begins in the compartment",
+        "hard": "Der Gedanke an den Brief kehrt jahrelang wieder~The thought of the letter keeps coming back for years",
+        "far": "Wartet vergeblich auf einen Brief, der nie ankommt~Waits in vain for a letter that never arrives",
+        "farGood": false
+      }
+    },
+    "umbrella": {
+      "motif": "umbrella",
+      "text": "Im Bus liegt ein vergessener Regenschirm~A forgotten umbrella lies on the bus",
+      "name": "der vergessene Regenschirm~the forgotten umbrella",
+      "a": {
+        "label": "Abgeben~Hand it in",
+        "done": "abgegeben~handed in",
+        "bright": "Im Fundbüro arbeitet jemand, der bleibt~At the lost property office works someone who stays",
+        "hard": "Der Umweg kostet den Anschluss und eine Zusage~The detour costs the connection and a promise",
+        "far": "Bekommt einen Schirm zurück, an dem viel hing~Gets back an umbrella that meant a great deal",
+        "farGood": true
+      },
+      "b": {
+        "label": "Liegen lassen~Leave it",
+        "done": "liegen gelassen~left there",
+        "bright": "Kommt trocken und pünktlich an, der Tag gelingt~Arrives dry and on time, and the day goes well",
+        "hard": "Im Regen fehlt später genau so ein Schirm~Later, in the rain, just such an umbrella is missing",
+        "far": "Sucht im Regen nach einem verlorenen Schirm~Searches in the rain for a lost umbrella",
+        "farGood": false
+      }
+    },
+    "fork": {
+      "motif": "bridge",
+      "text": "Der Heimweg gabelt sich~The way home forks",
+      "name": "die Weggabelung~the fork in the path",
+      "a": {
+        "label": "Am Fluss entlang~Along the river",
+        "done": "am Fluss entlang~along the river",
+        "bright": "Am Fluss beginnt eine Gewohnheit, die Jahrzehnte trägt~By the river a habit begins that carries for decades",
+        "hard": "Der Weg am Fluss ist eines Abends überschwemmt~One evening the river path is flooded",
+        "far": "Jemand grüßt jeden Abend vom Flussufer herüber~Someone waves across from the riverbank every evening",
+        "farGood": true
+      },
+      "b": {
+        "label": "Durch die Stadt~Through town",
+        "done": "durch die Stadt~through town",
+        "bright": "In einer Seitenstraße öffnet ein Laden, der zum zweiten Zuhause wird~In a side street a shop opens that becomes a second home",
+        "hard": "Der Lärm der Straßen legt sich über die Jahre aufs Gemüt~Over the years the noise of the streets weighs on the spirits",
+        "far": "Ein Stammgast bringt Leben in einen kleinen Laden~A regular brings life into a small shop",
+        "farGood": true
+      }
+    },
+    "call": {
+      "motif": "phone",
+      "text": "Das Telefon klingelt, die Nummer ist unbekannt~The phone rings, the number is unknown",
+      "name": "der unbekannte Anruf~the unknown call",
+      "a": {
+        "label": "Abheben~Answer",
+        "done": "angenommen~answered",
+        "bright": "Aus dem falsch verbundenen Anruf wird eine jahrelange Brieffreundschaft~The wrong number turns into years of letters back and forth",
+        "hard": "Die Stimme am Telefon verkauft etwas, das teuer zu stehen kommt~The voice on the phone sells something that costs dearly",
+        "far": "Wählt eine falsche Nummer und wird freundlich angehört~Dials a wrong number and is kindly listened to",
+        "farGood": true
+      },
+      "b": {
+        "label": "Klingeln lassen~Let it ring",
+        "done": "nicht angenommen~not answered",
+        "bright": "Der ruhige Abend bringt einen Einfall, der bleibt~The quiet evening brings an idea that stays",
+        "hard": "Erfährt später, wer damals anrufen wollte~Learns later who was trying to call back then",
+        "far": "Ruft an, und niemand hebt ab~Calls, and nobody answers",
+        "farGood": false
+      }
+    },
+    "chestnut": {
+      "motif": "tree",
+      "text": "Am Wegrand liegt eine Kastanie~A chestnut lies by the wayside",
+      "name": "die Kastanie~the chestnut",
+      "a": {
+        "label": "Einpflanzen~Plant it",
+        "done": "eingepflanzt~planted",
+        "bright": "Unter dem Baum, der daraus wuchs, wird ein Fest gefeiert~Under the tree that grew from it a celebration is held",
+        "hard": "Die Wurzeln des Baums heben die Gartenmauer an~The roots of the tree lift the garden wall",
+        "far": "Findet Schatten unter einem Baum, den jemand vor langer Zeit gepflanzt hat~Finds shade under a tree someone planted long ago",
+        "farGood": true
+      },
+      "b": {
+        "label": "Einstecken~Pocket it",
+        "done": "eingesteckt~pocketed",
+        "bright": "Die Kastanie in der Manteltasche wird zum Glücksbringer~The chestnut in the coat pocket becomes a lucky charm",
+        "hard": "Die Kastanie geht verloren, und mit ihr ein kleines Ritual~The chestnut is lost, and with it a small ritual",
+        "far": "Ein Kind bekommt eine blank geriebene Kastanie geschenkt~A child is given a chestnut rubbed shiny",
+        "farGood": true
+      }
+    },
+    "bench": {
+      "motif": "bench",
+      "text": "Auf der Parkbank sitzt jemand und weint~Someone sits on the park bench, crying",
+      "name": "die Parkbank~the park bench",
+      "a": {
+        "label": "Dazusetzen~Sit with them",
+        "done": "dazugesetzt~sat down beside them",
+        "bright": "Aus dem Gespräch auf der Bank wächst eine Freundschaft fürs Leben~Out of the talk on the bench grows a friendship for life",
+        "hard": "Trägt die fremde Sorge lange mit~Carries the stranger’s sorrow along for a long time",
+        "far": "Jemand setzt sich dazu und hört einfach zu~Someone sits down alongside and simply listens",
+        "farGood": true
+      },
+      "b": {
+        "label": "Weitergehen~Walk on",
+        "done": "weitergegangen~walked on",
+        "bright": "Kommt rechtzeitig zu einer Verabredung, die alles verändert~Arrives in time for a meeting that changes everything",
+        "hard": "Das Bild von der Bank kehrt in stillen Stunden wieder~The picture of the bench returns in quiet hours",
+        "far": "Sitzt allein auf einer Bank, und alle gehen vorbei~Sits alone on a bench, and everyone walks past",
+        "farGood": false
+      }
+    },
+    "coin": {
+      "motif": "coin",
+      "text": "Im Brunnen glitzert eine Münze, in der Hand liegt eine zweite~A coin glitters in the fountain, a second one lies in the hand",
+      "name": "die Münze am Brunnen~the coin at the fountain",
+      "a": {
+        "label": "Hineinwerfen~Toss it in",
+        "done": "hineingeworfen~tossed in",
+        "bright": "Der Wunsch vom Brunnen erfüllt sich auf Umwegen~The wish made at the fountain comes true by a roundabout way",
+        "hard": "Genau diese Münze fehlt später am Fahrkartenautomaten~Exactly that coin is missing later at the ticket machine",
+        "far": "Ein Kind fischt glücklich Münzen aus einem Brunnen~A child happily fishes coins out of a fountain",
+        "farGood": true
+      },
+      "b": {
+        "label": "Behalten~Keep it",
+        "done": "behalten~kept",
+        "bright": "Mit der Münze beginnt eine Sammlung, die Freude macht~With that coin a collection begins that brings joy",
+        "hard": "Der Wunsch, der nie ausgesprochen wurde, bleibt im Ohr~The wish that was never spoken stays in the ear",
+        "far": "Bekommt eine alte Münze mit einer Geschichte geschenkt~Is given an old coin with a story",
+        "farGood": true
+      }
+    },
+    "door": {
+      "motif": "door",
+      "text": "Die Tür des Nachbarn steht offen, niemand ist zu sehen~The neighbour’s door stands open, nobody is in sight",
+      "name": "die offene Tür~the open door",
+      "a": {
+        "label": "Klingeln~Ring the bell",
+        "done": "geklingelt~rang the bell",
+        "bright": "Seit dem Klingeln gibt es einen Schlüssel für Notfälle und einen Freund~Since that ring of the bell there has been a key for emergencies, and a friend",
+        "hard": "Der Nachbar fühlt sich beobachtet, es bleibt kühl~The neighbour feels watched, and things stay cool",
+        "far": "Jemand klingelt und warnt gerade noch rechtzeitig~Someone rings the bell and gives warning just in time",
+        "farGood": true
+      },
+      "b": {
+        "label": "Vorbeigehen~Walk past",
+        "done": "vorbeigegangen~walked past",
+        "bright": "Nichts ist geschehen, und der Abend gehört einem Buch~Nothing has happened, and the evening belongs to a book",
+        "hard": "Am nächsten Tag fehlt beim Nachbarn das Fahrrad~The next day the neighbour’s bicycle is gone",
+        "far": "Die Tür stand offen, und niemand hat es bemerkt~The door stood open, and nobody noticed",
+        "farGood": false
+      }
+    },
+    "bird": {
+      "motif": "bird",
+      "text": "Ein junger Vogel sitzt auf dem Gehweg~A young bird sits on the pavement",
+      "name": "der junge Vogel~the young bird",
+      "a": {
+        "label": "In die Hecke~Into the hedge",
+        "done": "in die Hecke gesetzt~set in the hedge",
+        "bright": "Jeden Frühling singt ein Vogel vor demselben Fenster~Every spring a bird sings outside the same window",
+        "hard": "Die Katze der Nachbarn findet die Hecke~The neighbours’ cat finds the hedge",
+        "far": "Ein Vogel baut sein Nest direkt vor dem Fenster~A bird builds its nest right outside the window",
+        "farGood": true
+      },
+      "b": {
+        "label": "In Ruhe lassen~Leave it be",
+        "done": "in Ruhe gelassen~left alone",
+        "bright": "Die Altvögel kommen zurück, alles fügt sich~The parent birds come back, and everything falls into place",
+        "hard": "Fragt sich noch lange, was aus dem Vogel wurde~Wonders for a long time what became of the bird",
+        "far": "Sieht zu, wie ein junger Vogel das Fliegen lernt~Watches a young bird learn to fly",
+        "farGood": true
+      }
+    },
+    "book": {
+      "motif": "book",
+      "text": "Im Zug hat jemand ein Buch liegen lassen~Someone has left a book on the train",
+      "name": "das Buch im Zug~the book on the train",
+      "a": {
+        "label": "Lesen~Read it",
+        "done": "gelesen~read",
+        "bright": "Ein Satz aus dem Buch wird zum Leitstern~One sentence from the book becomes a guiding star",
+        "hard": "Das Buch stellt eine Frage, die nicht mehr loslässt~The book asks a question that will not let go",
+        "far": "Findet im Regal ein Buch mit fremden Randnotizen, die trösten~Finds a book on the shelf with a stranger’s notes in the margin, and they comfort",
+        "farGood": true
+      },
+      "b": {
+        "label": "Abgeben~Hand it in",
+        "done": "dem Schaffner gegeben~given to the conductor",
+        "bright": "Der Schaffner erzählt eine Geschichte, die den Tag rettet~The conductor tells a story that saves the day",
+        "hard": "Das Buch war angeblich nie da, ein Missverständnis bleibt~The book was supposedly never there, and a misunderstanding remains",
+        "far": "Bekommt ein verlorenes Buch mit der Post zurück~Gets a lost book back in the post",
+        "farGood": true
+      }
+    }
+  }
+}

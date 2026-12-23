@@ -7,6 +7,7 @@ import { THREE, clamp, smooth, rand } from './gfx.js';
 import { lang } from './lang.js';
 import { Mind, Community, State, Kind, config, MAX_POINTS } from './model.js';
 import { UI } from './ui.js';
+import { WingView } from './wingview.js';
 import { ThesesView, ProofView } from './thesesview.js';
 import { updateResonance, rememberSimilarity } from './resonance.js';
 import { returnPath } from './homecoming.js';
@@ -132,6 +133,7 @@ export class View {
     this.bookView = new BookView(this);
     this.expanses = new ExpanseView(this);   // what has arisen far out in the infinity (see expanseview.js)
     this.panels = new UI(this);
+    this.wingView = new WingView(this);   // the small decisions (see wingview.js)
     this.autoScale();
     this.bindInput();
     window.addEventListener('resize', () => this.resize());

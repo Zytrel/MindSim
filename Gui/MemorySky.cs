@@ -796,6 +796,7 @@ partial class View
         }
         foreach (int i in starsInView)
         {
+            if (wingStars.Contains(i)) DrawWingStar(starPoints[i],whole ? 20*Max(size,.55f) : Max(1.7f,StarRadius(i)*1.9f)*.5f+4.5f,whole ? 1 : .8f);
             if (!Tracks[i].IsThis && !Tracks[i].Childhood && Tracks[i].Rarity == Rarity.None) continue;
             var p=starPoints[i];
             if (Tracks[i].Rarity != Rarity.None) DrawRareStar(p,whole ? 20*Max(size,.55f) : Max(1.7f,StarRadius(i)*1.9f)*.5f+4.5f,whole ? 1 : .8f);
@@ -1140,6 +1141,11 @@ partial class View
                 var rule=Wrap(RareLine(track),13,Min(TrackWidth+160,w-40),2);
                 for (int row=0;row<rule.Count;row++) Centered(rule[row],mid,y-140-lift-17*(rule.Count-1-row),13,Alpha(RareGold,.92f*title));
             }
+            if (count>0 && track.Rarity == Rarity.None && WingLine(track,moment) is { } way)
+            {
+                var rows=Wrap(way,13,Min(TrackWidth+160,w-40),2);
+                for (int row=0;row<rows.Count;row++) Centered(rows[row],mid,y-140-lift-17*(rows.Count-1-row),13,Alpha(WingInk(e.Wing is { ByHand: true }),.92f*count));
+            }
             int glyph=0;
             for(int j=0;j<lines.Count;j++)
             {
@@ -1187,7 +1193,16 @@ partial class View
                 float focus=j==moment?1:0;
                 if (priorStar==shownStar) focus=float.Lerp(j==priorMoment?1:0,focus,mix);
                 Line(new(At(j),y-peak),new(At(j),y+peak),2,Alpha(shade,opacity*float.Lerp(light,1,focus)));
-                if (linkedTicks.TryGetValue((index,j),out var tick))
+                // A small decision and its late effects carry a butterfly where an echo has its dot (see WingView.cs).
+                if (track.Events[j].Wing is { } wing)
+                {
+                    int partner=WingPartner(track,moment);
+                    float near=j==moment || j==partner ? 1 : linkedTicks.TryGetValue((index,j),out var linked) ? Smooth(linked.Light) : 0;
+                    var at=new Vector2(At(j),y+18);
+                    if (near>0) Glow(at,11,WingInk(wing.ByHand),.5f*near*opacity);
+                    Butterfly(at,5.2f+1.6f*near,.8f,FadedUi(Alpha(Mix(WingInk(wing.ByHand),Ivory,.5f*near),opacity*(.72f+.28f*near))),.15f);
+                }
+                else if (linkedTicks.TryGetValue((index,j),out var tick))
                 {
                     float lit=Smooth(tick.Light);
                     var point=new Vector2(At(j),y+17);
@@ -1253,6 +1268,7 @@ partial class View
         if(Key(2,Glyph.Last,L("Letzter Moment","Last memory"))) SeekMemory(last);
         if(Key(3,Glyph.Peak,L("Prägendster Moment","Strongest memory"))) SeekMemory(life.Peak);
         DrawStoryButton(bar.X+bar.Width+8,y,h);
+        DrawWingButton(bar.X+bar.Width+8,y,h);
         DrawGiftButton(x+5+cell*3+peakWidth,y,cell,h);
     }
 

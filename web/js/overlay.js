@@ -40,6 +40,7 @@ export class Overlay {
     // The labels in the scene fade with the interface (Hide UI) and under the theses and the proof.
     // The "z" of sleeping realities belong to the scene and stay when the panels are hidden.
     const sceneOn = v.introDone && !v.theses && !v.proof;
+    this.dt = dt;
     // Zooming out towards the infinity, they fade gradually with the distance (gone at 135).
     const far = smooth(clamp((135 - v.remote) / 55, 0, 1));
     const labelsOn = sceneOn && !document.body.classList.contains('ui-hidden');
@@ -59,6 +60,9 @@ export class Overlay {
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.fx.width, this.fx.height);
       this.dirty = false; this.fx.style.visibility = 'hidden';
     }
+    // The card of an open decision stands with the labels: without them (hidden interface, far out) it goes.
+    if (!(far > 0 && this.labelFade > 0)) v.wingView?.circles.clear();
+    v.wingView?.card(far > 0.5 && labelsOn);
     // It undulates slowly, so about 20 pictures a second are plenty.
     this.glowAge += dt;
     if (this.glowAge >= 1 / 20) {
@@ -92,6 +96,8 @@ export class Overlay {
     this.details(c, right, infront);
     for (const b of v.bubbles.values()) if (b.bluescreen) this.bluescreen(c, b, right, infront);
     this.nameplates(c, right);
+    // The small decisions: a butterfly at every reality whose decision is open (see wingview.js).
+    v.wingView?.draw(c, right, infront, this.dt ?? 0);
   }
 
   /** "z" of sleeping realities. */

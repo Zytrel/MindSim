@@ -53,6 +53,8 @@ partial class View
             Passed = (_, _, _) => afterglowGlow = 1,
             // A rare reality has come home and stays in the archive: the same small star glows.
             Visited = _ => afterglowGlow = 1,
+            // A decision you made has had its late effect: the same small star glows.
+            Rippled = (_, _, _) => afterglowGlow = 1,
             Formed = _ =>
             {
                 if (!IntroDone) return;

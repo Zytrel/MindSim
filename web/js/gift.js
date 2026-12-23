@@ -57,7 +57,7 @@ export class Witness {
     if (i.alien) return;   // nobody can read what happens there
     for (let k = Math.min(was, moments.length); k < moments.length; k++) {
       const m = moments[k];
-      if (m.origin && m.origin.lifeId !== i.lifeId) this.note((j) => { j.fulfilled++; });
+      if (m.origin && m.origin.lifeId !== i.lifeId && !m.wing) this.note((j) => { j.fulfilled++; });
       if (!(m.storyStart >= 0) || m.storyStart >= k) continue;
       // A story has gone on: told from its very first part to this one.
       let first = m.storyStart;

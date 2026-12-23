@@ -44,7 +44,11 @@ enum Kind { Good, Bad, Signal, System, Sleep, Wake }
 // Keep only the identity and time of the sending life, never a reference
 // back to a reality that may already have left the archive.
 readonly record struct EchoOrigin(int LifeId, int Cycle);
-record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null, int StoryStart = -1);
+record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin = null, int StoryStart = -1)
+{
+    /// <summary>What it has to do with a small decision (see Wings.cs): the decision itself, or a late effect of one.</summary>
+    public Wing? Wing { get; init; }
+}
 record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis)
 {
     /// <summary>Windows version, local AI: how this life drew its things (see Signs in LocalAiSketch.cs).</summary>
@@ -236,6 +240,7 @@ partial class Reality
                 Report(Kind.System, Rarity == Rarity.Backwards ? Younger(phase) : Course.Transition(phase, Ending));
             }
             FindColours();
+            Flutter();
 
             todo = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
             if (Rarity == Rarity.Moment) todo = 1;
@@ -381,6 +386,13 @@ partial class Reality
             else if (sequel == null && scene.Later == null && storyStart < 0) text = PerhapsOpen(text, group, r);
         }
 
+        Live(text, strength, good, origin, storyStart, r);
+        return true;
+    }
+
+    /// <summary>An experience takes its place in the life: it counts, it colours the mindset, and it is told.</summary>
+    void Live(Txt text, double strength, bool good, EchoOrigin? origin, int storyStart, Random r, Wing? wing = null)
+    {
         if (good) { GoodCount++; goodSinceSleep++; } else { BadCount++; badSinceSleep++; }
         // Whoever goes round in circles in a faith gets nowhere: what happens adds next to nothing to what is
         // learned, and hardly a new point of light develops.
@@ -396,7 +408,7 @@ partial class Reality
         if (Points < MaxPoints && r.NextDouble() < (circling ? .1 : 1) * strength * (good ? 0.25 + 1.6 * Math.Pow(Math.Max(0, Mindset), 1.5) : 0.05)) Points++;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
         if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
-        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart));
+        Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart) { Wing = wing });
         Report(good ? Kind.Good : Kind.Bad, text);
         // The way out of the circle: something that another reality had a hunch of really happens here.
         if (circling && origin != null && r.NextDouble() < .12)
@@ -404,7 +416,6 @@ partial class Reality
             Freed = true;
             Report(Kind.Signal, new("lässt die eine Frage los und sieht sich um", "lets go of the one question and looks around"));
         }
-        return true;
     }
 
     /// <summary>A line about this reality that is not one of its experiences (a wish it brings home, see Wishes.cs).</summary>
@@ -518,7 +529,7 @@ partial class Mind
     }
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
-    public Mind(int seed) { r = new Random(seed); rareDice = new Random(seed ^ 0x52617265); }
+    public Mind(int seed) { r = new Random(seed); rareDice = new Random(seed ^ 0x52617265); wingDice = new Random(seed ^ 0x57696e67); BeginWings(); }
 
     /// <summary>After the supernova: your own reality begins first, then the others follow one by one (see Spawn).</summary>
     public void Awaken()

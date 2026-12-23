@@ -71,7 +71,10 @@
     ["ai.drawing", "Eine eigene Zeichnung~A drawing of its own"],
     ["ai.hand1", "Erste Formen~First shapes"],
     ["ai.hand2", "Eine Zeichnung wird abgezeichnet~A drawing is copied"],
-    ["ai.hand3", "Eine sichere Hand~A steady hand"]
+    ["ai.hand3", "Eine sichere Hand~A steady hand"],
+    ["wing.first", "Ein Flügelschlag: eine kleine Entscheidung von außen~A wingbeat: a small decision from outside"],
+    ["wing.after", "Ein Flügelschlag wirkt Jahrzehnte später nach~A wingbeat has its effect decades later"],
+    ["wing.far", "Ein Flügelschlag erreicht eine andere Realität~A wingbeat reaches another reality"]
   ] },
   "unknown": { "name": "Das Fremde~The unknown", "at": [0.33, -0.1], "stars": [
     ["sym.alien", "Das Fremde~The unknown"],

@@ -111,6 +111,7 @@
   </div>
 
   <div id="card" class="card"></div>
+  <div id="fork" class="fork"><i aria-hidden="true"></i><p></p><div><button class="btn"></button><button class="btn"></button></div><small></small></div>
 </div>
 
 <div id="farHint" class="off" aria-hidden="true"></div>
@@ -267,6 +268,10 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;strok
 .rare-rings:before,.rare-rings:after{content:"";position:absolute;inset:14px 0;border:1.1px solid #fae2aad9;border-radius:50%;box-shadow:0 0 5px #fae2aa26}
 .rare-rings:before{transform:rotate(34deg)}.rare-rings:after{transform:rotate(-34deg)}
 .star span small.rare-kind{color:#fae2aa}
+#who .wing-line{display:block;margin-bottom:6px;color:#b0ecc4;font-size:13px;letter-spacing:.2px;line-height:1.35;text-transform:none;font-weight:400;animation:wing-line .4s ease}
+#who .wing-line.hand{color:#ffe1be}
+@keyframes wing-line{from{opacity:0}}
+.wing-mark{position:absolute;left:62%;top:-4px;width:13px;height:13px;background:#ffe1be;opacity:.9;pointer-events:none;transform:rotate(28deg);clip-path:polygon(50% 55%,3% 5%,0% 49%,50% 55%,1% 49%,22% 96%,50% 55%,78% 96%,99% 49%,50% 55%,100% 49%,97% 5%)}
 #who .rare-rule{display:block;margin-bottom:6px;color:#fae2aa;font-size:13px;letter-spacing:.2px;line-height:1.35;text-transform:none;font-weight:400}
 .own-orbit:after{content:"";position:absolute;right:-3px;top:50%;transform:translateY(-50%);width:5px;height:5px;border-radius:50%;background:#ffe5ae;box-shadow:0 0 7px 1px #ffba68bb}
 #network[aria-pressed=true]{color:#79e5df;border-color:#79e5dfaa;background:#66dcd522}
@@ -349,20 +354,32 @@ footer.preview :is(#words,#who,#prev,#next,.past-words,.past-who){translate:0 -3
 #transport #giveMemory.lit{color:#ffd9a0;background:#ffc47a26;filter:drop-shadow(0 0 5px #ffc47a88)}
 #transport #giveMemory.hidden{opacity:.3;pointer-events:none}
 @media(hover:hover){#transport #giveMemory:not(.cannot):hover{color:#fff4dd}}
+:is(#ticks,.past-ticks) i.wing:after{content:"";position:absolute;left:50%;top:calc(50% + 16px);transform:translate(-50%,-50%);width:10px;height:10px;background:#b0ecc4;opacity:.75;clip-path:polygon(50% 55%,3% 5%,0% 49%,50% 55%,1% 49%,22% 96%,50% 55%,78% 96%,99% 49%,50% 55%,100% 49%,97% 5%)}
+:is(#ticks,.past-ticks) i.wing.hand:after{background:#ffe1be}
+#ticks i.wing.near:after{opacity:1;transform:translate(-50%,-50%) scale(1.35);background:#f2fff6}
+#ticks i.wing.hand.near:after{background:#fff4e2}
 :is(#ticks,.past-ticks) i.gift:after{content:"";position:absolute;left:50%;top:calc(50% + 15px);transform:translate(-50%,-50%);width:3.5px;height:3.5px;border-radius:50%;background:#ffc47a}
 #transport svg{width:19px;height:19px}
 /* Anchor beside the group so selecting a story never shifts the other keys. */
-#transport #playStory{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);
+#transport :is(#playStory,#wingKey){position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);
  width:64px;height:42px;border-radius:22px;border:1px solid #c9abff66;color:#ceb6ff;background:#181631ed;
  display:flex;align-items:center;justify-content:center;gap:3px}
+/* The key that leads from a small decision to its late effect and back (see wings.js): it stands where the key of a
+   story stands, since a moment is never both. */
+#transport #wingKey{border-color:#b0ecc466;color:#b0ecc4;background:#10222aed;gap:1px}
+#transport #wingKey.hand{border-color:#ffe1be66;color:#ffe1be}
+#transport #wingKey.back{flex-direction:row-reverse}
+#transport #wingKey.back svg+svg{transform:scaleX(-1)}
+#transport #wingKey svg+svg{width:15px;height:15px;opacity:.85}
+@media(hover:hover){#transport #wingKey:enabled:hover{color:white;background:#1d3a40;border-color:#d8f6e2cc}}
 #playStory span{display:flex;width:27px;align-items:center;justify-content:center;gap:4px}
 #playStory i{width:3px;height:3px;background:currentColor;border-radius:50%;opacity:.6}
 #playStory i.current{color:white;opacity:1;transform:scale(1.48);box-shadow:0 0 5px 1px #bc98ff88}
 #transport #playStory.running{background:#33284c;border-color:#cdb6ffa8}
 @media(hover:hover){#transport #playStory:enabled:hover{color:white;background:#443462;border-color:#e0d1ffcc}}
-#transport #playStory:disabled{opacity:0;pointer-events:none;visibility:hidden}
+#transport :is(#playStory,#wingKey):disabled{opacity:0;pointer-events:none;visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
- #transport #playStory{transition:opacity .28s,visibility .28s,background .22s,border-color .22s,color .22s}
+ #transport :is(#playStory,#wingKey){transition:opacity .28s,visibility .28s,background .22s,border-color .22s,color .22s}
  #playStory i{transition:opacity .28s,transform .28s,box-shadow .28s}
 }
 @media(max-width:530px){#when{flex-direction:column;gap:6px;margin-top:6px}#transport #strongest{font-size:13px;padding:0 8px}}
@@ -390,14 +407,14 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
 @media(max-height:560px){.star{width:28px;height:28px;left:-14px;top:-14px}.own-orbit{width:39px;height:14px}.cradle{width:19px;height:19px;border-width:1.8px}header{inset:14px 20px auto}header p,.brand{display:none}h1{font-size:25px}footer{bottom:10px;width:90vw}:is(#words,.past-words),:is(#words,.past-words).long{margin:5px 48px;font-size:17px}#track{height:23px;width:70%;margin-top:14px}#when,:is(#who,.past-who){font-size:10px}.circle{height:33px;width:33px}}
 @media(max-width:600px){
  #when{flex-direction:column;gap:5px}
- #transport #playStory{top:auto;bottom:0;transform:none}
+ #transport :is(#playStory,#wingKey){top:auto;bottom:0;transform:none}
 }
 @media(max-width:460px){
  #when{gap:4px}
  :is(#cycle,.past-cycle){line-height:28px}
- #transport #playStory{top:0;bottom:auto;left:calc(50% + 62px);width:58px;height:28px}
+ #transport :is(#playStory,#wingKey){top:0;bottom:auto;left:calc(50% + 62px);width:58px;height:28px}
 }
-@media(max-height:560px) and (min-width:461px){#transport #playStory{height:34px}}
+@media(max-height:560px) and (min-width:461px){#transport :is(#playStory,#wingKey){height:34px}}
 @media(max-width:420px){header{inset:14px 12px auto}nav{gap:4px}.circle{width:32px;height:32px}h1{font-size:27px}}
 :host([empty]) footer{display:none}
 :host([empty]) #subtitle{display:block;position:fixed;left:50%;top:81%;transform:translate(-50%,-50%);
@@ -412,7 +429,7 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
 @media(max-height:560px){.past-cycle{font-size:10px}}
 @media(prefers-reduced-motion:no-preference){
  #mark{transition:border-color .32s}
- #ticks i.echo:after{transition:transform .35s ease,background .35s ease,box-shadow .35s ease}
+ #ticks i:is(.echo,.wing):after{transition:transform .35s ease,background .35s ease,box-shadow .35s ease,opacity .35s ease}
  #ticks i:before{transition:background .22s,opacity .22s,box-shadow .22s}
 }
 </style>
@@ -442,6 +459,7 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
   <button id="last"><svg viewBox="0 0 24 24"><path d="M19 5v14M6 5l9 7-9 7Z"/></svg></button>
   <button id="strongest"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></svg><span></span></button>
   <button id="giveMemory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12h6v9H9zM12 12V9.5M12 2.5l2.2 3.7L12 8.6 9.8 6.2Z"/></svg></button>
+  <button id="wingKey" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 13.2 2.5 3.5 1.5 12.2Zm0 0L1.7 12.3 6.5 21Zm0 0 5.5 7.8 4.8-8.7Zm0 0 10.5-1L21.5 3.5Z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
   <button id="playStory" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5L18 12 7 19Z"/></svg><span aria-hidden="true"></span></button>
  </div>
 </div>
