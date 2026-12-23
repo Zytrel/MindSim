@@ -80,7 +80,7 @@ namespace MindSim
             mind.Completed += i => { if (bubbles.TryGetValue(i, out var b))
                 {
                     PlayAt(Sfx.Gather,b.Position,b,.52f);
-                    audio.Signature(i.Voice,Place(b.Position).Pan,false);
+                    audio.Signature(i.Voice,Place(b.Position).Pan,false,Harmony);
                 } };
             mind.Aborted += i => { if (bubbles.TryGetValue(i, out var b)) PlayAt(Sfx.Glitch, b.Position, b); };
             mind.ReportedBack += rm => { if (bubbles.TryGetValue(rm.Sender, out var b)) PlayAt(Sfx.Sparkle, b.Position, b, 1, StepOf(rm.Sender)); };

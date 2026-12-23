@@ -17,6 +17,7 @@ import { Farness, FarWatch } from './expanses.js';
 import { Heirlooms, HeirloomWatch, useChanceForHeirlooms } from './heirlooms.js';
 import { Symphony, TuneWatch } from './symphony.js';
 import { RareArchive, RareWatch } from './rare.js';
+import { AbilityBook, AbilityWatch, handed } from './abilities.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -75,6 +76,7 @@ export class Book {
     this.far = new Farness(this);       // what lives have brought home, and the expanses that arose from it (see expanses.js)
     this.heirlooms = new Heirlooms(this);   // the memories given to the Mind and their journeys (see heirlooms.js)
     this.rare = new RareArchive(this);      // the rare realities that came home, with their whole lives (see rare.js)
+    this.abilities = new AbilityBook(this);   // the experiences gathered for the abilities of the Mind (see abilities.js)
     this.symphony = new Symphony(this);     // the tones the lives left, grown into a piece of music (see symphony.js)
   }
 
@@ -157,6 +159,8 @@ export class Book {
     if (expanses) more.expanses = expanses;
     if (heirlooms) more.heirlooms = heirlooms;
     if (symphony) more.symphony = symphony;
+    const able = this.abilities.toJSON();
+    if (able) more.abilities = able;
     if (rare) more.rare = rare;
     return more;
   }
@@ -168,6 +172,7 @@ export class Book {
     if (name === 'expanses') { this.far.read(value); return true; }
     if (name === 'heirlooms') { this.heirlooms.read(value); return true; }
     if (name === 'symphony') { this.symphony.read(value); return true; }
+    if (name === 'abilities') { this.abilities.read(value); return true; }
     if (name === 'rare') { this.rare.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
@@ -241,6 +246,8 @@ export class Scout {
     this.heir = new HeirloomWatch(this, mind);
     this.tune = new TuneWatch(this);
     this.rareWatch = new RareWatch(this, mind);
+    this.able = new AbilityWatch(this, mind);
+    this.awoke = null;   // called when an ability of the Mind has awoken
     const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
     mind.onComputed = (i) => { computed?.(i); this.live(i); };
     mind.onCompleted = (i) => { completed?.(i); this.heir.home(i); this.ended(i); };
@@ -254,6 +261,7 @@ export class Scout {
     };
     mind.onEcho = (sender, target, hunch) => {
       echo?.(sender, target, hunch);
+      this.able.echo();
       this.life('echo.first', target, hunch.thought);
       if (target.isThis) this.life('echo.you', target, hunch.thought);
       if (sender.isThis) this.life('echo.yours', target, hunch.thought);
@@ -284,13 +292,14 @@ export class Scout {
       if (i.alien) continue;   // nobody can read what happens there
       const m = moments[k], line = plain(m.text);
       this.heir.lived(i, m);
+      this.able.lived(i, m);
       // A decision made by the hand of whoever watches, and its late effects (see wings.js).
       if (m.wing?.byHand) {
         const far = !!m.origin && m.origin.lifeId !== i.lifeId;
         this.life(!m.wing.after ? 'wing.first' : far ? 'wing.far' : 'wing.after', i, line, m.time);
         if (m.wing.after) this.rippled?.(i, m, far);
       }
-      if (m.origin && m.origin.lifeId !== i.lifeId && !m.wing) {
+      if (m.origin && m.origin.lifeId !== i.lifeId && !m.wing && !handed(m)) {
         this.life('echo.true', i, line, m.time);
         if (m.text.motif) this.life('echo.shared', i, line, m.time);
         this.lights.fulfilled(i, m, line);
@@ -326,6 +335,7 @@ export class Scout {
     this.farWatch.ended(i, symbol, core);
     this.tune.ended(i);
     this.rareWatch.ended(i);
+    this.able.ended(i);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
     if (i.subjectiveTime >= 85) this.life('life.long', i, core);

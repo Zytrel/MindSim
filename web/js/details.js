@@ -69,7 +69,7 @@ export class Details {
     m.onStarted = (i) => { prev.s(i); this.audio.play(Sfx.Birth, 0.8, 0, i.isThis ? 1 : stepOf(i)); };
     m.onCompleted = (i) => { const b = v.bubbles.get(i); if (b) {
       this.playAt(Sfx.Gather,b.position,b,.52);
-      this.audio.signature(i.voice,this.place(b.position).pan,false);
+      this.audio.signature(i.voice,this.place(b.position).pan,false,this.view?.book?.abilities.awake('harmony')===true);
     }
     prev.c(i); };
     m.onAborted = (i) => { const b = v.bubbles.get(i); if (b) this.playAt(Sfx.Glitch, b.position, b); prev.a(i); };

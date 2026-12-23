@@ -156,7 +156,7 @@ sealed class Witness
         for (int k = Math.Min(was.Moments, moments.Count); k < moments.Count; k++)
         {
             var m = moments[k];
-            if (m.Origin is { } origin && origin.LifeId != i.LifeId && m.Wing == null) Note(j => j.Fulfilled++);
+            if (m.Origin is { } origin && origin.LifeId != i.LifeId && m.Wing == null && !m.Handed) Note(j => j.Fulfilled++);
             if (m.StoryStart < 0 || m.StoryStart >= k) continue;
             // A story has gone on: told from its very first part to this one.
             int first = m.StoryStart;
@@ -173,6 +173,7 @@ sealed class Witness
     static readonly string[] Notes =
     {
         " (bleibt offen)", " (stays open)", " (offen seit Zyklus ", " (open since cycle ", " (Vorahnung war: ", " (the premonition was: ",
+        " (lange vorher geahnt, ", " (foreseen long ago, ",
     };
 
     /// <summary>A line as it happened, without what the log adds in brackets (stays open, the premonition was …).</summary>

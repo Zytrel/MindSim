@@ -48,6 +48,8 @@ record Moment(int Time, Txt Text, double Strength, bool Good, EchoOrigin? Origin
 {
     /// <summary>What it has to do with a small decision (see Wings.cs): the decision itself, or a late effect of one.</summary>
     public Wing? Wing { get; init; }
+    /// <summary>Connectedness, an ability of the Mind: this moment goes on with a story that began in another reality (Origin says where; see Abilities.cs).</summary>
+    public bool Handed => StoryStart == -2;
 }
 record MemoryStar(Result Life, float Hue, IReadOnlyList<Moment> Events, int Peak, bool Alien, int Voice, int LifeId, bool IsThis)
 {
@@ -323,6 +325,7 @@ partial class Reality
         if (own != null && name == "Sleep") Report(Kind.Signal, own);
         Report(name == "Sleep" ? Kind.Sleep : Kind.Wake, stories.Signal(name, r));
         if (own != null && name == "Wake") Report(Kind.Signal, own);
+        DreamOfEarlier(name);
     }
 
     /// <summary>Something happens. False: its text is not written yet (local AI at 100 %), it has to be asked for again.</summary>
@@ -345,17 +348,28 @@ partial class Reality
         // A premonition (perhaps via the quantum channel of another reality) comes true.
         EchoOrigin? origin = null;
         int storyStart = -1;
-        if (!again && Premonition != null && Premonition.Good == good)
+        Txt? continued = null, imagined = null;
+        if (!again && Premonition != null && Premonition.Good == good && SubjectiveTime >= Premonition.Due)
         {
             var p = Premonition;
             origin = p.Origin;
-            text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
+            // Foresight: what was foreseen long ago weighs more when it comes (see Abilities.cs).
+            if (p.Due > 0) strength = Math.Max(strength, .8);
+            text = p.Due > 0 ? Foreseen(p) : Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
             Premonition = null;
         }
         // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see Rare.cs).
         else if (!again && Rarity != Rarity.None && RareEvent(good, r, ref origin) is { } rare) text = rare;
         // A memory the Mind passes on comes up in a child (see Heirlooms.cs).
         else if (!again && good && !Alien && Rarity == Rarity.None && HasPhases && Phase == 1 && stories.Gift?.Invoke(this) is { } gift) text = gift;
+        // Connectedness: a story that began in another reality goes on here (see Abilities.cs).
+        else if (!again && good && handed is { } told && SubjectiveTime >= told.Due && Setting == Setting.Settled)
+        {
+            text = told.Scene.Text; origin = told.From; storyStart = -2; handed = null; continued = told.Where;
+            if (told.Scene.Later != null && sequel == null && Open == null) sequel = (told.Scene.Later, SubjectiveTime + r.Next(3, 8), Moments.Count);
+        }
+        // Creative power: the moment is the making of a figure of a completely new kind.
+        else if (!again && good && Create(strength) is { } made) text = made;
         // Windows only, local AI: the life comes back to the story it left open (see LocalAiStories.cs).
         else if (!again && Closing(good) is { } closing) (text, storyStart) = closing;
         else
@@ -363,6 +377,8 @@ partial class Reality
             Stories.Scene scene;
             // Windows only: with a share of 100 % for the local AI (only its texts) no story of the catalogue is continued either.
             if (LocalAi.SoleEvents && !Alien) sequel = null;
+            // Connectedness: now and then the next part of a story is lived by another reality.
+            if (!again && good && sequel is { } due && SubjectiveTime >= due.Due && Setting == Setting.Settled && PassStoryOn(due)) sequel = null;
             if (!again && good && sequel is { } next && SubjectiveTime>=next.Due && Setting==Setting.Settled)
             {
                 scene = next.Scene;
@@ -386,7 +402,11 @@ partial class Reality
             else if (sequel == null && scene.Later == null && storyStart < 0) text = PerhapsOpen(text, group, r);
         }
 
+        // Imagination: the symbol of a good moment may join with one this life has seen before.
+        if (!again && good && origin == null) text = Imagine(text, out imagined);
         Live(text, strength, good, origin, storyStart, r);
+        if (continued is { } where) Report(Kind.Signal, Txt.Both(en => en ? $"goes on with a story that began in {where.En}" : $"setzt eine Geschichte fort, die in {where.De} begann"));
+        if (imagined != null) Report(Kind.Signal, imagined);
         return true;
     }
 
@@ -435,7 +455,6 @@ partial class Reality
         new(Name, LifePath, SubjectiveTime, Math.Round(Insight, 1), Math.Round(Mindset, 2), GoodCount, BadCount, coreExperience);
 }
 
-record Premonition(Txt Thought, Txt Outcome, bool Good, EchoOrigin? Origin = null);
 
 /// <summary>"My waking reality is only a simulation of a larger whole, my actual being": the mind (der Geist).</summary>
 partial class Mind
@@ -529,7 +548,7 @@ partial class Mind
     }
 
     /// <summary>At first the mind computes nothing yet: it only begins after its supernova (see Awaken).</summary>
-    public Mind(int seed) { r = new Random(seed); rareDice = new Random(seed ^ 0x52617265); wingDice = new Random(seed ^ 0x57696e67); BeginWings(); }
+    public Mind(int seed) { r = new Random(seed); rareDice = new Random(seed ^ 0x52617265); wingDice = new Random(seed ^ 0x57696e67); BeginWings(); BeginAbilities(seed); }
 
     /// <summary>After the supernova: your own reality begins first, then the others follow one by one (see Spawn).</summary>
     public void Awaken()
@@ -619,6 +638,7 @@ partial class Mind
                 {
                     Computed?.Invoke(i);
                     if (i.State == State.Awake && r.NextDouble() < 0.04) SendEcho(i);
+                    PerhapsFeel(i);
                 }
                 if (before == State.Awake && i.State == State.Reporting && i.LastFeedback is { } rm)
                 {
@@ -685,10 +705,13 @@ partial class Mind
         var written = LocalAi.Echo(r);
         if (written == null && LocalAi.SoleEchoes) return;   // only its texts: no echo until the model has one
         var v = (written ?? stories.Draw(Echoes,r)) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
+        v = PerhapsFar(v, target);   // foresight: now and then it reaches far ahead (see Abilities.cs)
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,
-            Txt.Both(en => en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})") with { Generated = v.Thought.Generated }));
+            Txt.Both(en => v.Due > 0
+                ? (en ? $"A thought of something far ahead keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke an etwas weit Entferntes kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})")
+                : (en ? $"A thought keeps circling: \"{v.Thought.En}\" (echo from {from.En})" : $"Ein Gedanke kreist im Kopf: \"{v.Thought.De}\" (Echo aus {from.De})")) with { Generated = v.Thought.Generated }));
         Echo?.Invoke(sender, target, v);
         // Windows only, while the local AI draws: along the echo each of the two takes over what the other draws more clearly.
         var (toSender, toTarget) = LocalAi.Trade(sender, target);

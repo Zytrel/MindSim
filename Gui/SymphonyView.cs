@@ -72,6 +72,12 @@ partial class View
         float pan = tuneStar >= 0 && tuneStar < starPoints.Length && starPoints[tuneStar] != Vector2.Zero
             ? Math.Clamp(starPoints[tuneStar].X / LogicalWidth - .5f, -.5f, .5f) : (tuneMotif % 2 == 0 ? -.22f : .22f);
         audio.Play(Sfx.Signature, weight * (1 - .14f * tuneNote), pan, Symphony.Pitch(t, tuneNote));
+        // Harmony, an ability of the Mind: the life before it in the movement sings along, quietly (see Abilities.cs).
+        if (Harmony && tuneMotif > 0)
+        {
+            float own = Symphony.Pitch(t, tuneNote), other = Symphony.Pitch(tones[tuneMotif - 1], tuneNote);
+            audio.Play(Sfx.Signature, .3f * weight * (1 - .14f * tuneNote), -pan * .6f, MathF.Abs(other - own) < .01f ? other / 2 : other);
+        }
         tuneLight = 1;
         if (++tuneNote < 3) tuneWait = dark ? .74f : .56f;
         else { tuneNote = 0; tuneMotif++; tuneWait = dark ? 1.5f : 1.25f; }

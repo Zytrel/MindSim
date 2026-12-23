@@ -178,6 +178,7 @@ export class View {
     if (q.has('memories')) { this.bookView.part = 3; this.bookView.openView(); this.fixed = 'book'; }
     if (q.has('light') && q.get('light') === 'asterism') document.getElementById('skyGlow').classList.add('asterism');
     if (q.has('light') && q.get('light') === 'wish') document.getElementById('skyGlow').classList.add('wish');
+    if (q.has('light') && q.get('light') === 'ability') document.getElementById('skyGlow').classList.add('ability');
     // ?far: the world from far out, where the unknown expanses are (for checking pictures).
     if (q.has('far')) { this.zoomTarget = this.distance = 390; this.zoomByHand = false; }
     if (q.has('help')) this.setHelp(true);
@@ -202,6 +203,10 @@ export class View {
       b.echoStep = s.physics.hue < t.physics.hue ? 1.5 : 1;
       this.quantum.push({ sender: a, target: b, t: 0, reply: 0 });
     };
+    // Abilities of the Mind (see abilities.js): a soft rose thread where a reality senses another one's mood, a warm
+    // one where a story is passed on. Like the quantum threads, in a light of their own, calmer, and without a tone.
+    m.onFelt = (sensing, other) => { const a = this.bubbles.get(other), b = this.bubbles.get(sensing); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0, tint: [1, .73, .84] }); };
+    m.onPassedOn = (from, to) => { const a = this.bubbles.get(from), b = this.bubbles.get(to); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0, tint: [1, .88, .66] }); };
     // Before falling asleep: the first light point of the feedback stream starts immediately.
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; b.noteStep = 0; } };
     this.details.hook(m);
@@ -214,6 +219,17 @@ export class View {
     this.scout.placed = () => { this.bookGlow = 1; };
     // Something has arisen far out: the small star on the "Overview" button glows, nothing else.
     this.scout.arose = () => { this.farGlow = 1; this.book.keep(true); };
+    // An ability of the Mind has awoken: the sky glows softly once, in a pale violet, a quiet chord sounds, and for
+    // a while the Mind's name says what it has discovered.
+    this.scout.awoke = (able) => {
+      this.bookGlow = 1;
+      this.book.keep(true);
+      if (!this.introDone || this.fixed) return;
+      this.abilityNew = able; this.abilityAt = this.viewTime;
+      this.skyGlow('ability');
+      if (this.audio.ready) this.audio.play(Sfx.Light, this.bookOpen ? .45 : .7, 0, 1.33);
+      this.bookSoundAt = this.viewTime;
+    };
     this.scout.formed = () => {
       this.book.keep(true);
       if (!this.introDone || this.fixed) return;
@@ -546,13 +562,13 @@ export class View {
     // Use the same clock as the travelling wave, even at high simulation speed.
     this.quantum = this.quantum.filter((q) => {
       if (this.theses || this.audio.muted) q.reply = 0;
-      else if (q.t === 0 && this.viewTime >= this.nextQuantum && this.audio.buffers?.[Sfx.Echo]) {
+      else if (q.t === 0 && !q.tint && this.viewTime >= this.nextQuantum && this.audio.buffers?.[Sfx.Echo]) {
         const rising = q.sender.reality.physics.hue < q.target.reality.physics.hue;
         this.quantumNote(q.sender, rising ? 1 : 1.5, 1);
         q.reply = rising ? 1.5 : 1;
         this.nextQuantum = this.viewTime + 4.2;
       }
-      q.t += dt * .5;
+      q.t += dt * (q.tint ? .3 : .5);
       if (q.t < 1) return true;
       if (q.reply) this.quantumNote(q.target, q.reply, .83);
       return false;
@@ -1032,7 +1048,7 @@ export class View {
   skyGlow(kind = '') {
     const glow = document.getElementById('skyGlow');
     glow.classList.remove('on'); void glow.offsetWidth;
-    glow.classList.toggle('wish', kind === 'wish'); glow.classList.toggle('asterism', kind === 'asterism'); glow.classList.add('on');
+    glow.classList.toggle('wish', kind === 'wish'); glow.classList.toggle('asterism', kind === 'asterism'); glow.classList.toggle('ability', kind === 'ability'); glow.classList.add('on');
     glow.onanimationend = () => glow.classList.remove('on');
   }
 

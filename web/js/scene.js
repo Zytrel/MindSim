@@ -208,11 +208,14 @@ export class Scene {
       let ox = a.x, oy = a.y, oz = a.z;
       // The whole thread fades in at the start and fades out softly at the end instead of vanishing at once.
       const fade = smooth(clamp(Math.min(q.t / .12, (1 - q.t) / .3), 0, 1));
+      // A thread of an ability of the Mind (see abilities.js): in its own light and calmer.
+      const tint = q.tint, wave = tint ? 9 : 30, pace = tint ? 2.4 : 10, wide = tint ? .5 : .35;
       for (let s = 1; s <= 40; s++) {
-        const u = s / 40, sway = Math.sin(u * 30 - t * 10) * 0.35 * Math.sin(u * Math.PI);
+        const u = s / 40, sway = Math.sin(u * wave - t * pace) * wide * Math.sin(u * Math.PI);
         const fx = a.x + (z.x - a.x) * u + cx * sway, fy = a.y + (z.y - a.y) * u + Math.sin(u * Math.PI) * 2.5, fz = a.z + (z.z - a.z) * u + cz * sway;
         const bright = Math.max(0, 1 - Math.abs(u - q.t) * 4);
-        al.add(ox, oy, oz, fx, fy, fz, 80 / 255, 240 / 255, 1, (40 + 215 * bright) * fade / 255);
+        if (tint) al.add(ox, oy, oz, fx, fy, fz, tint[0], tint[1], tint[2], (.12 + .62 * bright) * fade);
+        else al.add(ox, oy, oz, fx, fy, fz, 80 / 255, 240 / 255, 1, (40 + 215 * bright) * fade / 255);
         ox = fx; oy = fy; oz = fz;
       }
     }

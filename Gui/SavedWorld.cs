@@ -166,6 +166,7 @@ partial class Reality
         if (Freed) w.WriteBoolean("freed", true);
         WriteRare(w);
         WriteWing(w);
+        WriteHanded(w);
         if (Open is { } story)
         {
             w.WriteStartObject("open");
@@ -192,6 +193,7 @@ partial class Reality
             Saved.Text(w, "thought", v2.Thought); Saved.Text(w, "outcome", v2.Outcome);
             w.WriteBoolean("good", v2.Good);
             w.WriteNumber("life", v2.Origin?.LifeId ?? 0); w.WriteNumber("cycle", v2.Origin?.Cycle ?? 0);
+            if (v2.Due > 0) { w.WriteNumber("due", v2.Due); w.WriteNumber("since", v2.Since); }
             w.WriteEndObject();
         }
         w.WriteBoolean("midCycle", midCycle); w.WriteNumber("todo", todo);
@@ -271,13 +273,15 @@ partial class Reality
         if (e.TryGetProperty("feedback", out var f)) life.LastFeedback = new Feedback(life, f[0].GetInt32(), f[1].GetInt32(), f[2].GetDouble());
         if (e.TryGetProperty("premonition", out var p))
             life.Premonition = new(Saved.Text(p.GetProperty("thought")), Saved.Text(p.GetProperty("outcome")), p.GetProperty("good").GetBoolean(),
-                p.GetProperty("life").GetInt32() > 0 ? new EchoOrigin(p.GetProperty("life").GetInt32(), p.GetProperty("cycle").GetInt32()) : null);
+                p.GetProperty("life").GetInt32() > 0 ? new EchoOrigin(p.GetProperty("life").GetInt32(), p.GetProperty("cycle").GetInt32()) : null)
+                { Due = p.TryGetProperty("due", out var due) ? due.GetInt32() : 0, Since = p.TryGetProperty("since", out var since) ? since.GetInt32() : 0 };
         life.midCycle = e.GetProperty("midCycle").GetBoolean(); life.todo = e.GetProperty("todo").GetInt32();
         if (e.TryGetProperty("owed", out var o) && o[2].GetString() is { } group && Stories.Catalogue.ContainsKey(group + "+"))
             life.owed = (o[0].GetBoolean(), o[1].GetDouble(), group);
         life.Moments.AddRange(Saved.Moments(e.GetProperty("moments")));
         life.Peak = Math.Clamp(e.GetProperty("peak").GetInt32(), 0, Math.Max(0, life.Moments.Count - 1));
         life.ReadWing(e);
+        life.ReadHanded(e, scenes);
         // What this life has lived through already, so nothing happens to it twice.
         foreach (var m in life.Moments)
             if (scenes.TryGetValue(m.Text.De, out var known)) life.seen.Add(known);

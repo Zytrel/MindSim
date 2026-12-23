@@ -183,6 +183,15 @@
     ["sym.scissors", "Die Schere~The scissors"],
     ["sym.cell", "Die Zelle~The cell"]
   ] },
+  "abilities": { "name": "Die Fähigkeiten~The abilities", "at": [-0.65, -0.02], "stars": [
+    ["able.memory", "Erinnerung~Memory"],
+    ["able.empathy", "Empathie~Empathy"],
+    ["able.foresight", "Weitsicht~Foresight"],
+    ["able.harmony", "Harmonie~Harmony"],
+    ["able.imagination", "Fantasie~Imagination"],
+    ["able.connectedness", "Verbundenheit~Connectedness"],
+    ["able.creation", "Schöpferkraft~Creative power"]
+  ] },
   "lights": {
     "name": "Die stillen Lichter~The quiet lights",
     "at": [0, -0.03],

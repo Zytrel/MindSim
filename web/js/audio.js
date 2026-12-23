@@ -153,9 +153,13 @@ export class Audio {
   }
 
   // Match Audio.cs. Starting a new selection replaces any pending notes.
-  signature(id,pan,selected) {
+  // Harmony, an ability of the Mind (see abilities.js): the tones of a life that comes home are joined, quietly, by
+  // those of the life that came home before it.
+  signature(id,pan,selected,harmony=false) {
     if (!this.ready || this.muted || this.reading || !this.buffers?.[Sfx.Signature] || (!selected && this.quiet>0)) return;
-    this.phrase={id,pan,note:0,delay:selected ? .14 : .32};
+    const second=harmony && this.before!=null && this.before!==id ? this.before : null;
+    if (!selected) this.before=id;
+    this.phrase={id,pan,second,note:0,delay:selected ? .14 : .32};
     this.quiet=3.2;
   }
 
@@ -178,6 +182,13 @@ export class Audio {
     const pan=reply?p.answerPan:p.pan;
     this.play(Sfx.Signature,duet ? .47-.06*step : 1-.16*step,
       pan*(duet ? .75 : 1-.35*step),2**([-5,-3,-1,2,4][key]/12));
+    if (!duet && p.second!=null) {
+      // The second voice: the same step of the other life's tones, an octave lower where both would sing the same.
+      let other=p.second%5;
+      if(step>0)other=(other+1+Math.floor(p.second/5)%4)%5;
+      if(step>1)other=(other+1+Math.floor(p.second/20))%5;
+      this.play(Sfx.Signature,.34-.05*step,-pan*.6,2**(([-5,-3,-1,2,4][other]-(other===key?12:0))/12));
+    }
     p.delay=duet ? (reply ? .88 : .63) : p.note===0 ? .49 : .67;
     if(++p.note>=(duet?6:3))this.phrase=null;
   }

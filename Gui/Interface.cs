@@ -138,7 +138,8 @@ partial class View
         }
 
         // While the Mind carries a wish (see Wishes.cs), its name says so.
-        Caption(mindPlate, origin, core * 1.24f, L("Der Geist", "The Mind"), Gold, book.Carried != null ? L("trägt einen Wunsch", "carries a wish") : "");
+        Caption(mindPlate, origin, core * 1.24f, L("Der Geist", "The Mind"), Gold,
+                AbilityNote.Length > 0 ? AbilityNote : book.Carried != null ? L("trägt einen Wunsch", "carries a wish") : "");
         foreach (var b in leaving) Caption(b.Plate, null, 0, b.Plate.Title, b.Plate.Tint);
         foreach (var (b, (center, radius)) in visible)
         {

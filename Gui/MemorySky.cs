@@ -1146,6 +1146,14 @@ partial class View
                 var rows=Wrap(way,13,Min(TrackWidth+160,w-40),2);
                 for (int row=0;row<rows.Count;row++) Centered(rows[row],mid,y-140-lift-17*(rows.Count-1-row),13,Alpha(WingInk(e.Wing is { ByHand: true }),.92f*count));
             }
+            // Connectedness, an ability of the Mind: this moment goes on with a story that began in another reality.
+            if (count>0 && e.Handed && e.Origin is { } began)
+            {
+                var source=Tracks.FirstOrDefault(t => t.LifeId == began.LifeId);
+                string told=source != null ? L($"Setzt eine Geschichte fort, die in {source.Life.Reality} begann", $"Goes on with a story that began in {source.Life.Reality}")
+                                         : L("Setzt eine Geschichte fort, die in einer anderen Realität begann", "Goes on with a story that began in another reality");
+                Centered(told,mid,y-140-lift,13,Alpha(StoryTint,.92f*count));
+            }
             int glyph=0;
             for(int j=0;j<lines.Count;j++)
             {

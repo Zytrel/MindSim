@@ -55,6 +55,8 @@ partial class View
             Visited = _ => afterglowGlow = 1,
             // A decision you made has had its late effect: the same small star glows.
             Rippled = (_, _, _) => afterglowGlow = 1,
+            // An ability of the Mind has awoken: the sky glows softly once, in a pale violet, and a quiet chord sounds.
+            Awoke = (kind, _) => AbilityAwoke(kind),
             Formed = _ =>
             {
                 if (!IntroDone) return;
@@ -75,6 +77,7 @@ partial class View
                     bookSoundAt = now;
                     return;
                 }
+                if (d.Id.StartsWith("able.", StringComparison.Ordinal)) return;   // an ability has its own quiet sign (see AbilityView.cs)
                 // A quiet note, and only now and then: never in the first rush of a new world, never twice within a minute.
                 if (bookOpen || !IntroDone || now - begun < 90 || now - bookSoundAt < 60) return;
                 bookSoundAt = now;
@@ -387,6 +390,7 @@ partial class View
         SkyGlow(viewTime - lightAt, new Color(255, 226, 170, 255), 1);
         SkyGlow(viewTime - wishAt, new Color(255, 196, 222, 255), 1);   // a wish that came true: the same veil in a soft rose
         SkyGlow(viewTime - asterismAt, new Color(200, 214, 255, 255), 1.15f);   // a constellation from memories: in a pale silver blue
+        SkyGlow(viewTime - abilityAt, AbilityTint, 1.1f);   // an ability of the Mind awakes: in a pale violet
     }
 
     void SkyGlow(float t, Color pale, float strength)

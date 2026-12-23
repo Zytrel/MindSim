@@ -62,11 +62,44 @@ partial class View
     static Motif? Symbol(bool alien, Moment e) => Symbol(alien, e.Text);
 
     /// <summary>The name of the symbol a line of a human reality points to, whoever wrote it and whatever is drawn for it (for the wishes, see Wishes.cs).</summary>
-    internal static string? SymbolName(Txt line) => Symbol(false, line) is { } shape ? symbolNames[shape] : null;
+    internal static string? SymbolName(Txt line) => Symbol(false, line) is { } shape ? NameOf(shape, line) : null;
+
+    /// <summary>The name of a shape. A picture imagined from two symbols counts as its first (the one the moment itself had); a figure of a new kind has none.</summary>
+    static string? NameOf(Motif shape, Txt line) =>
+        symbolNames.TryGetValue(shape, out var name) ? name
+        : line.Motif is { } id && id.IndexOf('+') is > 0 and int plus && motifs.ContainsKey(id[..plus]) ? id[..plus] : null;
+
+    // Abilities of the Mind (see Abilities.cs): pictures imagined from two symbols, and figures of a new kind.
+    static readonly Dictionary<string, Motif?> composed = new(StringComparer.Ordinal);
+
+    static Motif? Composed(string id)
+    {
+        if (composed.TryGetValue(id, out var known)) return known;
+        Motif? made = null;
+        int plus = id.IndexOf('+');
+        if (plus > 0 && motifs.TryGetValue(id[..plus], out var a) && motifs.TryGetValue(id[(plus + 1)..], out var b))
+        {
+            // Both symbols, smaller, leaning on each other: the first up on the left, the second down on the right.
+            static int[] Place(int[] p, int dx, int dy)
+            {
+                var q = new int[p.Length];
+                for (int k = 0; k + 1 < p.Length; k += 2) { q[k] = (int)MathF.Round(p[k] * .62f) + dx; q[k + 1] = (int)MathF.Round(p[k + 1] * .62f) + dy; }
+                return q;
+            }
+            static IEnumerable<int> Thin(int[] p) => Enumerable.Range(0, p.Length / 2).Where(k => k % 2 == 0).Take(18).SelectMany(k => new[] { p[k * 2], p[k * 2 + 1] });
+            made = new Motif(Array.Empty<string>(),
+                a.Paths.Select(p => Place(p, -3, 3)).Concat(b.Paths.Select(p => Place(p, 3, -3))).ToArray(),
+                Thin(Place(a.Points, -3, 3)).Concat(Thin(Place(b.Points, 3, -3))).ToArray());
+        }
+        else if (id.StartsWith("made:", StringComparison.Ordinal) && int.TryParse(id[5..], out int seed))
+            made = Sketched(new LocalAi.Drawing(Abilities.MadePaths(seed), 1, false));
+        return composed[id] = made;
+    }
 
     static Motif? Symbol(bool alien, Txt caption)
     {
         if (caption.Motif is { Length: >0 } id && motifs.TryGetValue(id,out var chosen)) return chosen;
+        if (caption.Motif is { Length: > 0 } own && (own.Contains('+') || own.StartsWith("made:", StringComparison.Ordinal)) && Composed(own) is { } joined) return joined;
         string text = caption.En;
         if (!pictures.TryGetValue(text, out var shape))
         {
@@ -89,7 +122,7 @@ partial class View
     /// own (it then shows a bloom or a moon) or shows what the local AI drew for it.
     /// </summary>
     internal static string? SymbolOf(bool alien, Moment e) =>
-        !alien && LocalAi.Sketched(e.Text) ? null : Symbol(alien, e) is { } shape ? symbolNames[shape] : null;
+        !alien && LocalAi.Sketched(e.Text) ? null : Symbol(alien, e) is { } shape ? NameOf(shape, e.Text) : null;
 
     /// <summary>The strokes of a symbol by its name (a 20 by 20 sheet, y pointing up), or null.</summary>
     /// <summary>The names of all symbols, in the order of the catalogue.</summary>
@@ -209,6 +242,8 @@ partial class View
     {
         var i=b.Reality;
         int n=i.Moments.Count;
+        // Memory, an ability of the Mind: the first dream of this sleep is of an earlier life (see Abilities.cs).
+        if (i.Recalled is { } earlier && (step == 0 || n == 0)) return earlier;
         return i.Moments[step==0 ? i.Peak : (n-1-(step-1)%n)];
     }
 
@@ -219,7 +254,7 @@ partial class View
         float elapsed = b.DreamTime - (.7f + .65f * b.Phase);
         float at = elapsed % 11;
         b.DreamLight = Smooth(Math.Clamp(MathF.Min(at, 5 - at) / 1.25f, 0, 1));
-        b.Dream = b.DreamLight > 0 && b.Reality.Moments.Count > 0 ? DreamAt(b, (int)(elapsed / 11)) : null;
+        b.Dream = b.DreamLight > 0 && (b.Reality.Moments.Count > 0 || b.Reality.Recalled != null) ? DreamAt(b, (int)(elapsed / 11)) : null;
     }
 
     void DrawDream(Bubble b, float radius)

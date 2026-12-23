@@ -14,6 +14,8 @@ partial class View
         public bool Gift;
         /// <summary>The late effect of a small decision in another reality (see Wings.cs); Hand: a hand made that decision, so its way stays to be seen.</summary>
         public bool Wing, Hand;
+        /// <summary>A story that goes on in another reality (connectedness, an ability of the Mind, see Abilities.cs), drawn in the warm light of its thread.</summary>
+        public bool Story;
         public bool Touches(int star) => star==A || star==B;
         public bool Active(int star, int moment) =>
             (star == A && moment == sent) || (star == B && moment == received);
@@ -77,7 +79,7 @@ partial class View
                 if (Abs(events[k].Time-origin.Cycle)<=Abs(events[i].Time-origin.Cycle)) i=k;
             // The late effect of a decision starts at the decision itself.
             if (wing is { After: true } && Reality.TurnOf(events) is >= 0 and int turn) i=turn;
-            memoryLinks.Add(new(a,i,b,j) { Wing=wing is { After: true }, Hand=wing is { After: true, ByHand: true } });
+            memoryLinks.Add(new(a,i,b,j) { Wing=wing is { After: true }, Hand=wing is { After: true, ByHand: true }, Story=Tracks[b].Events[j].Handed });
             linkedTicks.TryAdd((a,i),new());
             linkedTicks.TryAdd((b,j),new());
         }
@@ -158,7 +160,7 @@ partial class View
             if (field<.13f) field=0;   // too faint to be seen
             if (link.Gift) field=1.7f;   // a journey stays to be seen, whatever the network shows
             if (link.Hand) field=1.3f;   // and so does the way of a decision a hand made
-            var accent=link.Gift ? Bands[0] : link.Wing ? WingInk(link.Hand) : Bands[2];
+            var accent=link.Gift ? Bands[0] : link.Wing ? WingInk(link.Hand) : link.Story ? StoryTint : Bands[2];
             if (local+field+focus+over<=0) continue;
             // An arc outside the picture is not drawn (it stays within its two stars and the bulge between them).
             Vector2 from=starPoints[link.A], to=starPoints[link.B];
@@ -166,7 +168,7 @@ partial class View
             if (Max(from.X,to.X)<-bulge || Min(from.X,to.X)>w+bulge || Max(from.Y,to.Y)<-bulge || Min(from.Y,to.Y)>h+bulge) continue;
             float send=Smooth(linkedTicks[link.Source].Light), receive=Smooth(linkedTicks[link.Target].Light);
             float baseLight=float.Lerp(.19f*field,.39f,local);
-            var tint=link.Gift ? Mix(Bands[0],Gold,Max(over,focus)) : link.Wing ? Mix(WingInk(link.Hand),Ivory,.3f*Max(over,focus)) : Mix(Bands[1],Bands[2],Max(local,Max(over,focus)));
+            var tint=link.Gift ? Mix(Bands[0],Gold,Max(over,focus)) : link.Wing ? Mix(WingInk(link.Hand),Ivory,.3f*Max(over,focus)) : link.Story ? Mix(StoryTint,Ivory,.3f*Max(over,focus)) : Mix(Bands[1],Bands[2],Max(local,Max(over,focus)));
             float width=1+.22f*local+.46f*focus+.48f*over;
             void Highlight(int star,float amount)
             {

@@ -498,6 +498,7 @@ button.wish-sign { cursor: pointer; }
 /* A wish that came true: the same veil as for a quiet light, in a soft rose. */
 #skyGlow.wish { background: radial-gradient(ellipse 95% 85% at 50% -20%, #ffc4de26, transparent 72%), linear-gradient(#ffc4de21, transparent 66%); }
 /* A constellation from memories has formed: the veil in a pale silver blue. */
+#skyGlow.ability { background: radial-gradient(ellipse 95% 85% at 50% -20%, #d6c8ff2a, transparent 72%), linear-gradient(#d6c8ff24, transparent 66%); }
 #skyGlow.asterism { background: radial-gradient(ellipse 95% 85% at 50% -20%, #c8d6ff2b, transparent 72%), linear-gradient(#c8d6ff25, transparent 66%); }
 #bookMeaning { margin: 8px 0 0; font-size: 14px; line-height: 20px; color: #fff0d6; }
 #bookMeaning.off { display: none; }

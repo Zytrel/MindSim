@@ -85,7 +85,11 @@ namespace MindSim
     record struct LightPulse(Bubble Target, float T, bool Outbound);
     // Forth and Back: how many drawings pass along it to the target and to the sender. Gift: the figure the points of
     // the target form when it arrives, the thing it draws more clearly from now on (Windows version, local AI).
-    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0, int Forth = 0, int Back = 0, int[]? Gift = null);
+    record struct QuantumPair(Bubble Sender, Bubble Target, float T, float Reply = 0, int Forth = 0, int Back = 0, int[]? Gift = null)
+    {
+        /// <summary>Not a quantum echo but a thread of an ability of the Mind (see AbilityView.cs): in this light, calmer, and without a tone.</summary>
+        public Color? Tint { get; init; }
+    }
     record struct InteractionFlight(Interaction Interaction, int Sender, int Target, Vector3 Deflection, float T, float Duration);
     record struct ReturnFlow(Bubble Sender, float T, float Duration, float Rotation, Color Color);
     record struct SleepMark(Bubble Sender, Vector3 Offset, float T);
@@ -188,6 +192,7 @@ namespace MindSim
                     quantum.Add(new(a, b, 0));
                 }
             };
+            HookAbilities();
             mind.Traded += (sender, target, toSender, toTarget) =>
             {
                 int k = quantum.FindLastIndex(q => q.Sender.Reality == sender && q.Target.Reality == target);
@@ -303,7 +308,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing"))) speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing") || focus == "afterglow-story")) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -343,6 +348,12 @@ namespace MindSim
                         foreach (var a in mind.Active) if (a.Fork != null) mind.Decide(a, a.LifeId % 2);
                         Update(1 / 60f);
                     }
+                // "afterglow-story": every ability is awake (MADE UP), and a story that went on in another reality has come home.
+                if (focus == "afterglow-story")
+                {
+                    mind.Able = _ => true;
+                    for (int f = 0; f < 900 * 60 && PreviewStoryLife() == null; f++) Update(1 / 60f);
+                }
                 for (int f = 0; bubbleFocus && f < (rareKind != null ? 600 : 120) * 60 && FocusBubble() == null; f++) Update(1 / 60f);
                 if (FocusBubble() is { } g) { selected = g.Returning ? null : g; focusBubble = g; zoomTarget = distance = focus is "figure" or "sleep" or "setting" || rareKind != null ? 14 : 22; camera.Target = g.Position; Update(0); }
                 if (focus is "fork" or "fork-far" && FocusBubble() is { } open) PreviewFork(open, focus == "fork-far");
@@ -371,6 +382,7 @@ namespace MindSim
                 if (focus == "afterglow-old" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count * 3 / 5); echoAge = 1.15f; }   // a life far out, seen from as near as the sky opens
                 if (focus == "afterglow-far") SkyView(0);        // the whole sky
                 if (focus is { } rareFocus && rareFocus.StartsWith("afterglow-rare")) { PreviewRare(rareFocus.Length > 15 ? rareFocus[15..] : null); echoAge = 1.15f; }   // a rare reality of the archive
+                if (focus == "afterglow-story") { PreviewStory(); echoAge = 1.15f; }   // a story that went on in another reality (connectedness)
                 if (focus is { } wingFocus && wingFocus.StartsWith("afterglow-wing")) { PreviewWing(wingFocus.EndsWith("late"), wingFocus.EndsWith("far")); echoAge = 1.15f; }   // a decision a hand made, its late effect, or the one in another reality
                 if (focus == "afterglow-tune") PreviewSymphony();   // the symphony of the Mind is sounding
                 if (focus == "afterglow-gift") { PreviewHeirloom(); echoAge = 1.15f; }   // a memory the Mind passed on through three lives (made up)
@@ -482,6 +494,7 @@ namespace MindSim
                 // The constellations from memories ("memories"): three that have formed and some memories that still stand
                 // alone, MADE UP for the picture from the lives that are running. "memories-new": the latest ones are new to you.
                 // "asterism": the world at the height of the glow when a constellation forms.
+                if (focus is "abilities" or "ability") PreviewAbilities(focus);
                 if (focus == "asterism") asterismAt = viewTime - 2.6f;
                 if (focus is "memories" or "memories-new")
                 {
@@ -978,14 +991,14 @@ namespace MindSim
             {
                 var q = quantum[k];
                 if (theses || audio.Muted) q.Reply = 0;
-                else if (q.T == 0 && viewTime >= nextQuantum && audio.Loaded(Sfx.Echo))
+                else if (q.T == 0 && q.Tint == null && viewTime >= nextQuantum && audio.Loaded(Sfx.Echo))
                 {
                     bool rising = q.Sender.Reality.Physics.Hue < q.Target.Reality.Physics.Hue;
                     QuantumNote(q.Sender, rising ? 1 : 1.5f, 1);
                     q.Reply = rising ? 1.5f : 1;
                     nextQuantum = viewTime + 4.2f;
                 }
-                q.T += dt * 0.5f;
+                q.T += dt * (q.Tint != null ? .3f : .5f);
                 if (q.T >= 1)
                 {
                     if (q.Reply > 0) QuantumNote(q.Target, q.Reply, .83f);
@@ -1264,7 +1277,8 @@ namespace MindSim
                 Vector3 a = q.Sender.Position, z = q.Target.Position;
                 var cross = Vector3.Normalize(Vector3.Cross(z - a, Vector3.UnitY) + new Vector3(0.001f, 0, 0));
                 Vector3 old = a;
-                Vector3 Along(float u) => Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * 30 - viewTime * 10) * 0.35f * MathF.Sin(u * MathF.PI)
+                bool calm = q.Tint != null;
+                Vector3 Along(float u) => Vector3.Lerp(a, z, u) + cross * MathF.Sin(u * (calm ? 9 : 30) - viewTime * (calm ? 2.4f : 10)) * (calm ? .5f : .35f) * MathF.Sin(u * MathF.PI)
                                         + Vector3.UnitY * MathF.Sin(u * MathF.PI) * 2.5f;
                 // Drawings that pass along the thread: warm points of light, to the target and back to the sender.
                 for (int g = 0; g < q.Forth + q.Back; g++)
@@ -1280,7 +1294,7 @@ namespace MindSim
                     float u = s / 40f;
                     var fresh = Along(u);
                     float bright = MathF.Max(0, 1 - MathF.Abs(u - q.T) * 4);
-                    Raylib.DrawLine3D(old, fresh, new Color(80, 240, 255, (int)((40 + 215 * bright) * fade)));
+                    Raylib.DrawLine3D(old, fresh, q.Tint is { } tint ? Alpha(tint, (.12f + .62f * bright) * fade) : new Color(80, 240, 255, (int)((40 + 215 * bright) * fade)));
                     old = fresh;
                 }
             }

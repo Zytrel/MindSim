@@ -7,7 +7,7 @@
 // there it also tells, with the local AI, what happened in a kept collection since the last look back.
 import { txt } from './lang.js';
 
-const NOTES = [' (Vorahnung war: ', ' (the premonition was: '];
+const NOTES = [' (Vorahnung war: ', ' (the premonition was: ', ' (lange vorher geahnt, ', ' (foreseen long ago, '];
 
 /** A line as it happened, without what the log adds in brackets (the premonition was …). */
 export function plain(text) {
@@ -57,7 +57,7 @@ export class Witness {
     if (i.alien) return;   // nobody can read what happens there
     for (let k = Math.min(was, moments.length); k < moments.length; k++) {
       const m = moments[k];
-      if (m.origin && m.origin.lifeId !== i.lifeId && !m.wing) this.note((j) => { j.fulfilled++; });
+      if (m.origin && m.origin.lifeId !== i.lifeId && !m.wing && m.storyStart !== -2) this.note((j) => { j.fulfilled++; });
       if (!(m.storyStart >= 0) || m.storyStart >= k) continue;
       // A story has gone on: told from its very first part to this one.
       let first = m.storyStart;

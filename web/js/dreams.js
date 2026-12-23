@@ -4,6 +4,7 @@ import { State, MAX_POINTS } from './model.js';
 
 const IVORY = [.92, .92, .96];
 import { cryptic } from './lang.js';
+import { madePaths, pointsOf } from './abilities.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -15,8 +16,29 @@ const cues = Object.values(motifs).flatMap(shape => [
 const pictures = new Map();
 
 /** The symbol that belongs to a line: the one it names, or the one its words point to. Undefined if it has none of its own. */
+// Abilities of the Mind (see abilities.js): pictures imagined from two symbols, and figures of a new kind.
+const composedShapes = new Map();
+function composed(id) {
+  if (composedShapes.has(id)) return composedShapes.get(id);
+  let shape = null;
+  const plus = id.indexOf('+'), a = plus > 0 ? motifs[id.slice(0, plus)] : null, b = plus > 0 ? motifs[id.slice(plus + 1)] : null;
+  if (a && b) {
+    // Both symbols, smaller, leaning on each other: the first up on the left, the second down on the right.
+    const place = (p, dx, dy) => p.map((c, k) => Math.round(c * .62) + (k % 2 === 0 ? dx : dy));
+    const thin = (p) => { const q = []; for (let k = 0; k < p.length / 2 && q.length < 36; k += 2) q.push(p[k * 2], p[k * 2 + 1]); return q; };
+    shape = { words: [], paths: [...a.paths.map((p) => place(p, -3, 3)), ...b.paths.map((p) => place(p, 3, -3))],
+      points: [...thin(place(a.points, -3, 3)), ...thin(place(b.points, 3, -3))] };
+  } else if (id.startsWith('made:') && /^\d+$/.test(id.slice(5))) {
+    const paths = madePaths(Number(id.slice(5)));
+    shape = { words: [], paths, points: pointsOf(paths) };
+  }
+  composedShapes.set(id, shape);
+  return shape;
+}
+
 function symbol(reality, event) {
   if (event.text.motif && motifs[event.text.motif]) return motifs[event.text.motif];
+  if (event.text.motif && (event.text.motif.includes('+') || event.text.motif.startsWith('made:'))) { const joined = composed(event.text.motif); if (joined) return joined; }
   const text = event.text.en;
   if (!pictures.has(text)) {
     const outcome = reality.alien ? text : text.split(' (', 1)[0].toLowerCase();
@@ -32,7 +54,14 @@ export function picture(reality, event) {
 
 const symbolNames = new Map(Object.entries(motifs).map(([name, shape]) => [shape, name]));
 /** The name of the symbol a line shows, for the book of discoveries. Null where the line has no symbol of its own (it then shows a bloom or a moon). */
-export const symbolOf = (reality, event) => symbolNames.get(symbol(reality, event)) ?? null;
+export const symbolOf = (reality, event) => {
+  const shape = symbol(reality, event);
+  if (!shape) return null;
+  if (symbolNames.has(shape)) return symbolNames.get(shape);
+  // A picture imagined from two symbols counts as its first (the one the moment itself had); a figure of a new kind has no name.
+  const id = event.text.motif ?? '', plus = id.indexOf('+');
+  return plus > 0 && motifs[id.slice(0, plus)] ? id.slice(0, plus) : null;
+};
 /** The strokes of a symbol by its name (a 20 by 20 sheet, y pointing up), or null. */
 export const symbolPaths = (name) => motifs[name]?.paths ?? null;
 
@@ -133,7 +162,9 @@ function drawParticle(scene, b, k, p, d, tint, inFigure, gather) {
 
 // Begin with the strongest impression. Then revisit the recent past in reverse.
 function dreamAt(b, step) {
-  const { moments, peak } = b.reality, n = moments.length;
+  const { moments, peak, recalled } = b.reality, n = moments.length;
+  // Memory, an ability of the Mind: the first dream of this sleep is of an earlier life (see abilities.js).
+  if (recalled && (step === 0 || n === 0)) return recalled;
   return moments[step === 0 ? peak : n - 1 - (step - 1) % n];
 }
 
@@ -143,7 +174,7 @@ export function updateDream(b, dt) {
   const elapsed = b.dreamTime - (.7 + .65 * b.phase);
   const at = elapsed % 11;
   b.dreamLight = smooth(clamp(Math.min(at, 5 - at) / 1.25, 0, 1));
-  b.dream = b.dreamLight > 0 && b.reality.moments.length ? dreamAt(b, Math.floor(elapsed / 11)) : null;
+  b.dream = b.dreamLight > 0 && (b.reality.moments.length || b.reality.recalled) ? dreamAt(b, Math.floor(elapsed / 11)) : null;
 }
 
 export function drawDream(scene, b, radius) {

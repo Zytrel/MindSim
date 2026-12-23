@@ -388,7 +388,7 @@ function moment(j,animate=true,switching=false){
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
- const echo=links.some(l=>!l.gift&&!l.wing&&connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
+ const echo=links.some(l=>!l.gift&&!l.wing&&!l.story&&connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
  lightStories();
  syncStoryButton();
  syncGiftButton();
@@ -620,6 +620,13 @@ function syncWing(){
  if(line){
    const way=document.createElement('small');
    way.className='wing-line'+(e.wing.byHand?' hand':'');way.textContent=line;$('who').prepend(way);
+ }else if(e?.storyStart===-2&&e.origin){
+   // Connectedness, an ability of the Mind: this moment goes on with a story that began in another reality (see abilities.js).
+   const source=archive.find(o=>o.lifeId===e.origin.lifeId),way=document.createElement('small');
+   way.className='wing-line story';
+   way.textContent=source?L('Setzt eine Geschichte fort, die in '+str(source.reality)+' begann','Goes on with a story that began in '+str(source.reality))
+     :L('Setzt eine Geschichte fort, die in einer anderen Realität begann','Goes on with a story that began in another reality');
+   $('who').prepend(way);
  }
  [...$('ticks').children].forEach((tick,k)=>tick.classList.toggle('near',tick.classList.contains('wing')&&(k===eventIndex||k===partner)));
  const key=$('wingKey'),back=partner>=0&&partner<eventIndex;
@@ -797,6 +804,11 @@ function stepTune(dt){
  const most=Math.max(1,...tones.map(x=>x.insight)),weight=.6+.4*clamp(t.insight/most,0,1);
  const pan=nodes[tune.star]?clamp(nodes[tune.star].p.x/17,-.5,.5):(tune.motif%2===0?-.22:.22);
  audio.play(Sfx.Signature,weight*(1-.14*tune.note),pan,pitchOf(t,tune.note));
+ // Harmony, an ability of the Mind: the life before it in the movement sings along, quietly (see abilities.js).
+ if(view.book?.abilities.awake('harmony')&&tune.motif>0){
+   const own=pitchOf(t,tune.note),other=pitchOf(tones[tune.motif-1],tune.note);
+   audio.play(Sfx.Signature,.3*weight*(1-.14*tune.note),-pan*.6,Math.abs(other-own)<.01?other/2:other);
+ }
  tune.light=1;
  if(++tune.note<3)tune.wait=dark?.74:.56;
  else{tune.note=0;tune.motif++;tune.wait=dark?1.5:1.25}
@@ -832,6 +844,7 @@ function updatePause(){
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
 const links=[],stations=new Set(),teal=[.45,.89,.87],candle=[1,.77,.48],steps=40,quietSteps=16;
+const storyTint=[1,.88,.66];   // a story that goes on in another reality (connectedness, see abilities.js)
 const wingTint=[.69,.925,.77],wingGold=[1,.88,.745];   // the pale green of a brimstone butterfly; what a hand decided is golden
 const networkKey='mindsim-afterglow-network';
 let allEchoes=true,networkFade=0,arcs=null;
@@ -864,7 +877,7 @@ function indexEchoes(){
    // The late effect of a small decision starts at the decision itself; the way of one a hand made stays to be seen.
    const wing=life.events[j].wing?.after?life.events[j].wing:null, turn=wing?turnOf(events):-1;
    if(turn>=0)i=turn;
-   const link={a,i,b,j,fade:0,hover:0,preview:0,local:0,bend:.63,wing:!!wing,hand:!!wing?.byHand};
+   const link={a,i,b,j,fade:0,hover:0,preview:0,local:0,bend:.63,wing:!!wing,hand:!!wing?.byHand,story:life.events[j].storyStart===-2};
    links.push(link);
    const key=a*archive.length+b;
    if(!pairs.has(key))pairs.set(key,[]);
@@ -939,7 +952,7 @@ function drawEchoes(dt){
    const weight=smooth(l.fade),local=smooth(l.local);
    // A journey stays to be seen, whatever the network shows, in candle gold.
    const base=l.gift?.5:l.hand?.42:T.MathUtils.lerp(.2*field,.4,local);
-   const tint=l.gift?blend(candle,white,.4*Math.max(l.hover,weight)):l.wing?blend(l.hand?wingGold:wingTint,white,.3*Math.max(l.hover,weight)):blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
+   const tint=l.gift?blend(candle,white,.4*Math.max(l.hover,weight)):l.wing?blend(l.hand?wingGold:wingTint,white,.3*Math.max(l.hover,weight)):l.story?blend(storyTint,white,.3*Math.max(l.hover,weight)):blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
    const light=T.MathUtils.lerp(base,.81+.13*smooth(l.preview),weight)+.29*l.hover;
    // Only an arc that carries the moving light needs fine steps: the quiet ones of the network look the same with few.
    let px=a.x,py=a.y;
@@ -953,7 +966,7 @@ function drawEchoes(dt){
    if(!weight)continue;
    const f=l.bend*phase*(1-phase),x=a.x+dx*phase+dy*f,y=a.y+dy*phase-dx*f;
    const glow=weight*Math.sin(Math.PI*phase);
-   dots.add(x,y,0,13/unit,...(l.gift?candle:l.wing?(l.hand?wingGold:wingTint):teal),.35*glow);
+   dots.add(x,y,0,13/unit,...(l.gift?candle:l.wing?(l.hand?wingGold:wingTint):l.story?storyTint:teal),.35*glow);
    dots.add(x,y,0,5/unit,...white,glow);
  }
  arcs.end();

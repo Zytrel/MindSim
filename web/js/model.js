@@ -4,6 +4,7 @@ import { Stories, ECHOES } from './stories.js';
 import { LifeCourse, pickCourse, YOU } from './lifepaths.js';
 import { rules as rare, perhapsRare, rareOf } from './rare.js';
 import { wings, WingField, WING_LIVES } from './wings.js';
+import { abilities } from './abilities.js';
 
 export const State = { Awake: 'Awake', Reporting: 'Reporting', Sleeping: 'Sleeping', Completed: 'Completed', Aborted: 'Aborted' };
 // What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo),
@@ -51,6 +52,8 @@ export class Reality {
     this.phase = 0; this.state = State.Awake; this.subjectiveTime = 0; this.insight = 0;
     this.goodCount = 0; this.badCount = 0; this.fixation = 0; this.nightMode = 0;
     this.premonition = null; this.history = [];
+    // Abilities of the Mind (see abilities.js): the earlier life it dreams of, and a story on its way here from another reality.
+    this.recalled = null; this.handed = null;
     this.coreExperience = txt('noch keine', 'none yet'); this.strongest = 0;
     this.moments = []; this.peak = 0;
     this.sleepRest = 0; this.awakeSinceSleep = 0; this.feedbackRest = 0;
@@ -95,7 +98,7 @@ export class Reality {
 
     // "As soon as I sleep, the reality pauses." No subjective time passes.
     if (this.state === State.Sleeping) {
-      if (--this.sleepRest <= 0) { this.state = State.Awake; this.say(Kind.Wake, this.stories.signal('Wake',rnd)); }
+      if (--this.sleepRest <= 0) { this.state = State.Awake; this.say(Kind.Wake, this.stories.signal('Wake',rnd)); abilities.dreamOfEarlier(this, 'Wake'); }
       return false;
     }
     // Before falling asleep: the feedback flows to the mind. Then the reality falls asleep.
@@ -103,6 +106,7 @@ export class Reality {
       if (--this.feedbackRest <= 0) {
         this.state = State.Sleeping; this.sleepRest = randInt(2, 5); this.lastFeedback = null;
         this.say(Kind.Sleep, this.stories.signal('Sleep',rnd));
+        abilities.dreamOfEarlier(this, 'Sleep');
       }
       return false;
     }
@@ -175,16 +179,22 @@ export class Reality {
     const p = this.physics;
     const chanceGood = clamp(0.5 + this.mindset * p.mindsetCoupling + (rnd() - 0.5) * p.noise, 0, 1);
     const good = rnd() < chanceGood;
-    const strength = this.rare === 'moment' ? 1 : 0.2 + rnd() * 0.8;
+    let strength = this.rare === 'moment' ? 1 : 0.2 + rnd() * 0.8;
     let text;
 
     // A premonition (perhaps via the quantum channel of another reality) comes true.
-    let origin = null, storyStart = -1, gift = null, own = null;
-    if (this.premonition && this.premonition.good === good) {
+    let origin = null, storyStart = -1, gift = null, own = null, continued = null, created = null;
+    if (this.premonition && this.premonition.good === good && this.subjectiveTime >= (this.premonition.due ?? 0)) {
       const pm = this.premonition;
       origin = pm.origin;
-      text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
-      text.motif = pm.outcome.motif;
+      if (pm.due > 0) {
+        // Foresight: what was foreseen long ago weighs more when it comes (see abilities.js).
+        strength = Math.max(strength, .8);
+        text = abilities.foreseen(pm);
+      } else {
+        text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
+        text.motif = pm.outcome.motif;
+      }
       this.premonition = null;
     // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see rare.js).
     } else if (this.rare && (own = rare.event(this, good))) {
@@ -192,8 +202,18 @@ export class Reality {
     // A memory the Mind passes on comes up in a child (see heirlooms.js).
     } else if (good && !this.alien && !this.rare && this.hasPhases && this.phase === 1 && (gift = this.stories.gift?.(this))) {
       text = gift;
+    // Connectedness: a story that began in another reality goes on here (see abilities.js).
+    } else if (good && this.handed && this.subjectiveTime >= this.handed.due && this.setting === 'Settled') {
+      const told = this.handed;
+      text = told.scene.text; origin = told.from; storyStart = -2; this.handed = null; continued = told.where;
+      if (told.scene.later && !this.sequel) this.sequel = { scene: told.scene.later, due: this.subjectiveTime + randInt(3, 8), start: this.moments.length };
+    // Creative power: the moment is the making of a figure of a completely new kind.
+    } else if (good && (created = abilities.create(this, strength))) {
+      text = created;
     } else {
       let scene;
+      // Connectedness: now and then the next part of a story is lived by another reality.
+      if (good && this.sequel && this.subjectiveTime >= this.sequel.due && this.setting === 'Settled' && abilities.passStoryOn(this, this.sequel)) this.sequel = null;
       if (good && this.sequel && this.subjectiveTime>=this.sequel.due && this.setting==='Settled') {
         scene = this.sequel.scene;
         storyStart = this.sequel.start;
@@ -207,7 +227,12 @@ export class Reality {
         this.sequel = {scene:scene.later,due:this.subjectiveTime+randInt(3,8),start:this.moments.length};
     }
 
+    // Imagination: the symbol of a good moment may join with one this life has seen before.
+    const joined = good && !origin ? abilities.imagine(this, text) : null;
+    if (joined) text = joined.text;
     this.live(text, strength, good, origin, storyStart);
+    if (continued) this.signal(both((en) => (en ? `goes on with a story that began in ${continued.en}` : `setzt eine Geschichte fort, die in ${continued.de} begann`)));
+    if (joined) this.signal(joined.said);
   }
 
   /** An experience takes its place in the life: it counts, it colours the mindset, and it is told. */
@@ -256,6 +281,10 @@ export class Mind {
   constructor() {
     this.clock = new Map(); this.account = new Map();   // every reality gets computation time at its own rhythm
     this.stories = new Stories();
+    // The abilities of the Mind (see abilities.js): it knows its lives, and it sees all realities.
+    this.stories.recall = () => abilities.recall(this);
+    this.stories.handOn = (from, scene, origin) => abilities.handOn(this, from, scene, origin);
+    this.onFelt = this.onPassedOn = null;
     this.stories.wings = new WingField(this);   // the small decisions of the lives (see wings.js)
     this.number = 1; this.newRealityIn = 0; this.nextLifeId = 0;
     this.active = []; this.completedCount = this.totalInsight = this.nextVoice = 0; this.archive = []; this.log = [];
@@ -274,6 +303,9 @@ export class Mind {
   /** The share of lives a small decision comes up in (0: none). */
   get wingShare() { return this.stories.wings.share; }
   set wingShare(share) { this.stories.wings.share = share; }
+  /** Asked whenever something could happen that takes an ability (the book of discoveries answers, see abilities.js). */
+  get able() { return this.stories.able; }
+  set able(f) { this.stories.able = f; }
   /** The wish the Mind carries (see wishes.js), or null: what fits it happens a little more often. */
   get wish() { return this.stories.wish; }
   set wish(w) { this.stories.wish = w; }
@@ -326,6 +358,7 @@ export class Mind {
         if (i.step()) {
           this.onComputed?.(i);
           if (i.state === State.Awake && rnd() < 0.04) this.sendEcho(i);
+          abilities.perhapsFeel(this, i);
         }
         if (before === State.Awake && i.state === State.Reporting && i.lastFeedback) {
           this.feedbackCount++;
@@ -387,11 +420,14 @@ export class Mind {
     const targets = this.active.filter((a) => a !== sender && a.state === State.Awake && !a.premonition && !rare.apart(a));
     if (targets.length === 0) return;
     const target = targets[randInt(0, targets.length)];
-    const v = { ...this.stories.draw(ECHOES,rnd), origin: {lifeId: sender.lifeId, cycle: sender.subjectiveTime} };
+    // Foresight: now and then it reaches far ahead (see abilities.js).
+    const v = abilities.perhapsFar(this, { ...this.stories.draw(ECHOES,rnd), origin: {lifeId: sender.lifeId, cycle: sender.subjectiveTime} }, target);
     target.premonition = v;
     const from = sender.name;
     this.addToLog({ source: target, section: target.subjectiveTime, kind: Kind.Signal,
-      text: both((en) => (en ? `A thought keeps circling: "${v.thought.en}" (echo from ${from.en})` : `Ein Gedanke kreist im Kopf: "${v.thought.de}" (Echo aus ${from.de})`)) });
+      text: both((en) => (v.due > 0
+        ? (en ? `A thought of something far ahead keeps circling: "${v.thought.en}" (echo from ${from.en})` : `Ein Gedanke an etwas weit Entferntes kreist im Kopf: "${v.thought.de}" (Echo aus ${from.de})`)
+        : (en ? `A thought keeps circling: "${v.thought.en}" (echo from ${from.en})` : `Ein Gedanke kreist im Kopf: "${v.thought.de}" (Echo aus ${from.de})`))) });
     this.onEcho?.(sender, target, v);
   }
 }

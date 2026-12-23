@@ -180,10 +180,11 @@ sealed partial class Book
         WriteHeirlooms(w);
         WriteSymphony(w);
         WriteRare(w);
+        WriteAbilities(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -233,6 +234,8 @@ sealed partial class Book
     {
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         if (args != null && args.Contains("asterisms")) { AsterismProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 3000); return 0; }
+        if (args != null && args.Contains("figures")) { View.FigureProbe(); return 0; }
+        if (args != null && args.Contains("abilities")) { AbilityProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 1500); return 0; }
         if (args != null && args.Contains("wings")) { WingProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 600); return 0; }
         if (args != null && args.Contains("rare")) { RareProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int many ? many : 3000); return 0; }
         if (args != null && args.Contains("symphony")) { SymphonyProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int far ? far : 3000); return 0; }
@@ -242,7 +245,7 @@ sealed partial class Book
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 13 && Stars.Count == 170 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 14 && Stars.Count == 177 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -283,6 +286,7 @@ sealed partial class Book
         if (SymphonyTest() is { Length: > 0 } silent) { foreach (string w in silent) Expect(false, w); }
         if (RareTest() is { Length: > 0 } common) { foreach (string w in common) Expect(false, w); }
         if (WingTest() is { Length: > 0 } wings) { foreach (string w in wings) Expect(false, w); }
+        if (AbilityTest() is { Length: > 0 } unable) { foreach (string w in unable) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
@@ -352,6 +356,7 @@ sealed partial class Scout
         // What a life that is not running any more carried is with the Mind again; from now on the Mind asks here.
         book.ComeHome(id => mind.Active.Any(a => a.LifeId == id));
         mind.Gift = PassOn;
+        AnswerAbilities();
         mind.Computed += Lived;
         mind.Completed += Ended;
         mind.Aborted += i => { lived.Remove(i); Forget(i); book.ComeHome(i.LifeId); };
@@ -364,6 +369,7 @@ sealed partial class Scout
         };
         mind.Echo += (sender, target, hunch) =>
         {
+            this.book.Gather(Ability.Empathy);   // a thought has found its way from one reality to another
             Note("echo.first", target, hunch.Thought);
             if (target.IsThis) Note("echo.you", target, hunch.Thought);
             if (sender.IsThis) Note("echo.yours", target, hunch.Thought);
@@ -402,8 +408,9 @@ sealed partial class Scout
             if (i.Alien) continue;   // nobody can read what happens there
             var line = Witness.Plain(m.Text);
             WingLived(i, m, line);
+            AbilityLived(i, m);
             if (m.Text.Generated) Note("ai.line", i, line, m.Time);
-            if (m.Origin is { } origin && origin.LifeId != i.LifeId && m.Wing == null)
+            if (m.Origin is { } origin && origin.LifeId != i.LifeId && m.Wing == null && !m.Handed)
             {
                 Note("echo.true", i, line, m.Time);
                 if (m.Text.Motif is { Length: > 0 }) Note("echo.shared", i, line, m.Time);
@@ -453,6 +460,7 @@ sealed partial class Scout
         ExpanseEnded(i, symbol, core);
         SymphonyEnded(i);
         RareEnded(i);
+        AbilityEnded(i, core);
         if (i.IsThis) { Note("life.own", i, core); return; }
         string? kind = i.Course.Kind switch { PathKind.Light => "life.light", PathKind.Dark => "life.dark", PathKind.Turn => "life.turn", PathKind.Alien => "life.alien", _ => null };
         if (kind != null) Note(kind, i, core);

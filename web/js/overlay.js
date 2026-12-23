@@ -212,7 +212,10 @@ export class Overlay {
     };
     const mindPlate = this.mindPlate ??= { level: 0 };
     if (core || mindPlate.level > 0) caption(mindPlate, core ? origin : null, core * 1.24, L('Der Geist', 'The Mind'), '#ffe1be',
-      this.view.book?.wishes.carried ? L('trägt einen Wunsch', 'carries a wish') : '');   // while the Mind carries a wish (see wishes.js), its name says so
+      // For three quarters of a minute after an ability awoke the Mind's name says what it has discovered (see
+      // abilities.js); while it carries a wish (see wishes.js), it says so.
+      this.view.abilityNew && this.view.viewTime - this.view.abilityAt < 45 ? L(`entdeckt: ${this.view.abilityNew.name.de}`, `discovers: ${this.view.abilityNew.name.en}`)
+        : this.view.book?.wishes.carried ? L('trägt einen Wunsch', 'carries a wish') : '');
     for (const { m, r, b, focus, plate } of visible) {
       const i = b.reality;
       const extra = i.state !== State.Awake || i.nightMode > 0 ? ' · ' + stateWord(i) : '';

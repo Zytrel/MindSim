@@ -1,0 +1,55 @@
+{
+  "abilities": {
+    "memory": {
+      "name": "Erinnerung~Memory",
+      "can": "Frühere Erlebnisse tauchen in Träumen auf.~Earlier experiences come up in dreams.",
+      "from": "aus Leben, die heimgekehrt sind~from lives that have come home",
+      "needs": 20
+    },
+    "empathy": {
+      "name": "Empathie~Empathy",
+      "can": "Realitäten spüren die Stimmung anderer Realitäten.~Realities sense the mood of other realities.",
+      "from": "aus Gedanken, die von einer Realität zur anderen fanden~from thoughts that found their way from one reality to another",
+      "needs": 310
+    },
+    "foresight": {
+      "name": "Weitsicht~Foresight",
+      "can": "Vorahnungen reichen weit voraus und erfüllen sich erst viele Zyklen später.~Premonitions reach far ahead and come true only many cycles later.",
+      "from": "aus Vorahnungen, die sich erfüllt haben~from premonitions that came true",
+      "needs": 1000
+    },
+    "harmony": {
+      "name": "Harmonie~Harmony",
+      "can": "Die Töne heimkehrender Leben ergänzen einander zu einem Zusammenklang.~The tones of lives that come home complement each other.",
+      "from": "aus allem, was geklungen hat~from everything that has sounded",
+      "needs": 420
+    },
+    "imagination": {
+      "name": "Fantasie~Imagination",
+      "can": "Zwei bekannte Symbole verbinden sich zu einem neuen Bild.~Two known symbols join into a new picture.",
+      "from": "aus den verschiedenen Symbolen, mit denen Leben heimkehrten~from the different symbols lives came home with",
+      "needs": 48
+    },
+    "connectedness": {
+      "name": "Verbundenheit~Connectedness",
+      "can": "Eine Geschichte geht in einer anderen Realität weiter.~A story goes on in another reality.",
+      "from": "aus Geschichten, die weitergingen~from stories that went on",
+      "needs": 2900
+    },
+    "creation": {
+      "name": "Schöpferkraft~Creative power",
+      "can": "Figuren einer völlig neuen Art entstehen.~Figures of a completely new kind arise.",
+      "from": "aus den Zeichnungen der Galerie~from the drawings of the gallery",
+      "needs": 2000
+    }
+  },
+  "sounds": ["melody", "voice", "guitar", "wave", "cradle"],
+  "dream": 0.08,
+  "feel": 0.008,
+  "mood": 0.45,
+  "far": 0.25,
+  "ahead": [12, 24],
+  "imagine": 0.012,
+  "pass": 0.06,
+  "create": 0.008
+}

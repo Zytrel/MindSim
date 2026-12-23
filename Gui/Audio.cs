@@ -103,13 +103,21 @@ sealed unsafe class Audio
     public void Duet(int a, float panA, int b, float panB)
     {
         if (!Ready || Muted || Reading || !Loaded(Sfx.Signature) || note < 3 || answer >= 0) return;
-        voice=a; balance=panA; answer=b; answerPan=panB;
+        voice=a; balance=panA; answer=b; answerPan=panB; second=-1;
         note=0; delay=.4f; quiet=4.8f;
     }
 
-    public void Signature(int id, float pan, bool selected)
+    /// <summary>
+    /// Harmony, an ability of the Mind (see Abilities.cs): the tones of a life that comes home are joined, quietly, by
+    /// those of the life that came home before it. -1: nobody joins.
+    /// </summary>
+    int second = -1, before = -1;
+
+    public void Signature(int id, float pan, bool selected, bool harmony = false)
     {
         if (!Ready || Muted || Reading || !Loaded(Sfx.Signature) || (!selected && quiet > 0)) return;
+        second=harmony && before>=0 && before!=id ? before : -1;
+        if (!selected) before=id;
         answer=-1;
         voice=id;
         balance=pan;
@@ -132,6 +140,14 @@ sealed unsafe class Audio
         float pan=reply ? answerPan : balance;
         Play(Sfx.Signature, duet ? .47f-.06f*step : 1-.16f*step,
              pan*(duet ? .75f : 1-.35f*step), MathF.Pow(2,Scale[key]/12f));
+        if (!duet && second>=0)
+        {
+            // The second voice: the same step of the other life's tones, an octave lower where both would sing the same.
+            int other=second%5;
+            if (step>0) other=(other+1+second/5%4)%5;
+            if (step>1) other=(other+1+second/20)%5;
+            Play(Sfx.Signature, .34f-.05f*step, -pan*.6f, MathF.Pow(2,(Scale[other]-(other==key ? 12 : 0))/12f));
+        }
         delay=duet ? (reply ? .88f : .63f) : note==0 ? .49f : .67f;
         note++;
         if (note==6) answer=-1;
