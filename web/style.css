@@ -397,7 +397,7 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 }
 /* The gallery of the Mind: the second part of the book. */
 #bookTabs { display: flex; gap: 8px; align-self: center; flex: none; }
-@media (min-width: 621px) and (max-width: 820px) { #bookSub, #bookTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #bookSub { font-size: 17px; } #bookTitle { letter-spacing: 2.5px; } }
+@media (min-width: 621px) and (max-width: 1000px) { #bookSub, #bookTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #bookSub { font-size: 17px; } #bookTitle { letter-spacing: 2.5px; } }
 #bookTabs .btn, #galKeep { flex: none; padding: 0 16px; border-radius: 15px; }
 #bookTabs .btn.active, #galKeep.active { background: var(--aqua); border-color: var(--aqua); color: var(--ink); }
 #bookView.gallery #bookCanvas { visibility: hidden; }
@@ -431,7 +431,8 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 @media (max-width: 620px) {
   #bookHeader { flex-wrap: wrap; }
   #bookHeader > div { flex: 1 1 0; }
-  #bookTabs { order: 3; width: 100%; margin-top: 2px; }
+  #bookTabs { order: 3; width: 100%; margin-top: 2px; gap: 5px; }
+  #bookTabs .btn { padding: 0 8px; font-size: 12.5px; }
   #gallery { inset: 142px 18px 40px 18px; }
   #galGrid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 }

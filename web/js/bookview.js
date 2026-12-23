@@ -86,10 +86,13 @@ export class BookView {
     const gallery = this.part === 1, wishes = this.part === 2, memories = this.part === 3;
     document.getElementById('bookTitle').textContent = gallery ? L('Die Galerie des Geistes', 'The gallery of the Mind') : wishes ? L('Wünsche an den Geist', 'Wishes to the Mind') : memories ? L('Sternbilder aus Erinnerungen', 'Constellations from memories') : L('Das Buch der Entdeckungen', 'The book of discoveries');
     document.getElementById('bookSub').textContent = gallery ? L('Wie der Geist seine Symbole zeichnen lernt', 'How the Mind learns to draw its symbols') : wishes ? L('Was du dem Geist mitgibst', 'What you give the Mind to take along') : memories ? L('Was die Leben nach Hause gebracht haben', 'What the lives have brought home') : L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
-    document.getElementById('bkSky').textContent = L('Der Himmel', 'The sky');
-    document.getElementById('bkGallery').textContent = L('Die Galerie', 'The gallery');
-    document.getElementById('bkWishes').textContent = L('Die Wünsche', 'The wishes');
-    document.getElementById('bkMemories').textContent = L('Die Erinnerungen', 'The memories');
+    // On a phone the four parts stand side by side under the title, so they are named in one word.
+    const short = window.innerWidth <= 620;
+    this.short = short;
+    document.getElementById('bkSky').textContent = short ? L('Himmel', 'Sky') : L('Der Himmel', 'The sky');
+    document.getElementById('bkGallery').textContent = short ? L('Galerie', 'Gallery') : L('Die Galerie', 'The gallery');
+    document.getElementById('bkWishes').textContent = short ? L('Wünsche', 'Wishes') : L('Die Wünsche', 'The wishes');
+    document.getElementById('bkMemories').textContent = short ? L('Erinnerungen', 'Memories') : L('Die Erinnerungen', 'The memories');
     this.asterisms.footKey = null; this.asterisms.cardKey = null;
     this.gallery.relabel(); this.gallery.footKey = null;
     this.wishes.relabel();
@@ -102,6 +105,7 @@ export class BookView {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.w = window.innerWidth; this.h = window.innerHeight;
     this.canvas.width = this.w * dpr; this.canvas.height = this.h * dpr; this.dpr = dpr;
+    if (this.short !== undefined && this.short !== (this.w <= 620)) this.relabel();
   }
 
   /** Where a star of the catalogue lies on the screen. An upright screen shows the sky turned on its side. */
