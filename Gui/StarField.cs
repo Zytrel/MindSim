@@ -17,6 +17,7 @@ partial class View
     unsafe void BuildStars()
     {
         starsBuilt = true;
+        if (QuadBatch.OneByOne) return;
         var shader = Raylib.LoadShaderFromMemory(
             "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; uniform mat4 mvp; uniform vec3 eye; uniform float time; uniform float light; out float glow;\n"
             // vertexNormal carries the middle of the star the corner belongs to.

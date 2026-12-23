@@ -22,6 +22,8 @@ if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
 // "--book-test" checks the book of discoveries (see Book.cs), without a window.
 if (args.Contains("--book-test")) return MindSim.Book.SelfTest(args);
+// "--batch-test" checks that shapes handed to the graphics card in one go look like the ones drawn one by one (see BatchTest.cs). Needs a window.
+if (args.Contains("--batch-test")) return MindSim.View.BatchTest();
 // "--window-test" checks the rules by which the window finds its place again (see WindowPlace.cs), without a window.
 if (args.Contains("--window-test")) return MindSim.View.PlaceTest();
 

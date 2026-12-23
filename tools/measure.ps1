@@ -13,11 +13,14 @@
 #   old:   half a minute of a new world with each exe in Release\Ideen, one after the other at the place of
 #          Release\MindSim3D.exe (the graphics card may run at full speed only for that path); the exe that was
 #          there is put back at the end
+#   -OneByOne: with any walk, every star, grain and line is handed to the graphics card by itself as it used
+#          to be (MINDSIM_DRAW_ONE_BY_ONE=1), to compare both ways of drawing with the same exe
 # While the app runs, the state of the graphics card is noted every two seconds (results\gpu-*.csv).
 param(
     [string]$Step = 'check',
     [string]$Exe = 'C:\Development\MindSim\Release\MindSim3D.exe',
     [string]$Work = 'C:\Development\MindSim\Release\ai-trial\measure5',
+    [switch]$OneByOne,
     [string]$Real = (Join-Path $env:LOCALAPPDATA 'MindSim\LocalAI')
 )
 $ErrorActionPreference = 'Stop'
@@ -41,7 +44,8 @@ function Card {
 function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$more, [int]$minutes, [string]$tag = '') {
     $busy = Running
     if ($busy -ne '') { Write-Host "STOP: already running: $busy. Nothing was measured and nothing was closed."; exit 2 }
-    Write-Host "== $name"
+    Write-Host "== $name$(if ($OneByOne) { ' (drawn one by one)' })"
+    if ($OneByOne) { $more = $more.Clone(); $more['MINDSIM_DRAW_ONE_BY_ONE'] = '1'; if ($tag -ne '') { $tag = "$tag-one-by-one" } }
     Write-Host ("card before: " + (Card))
     $watch = $null
     $csv = Join-Path $out "gpu-$tag.csv"
@@ -83,6 +87,7 @@ function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$m
 function Result([string]$folder, [string]$name) {
     $frames = Join-Path $folder 'frames.txt'
     if (-not (Test-Path $frames)) { Write-Output "STOP: no frames.txt in $folder"; exit 4 }
+    if ($OneByOne) { $name = "$name-one-by-one" }
     $kept = Join-Path $out "$name.txt"
     Copy-Item $frames $kept -Force
     # The whole log stays in the results folder. Printed here: its frame, the 25 longest hitches, and the summary.

@@ -13,15 +13,16 @@ namespace MindSim;
 sealed unsafe class BallBatch
 {
     readonly Vector3[] ball;
-    readonly int room;
+    readonly int room, rings, slices;
     Mesh mesh;
     Material material;
     int count;
 
     public BallBatch(int rings, int slices, int room)
     {
-        this.room = room;
+        this.room = room; this.rings = rings; this.slices = slices;
         ball = Corners(rings, slices);
+        if (QuadBatch.OneByOne) return;
         mesh = new Mesh { VertexCount = room * ball.Length, TriangleCount = room * ball.Length / 3 };
         mesh.AllocVertices();
         mesh.AllocColors();
@@ -53,6 +54,7 @@ sealed unsafe class BallBatch
 
     public void Add(Vector3 middle, float radius, Color colour)
     {
+        if (QuadBatch.OneByOne) { Raylib.DrawSphereEx(middle, radius, rings, slices, colour); return; }
         if (count >= room || colour.A == 0) return;
         var corners = new Span<Vector3>(mesh.Vertices + count * ball.Length * 3, ball.Length);
         var colours = new Span<Color>(mesh.Colors + count * ball.Length * 4, ball.Length);

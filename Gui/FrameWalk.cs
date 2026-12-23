@@ -51,13 +51,17 @@ partial class View
         return plan.ToArray();
     }
 
+    bool? walkModel;
+
     void StepWalk()
     {
         if (walkAt < 0) { walkAt = 0; walk = WalkPlan(); frameWatch.Station("the supernova"); }
         if (!IntroDone) return;
         double now = Raylib.GetTime();
         // With the model the walk begins once it writes (loading it takes a while and is a station of its own), at the latest after four minutes.
-        if (walkAt == 0 && LocalAi.Enabled && LocalAi.Installed(LocalAi.Chosen) && LocalAi.State is not (LocalAi.Step.Idle or LocalAi.Step.Writing or LocalAi.Step.Failed))
+        // Asked once: looking at the files in every picture can wait for the disk while the model is read from it.
+        walkModel ??= LocalAi.Enabled && LocalAi.Installed(LocalAi.Chosen);
+        if (walkAt == 0 && walkModel == true && LocalAi.State is not (LocalAi.Step.Idle or LocalAi.Step.Writing or LocalAi.Step.Failed))
         {
             if (walkNext == 0) { walkNext = now + 240; frameWatch.Station("the world, while the model is loaded"); }
             if (now < walkNext) return;

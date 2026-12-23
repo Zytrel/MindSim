@@ -470,6 +470,9 @@ partial class View
         }
         return all;
     });
+    // Each kind has a batch of its own, so that none is filled twice in one picture.
+    QuadBatch? dustBatch, lineBatch, rayBatch, haloBatch, discBatch;
+
     /// <summary>Works out both tables of dust; they depend on nothing but themselves, so any thread may do it.</summary>
     static void WarmSky() { _ = grains.Value; _ = stretches.Value; }
 
@@ -667,6 +670,13 @@ partial class View
         float grainSize = Math.Clamp(Sqrt(skyZoom), .85f, 1.5f);
         float lineLight = Math.Clamp(.25f + skyZoom, .4f, 1);
 
+        // Dust, orbit lines and the light and bodies of far stars are tens of thousands of small shapes:
+        // each kind is gathered and handed to the graphics card in one go (see QuadBatch.cs).
+        dustBatch ??= new QuadBatch(null, 3*LaneGrains + DustBudget + 4*Pieces*PieceSpecks);
+        lineBatch ??= new QuadBatch(null, 16384);
+        rayBatch ??= new QuadBatch(null, 16384);
+        haloBatch ??= new QuadBatch(softDot, 16384);
+        discBatch ??= new QuadBatch(disc, 16384);
         BeginAdditive();
         if (inner) for (int k=0; k<3; k++)
         {
@@ -675,7 +685,7 @@ partial class View
             for (int j=0; j<shown; j++)
             {
                 var point = Project(k, lane[j].Local);
-                if (Seen(point, 2)) Raylib.DrawRectangleV(point,new Vector2(lane[j].Size*grainSize),lane[j].Tint);
+                if (Seen(point, 2)) dustBatch.Square(point,lane[j].Size*grainSize,lane[j].Tint);
             }
         }
         int lit = -1;
@@ -704,10 +714,11 @@ partial class View
                 var point = center + unit*Flat(k, r*cos, r*sin,
                     speck.Up + .22f*(sin2*waveCos+cos2*waveSin) + .12f*(sin3*waveCos2+cos3*waveSin2));
                 if (!Seen(point, 2)) continue;
-                Raylib.DrawRectangleV(point, new Vector2(speck.Size*grainSize),
+                dustBatch.Square(point, speck.Size*grainSize,
                     Alpha(Mix(tint, Violet, speck.Violet), speck.Light*ringShare[k]));
             }
         }
+        dustBatch.Draw();
         frameWatch.Lap("Afterglow: dust");
         // The lines of the orbits after all the dust: one kind of shape at a time is drawn in one go.
         if (inner) for (int k=0; k<3; k++)
@@ -716,7 +727,7 @@ partial class View
             for (int j=1; j<=240; j++)
             {
                 var p = Project(k, OrbitPoint(k,j*Tau/240,Radii[k]));
-                Line(prev,p,1,Alpha(Bands[k],(.17f+.08f*Sin(j*Tau/120))*lineLight)); prev=p;
+                lineBatch.Line(prev,p,1,Alpha(Bands[k],(.17f+.08f*Sin(j*Tau/120))*lineLight)); prev=p;
             }
         }
         lit = -1;
@@ -733,9 +744,10 @@ partial class View
             {
                 float a = a0 + step*j/parts;
                 var p = Project(k, OrbitPoint(k,a,radius));
-                Line(prev,p,1,Alpha(tint,(.17f+.08f*Sin(2*a))*light)); prev=p;
+                lineBatch.Line(prev,p,1,Alpha(tint,(.17f+.08f*Sin(2*a))*light)); prev=p;
             }
         }
+        lineBatch.Draw();
         EndAdditive();
         if (Tracks.Count > 0)
         {
@@ -767,9 +779,7 @@ partial class View
             else if (i!=hover && starHover[i]>0) starHover[i]=Approach(starHover[i],false,frame/.22f);
         }
         float StarRadius(int i) => size*starScale[i]*(4.5f+2*Min(1,(float)Tracks[i].Life.Insight/42))*(.96f+.09f*Sin(t*1.7f+i*2.7f));
-        var whole64 = new Rectangle(0,0,softDot.Width,softDot.Height);
-        void Halo(Vector2 p, float r, Color c, float a) =>
-            Raylib.DrawTexturePro(softDot, whole64, new Rectangle(p.X,p.Y,2*r,2*r), new Vector2(r), 0, Alpha(c,a));
+        void Halo(Vector2 p, float r, Color c, float a) => haloBatch!.Sprite(p, r, Alpha(c,a));
         BeginAdditive();
         foreach (int i in starsInView)
         {
@@ -797,6 +807,7 @@ partial class View
             }
             else Halo(p,8*size,Gold,.7f);
         }
+        haloBatch.Draw();
         EndAdditive();
         frameWatch.Lap("Afterglow: light of the stars");
         // Then the bodies, one kind of shape after the other: rays, discs, the marks of own lives and of the childhood.
@@ -807,9 +818,10 @@ partial class View
             for (int j=0;j<4;j++)
             {
                 float angle=j*Tau/4-.14f;
-                Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(starTints[i],.65f*starLight[i]));
+                rayBatch!.Line(p,p+new Vector2(Cos(angle),Sin(angle))*r*(j%2==0?3.6f:2.5f),1,Alpha(starTints[i],.65f*starLight[i]));
             }
         }
+        rayBatch!.Draw();
         foreach (int i in starsInView)
         {
             var p=starPoints[i]; var colour=starTints[i];
@@ -817,15 +829,16 @@ partial class View
             if (fine) { Dot(p,r*.86f,colour); Dot(p,r*.62f,Ivory); }
             else if (whole)
             {
-                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,r*1.9f,r*1.9f), new Vector2(r*.95f), 0, colour);
-                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,r*1.4f,r*1.4f), new Vector2(r*.7f), 0, Ivory);
+                discBatch.Sprite(p, r*.95f, colour);
+                discBatch.Sprite(p, r*.7f, Ivory);
             }
             else
             {
                 float d=Max(1.7f,r*1.9f);
-                Raylib.DrawTexturePro(disc, whole64, new Rectangle(p.X,p.Y,d,d), new Vector2(d/2), 0, Alpha(Mix(colour,Ivory,.6f),.55f+.45f*starLight[i]));
+                discBatch.Sprite(p, d/2, Alpha(Mix(colour,Ivory,.6f),.55f+.45f*starLight[i]));
             }
         }
+        discBatch.Draw();
         foreach (int i in starsInView)
         {
             if (wingStars.Contains(i)) DrawWingStar(starPoints[i],whole ? 20*Max(size,.55f) : Max(1.7f,StarRadius(i)*1.9f)*.5f+4.5f,whole ? 1 : .8f);
