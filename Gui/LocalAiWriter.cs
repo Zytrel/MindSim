@@ -1368,8 +1368,11 @@ static partial class LocalAi
             Events = Echoes = Paths = false; Sketches = true; practised = 24; Gentle = false;
             lock (gate)
                 foreach (var line in Stories.Catalogue.Where(g => !g.Key.StartsWith("Alien", StringComparison.Ordinal) && scenes.ContainsKey(g.Key[..^1]))
-                             .SelectMany(g => g.Value).OrderBy(_ => dice.Next()).Take(36))
+                             .SelectMany(g => g.Value).OrderBy(_ => dice.Next()).Take(args.Contains("steady") ? 12 : 36))
                     Unnamed(line.Text.En);
+            // "steady": the hand is practised from the start and there are only a dozen lines, so every thing goes
+            // its last steps within a few minutes (a closer look, a close look, the symbol as it is).
+            if (args.Contains("steady")) Volatile.Write(ref drawn, practised);
         }
         Say($"Local AI self test · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } given ? "model file " + Path.GetFileName(given) : Chosen.Name)} · engine {EngineTag} · {Threads} threads · folder {Home}");
         Awake();

@@ -41,9 +41,10 @@ static partial class LocalAi
 {
     /// <summary>
     /// One drawing: strokes on the grid of the dream symbols (x, y, x, y … from -9 to 9), how practised the hand was
-    /// when it was made (0 to 1) and whether the symbol of that very thing lay beside it.
+    /// when it was made (0 to 1), whether the symbol of that very thing lay beside it, and how close a look at it
+    /// the hand got (0: none, 1: a glance from afar … 4: the symbol as it is; see LookAt).
     /// </summary>
-    internal sealed record Drawing(int[][] Paths, double Hand, bool Copied);
+    internal sealed record Drawing(int[][] Paths, double Hand, bool Copied, int Look = 0);
 
     sealed class Sketch
     {
@@ -264,13 +265,77 @@ static partial class LocalAi
     }
     static bool namedLast;   // the last piece of work in the sketchbook was naming (under "gate")
 
-    /// <summary>How much a thing wants to be drawn (0: not at all): a first drawing before most second ones.</summary>
+    /// <summary>
+    /// How much a thing wants to be drawn (0: not at all): a first drawing before most second ones. A thing that is
+    /// copied is drawn again when the hand gets a closer look at its symbol, the others whenever the hand has grown.
+    /// </summary>
     static double Undrawn(string name, Sketch sketch, double hand)
     {
         if (sketch.Lines == 0) return 0;
         if (sketch.Versions.Count == 0) return 8;
         var last = sketch.Versions[^1];
-        return hand - last.Hand >= Redraw ? 1 + 4 * (hand - last.Hand) : hand >= 1 && last.Hand < 1 && templates.ContainsKey(name) ? 1 : 0;
+        if (LookAt(name, hand, last.Look) > last.Look) return 3;
+        if (last.Look > 0) return 0;
+        return hand - last.Hand >= Redraw ? 1 + 4 * (hand - last.Hand) : 0;
+    }
+
+    /// <summary>The closest look there is: the symbol as it was drawn by hand.</summary>
+    const int Closest = 4;
+
+    /// <summary>How close the look at the symbol was, in words (for a drawing that was copied).</summary>
+    internal static Txt LookName(int look) => look switch
+    {
+        1 => new("flüchtiger Blick", "a glance"), 2 => new("näherer Blick", "a closer look"), 3 => new("naher Blick", "a close look"), _ => new("Vorlage daneben", "template beside it"),
+    };
+
+    /// <summary>
+    /// How close a look at the symbol of a thing the hand gets for its next drawing: 0 none (no symbol was drawn for
+    /// it, or the hand does not copy yet), 1 a glance from afar, 2 and 3 closer, 4 the symbol as it is. Copying
+    /// begins for every thing at its own time, the look gets closer as the hand grows, and no thing is seen closely
+    /// at once: every drawing of it comes one step closer ("last": the look of its latest drawing). Only a steady
+    /// hand skips the first glance. So every thing finds its shape step by step, whenever it is first drawn.
+    /// </summary>
+    static int LookAt(string thing, double hand, int last)
+    {
+        if (hand < Copies || !templates.ContainsKey(thing)) return 0;
+        double ease = (hand - Copies) / (1 - Copies), own = .35 * Book.Chance(thing, 31);
+        if (ease < own) return 0;
+        double near = hand >= 1 ? 1 : (ease - own) / (1 - own);
+        int most = near >= 1 ? Closest : near >= .6 ? 3 : near >= .3 ? 2 : 1;
+        return Math.Min(most, Math.Max(last + 1, hand >= 1 ? 2 : 1));
+    }
+
+    /// <summary>
+    /// A symbol as it looks from a distance: at the first glance only its longest strokes, with every other corner
+    /// missing and all of it on a coarse grid; then more strokes and corners; then nearly everything on a finer
+    /// grid; at the closest look the symbol itself. This is what is put beside the model, like a picture that is
+    /// held closer and closer: what it then draws is its own.
+    /// </summary>
+    static int[][] Glance(int[][] symbol, int look)
+    {
+        if (look >= Closest) return symbol;
+        double share = look <= 1 ? .4 : look == 2 ? .6 : .8;
+        int grid = look <= 2 ? 3 : 2, thin = look <= 1 ? 2 : 1;
+        static double Length(int[] p) { double l = 0; for (int i = 2; i + 1 < p.Length; i += 2) l += Math.Sqrt(Math.Pow(p[i] - p[i - 2], 2) + Math.Pow(p[i + 1] - p[i - 1], 2)); return l; }
+        int count = Math.Max(1, (int)Math.Ceiling(symbol.Length * share - 1e-9));
+        var seen = Enumerable.Range(0, symbol.Length).OrderByDescending(j => Length(symbol[j])).ThenBy(j => j).Take(count).OrderBy(j => j);
+        var strokes = new List<int[]>();
+        foreach (int j in seen)
+        {
+            int n = symbol[j].Length / 2;
+            var stroke = new List<int>();
+            for (int i = 0; i < n; i++)
+            {
+                if (thin > 1 && n > 4 && i % thin != 0 && i != n - 1) continue;
+                int x = Math.Clamp((int)Math.Round(symbol[j][i * 2] / (double)grid, MidpointRounding.AwayFromZero) * grid, -9, 9);
+                int y = Math.Clamp((int)Math.Round(symbol[j][i * 2 + 1] / (double)grid, MidpointRounding.AwayFromZero) * grid, -9, 9);
+                if (stroke.Count >= 2 && stroke[^2] == x && stroke[^1] == y) continue;
+                stroke.Add(x); stroke.Add(y);
+            }
+            if (stroke.Count >= 4) strokes.Add(stroke.ToArray());
+        }
+        // A symbol of nothing but small strokes would vanish on the coarse grid: then its longest stroke stays as it is.
+        return strokes.Count > 0 ? strokes.ToArray() : new[] { symbol[seen.First()] };
     }
 
     /// <summary>How much waits in the sketchbook: lines without a thing, and things that want a drawing. (Under "gate".)</summary>
@@ -337,22 +402,25 @@ static partial class LocalAi
 
     /// <summary>
     /// Lets the model draw a thing. How practised its hand is decides what lies beside it and how much is left to
-    /// chance: nothing and a loose hand at first, then symbols of other things, then now and then (in the end
-    /// always) the symbol of the thing itself, if there is one.
+    /// chance: nothing and a loose hand at first, then symbols of other things, then the symbol of the thing itself,
+    /// if there is one: first as a glance from afar, then closer with every drawing (see LookAt and Glance).
     /// </summary>
     static void Draw(string thing, CancellationToken token)
     {
         double hand = Hand();
         bool known = templates.TryGetValue(thing, out var template);
-        bool copy = known && hand >= Copies && (hand >= 1 || dice.NextDouble() < (hand - Copies) / (1 - Copies));
+        int look;
+        lock (gate) look = LookAt(thing, hand, sketches.TryGetValue(thing, out var earlier) && earlier.Versions.Count > 0 ? earlier.Versions[^1].Look : 0);
+        bool copy = look > 0;
         var board = hand < Shapes ? new List<string>()
             : templateNames.Where(n => n != thing && (!known || templates[n] != template)).OrderBy(_ => dice.Next()).Take(copy ? 2 : 3).ToList();
         if (copy) board.Insert(dice.Next(board.Count + 1), thing);
-        double ease = copy ? (hand - Copies) / (1 - Copies) : hand < Shapes ? 0 : Math.Min(1, (hand - Shapes) / (Copies - Shapes));
-        // Copying with nothing held back in the choice of every number: at first the copy wanders off after a few
-        // points, later it wobbles, in the end it is true. (Tried with Gemma 4 E2B: loose at 1.3, exact from about
-        // 1.0 down, and from 1.8 up it loses the form altogether. So the hand stays loose for most of this stage.)
-        double temperature = copy ? 1.45 - .8 * ease * ease : hand < Shapes ? 1.3 : 1.1 - .3 * ease;
+        double ease = hand < Shapes ? 0 : Math.Min(1, (hand - Shapes) / (Copies - Shapes));
+        // A copy is drawn with a hand that is only a little loose, and the unlikeliest numbers are left out.
+        // (Tried with Gemma 4 E2B: with nothing held back in the choice of every number, a falling temperature
+        // alone gave no steps. A copy was either exact or a tiny tangle, at 1.3 about every second time and still
+        // now and then at 1.0. So what changes from drawing to drawing is how closely the symbol is seen.)
+        double temperature = copy ? look switch { 1 => 1.1, 2 => 1.0, 3 => .9, _ => .65 } : hand < Shapes ? 1.3 : 1.1 - .3 * ease;
 
         var turns = new List<(string, string)>
         {
@@ -363,10 +431,11 @@ static partial class LocalAi
         foreach (string shown in board)
         {
             turns.Add(("user", "Draw: " + shown));
-            turns.Add(("assistant", Json(w => { w.WriteStartObject(); WriteStrokes(w, "strokes", templates[shown]); w.WriteEndObject(); })));
+            var strokes = copy && shown == thing ? Glance(templates[shown], look) : templates[shown];
+            turns.Add(("assistant", Json(w => { w.WriteStartObject(); WriteStrokes(w, "strokes", strokes); w.WriteEndObject(); })));
         }
         turns.Add(("user", "Draw: " + thing));
-        string content = Converse(turns, StrokeSchema, 420, token, temperature, copy);
+        string content = Converse(turns, StrokeSchema, 420, token, temperature, false);
         int[][]? paths = null;
         try
         {
@@ -384,7 +453,7 @@ static partial class LocalAi
                 sketch.Lines = Math.Max(0, sketch.Lines - 2);
                 return;
             }
-            Add(thing, sketch, new Drawing(paths, hand, copy));
+            Add(thing, sketch, new Drawing(paths, hand, copy, look));
             sketch.At = Interlocked.Increment(ref drawn);
         }
         WriteLibrary();
@@ -471,7 +540,10 @@ static partial class LocalAi
                 foreach (var version in thing.Value.EnumerateArray())
                 {
                     if (version.ValueKind != JsonValueKind.Array || version.GetArrayLength() < 4 || Strokes(version[3]) is not { } paths) continue;
-                    Add(thing.Name, sketch, new Drawing(paths, version[0].TryGetDouble(out double hand) ? Math.Clamp(hand, 0, 1) : 0, version[1].ValueKind == JsonValueKind.True));
+                    bool copied = version[1].ValueKind == JsonValueKind.True;
+                    // Collections of before the looks: a copy was made with the whole symbol beside it.
+                    int look = version.GetArrayLength() > 4 && version[4].TryGetInt32(out int l) ? Math.Clamp(l, 0, Closest) : copied ? Closest : 0;
+                    Add(thing.Name, sketch, new Drawing(paths, version[0].TryGetDouble(out double hand) ? Math.Clamp(hand, 0, 1) : 0, copied, look));
                     if (version[2].TryGetInt32(out int at)) sketch.At = at;
                 }
                 sketches[thing.Name] = sketch;
@@ -495,10 +567,12 @@ static partial class LocalAi
             w.WriteStartArray(thing);
             foreach (var version in sketch.Versions)
             {
-                // How practised the hand was, whether the symbol lay beside it, when the thing was last drawn, the strokes.
+                // How practised the hand was, whether the symbol lay beside it, when the thing was last drawn, the strokes,
+                // and how close a look at the symbol the hand got.
                 w.WriteStartArray();
                 w.WriteNumberValue(Math.Round(version.Hand, 3)); w.WriteBooleanValue(version.Copied); w.WriteNumberValue(sketch.At);
                 WriteStrokes(w, null, version.Paths);
+                w.WriteNumberValue(version.Look);
                 w.WriteEndArray();
             }
             w.WriteEndArray();
@@ -583,6 +657,41 @@ static partial class LocalAi
         Expect(key is { Length: KeptVersions } && key[0].Paths[0].SequenceEqual(first.Paths[0]) && key[^1].Paths[0][2] == KeptVersions + 2 && key[^1].Copied,
             "the first drawing of a thing is kept for good, of the later ones the latest");
         Expect(SketchFor("The key fits the old lock") == key![^1] && Volatile.Read(ref drawn) == practised / 2, "and the lines find their drawings again");
+
+        // Copying: the symbol of a thing is seen from afar first, then closer with every drawing.
+        var symbols = templates.Values.Distinct().ToArray();
+        static string Flat(int[][] paths) => string.Join("|", paths.Select(p => string.Join(",", p)));
+        int apart = 0;
+        bool sound = true;
+        foreach (var symbol in symbols)
+        {
+            var looks = Enumerable.Range(1, Closest).Select(look => Glance(symbol, look)).ToArray();
+            sound &= looks[^1] == symbol && looks.All(l => l.Length > 0 && l.Length <= symbol.Length && l.All(s => s.Length >= 2 && s.Length % 2 == 0 && s.All(n => n is >= -9 and <= 9)));
+            sound &= looks[0].Sum(s => s.Length) <= looks[2].Sum(s => s.Length) && looks[1].Sum(s => s.Length) <= symbol.Sum(s => s.Length);
+            if (looks.Select(Flat).Distinct().Count() == Closest) apart++;
+        }
+        Expect(sound && apart >= symbols.Length * 9 / 10, $"a symbol seen from afar has fewer strokes and corners on a coarser grid; of {symbols.Length} symbols {apart} look different at each of the {Closest} looks");
+        var path = new List<int>();
+        for (int k = 0, last = 0; k < 65; k++)
+        {
+            int look = LookAt("door", Copies + k / 100.0, last);
+            if (look > last) { path.Add(look); last = look; }
+        }
+        Expect(LookAt("door", Copies - .01, 0) == 0 && LookAt("raincloud", 1, 0) == 0 && path.SequenceEqual(new[] { 1, 2, 3 }) && LookAt("door", 1, 3) == Closest,
+            "while the hand learns to copy, the look at a symbol gets closer step by step, and only a practised hand sees it as it is: " + string.Join(", ", path));
+        Expect(LookAt("door", 1, 0) == 2 && LookAt("door", 1, 2) == 3 && LookAt("door", 1, 3) == Closest && LookAt("door", 1, Closest) == Closest,
+            "a practised hand does not see a new thing closely at once either: three drawings until it is true");
+        lock (gate)
+        {
+            var door = new Sketch { Lines = 3 };
+            door.Versions.Add(new Drawing(new[] { new[] { 0, 0, 1, 1 } }, .9, true, 2));
+            double closer = Undrawn("door", door, 1);
+            door.Versions.Add(new Drawing(new[] { new[] { 0, 0, 1, 1 } }, 1, true, Closest));
+            var cloud = new Sketch { Lines = 3 };
+            cloud.Versions.Add(new Drawing(new[] { new[] { 0, 0, 1, 1 } }, .9, false));
+            Expect(closer > 0 && Undrawn("door", door, 1) == 0 && Undrawn("raincloud", cloud, 1) == 0 && Undrawn("raincloud", cloud, .5) == 0,
+                "a copy is drawn again for a closer look and never after the closest one; a thing without a symbol only when the hand has grown");
+        }
 
         // Every reality has a hand of its own, and along a quantum echo the clearer drawing passes on.
         int clumsyId = Enumerable.Range(1, 5000).First(id => new Signs(id).Hand < .08), sureId = Enumerable.Range(1, 5000).First(id => new Signs(id).Hand > .95);

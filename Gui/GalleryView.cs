@@ -196,7 +196,7 @@ partial class View
             var v = pick.Versions![shown];
             head = L($"Zeichnung {shown + 1}", $"Drawing {shown + 1}");
             rows.Add((Shorten(L($"„{pick.Title}“, von der lokalen KI gezeichnet", $"“{pick.Title}”, drawn by the local AI"), 17, wide), 17, Ivory));
-            rows.Add((L($"Hand {v.Hand * 100:0} % · ", $"Hand {v.Hand * 100:0} % · ") + (v.Copied ? L("mit der Vorlage daneben", "with the template beside it") : L("aus dem Kopf", "from its own idea")), 13, Gray));
+            rows.Add((L($"Hand {v.Hand * 100:0} % · ", $"Hand {v.Hand * 100:0} % · ") + (!v.Copied ? L("aus dem Kopf", "from its own idea") : v.Look is > 0 and < 4 ? L($"abgezeichnet: {LocalAi.LookName(v.Look).De} auf die Vorlage", $"copied: {LocalAi.LookName(v.Look).En} at the template") : L("mit der Vorlage daneben", "with the template beside it")), 13, Gray));
         }
         Text(Caps(head), tx, ty, 11, kept ? Gold : Aqua);
         // The button says whether this sheet is kept, and keeps it or lets it go (as a click on the sheet does).

@@ -25,13 +25,22 @@ export function keeps(generation) {
   return false;
 }
 
+/** With this generation a symbol has found its shape. */
+export const SHAPED = 25;
+
+/** A generation counted in sheets that stay (see keeps): one by one up to the sixth, then ever wider apart. */
+const stepOf = (generation) => generation <= 6 ? generation : 6 + Math.log(generation / 6) / Math.log(1.26);
+
 /**
  * How sure the hand is in a generation of a symbol, from 0 (a scribble) to 1 (the symbol as it is). It grows with
- * every time the symbol is drawn, and no two lives draw quite alike.
+ * every time the symbol is drawn, and no two lives draw quite alike. It grows by about as much from one kept sheet
+ * to the next, a little more at first: so the late sheets still differ from each other, up to the generation in
+ * which the symbol is found.
  */
 export function handOf(symbol, generation, seed) {
-  const practice = 1 - .92 * Math.exp(-(generation - 1) / 3.4);
-  const own = (chance(symbol + '#' + seed, 7) - .5) * .12 * Math.exp(-(generation - 1) / 6);
+  const way = clamp((stepOf(generation) - 1) / (stepOf(SHAPED) - 1), 0, 1);
+  const practice = .08 + .92 * way ** .7;
+  const own = (chance(symbol + '#' + seed, 7) - .5) * .12 * Math.exp(-(generation - 1) / 6) * (1 - way);
   return clamp(practice + own, .04, 1);
 }
 
@@ -42,10 +51,12 @@ const lengthOf = (path) => { let length = 0; for (let i = 2; i + 1 < path.length
  * sheet of the symbols (−10 to 10, y pointing up) and how much ink it has (0: not drawn yet). An unsure hand draws
  * only the largest strokes (the longest one always), straighter than they are, each a little off its place, turned and wobbly; with hand 1
  * the symbol is exactly as it was drawn for the catalogue. The seed is the life that draws.
+ * What the hand lacks goes at different paces: the strokes are all there first, then they find their place and
+ * their bends, and the tremor of the line calms last.
  * Returns [{ points: [x, y, x, y …], ink }].
  */
 export function draft(paths, symbol, seed, hand) {
-  const loose = (1 - clamp(hand, 0, 1)) ** 1.4, key = symbol + '#' + seed;
+  const loose = 1 - clamp(hand, 0, 1), tremor = loose ** .7, key = symbol + '#' + seed;
   // The strokes are learnt in a fixed order, the long ones first.
   const lengths = paths.map(lengthOf), order = paths.map((_, j) => j).sort((a, b) => lengths[b] - lengths[a] || a - b), rank = [];
   order.forEach((j, k) => { rank[j] = k; });
@@ -67,8 +78,8 @@ export function draft(paths, symbol, seed, hand) {
         x += (lx - x) * lean; y += (ly - y) * lean;
       }
       const dx = (x - mx) * size, dy = (y - my) * size;
-      points[i * 2] = clamp(mx + dx * cos - dy * sin + sx + Math.sin(t * f1 + p1) * 1.5 * loose, -10, 10);
-      points[i * 2 + 1] = clamp(my + dx * sin + dy * cos + sy + Math.sin(t * f2 + p2) * 1.5 * loose, -10, 10);
+      points[i * 2] = clamp(mx + dx * cos - dy * sin + sx + Math.sin(t * f1 + p1) * 1.5 * tremor, -10, 10);
+      points[i * 2 + 1] = clamp(my + dx * sin + dy * cos + sy + Math.sin(t * f2 + p2) * 1.5 * tremor, -10, 10);
     }
     return { points, ink: clamp(shown - rank[j], 0, 1) };
   });

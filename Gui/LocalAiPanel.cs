@@ -492,8 +492,8 @@ partial class View
         Text(Shorten(L($"Stufe: {stage.De} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "Ding" : "Dinge")}, {made} {(made == 1 ? "Zeichnung" : "Zeichnungen")}",
                        $"Stage: {stage.En} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "thing" : "things")}, {made} {(made == 1 ? "drawing" : "drawings")}"), 15, inner - 40), x, y, 15, Aqua);
         y += 24;
-        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden lag die Vorlage daneben. Nichts wird nachgebessert. Jede Realität hat ihre eigene Hand, von ungelenk bis sicher; über Quantenechos geben sie einander ihre klareren Zeichnungen weiter.",
-                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold with the template beside it. Nothing is touched up. Every reality has a hand of its own, from clumsy to sure; along quantum echoes they pass each other their clearer drawings."), 14, inner))
+        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden zeichnet sie ab, was sie von der Vorlage sah: erst wenig, dann mehr. Nichts wird nachgebessert. Jede Realität hat ihre eigene Hand, von ungelenk bis sicher; über Quantenechos geben sie einander ihre klareren Zeichnungen weiter.",
+                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold is copied from what it saw of the template: little at first, then more. Nothing is touched up. Every reality has a hand of its own, from clumsy to sure; along quantum echoes they pass each other their clearer drawings."), 14, inner))
         { Text(line, x, y, 14, Gray); y += 18; }
         y += 10;
 
@@ -516,7 +516,9 @@ partial class View
                 var center = new Vector2(x + Names + (k + .5f) * cell, top + rowHeight / 2 + 4);
                 float unit = (rowHeight - 22) / 19f;
                 var ink = Faded(drawing.Copied ? new Color(255, 220, 155, 255) : new Color(155, 205, 255, 255));
-                Text($"{drawing.Hand * 100:0} %", x + Names + k * cell + 4, top + 4, 11, Dim);
+                // A copy says how closely the symbol was seen (several of them can come from the same hand), the others how practised the hand was.
+                var seen = LocalAi.LookName(drawing.Look);
+                Text(drawing.Copied && drawing.Look is > 0 and < 4 ? L(seen.De, seen.En) : $"{drawing.Hand * 100:0} %", x + Names + k * cell + 4, top + 4, 11, Dim);
                 foreach (var path in drawing.Paths)
                 {
                     for (int j = 2; j + 1 < path.Length; j += 2)

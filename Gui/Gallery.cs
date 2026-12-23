@@ -48,14 +48,24 @@ sealed partial class Book
         return false;
     }
 
+    /// <summary>With this generation a symbol has found its shape.</summary>
+    public const int Shaped = 25;
+
+    /// <summary>A generation counted in sheets that stay (see Keeps): one by one up to the sixth, then ever wider apart.</summary>
+    static double Step(int generation) => generation <= 6 ? generation : 6 + Math.Log(generation / 6.0) / Math.Log(1.26);
+
     /// <summary>
     /// How sure the hand is in a generation of a symbol, from 0 (a scribble) to 1 (the symbol as it is). It grows
-    /// with every time the symbol is drawn, and no two lives draw quite alike.
+    /// with every time the symbol is drawn, and no two lives draw quite alike. It grows by about as much from one
+    /// kept sheet to the next, a little more at first: so the late sheets still differ from each other, up to the
+    /// generation in which the symbol is found. (It used to be all but there after eight generations, and every
+    /// sheet after that looked the same.)
     /// </summary>
     public static double HandOf(string symbol, int generation, int seed)
     {
-        double practice = 1 - .92 * Math.Exp(-(generation - 1) / 3.4);
-        double own = (Chance(symbol + "#" + seed, 7) - .5) * .12 * Math.Exp(-(generation - 1) / 6.0);
+        double way = Math.Clamp((Step(generation) - 1) / (Step(Shaped) - 1), 0, 1);
+        double practice = .08 + .92 * Math.Pow(way, .7);
+        double own = (Chance(symbol + "#" + seed, 7) - .5) * .12 * Math.Exp(-(generation - 1) / 6.0) * (1 - way);
         return Math.Clamp(practice + own, .04, 1);
     }
 
@@ -115,10 +125,12 @@ sealed partial class Book
     /// sheet of the symbols (−10 to 10, y pointing up) and how much ink it has (0: not drawn yet). An unsure hand
     /// draws only the largest strokes (the longest one always), straighter than they are, each a little off its place, turned and wobbly;
     /// with hand 1 the symbol is exactly as it was drawn for the catalogue. The seed is the life that draws.
+    /// What the hand lacks goes at different paces: the strokes are all there first, then they find their place and
+    /// their bends, and the tremor of the line calms last.
     /// </summary>
     public static (Vector2[] Points, float Ink)[] Draft(int[][] paths, string symbol, int seed, double hand)
     {
-        float loose = (float)Math.Pow(1 - Math.Clamp(hand, 0, 1), 1.4);
+        float loose = 1 - (float)Math.Clamp(hand, 0, 1), tremor = MathF.Pow(loose, .7f);
         string key = symbol + "#" + seed;
         // The strokes are learnt in a fixed order, the long ones first.
         var order = Enumerable.Range(0, paths.Length).OrderByDescending(j => Length(paths[j])).ThenBy(j => j).ToArray();
@@ -144,7 +156,7 @@ sealed partial class Book
                 if (n > 2) p = Vector2.Lerp(p, Vector2.Lerp(points[0], points[n - 1], t), .55f * loose);
                 var d = (p - middle) * size;
                 p = middle + new Vector2(d.X * cos - d.Y * sin, d.X * sin + d.Y * cos) + shift
-                  + new Vector2(MathF.Sin(t * f1 + p1), MathF.Sin(t * f2 + p2)) * 1.5f * loose;
+                  + new Vector2(MathF.Sin(t * f1 + p1), MathF.Sin(t * f2 + p2)) * 1.5f * tremor;
                 points[i] = Vector2.Clamp(p, new Vector2(-10), new Vector2(10));
             }
             strokes[j] = (points, Math.Clamp(shown - rank[j], 0, 1));
@@ -308,7 +320,11 @@ sealed partial class Book
         }
         Expect(exact, "a sure hand draws every symbol exactly as it is, and between two drafts lies the middle");
         Expect(crooked && inside, "a first sheet is a few crooked lines, all of them on the sheet");
-        Expect(HandOf("fish", 1, 1) < .2 && HandOf("fish", 4, 1) is > .5 and < .75 && HandOf("fish", 20, 1) > .98 && HandOf("fish", 2, 1) != HandOf("fish", 2, 2), "the hand grows with every generation, and no two lives draw quite alike");
+        Expect(HandOf("fish", 1, 1) < .2 && HandOf("fish", 4, 1) is > .35 and < .65 && HandOf("fish", Shaped, 1) == 1 && HandOf("fish", 2, 1) != HandOf("fish", 2, 2), "the hand grows with every generation, and no two lives draw quite alike");
+        // The sheets that stay: from each to the next the hand has grown enough to be seen, up to the generation in which the symbol is found.
+        var stay = Enumerable.Range(1, Shaped).Where(Keeps).ToArray();
+        var grown = stay.Skip(1).Zip(stay, (later, earlier) => HandOf("fish", later, 1) - HandOf("fish", earlier, 1)).ToArray();
+        Expect(stay[^1] == Shaped && grown.Min() > .035 && grown.Max() < .2, $"from one kept sheet to the next the hand grows by {grown.Min() * 100:0} to {grown.Max() * 100:0} % of the way, the last ones included");
         return wrong.ToArray();
     }
 }
