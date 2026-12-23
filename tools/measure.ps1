@@ -51,12 +51,18 @@ function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$m
     $env:MINDSIM_AI_HOME = $folder
     foreach ($k in $more.Keys) { Set-Item -Path "env:$k" -Value $more[$k] }
     $started = Get-Date
-    $p = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $here -PassThru
-    $ended = $p.WaitForExit($minutes * 60000)
-    foreach ($k in $more.Keys) { Remove-Item -Path "env:$k" }
-    Remove-Item -Path env:MINDSIM_AI_HOME
-    # Only what this script started itself is ever stopped: its own watch of the card, and its own run that did not end.
-    if ($watch) { Stop-Process -Id $watch.Id -Force -ErrorAction SilentlyContinue }
+    $p = $null
+    try {
+        $p = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $here -PassThru
+        $ended = $p.WaitForExit($minutes * 60000)
+    }
+    finally {
+        foreach ($k in $more.Keys) { Remove-Item -Path "env:$k" }
+        Remove-Item -Path env:MINDSIM_AI_HOME
+        # Only what this script started itself is ever stopped: its own watch of the card, and its own run that did not end.
+        # The watch is stopped here too when the app could not be started at all.
+        if ($watch) { Stop-Process -Id $watch.Id -Force -ErrorAction SilentlyContinue }
+    }
     if (-not $ended) {
         Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         Write-Host "STOP: $name did not end within $minutes minutes. The run this script had started (process $($p.Id)) was ended."

@@ -172,18 +172,43 @@ unsafe sealed class GlyphSet
             glyphs[b.Codepoint] = new Glyph(b.Index, new Rectangle(places[k].X, places[k].Y, b.W, b.H), b.Left, b.Top, b.Advance, b.Lsb, b.Rsb);
         }
 
-        // Kerning, e.g. for "Te" or "Wa", already rounded to whole pixels.
+        // Kerning, e.g. for "Te" or "Wa", already rounded to whole pixels. Only the pairs the font moves at all are asked.
         var kerning = new Dictionary<long, int>();
-        if (((long)face->face_flags & (long)FT_FACE_FLAG.FT_FACE_FLAG_KERNING) != 0)
-            foreach (var l in glyphs)
-                foreach (var r in glyphs)
-                {
-                    FT_Vector_ v;
-                    if (FT_Get_Kerning(face, l.Value.Index, r.Value.Index, FT_Kerning_Mode_.FT_KERNING_DEFAULT, &v) == FT_Error.FT_Err_Ok && v.x != 0)
-                        kerning[((long)l.Key << 32) | (uint)r.Key] = (int)(v.x >> 6);
-                }
+        foreach (var (l, r, li, ri) in KernedPairs(path, face, codepoints))
+        {
+            FT_Vector_ v;
+            if (FT_Get_Kerning(face, li, ri, FT_Kerning_Mode_.FT_KERNING_DEFAULT, &v) == FT_Error.FT_Err_Ok && v.x != 0)
+                kerning[((long)l << 32) | (uint)r] = (int)(v.x >> 6);
+        }
 
         return new GlyphSet(pixelSize, texture, glyphs, kerning);
+    }
+
+    static readonly Dictionary<(string, IReadOnlyList<int>), (int, int, uint, uint)[]> kerned = new();
+
+    /// <summary>
+    /// The pairs of letters the font moves closer or apart, found once per font and set of letters. Asking every
+    /// pair for every text size took about four fifths of the time a new size needs, and that showed as a hitch
+    /// whenever a view brought a size along that had not been drawn yet.
+    /// </summary>
+    static (int Left, int Right, uint LeftIndex, uint RightIndex)[] KernedPairs(string path, FT_FaceRec_* face, IReadOnlyList<int> codepoints)
+    {
+        if (kerned.TryGetValue((path, codepoints), out var known)) return known;
+        var pairs = new List<(int, int, uint, uint)>();
+        if (((long)face->face_flags & (long)FT_FACE_FLAG.FT_FACE_FLAG_KERNING) != 0)
+            foreach (int l in codepoints)
+            {
+                uint li = FT_Get_Char_Index(face, (nuint)l);
+                if (li == 0) continue;
+                foreach (int r in codepoints)
+                {
+                    uint ri = FT_Get_Char_Index(face, (nuint)r);
+                    FT_Vector_ v;
+                    if (ri != 0 && FT_Get_Kerning(face, li, ri, FT_Kerning_Mode_.FT_KERNING_UNSCALED, &v) == FT_Error.FT_Err_Ok && v.x != 0)
+                        pairs.Add((l, r, li, ri));
+                }
+            }
+        return kerned[(path, codepoints)] = pairs.ToArray();
     }
 
     Glyph Lookup(int z) => glyphs.TryGetValue(z, out var g) ? g : fallback;

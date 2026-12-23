@@ -36,6 +36,10 @@ if (Array.IndexOf(args, "--frame-log") is >= 0 and int at)
     if (args.Contains("ai")) { LocalAi.Start(); LocalAi.Set(share: 1, gpu: args.Contains("gpu")); LocalAi.Switch(true); }
 }
 
+// No picture should wait for the memory to be tidied: the runtime tidies in the background, and the kind of tidying
+// that halts everything is put off for as long as there is memory enough.
+System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+
 new View { FrameLog = frameLog, FrameWalk = frameLog > 0 && args.Contains("walk"), FrameFine = args.Contains("fine") }.Run(screenshot, warmup, focus);
 return 0;
 
@@ -293,6 +297,8 @@ namespace MindSim
             preferredUi = ui;
             FitPanels();
             BakeAtmosphere();
+            // The dust of the Afterglow is worked out beside the supernova, not in the picture that opens the Afterglow.
+            Task.Run(WarmSky);
             camera = new Camera3D(Vector3.Zero, Vector3.Zero, Vector3.UnitY, 45, CameraProjection.Perspective);
             if (screenshot == null) audio.Init();
             // The local AI starts again by itself if it was switched on the last time (never for preview images).
@@ -661,6 +667,22 @@ namespace MindSim
             {
                 s = fontPath != null ? GlyphSet.Load(fontPath, pixel, codepoints) : null;
                 glyphSets[pixel] = s;
+            }
+            return s;
+        }
+
+        // A mark that grows (the z of a sleeping reality) passes through a new text size every few pictures.
+        // Only its own letter is prepared for those sizes, not the whole alphabet, so that it costs nothing.
+        static readonly int[] sleepLetter = { 'z' };
+        readonly Dictionary<int, GlyphSet?> sleepLetters = new();
+
+        GlyphSet? SleepLetterFor(int pixel)
+        {
+            if (glyphSets.TryGetValue(pixel, out var whole) && whole != null) return whole;
+            if (!sleepLetters.TryGetValue(pixel, out var s))
+            {
+                s = fontPath != null ? GlyphSet.Load(fontPath, pixel, sleepLetter) : null;
+                sleepLetters[pixel] = s;
             }
             return s;
         }
@@ -1214,13 +1236,7 @@ namespace MindSim
         {
             Raylib.BeginMode3D(camera);
 
-            float starLight = Math.Clamp(introTime / 1.2f, 0, 1);
-            // Stars close to the camera (flying out through the star shell) fade away, as in the web version.
-            foreach (var (pos, gr) in stars)
-            {
-                float near = Math.Clamp((Vector3.Distance(pos, camera.Position) - 12) / 18, 0, 1);
-                if (near > 0) Raylib.DrawSphereEx(pos, gr * .65f, 4, 6, Alpha(Ivory, near * starLight * (.55f + .3f * MathF.Sin(viewTime + pos.X))));
-            }
+            DrawStars();
             frameWatch.Lap("stars");
             DrawInfinity();
             frameWatch.Lap("infinity");
@@ -1675,14 +1691,14 @@ namespace MindSim
         // While a thesis picture is drawn into its own layer, the text moves with it (in screen pixels).
         int textShiftX, textShiftY;
 
-        void Text(string s, float x, float y, float size, Color color)
+        void Text(string s, float x, float y, float size, Color color, bool sleepMark = false)
         {
             // At exactly the required pixel size, rasterized with hinting and set 1:1 onto whole screen pixels:
             // that keeps the text sharp.
             if (drawFade < 1) color = new Color(color.R, color.G, color.B, (byte)(color.A * drawFade));
             int pixel = Pixel(size);
             int sx = (int)MathF.Round(x * ui) - textShiftX, sy = (int)MathF.Round(y * ui) - textShiftY;
-            var glyphSet = GlyphSetFor(pixel);
+            var glyphSet = sleepMark ? SleepLetterFor(pixel) : GlyphSetFor(pixel);
             if (glyphSet != null)
             {
                 Rlgl.PushMatrix();
@@ -1809,7 +1825,7 @@ namespace MindSim
                 if (!InFront(place)) continue;
                 var p = OnScreen(place);
                 float visible = MathF.Sin(a.T * MathF.PI) * a.Sender.Sleep * FarFade;
-                Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * visible)));
+                Text("z", p.X, p.Y, 14 + a.T * 12, new Color(170, 190, 255, (int)(230 * visible)), sleepMark: true);
             }
         }
 

@@ -54,6 +54,7 @@ sealed class FrameWatch
             while (recent.Count > 0 && recent.Peek().At < now - Span) recent.Dequeue();
             if (log != null) { Note(frame); if (Fine) lapPictures++; }
         }
+        inPicture.Clear();
         begun = updated = presenting = input = world = now;
         tidied = Tidied();
     }
@@ -77,6 +78,8 @@ sealed class FrameWatch
     public bool Fine;
     double lapAt;
     readonly Dictionary<string, double> laps = new();
+    /// <summary>The parts of the picture that is being drawn right now: a hitch says with them where it lost its time.</summary>
+    readonly Dictionary<string, double> inPicture = new();
     readonly List<(string Station, int Pictures, KeyValuePair<string, double>[] Parts)> lapped = new();
     int lapPictures;
 
@@ -87,6 +90,7 @@ sealed class FrameWatch
         try { if (OperatingSystem.IsWindows()) FinishWindows(); else FinishLinux(); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
         double now = clock.Elapsed.TotalSeconds;
         laps[part] = laps.GetValueOrDefault(part) + (now - lapAt) * 1000;
+        inPicture[part] = inPicture.GetValueOrDefault(part) + (now - lapAt) * 1000;
         lapAt = now;
     }
 
@@ -177,6 +181,9 @@ sealed class FrameWatch
 
     static string N(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
 
+    string Slowest() => !Fine || inPicture.Count == 0 ? "" :
+        "  · " + string.Join(", ", inPicture.OrderByDescending(p => p.Value).Take(3).Where(p => p.Value >= 1).Select(p => $"{p.Key} {N((float)p.Value)}"));
+
     void Note(Frame f)
     {
         float usual = Usual();
@@ -192,7 +199,7 @@ sealed class FrameWatch
         {
             hitches[w]++; blockHitches++;
             byPart[f.Present >= f.Update && f.Present >= f.Draw ? 2 : f.Draw >= f.Update ? 1 : 0]++;
-            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} ({N(f.Input)} + {N(f.World)} + {N(f.Update - f.Input - f.World)}) / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}{(f.Tidying >= 1 ? $"  tidying memory {N(f.Tidying)} ms" : "")}");
+            Say($"{N(f.At),8}  {N(f.Interval),6}  {N(f.Update),5} ({N(f.Input)} + {N(f.World)} + {N(f.Update - f.Input - f.World)}) / {N(f.Draw),5} / {N(f.Present),5}  {(f.Writing ? "writing" : "")}{(f.Tidying >= 1 ? $"  tidying memory {N(f.Tidying)} ms" : "")}{Slowest()}");
         }
         if (f.At - blockAt >= Span)
         {

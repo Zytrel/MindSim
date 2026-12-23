@@ -15,9 +15,11 @@ namespace MindSim
         float introTime;
         bool IntroDone => introTime >= IntroEnd;
         float[] ballArrival = Array.Empty<float>(), ballArrivalAt = Array.Empty<float>();
+        const int NovaGrains = 520;
         readonly List<NovaDust> novaDust = new();
         readonly List<(Vector3 Pos, float Size, Color Color)> nebula = new();
         Vector3[] shellPoints = Array.Empty<Vector3>();
+        BallBatch? shellSparks, dustBalls;
 
         /// <summary>Size of the mind during the supernova: 0 = not there yet, 1 = full size.</summary>
         float MindScale
@@ -92,7 +94,7 @@ namespace MindSim
                 new(255, 250, 235, 255), new(170, 210, 255, 255), new(110, 170, 255, 255),
                 new(255, 200, 120, 255), new(230, 130, 255, 255), new(120, 240, 255, 255),
             };
-            for (int k = 0; k < 520; k++)
+            for (int k = 0; k < NovaGrains; k++)
             {
                 var d = Vector3.Normalize(new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)));
                 float life = Rnd(1.8f, 4.5f);
@@ -126,18 +128,23 @@ namespace MindSim
                 {
                     for (int k = 1; k <= 5; k++)
                         Raylib.DrawSphereEx(Vector3.Zero, radius * 0.1f * k, 24, 24, new Color(255, 235 - k * 12, 210 - k * 10, (int)(36 * fade)));
+                    // The sparks of the shell and the dust below: more than a thousand small balls, handed over in one go.
+                    shellSparks ??= new BallBatch(4, 4, shellPoints.Length);
                     foreach (var p in shellPoints)
-                        Raylib.DrawSphereEx(p * radius, 0.12f + 0.2f * u, 4, 4, new Color(150, 200, 255, (int)(200 * fade)));
+                        shellSparks.Add(p * radius, 0.12f + 0.2f * u, new Color(150, 200, 255, (int)(200 * fade)));
+                    shellSparks.Draw();
                     Raylib.DrawCircle3D(Vector3.Zero, radius, Vector3.UnitX, 90, new Color(140, 230, 255, (int)(220 * fade)));
                     Raylib.DrawCircle3D(Vector3.Zero, radius * 0.92f, new Vector3(1, 0, 1), 70, new Color(255, 200, 140, (int)(160 * fade)));
                 }
                 // Glowing dust, each grain fading on its own.
+                if (novaDust.Count > 0) dustBalls ??= new BallBatch(6, 6, 2 * NovaGrains);
                 foreach (var d in novaDust)
                 {
                     float a = d.Life / d.MaxLife * rise;
-                    Raylib.DrawSphereEx(d.Pos, d.Size, 6, 6, Alpha(d.Color, a));
-                    Raylib.DrawSphereEx(d.Pos, d.Size * 3, 6, 6, Alpha(d.Color, 0.12f * a));
+                    dustBalls!.Add(d.Pos, d.Size, Alpha(d.Color, a));
+                    dustBalls.Add(d.Pos, d.Size * 3, Alpha(d.Color, 0.12f * a));
                 }
+                dustBalls?.Draw();
                 // Split the low intensity between tint and alpha for finer 8-bit fades.
                 // Smaller clouds dissipate first so their last visible steps don't coincide.
                 float density = .2f * Smooth(Math.Clamp(c / 1.5f, 0, 1));

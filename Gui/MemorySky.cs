@@ -470,6 +470,9 @@ partial class View
         }
         return all;
     });
+    /// <summary>Works out both tables of dust; they depend on nothing but themselves, so any thread may do it.</summary>
+    static void WarmSky() { _ = grains.Value; _ = stretches.Value; }
+
     /// <summary>How many stretches of dust lie around orbit k, and how many grains of each piece it shows (as dense as the third lane).</summary>
     static (int stretches, int specks) Dust(int k)
     {
