@@ -54,7 +54,8 @@
     ["mind.yours", "Dein Geist erreicht einen anderen~Your mind reaches another"],
     ["mind.reached", "Ein Geist erreicht deinen~A mind reaches yours"],
     ["mind.you", "Du übst mit~You practise along"],
-    ["mind.practised", "Die Geister sind geübt~The minds are practised"]
+    ["mind.practised", "Die Geister sind geübt~The minds are practised"],
+    ["far.minds", "Eine unbekannte Gruppe von Geistern zeigt sich~An unknown group of minds shows itself"]
   ] },
   "hand": { "name": "Die eigene Hand~A hand of its own", "at": [1.2, -0.5], "stars": [
     ["ai.line", "Eine eigene Zeile der lokalen KI~A line of its own by the local AI"],
@@ -71,7 +72,8 @@
     ["sym.alien", "Das Fremde~The unknown"],
     ["sym.orbit", "Die Bahn~The orbit"],
     ["sym.infinity", "Die Unendlichkeit~Infinity"],
-    ["sym.crystal", "Der Kristall~The crystal"]
+    ["sym.crystal", "Der Kristall~The crystal"],
+    ["far.first", "In der Ferne entsteht etwas Neues~Something new arises in the distance"]
   ] },
   "sky": { "name": "Der Himmel~The sky", "at": [-1.34, 0.42], "stars": [
     ["sym.moon", "Der Mond~The moon"],

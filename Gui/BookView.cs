@@ -47,6 +47,8 @@ partial class View
             // A memory has found its place in the sky: the button of the book glows. When a constellation forms, the sky
             // glows softly once, in a pale silver, and a quiet chord sounds.
             Placed = _ => bookGlow = 1,
+            // Something has arisen far out: the small star on the "Overview" button glows, nothing else.
+            Arose = (_, _) => expanseGlow = 1,
             Formed = _ =>
             {
                 if (!IntroDone) return;

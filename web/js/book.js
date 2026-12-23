@@ -13,6 +13,7 @@ import { Lights } from './lights.js';
 import { Gallery } from './gallery.js';
 import { WishBook, WishWatch } from './wishes.js';
 import { Memories, MemoryWatch, useChance } from './asterisms.js';
+import { Farness, FarWatch } from './expanses.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -67,6 +68,7 @@ export class Book {
     this.gallery = new Gallery(this);   // the sheets of the symbols and the favourites (see gallery.js)
     this.wishes = new WishBook(this);   // the wish the Mind carries and the ones that came true (see wishes.js)
     this.memories = new Memories(this); // the memories that found their place in the sky (see asterisms.js)
+    this.far = new Farness(this);       // what lives have brought home, and the expanses that arose from it (see expanses.js)
   }
 
   /** A life has ended. With a symbol: how many lives ago a life last left with it (0: never before). */
@@ -140,11 +142,12 @@ export class Book {
   }
   /** The parts of the book beside the discoveries: the trail of the lights, the gallery, the wishes and the memories. */
   more() {
-    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON();
+    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON(), expanses = this.far.toJSON();
     if (this.lives || this.left.size || this.touched.size) more.trail = { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) };
     if (gallery) more.gallery = gallery;
     if (wishes) more.wishes = wishes;
     if (asterisms) more.asterisms = asterisms;
+    if (expanses) more.expanses = expanses;
     return more;
   }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
@@ -152,6 +155,7 @@ export class Book {
     if (name === 'gallery') { this.gallery.read(value); return true; }
     if (name === 'wishes') { this.wishes.read(value); return true; }
     if (name === 'asterisms') { this.memories.read(value); return true; }
+    if (name === 'expanses') { this.far.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
     if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
@@ -215,10 +219,12 @@ export class Scout {
     this.made = null;   // called for every new discovery (the view lets it glow)
     this.came = null;   // called when a wish has come true
     this.placed = this.formed = null;   // called when a memory has found its place in the sky, and when a constellation has formed of them
+    this.arose = null;   // called when an expanse has arisen far out
     this.lived = new Map();
     this.lights = new Lights(this, mind);
     this.wish = new WishWatch(this, mind, chance);
     this.memory = new MemoryWatch(this);
+    this.farWatch = new FarWatch(this);
     const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
     mind.onComputed = (i) => { computed?.(i); this.live(i); };
     mind.onCompleted = (i) => { completed?.(i); this.ended(i); };
@@ -294,6 +300,7 @@ export class Scout {
     this.lights.ended(i, i.alien ? null : symbol, core);
     if (core) this.wish.ended(i, Math.min(i.peak, i.moments.length - 1), core);
     if (core) this.memory.ended(i, Math.min(i.peak, i.moments.length - 1), core);
+    this.farWatch.ended(i, symbol, core);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
     if (i.subjectiveTime >= 85) this.life('life.long', i, core);

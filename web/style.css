@@ -502,6 +502,28 @@ button.wish-sign { cursor: pointer; }
 #bBook.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
 #bBook.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
 @keyframes bookStar { 50% { opacity: .72; } }
+/* The same small star on "Overview" while something has arisen far out that you have not watched yet (see expanseview.js). */
+#bOverview { position: relative; }
+#bOverview::after { content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
+#bOverview.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
+#bOverview.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
+/* The card of an expanse far out in the infinity: beside it, scaled like the interface. */
+#farCard { position: fixed; left: 0; top: 0; z-index: 9; width: min(356px, calc((100vw - 20px) / var(--ui))); padding: 14px 18px 12px; border-radius: 22px; pointer-events: none;
+  transform: scale(var(--ui)); transform-origin: 0 0; background: #0a1325f4; border: 1px solid #71a6da42; box-shadow: 0 4px 0 #0105105f; transition: opacity .28s ease, visibility .28s; }
+#farCard.off { opacity: 0; visibility: hidden; }
+/* Out in the infinity: a small light at the edge of the window, on the side where something waits to be born. */
+#farHint { position: fixed; z-index: 8; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--gold); pointer-events: none;
+  box-shadow: 0 0 22px 12px #ffe1be33; transform: scale(var(--ui)); animation: bookStar 3.9s ease-in-out infinite; transition: opacity .8s ease, visibility .8s; }
+#farHint.off { opacity: 0; visibility: hidden; }
+#farCard p.off { display: none; }
+#farKind { margin: 0 0 6px; font-size: 11px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
+#farName { margin: 0 0 8px; font-size: 18px; line-height: 25px; font-weight: 400; color: var(--ivory); }
+#farText { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray); }
+#farLast { margin: 12px 0 0; font-size: 13px; color: var(--dim); }
+#farLine { margin: 0; font-size: 14px; line-height: 20px; color: var(--ivory); }
+#farWho { margin: 6px 0 0; font-size: 13px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#farWhen { margin: 8px 0 0; font-size: 13px; color: var(--dim); }
 #proofTitle { position: absolute; left: 0; right: 0; top: calc(50% - 305px); text-align: center; font-size: 30px; color: #ffe6c8; }
 #proofText { position: absolute; left: 0; right: 0; top: calc(50% + 226px); text-align: center; font-size: 18px; color: #bebed2; padding: 0 20px; }
 #proofHint { position: absolute; left: 0; right: 0; top: calc(50% + 276px); text-align: center; font-size: 15px; color: #8cd2ff; }

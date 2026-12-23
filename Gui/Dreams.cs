@@ -92,6 +92,8 @@ partial class View
         !alien && LocalAi.Sketched(e.Text) ? null : Symbol(alien, e) is { } shape ? symbolNames[shape] : null;
 
     /// <summary>The strokes of a symbol by its name (a 20 by 20 sheet, y pointing up), or null.</summary>
+    /// <summary>The names of all symbols, in the order of the catalogue.</summary>
+    internal static readonly string[] SymbolNames = motifs.Keys.ToArray();
     internal static int[][]? SymbolPaths(string name) => motifs.TryGetValue(name, out var shape) ? shape.Paths : null;
 
     // One short gesture for a strong new event, even when several arrive in a single frame.

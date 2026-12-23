@@ -30,6 +30,8 @@ export function drawInfinity(scene) {
   const sky=scene.atmosphere, dots=scene.additiveDots;
   scene.cosmos ??= buildCosmos();
   if(scene.view.lookBack>.002)drawLookBack(scene);
+  // What has arisen far out from the experiences of the Mind (see expanseview.js).
+  scene.view.expanses?.draw(scene,new THREE.Vector3().setFromMatrixColumn(scene.camera.matrixWorld,0),new THREE.Vector3().setFromMatrixColumn(scene.camera.matrixWorld,1));
   distantLives(scene,t,smooth(clamp((distance-114)/136,0,1)));
   for (const [id,f] of scene.cosmos.entries()) {
     const fade=smooth(clamp((distance-70-f.r*.8)/106,0,1));

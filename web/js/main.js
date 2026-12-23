@@ -21,6 +21,7 @@ import { Sfx } from './audio.js';
 import { Journal, Witness, giftOf } from './gift.js';
 import { Book, Scout, STARS } from './book.js';
 import { BookView } from './bookview.js';
+import { ExpanseView } from './expanseview.js';
 
 /** Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time). Returns [value, speed]. */
 function glide(value, speed, goal, stiffness, dt) {
@@ -76,6 +77,7 @@ export class View {
     this.sinceSeen = new Journal(); this.gift = null; this.giftOpen = false; this.giftCall = false; this.giftWait = 0;
     this.lastActivity = performance.now();
     // The book of discoveries (see book.js): what happened for the first time, kept in this browser.
+    this.farGlow = 0; this.scenePointer = null;
     this.book = Book.open(); this.bookGlow = 0; this.bookSoundAt = -100; this.discoverAt = 0;
     this.yaw = 0.6; this.pitch = 0.35; this.zoomTarget = this.distance = 26; this.mindPulse = 0;
     this.camTarget = new THREE.Vector3();
@@ -125,6 +127,7 @@ export class View {
     this.thesesView = new ThesesView(this, chapters);
     this.proofView = new ProofView(this);
     this.bookView = new BookView(this);
+    this.expanses = new ExpanseView(this);   // what has arisen far out in the infinity (see expanseview.js)
     this.panels = new UI(this);
     this.autoScale();
     this.bindInput();
@@ -170,6 +173,8 @@ export class View {
     if (q.has('memories')) { this.bookView.part = 3; this.bookView.openView(); this.fixed = 'book'; }
     if (q.has('light') && q.get('light') === 'asterism') document.getElementById('skyGlow').classList.add('asterism');
     if (q.has('light') && q.get('light') === 'wish') document.getElementById('skyGlow').classList.add('wish');
+    // ?far: the world from far out, where the unknown expanses are (for checking pictures).
+    if (q.has('far')) { this.zoomTarget = this.distance = 390; this.zoomByHand = false; }
     if (q.has('help')) this.setHelp(true);
     // ?gift=40: for a trial the look back comes after 40 seconds without the mouse (20 seconds of running are enough).
     if (parseFloat(q.get('gift')) > 0) { this.GIFT_AWAY = parseFloat(q.get('gift')); this.GIFT_RUN = this.GIFT_AWAY / 2; }
@@ -202,6 +207,8 @@ export class View {
     // A memory has found its place in the sky: the button of the book glows. When a constellation forms, the sky
     // glows softly once, in a pale silver, and a quiet chord sounds.
     this.scout.placed = () => { this.bookGlow = 1; };
+    // Something has arisen far out: the small star on the "Overview" button glows, nothing else.
+    this.scout.arose = () => { this.farGlow = 1; this.book.keep(true); };
     this.scout.formed = () => {
       this.book.keep(true);
       if (!this.introDone || this.fixed) return;
@@ -705,6 +712,8 @@ export class View {
 
   pick(x, y) {
     const {bubble, ball} = this.pickAt(x, y);
+    // Far out a tap shows what an expanse is (touch has no hover), and a second one puts the card away.
+    if (!bubble && ball == null && this.expanses.tap(x, y)) return;
     if (ball != null && ball !== this.selectedBall) this.selectMind(ball);
     else this.selectReality(bubble === this.selected ? null : bubble);
   }
@@ -918,9 +927,9 @@ export class View {
     let start = null, moved = 0, pinch = 0;
     let mouse = null;
     const remember = e => {
-      if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
+      if (e.pointerType === 'mouse') this.scenePointer = mouse = { x: e.clientX, y: e.clientY };
     };
-    const leave = () => { mouse = null; this.hoverScene = null; gl.style.cursor = ''; };
+    const leave = () => { this.scenePointer = mouse = null; this.hoverScene = null; gl.style.cursor = ''; };
     // Both the camera and the realities can move under a stationary pointer.
     this.updateSceneHover = () => {
       if (!mouse || pts.size) return;
@@ -1009,6 +1018,7 @@ export class View {
   /** Once a frame: what the view itself sees for the first time (the Minds in the distance, the breath in unison), and the book is kept. */
   keepBook(dt) {
     this.bookGlow = Math.max(0, this.bookGlow - dt / 6);
+    this.farGlow = Math.max(0, this.farGlow - dt / 5);
     if (this.introDone && this.viewTime - this.discoverAt >= 1) {
       this.discoverAt = this.viewTime;
       const balls = this.community.balls, present = balls.filter((b) => b.present);
@@ -1048,6 +1058,7 @@ export class View {
       this.update(dt);
       this.scene.draw();
       this.updateSceneHover();
+      this.expanses.update(this.scenePointer);
       this.overlay.draw(dt);
       this.proofView.update();
       this.bookView.update(dt);

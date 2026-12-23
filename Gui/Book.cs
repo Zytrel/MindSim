@@ -176,10 +176,11 @@ sealed partial class Book
         WriteGallery(w);
         WriteWishes(w);
         WriteAsterisms(w);
+        WriteExpanses(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "expanses" => ReadExpanses(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -229,11 +230,12 @@ sealed partial class Book
     {
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         if (args != null && args.Contains("asterisms")) { AsterismProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 3000); return 0; }
+        if (args != null && args.Contains("expanses")) { ExpanseProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int span ? span : 3000); return 0; }
         if (args != null && args.Contains("wishes")) { WishProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int most ? most : 600); return 0; }
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 13 && Stars.Count == 154 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 13 && Stars.Count == 156 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -269,6 +271,7 @@ sealed partial class Book
         else Expect(true, "the gallery: sheets from the first crooked lines to the symbol as it is, favourites, kept with the book");
         if (WishTest() is { Length: > 0 } unmet) { foreach (string w in unmet) Expect(false, w); }
         if (AsterismTest() is { Length: > 0 } amiss) { foreach (string w in amiss) Expect(false, w); }
+        if (ExpanseTest() is { Length: > 0 } astray) { foreach (string w in astray) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
@@ -430,6 +433,7 @@ sealed partial class Scout
         LightEnded(i, i.Alien ? null : symbol, core);
         if (core != null) WishEnded(i, Math.Clamp(i.Peak, 0, i.Moments.Count - 1), core);
         if (core != null) AsterismEnded(i, Math.Clamp(i.Peak, 0, i.Moments.Count - 1), core);
+        ExpanseEnded(i, symbol, core);
         if (i.IsThis) { Note("life.own", i, core); return; }
         string? kind = i.Course.Kind switch { PathKind.Light => "life.light", PathKind.Dark => "life.dark", PathKind.Turn => "life.turn", PathKind.Alien => "life.alien", _ => null };
         if (kind != null) Note(kind, i, core);

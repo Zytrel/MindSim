@@ -148,6 +148,7 @@ partial class View
             Radiance(pearl,f.End,7.6f*f.Size,Alpha(Mix(f.Tint,Ivory,.63f),light));
             Raylib.DrawSphereEx(f.End,.74f*f.Size,4,6,Alpha(Ivory,light));
         }
+        DrawExpanses(right, Vector3.Cross(right, Vector3.Normalize(camera.Target-camera.Position)));
         DistantLives(right);
         DrawLookBack();
         Raylib.EndBlendMode();

@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "expanses", "expanse", "expanse-new", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs).
@@ -354,6 +354,22 @@ namespace MindSim
                 if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_ZOOM"), System.Globalization.CultureInfo.InvariantCulture, out float near)) SkyView(near);
                 if (focus == "afterglow-info") guideOpen = true;
                 if (focus == "infinity") { selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; Update(0); }
+                // "expanses": the infinity with all the unknown expanses, MADE UP for the picture. "expanse": the mouse over one of
+                // them. "expanse-new": one of them is being born.
+                if (focus is "expanses" or "expanse" or "expanse-new")
+                {
+                    selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; cleanView = true; Update(0);
+                    var line = new Txt("Der Sturm kommt schneller als das Boot zurück", "The storm comes faster than the boat gets back");
+                    int n = 0;
+                    foreach (var e in Expanses.All)
+                    {
+                        var life = e.Id == "wave" ? bubbles.Values.Select(b => b.Reality).FirstOrDefault(r => !r.Alien && !r.IsThis) : null;
+                        var a = book.Arise(e, life, life != null ? line : null, life != null ? 37 : 0);
+                        a.Seen = !(focus == "expanse-new" && e.Id is "ember" or "twins" or "playing" or "asking");
+                        if (!a.Seen && e.Id != "asking") expanseBorn[a] = viewTime - ExpanseBirth * (n++ == 0 ? .25f : n == 2 ? .45f : .65f);
+                    }
+                    if (focus == "expanse") expansePin = "wave";
+                }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
                 if (focus == "ai-saved")
                 {
@@ -1308,6 +1324,10 @@ namespace MindSim
                         drawFade = 1;
                     }
                     if (uiFade > 0) DrawFadingInterface();
+                    // What the mouse rests on far out in the infinity (see ExpanseView.cs).
+                    HoverExpanse();
+                    DrawExpanseHint();
+                    DrawExpanseCard();
                     // "Show UI" appears softly when the mouse comes to the top right corner.
                     if (cleanView && showUiFade > 0)
                         Faded(showUiFade * Smooth(1 - uiFade), CleanControls);
@@ -2225,7 +2245,9 @@ namespace MindSim
                 if (youActive) selected = null;
                 else SelectReality(bubbles.Values.FirstOrDefault(b => b.Reality.IsThis && !b.Returning));
             }
-            if (DockButton("bOverview", Next(1), y + 38, room[1] + spare, wide, false, font)) Overview(zoomTarget == 95);
+            float overviewAt = Next(1);
+            if (DockButton("bOverview", overviewAt, y + 38, room[1] + spare, wide, false, font)) Overview(zoomTarget == 95);
+            ExpanseMark(overviewAt + room[1] + spare - 9, y + 38 + 7);
             if (DockButton("hideUi", Next(2), y + 38, room[2] + spare, hide, false, font)) cleanView = true;
             // Windows only: a small language model on this computer writes additional events (see LocalAi.cs).
             if (DockButton("bAi", Next(3), y + 38, room[3] + spare, aiLabel, ai && !aiBook, font)) ToggleAi();
