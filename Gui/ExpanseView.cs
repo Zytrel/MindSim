@@ -104,7 +104,7 @@ partial class View
     (Arisen A, Expanse E, Vector2 At)? expanseCard;
 
     /// <summary>How far the view is out for this expanse: 0 it is not to be seen yet, 1 it is fully there.</summary>
-    float ExpanseFade(Expanse e) => Smooth(Math.Clamp((distance - 60 - e.At.Length() * .7f) / 106, 0, 1));
+    float ExpanseFade(Expanse e) => Smooth(Math.Clamp((Remote - 60 - e.At.Length() * .7f) / 106, 0, 1));
 
     /// <summary>So far from the edge of the window an expanse must lie to count as in view (less in a narrow window).</summary>
     float ExpanseEdge => Min(60, Min(LogicalWidth, LogicalHeight) * .1f);
@@ -114,6 +114,8 @@ partial class View
     {
         if (expanseBorn.TryGetValue(a, out float since)) return Math.Clamp((viewTime - since) / ExpanseBirth, 0, 1);
         if (a.Seen) return 1;
+        // The camera tour is on its way: it is born when the camera is nearly there (see TourFar.cs).
+        if (FarAwaited(a)) return 0;
         // Not before it is in view, and not while another one has only just begun.
         if (ExpanseFade(e) <= .6f || expanseBorn.Values.Any(t => viewTime - t <= ExpanseBirth * .55f)) return 0;
         var p = OnScreen(e.At);
@@ -232,7 +234,7 @@ partial class View
     void HoverExpanse()
     {
         expanseHover = null;
-        if (distance > 120 && !proof && !theses && !bookOpen && !giftOpen && memoryFade <= 0 && !uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f)))
+        if (Remote > 120 && !proof && !theses && !bookOpen && !giftOpen && memoryFade <= 0 && !uiAreas.Any(f => Raylib.CheckCollisionPointRec(Mouse, f)))
         {
             float best = float.MaxValue;
             var right = Vector3.Normalize(Vector3.Cross(camera.Target - camera.Position, camera.Up));
@@ -301,7 +303,7 @@ partial class View
     /// </summary>
     void DrawExpanseHint()
     {
-        if (distance <= 150 || proof || theses || bookOpen || giftOpen || memoryFade > 0) return;
+        if (Remote <= 150 || proof || theses || bookOpen || giftOpen || memoryFade > 0) return;
         foreach (var a in book.Arisen)
         {
             if (a.Seen || expanseBorn.ContainsKey(a) || Expanses.Of(a.Id) is not { } e) continue;
@@ -315,7 +317,7 @@ partial class View
             way = Vector2.Normalize(way);
             float reach = Min((middle.X - 30) / Max(.001f, Abs(way.X)), (middle.Y - 30) / Max(.001f, Abs(way.Y)));
             var at = middle + way * reach;
-            float pulse = .5f + .5f * Sin(viewTime * 1.6f), there = Ramp((distance - 150) / 60);
+            float pulse = .5f + .5f * Sin(viewTime * 1.6f), there = Ramp((Remote - 150) / 60);
             Raylib.DrawCircleGradient(at, 26, Faded(Alpha(Gold, (.16f + .1f * pulse) * there)), Alpha(Gold, 0));
             Raylib.DrawCircleV(at, 2.4f + .6f * pulse, Faded(Alpha(Gold, (.6f + .3f * pulse) * there)));
             return;

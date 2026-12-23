@@ -35,8 +35,8 @@ export function updateResonance(v) {
 
 export function drawKinship(scene) {
   const v=scene.view,pair=v.kinship;
-  if (!pair || v.distance>120 || v.reducedTour) return;
-  const u=(v.viewTime-pair.start)/4.8, a=ramp(u*4)*ramp((1-u)*3)*ramp((120-v.distance)/50);
+  if (!pair || v.remote>120 || v.reducedTour) return;
+  const u=(v.viewTime-pair.start)/4.8, a=ramp(u*4)*ramp((1-u)*3)*ramp((120-v.remote)/50);
   if(a<.01)return;
   const from=pair.a.position,to=pair.b.position;
   const tint=b=>hsv(b.reality.physics.hue,.32,1);

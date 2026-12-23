@@ -25,7 +25,10 @@ partial class View
         roundSpin = r.Next(2) == 0 ? 1 : -1;
         roundLift = Rnd(-.12f, .12f);
         roundNear = Rnd(.85f, 1.2f);
-        roundWide = r.NextDouble() < .7 ? 390 : Rnd(120, 170);
+        // While an expanse is new, the round goes all the way out, to fly to it from there (see TourFar.cs).
+        roundWide = r.NextDouble() < .7 || book.Arisen.Any(FarNew) ? 390 : Rnd(120, 170);
+        roundFar = r.NextDouble() < .35;
+        farDone = false;
         roundTurn = Rnd(1.6f, 2.6f) * (r.Next(2) == 0 ? 1 : -1);
         roundMindVisit = r.NextDouble() < .65 ? 1 + r.Next(2) : -1;
     }
@@ -49,7 +52,7 @@ partial class View
             if (life.Moments[j].Strength >= .73) return life.Moments[j];
         return null;
     }
-    bool Touring => tourTime > 0;
+    bool Touring => tourTime > 0 || farVisit != null;
     Bubble? ListeningTo => Touring ? visitor : focusBubble;
     float HomeProgress => (tourTime-Homeward)/9;
 
@@ -67,13 +70,17 @@ partial class View
             zoomTarget = distance;
             zoomSpeed = yawSpeed = pitchSpeed = 0;
             targetSpeed = Vector3.Zero;
-            // The camera stays with what the tour was just visiting: a reality or a mind in the distance.
-            bool visiting = tourTime < Homeward + 4;
+            // The camera stays with what the tour was just visiting: a reality, a mind in the distance or an expanse.
+            bool visiting = tourTime < Homeward + 4 && farVisit == null;
             focusBubble = visiting && visitor is { Returning: false } ? visitor : null;
             focusBall = visiting && visitBall > 0 ? visitBall : null;
+            focusFar = farVisit != null && farTime < FarApproach + FarStay ? farPlace!.At : null;
+            // An expanse the flight did not reach in time is still new for the next tour.
+            if (farVisit is { Seen: false } unborn && !expanseBorn.ContainsKey(unborn)) farShown.Remove(unborn);
             visited.Clear();
         }
         idle = tourTime = 0;
+        farVisit = null; farPlace = null;
         visitor = null;
         visitBall = -1;
         manualTour = false;
@@ -133,6 +140,9 @@ partial class View
         }
         idle += dt;
         if (idle < 14 || dt <= 0) return;
+        if (farVisit != null) { UpdateFar(dt); if (farVisit != null) return; }
+        // From out in the infinity the tour flies straight to an expanse that is new.
+        if (!Touring && distance >= FarOut && NextFar(false) is { } fresh) { BeginFar(fresh); return; }
         if (!Touring || tourTime >= TourLength)
         {
             // A new round continues from where the last one looks, without a jolt.
@@ -142,6 +152,13 @@ partial class View
             BeginVisit(0, from);
         }
         tourTime += dt;
+        // On its wide orbit it does the same, and now and then it visits one that has been there for long.
+        if (!farDone && roundWide >= 300 && tourTime >= 57 && tourTime < 63 && NextFar(roundFar) is { } far)
+        {
+            farDone = true;
+            BeginFar(far);
+            return;
+        }
         if (visit < 2 && tourTime >= (visit+1)*VisitLength) BeginVisit(visit+1, TourTarget());
         float local = tourTime-visit*VisitLength;
         if (visitor is { Returning: true } gone && gone.ReturnT >= 1) visitor = null;
@@ -170,6 +187,7 @@ partial class View
 
     Vector3 TourTarget()
     {
+        if (farVisit != null) return FarTarget();
         float u = Ramp((tourTime-visit*VisitLength)/7);
         var point = VisitPoint() ?? Vector3.Zero;
         var target = Vector3.Lerp(initialTarget,point,u);

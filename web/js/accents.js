@@ -9,7 +9,7 @@ const {sin,cos,PI}=Math;
 export function drawAccents(scene) {
   const v=scene.view, t=v.viewTime;
   if (!v.introDone) return;
-  if (v.distance>145) {
+  if (v.remote>145) {
     for(const b of v.bubbles.values()) b.shadow=0;
     return;
   }
@@ -32,7 +32,7 @@ export function drawAccents(scene) {
   }
   if(v.visitor && !v.visitor.returning)trailLight(v.visitor.position,core,v.homeProgress,ivory);
   const shimmer=t%300-286;
-  if(shimmer>0 && v.distance>65)
+  if(shimmer>0 && v.remote>65)
     sky.glow(sky.corona,core,19+v.distance*.14,aqua,.52*sin(PI*shimmer/14));
   if (v.duet && t-v.duetStart<6) {
     const pulse=(.5-.5*cos((t-v.duetStart)*PI))**2;

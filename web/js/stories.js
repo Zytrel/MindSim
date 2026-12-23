@@ -30,7 +30,7 @@ for (const [name,rows] of Object.entries(catalogue)) {
 // One order per pool and Mind. After the first shuffle, prefer the oldest
 // fifth, looking farther only to avoid repeating an event within one life.
 export class Stories {
-  constructor() { this.orders = new Map(); this.wish = null; }   // the wish the Mind carries (see wishes.js), or null
+  constructor() { this.orders = new Map(); this.wish = null; this.gift = null; }   // the wish the Mind carries (see wishes.js) and the hook for a memory it passes on (see heirlooms.js)
   draw(pool,rnd,seen) {
     let order = this.orders.get(pool);
     if (!order) {

@@ -30,7 +30,7 @@ partial class View
     void DrawAccents()
     {
         if (!IntroDone) return;
-        if (distance > 145)
+        if (Remote > 145)
         {
             foreach (var b in bubbles.Values) b.Shadow=0;
             return;
@@ -50,7 +50,7 @@ partial class View
         if (visitor != null && !visitor.Returning)
             TrailLight(visitor.Position,core,HomeProgress,Ivory);
         float shimmer=t%300-286;
-        if (shimmer>0 && distance>65)
+        if (shimmer>0 && Remote>65)
             Radiance(corona,core,19+distance*.14f,Alpha(Aqua,.52f*Sin(PI*shimmer/14)));
 
         // A well-balanced encounter leaves the two minds breathing in unison.

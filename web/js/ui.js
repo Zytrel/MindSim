@@ -142,8 +142,8 @@ export class UI {
     // Every button ticks softly.
     document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round, button.wish-sign')) v.audio.play(Sfx.Click); }, true);
     $('help').onclick = () => v.setHelp(false);
-    $('startTour').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();
-    $('tourNow').onclick = () => v.tourTime ? v.interruptTour() : v.startTour();
+    $('startTour').onclick = () => v.touring ? v.interruptTour() : v.startTour();
+    $('tourNow').onclick = () => v.touring ? v.interruptTour() : v.startTour();
     $('tour').onclick = () => {
       v.tourEnabled = !v.tourEnabled;
       this.tourLabel();

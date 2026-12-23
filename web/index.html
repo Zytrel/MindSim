@@ -318,6 +318,13 @@ footer.preview :is(#words,#who,#prev,#next,.past-words,.past-who){translate:0 -3
 #transport #strongest{width:auto;color:var(--gold);display:flex;gap:6px;padding:0 13px 0 9px;font:14px "Segoe UI",sans-serif}
 #transport #strongest.current{background:#ffdfaa20}
 #transport #strongest:hover{color:#fff8e9}
+/* The candle: give this moment to the Mind (see heirlooms.js). Lit where a memory has been passed on. */
+#transport #giveMemory{color:#d9b98e;transition:background .3s,color .3s,opacity .3s,filter .3s}
+#transport #giveMemory.cannot{color:#8793a8;opacity:.5}
+#transport #giveMemory.lit{color:#ffd9a0;background:#ffc47a26;filter:drop-shadow(0 0 5px #ffc47a88)}
+#transport #giveMemory.hidden{opacity:.3;pointer-events:none}
+@media(hover:hover){#transport #giveMemory:not(.cannot):hover{color:#fff4dd}}
+:is(#ticks,.past-ticks) i.gift:after{content:"";position:absolute;left:50%;top:calc(50% + 15px);transform:translate(-50%,-50%);width:3.5px;height:3.5px;border-radius:50%;background:#ffc47a}
 #transport svg{width:19px;height:19px}
 /* Anchor beside the group so selecting a story never shifts the other keys. */
 #transport #playStory{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);
@@ -334,6 +341,7 @@ footer.preview :is(#words,#who,#prev,#next,.past-words,.past-who){translate:0 -3
  #playStory i{transition:opacity .28s,transform .28s,box-shadow .28s}
 }
 @media(max-width:530px){#when{flex-direction:column;gap:6px;margin-top:6px}#transport #strongest{font-size:13px;padding:0 8px}}
+@media(max-width:400px){#transport{gap:1px}#transport button{width:33px}#transport #strongest{padding:0 5px;gap:4px}}
 @media(max-width:350px),(max-height:490px) and (max-width:530px){#strongest span{display:none}#when{flex-direction:row}#transport button{width:32px}}
 @media(max-height:560px){#when{margin-top:12px}#transport{padding:1px 4px}#transport button{height:30px}#transport #playMemories{width:30px}}
 input{position:absolute;left:-8px;width:calc(100% + 16px);height:40px;top:calc(50% - 20px);margin:0;opacity:0;cursor:ew-resize}
@@ -405,6 +413,7 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
   <button id="playMemories"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 5L18 12 7 19Z"/></svg></button>
   <button id="last"><svg viewBox="0 0 24 24"><path d="M19 5v14M6 5l9 7-9 7Z"/></svg></button>
   <button id="strongest"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></svg><span></span></button>
+  <button id="giveMemory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12h6v9H9zM12 12V9.5M12 2.5l2.2 3.7L12 8.6 9.8 6.2Z"/></svg></button>
   <button id="playStory" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5L18 12 7 19Z"/></svg><span aria-hidden="true"></span></button>
  </div>
 </div>

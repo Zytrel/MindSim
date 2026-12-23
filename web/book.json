@@ -44,7 +44,10 @@
     ["bond.unison", "Alle atmen im Gleichtakt~All breathe in unison"],
     ["trade.first", "Zwei Realitäten geben einander Zeichnungen weiter~Two realities pass drawings on to each other"],
     ["wish.first", "Ein Wunsch erfüllt sich~A wish comes true"],
-    ["wish.own", "Ein Wunsch erfüllt sich in deiner Realität~A wish comes true in your reality"]
+    ["wish.own", "Ein Wunsch erfüllt sich in deiner Realität~A wish comes true in your reality"],
+    ["heir.given", "Eine Erinnerung wird dem Geist mitgegeben~A memory is given to the Mind"],
+    ["heir.child", "Ein Kind trägt eine mitgegebene Erinnerung in sich~A child carries a memory that was given"],
+    ["heir.on", "Eine Erinnerung wandert durch drei Leben~A memory wanders through three lives"]
   ] },
   "minds": { "name": "Die Geister in der Ferne~The minds in the distance", "at": [0.6, -0.55], "stars": [
     ["mind.arrival", "Ein Geist erscheint in der Ferne~A mind appears in the distance"],

@@ -22,6 +22,7 @@ import { Journal, Witness, giftOf } from './gift.js';
 import { Book, Scout, STARS } from './book.js';
 import { BookView } from './bookview.js';
 import { ExpanseView } from './expanseview.js';
+import { FAR_APPROACH, FAR_STAY, FAR_OUT, farNew, nextFar, beginFar, updateFar, farTarget, farPlace } from './tourfar.js';
 
 /** Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time). Returns [value, speed]. */
 function glide(value, speed, goal, stiffness, dt) {
@@ -87,6 +88,8 @@ export class View {
     this.selected = null; this.selectedBall = null;
     // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
     this.focusBubble = null; this.focusBall = null;
+    // The camera tour's flights to the unknown expanses (see tourfar.js).
+    this.far = null; this.focusFar = null; this.farShown = new Set(); this.farPoint = new THREE.Vector3();
     this.reducedTour = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.tourEnabled = !this.reducedTour;
     this.visited = new Set();
@@ -255,6 +258,13 @@ export class View {
 
   get rate() { return this.paused ? 0 : this.speed; }
   get speedText() { return this.paused ? (lang.english ? 'Paused' : 'Pause') : `${(this.speed / this.SPEED_DEFAULT).toFixed(2).replace(/0$/, '').replace(/\.$/, '')}×`; }
+  get touring() { return this.tourTime > 0 || !!this.far; }
+  /** How far out the view is, for all that only shows in the infinity: the camera's distance from what it looks at,
+   *  and its distance from the Mind once it looks at something far out there itself. */
+  get remote() {
+    const out = smooth(clamp((this.camTarget.length() - 70) / 60, 0, 1));
+    return out > 0 ? this.distance + (this.scene.camera.position.length() - this.distance) * out : this.distance;
+  }
   get introDone() { return this.introTime >= this.INTRO_END; }
   get proof() { return this.proofView.open; }
   get theses() { return this.thesesView.open; }
@@ -273,14 +283,14 @@ export class View {
     // A reality picked in a panel leaves a running tour alone (a touch on the scene has already ended it).
     if (b && b !== this.selected) this.audio.signature(b.reality.voice, this.details.place(b.position).pan, true);
     this.selected = b; this.selectedBall = null;
-    if (b) { this.focusBubble = b; this.focusBall = null; }
+    if (b) { this.focusBubble = b; this.focusBall = null; this.focusFar = null; }
     if (b && this.zoomTarget >= 95) { this.zoomTarget = 26; this.zoomByHand = false; }
   }
   /** A click on a mind centres the camera on it, so dragging turns around it; from far away the camera comes closer. */
   selectMind(i) {
     // The panel shows one thing at a time: a reality that was selected makes way for the mind.
     this.selected = null;
-    this.selectedBall = this.focusBall = i; this.focusBubble = null;
+    this.selectedBall = this.focusBall = i; this.focusBubble = null; this.focusFar = null;
     if (i > 0 && this.zoomTarget >= 95) { this.zoomTarget = 30; this.zoomByHand = false; }
   }
   selectMine() { this.selectReality([...this.bubbles.values()].find((b) => b.reality.isThis && !b.returning) ?? null); }
@@ -288,7 +298,7 @@ export class View {
   toggleMine() { if (this.selected?.reality.isThis) this.selected = null; else this.selectMine(); }
   overview(far = this.zoomTarget === 95) {
     this.interruptTour();
-    this.selected = null; this.selectedBall = null; this.focusBubble = null; this.focusBall = null; this.zoomTarget = far ? 390 : 95; this.zoomByHand = false;
+    this.selected = null; this.selectedBall = null; this.focusBubble = null; this.focusBall = null; this.focusFar = null; this.zoomTarget = far ? 390 : 95; this.zoomByHand = false;
   }
 
   openMemory() {
@@ -467,7 +477,7 @@ export class View {
     this.updateTour(dt);
     const wideView=smooth(clamp((this.tourTime-48)/6,0,1))*smooth(clamp((68-this.tourTime)/5,0,1));
     this.wideBlend+=(wideView-this.wideBlend)*(1-Math.exp(-3*dt));
-    this.lookBack=this.wideBlend*smooth(clamp((this.distance-96)/42,0,1));
+    this.lookBack=this.wideBlend*smooth(clamp((this.remote-96)/42,0,1));
     if (this.introDone) {
       // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
       // Wheel and pinch zoom at once and slow down softly; the buttons glide in and out.
@@ -516,8 +526,8 @@ export class View {
     // A selected reality or mind is the exact centre of rotation.
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
     if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
-    const target = this.tourTime ? this.tourGoal() : this.focusBubble ? this.focusBubble.position.clone()
-      : this.focusBall != null ? this.ballPos(this.focusBall) : new THREE.Vector3();
+    const target = this.touring ? this.tourGoal() : this.focusBubble ? this.focusBubble.position.clone()
+      : this.focusBall != null ? this.ballPos(this.focusBall) : this.focusFar ? this.focusFar.clone() : new THREE.Vector3();
     for (const axis of ['x', 'y', 'z']) [this.camTarget[axis], this.targetSpeed[axis]] = glide(this.camTarget[axis], this.targetSpeed[axis], target[axis], 3.2, dt);
     const cam = this.scene.camera;
     // Keep the focus in the visible area above the bottom controls on phones.
@@ -759,12 +769,15 @@ export class View {
   }
 
   interruptTour() {
-    if (this.tourTime) {
+    if (this.touring) {
       this.zoomTarget = this.distance;
       this.zoomSpeed = this.yawSpeed = this.pitchSpeed = 0;
       this.targetSpeed.setScalar(0);
-      // The camera stays with what the tour was just visiting: a reality or a mind in the distance.
-      const visiting = this.tourTime < HOMEWARD+4;
+      // The camera stays with what the tour was just visiting: a reality, a mind in the distance or an expanse.
+      const visiting = this.tourTime < HOMEWARD+4 && !this.far;
+      this.focusFar = this.far && this.far.time < FAR_APPROACH + FAR_STAY ? farPlace(this) : null;
+      // An expanse the flight did not reach in time is still new for the next tour.
+      if (this.far && !this.far.visit.seen && !this.expanses.born.has(this.far.visit)) this.farShown.delete(this.far.visit);
       this.focusBubble = visiting && !this.visitor?.returning ? this.visitor : null;
       this.focusBall = visiting && this.visitBall > 0 ? this.visitBall : null;
       this.visited.clear();
@@ -772,6 +785,7 @@ export class View {
       this.panels.tourLabel();
     }
     this.idle = this.tourTime = 0;
+    this.far = null;
     this.visitor = null; this.visitBall = -1;
     this.manualTour = false;
   }
@@ -781,7 +795,8 @@ export class View {
   newRound() {
     this.round = {
       spin: rnd() < .5 ? 1 : -1, lift: rand(-.12, .12), near: rand(.85, 1.2),
-      wide: rnd() < .7 ? 390 : rand(120, 170), turn: rand(1.6, 2.6) * (rnd() < .5 ? 1 : -1),
+      // While an expanse is new, the round goes all the way out, to fly to it from there (see tourfar.js).
+      wide: rnd() < .7 || this.book.far.arisen.some(a => farNew(this, a)) ? 390 : rand(120, 170), far: rnd() < .35, farDone: false, turn: rand(1.6, 2.6) * (rnd() < .5 ? 1 : -1),
       mindVisit: rnd() < .65 ? 1 + Math.floor(rnd() * 2) : -1,
     };
   }
@@ -846,12 +861,23 @@ export class View {
     // While the theses or the proof cover the scene, the tour waits and goes on afterwards.
     if (this.theses || this.proof) return;
     // The automatic start waits for hidden panels, a running sky and Auto switched on.
-    if (!this.tourTime && !this.manualTour && (!document.body.classList.contains('ui-hidden') || !this.tourEnabled || this.paused)) {
+    if (!this.touring && !this.manualTour && (!document.body.classList.contains('ui-hidden') || !this.tourEnabled || this.paused)) {
       this.idle = 0;
       return;
     }
     this.idle += dt;
     if (this.idle < 14 || dt<=0) return;
+    if (this.far) { updateFar(this, dt); if (this.far) return; }
+    // From out in the infinity the tour flies straight to an expanse that is new.
+    if (!this.touring && this.distance >= FAR_OUT) {
+      const fresh = nextFar(this, false);
+      if (fresh) {
+        beginFar(this, fresh);
+        document.body.classList.add('touring');
+        this.panels.tourLabel();
+        return;
+      }
+    }
     if (!this.tourTime || this.tourTime>=78) {
       // A new round continues from where the last one looks, without a jolt.
       const from = this.tourTime ? this.tourGoal().clone() : null;
@@ -862,6 +888,15 @@ export class View {
       this.panels.tourLabel();
     }
     this.tourTime+=dt;
+    // On its wide orbit it does the same, and now and then it visits one that has been there for long.
+    if (!this.round.farDone && this.round.wide >= 300 && this.tourTime >= 57 && this.tourTime < 63) {
+      const far = nextFar(this, this.round.far);
+      if (far) {
+        this.round.farDone = true;
+        beginFar(this, far);
+        return;
+      }
+    }
     if (this.visit<2 && this.tourTime>=(this.visit+1)*VISIT_LENGTH) this.beginVisit(this.visit+1, this.tourGoal().clone());
     const t=this.tourTime, local=t-this.visit*VISIT_LENGTH;
     if(this.visitor?.returning && this.visitor.returnT>=1) this.visitor=null;
@@ -891,6 +926,7 @@ export class View {
 
   /** Where the tour looks right now, from the realities' positions of this frame. */
   tourGoal() {
+    if (this.far) return farTarget(this);
     const local=this.tourTime-this.visit*VISIT_LENGTH, sweep=smooth(clamp(local/7,0,1)), home=smooth(clamp(this.homeProgress,0,1));
     const goal=(this.tourTarget ??= new THREE.Vector3()).copy(this.initialTarget);
     const point = this.visitPoint();
@@ -912,12 +948,12 @@ export class View {
     for (const type of ['pointermove', 'pointerdown', 'wheel']) window.addEventListener(type, wake, passive);
     // Hover postpones auto-start but never interrupts an active shot.
     window.addEventListener('pointermove', () => {
-      if (!this.tourTime && !this.manualTour) this.idle=0;
+      if (!this.touring && !this.manualTour) this.idle=0;
     }, passive);
     // Only a touch on the scene itself takes over the camera; buttons and panels leave the tour running.
     window.addEventListener('pointerdown', e => {
       if (e.target?.id === 'gl') this.interruptTour();
-      else if (!this.tourTime) this.idle=0;
+      else if (!this.touring) this.idle=0;
     }, passive);
     // After a tap a button must not keep its focus glow (touch has no hover that could end it).
     window.addEventListener('click', (e) => { if (e.pointerType && e.pointerType !== 'mouse') e.target.closest?.('button')?.blur(); }, true);
@@ -1071,6 +1107,8 @@ export class View {
 
   /** Intro caption and which parts of the interface are shown. */
   syncChrome() {
+    // A small star on "Afterglow" while a memory you gave has come up in a child you have not looked for yet.
+    document.getElementById('bMemory')?.classList.toggle('fresh', this.book.heirlooms.news);
     const intro = document.getElementById('intro'), ui = document.getElementById('ui');
     const done = this.introDone;
     intro.classList.toggle('on', !done);   // fades out, also when the intro is skipped

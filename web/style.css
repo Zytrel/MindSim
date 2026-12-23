@@ -508,6 +508,11 @@ button.wish-sign { cursor: pointer; }
   box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
 #bOverview.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
 #bOverview.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
+/* And on "Afterglow" while a memory you gave has been passed on to a child you have not looked for yet (see heirlooms.js). */
+#bMemory { position: relative; }
+#bMemory::after { content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
+#bMemory.fresh::after { opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
 /* The card of an expanse far out in the infinity: beside it, scaled like the interface. */
 #farCard { position: fixed; left: 0; top: 0; z-index: 9; width: min(356px, calc((100vw - 20px) / var(--ui))); padding: 14px 18px 12px; border-radius: 22px; pointer-events: none;
   transform: scale(var(--ui)); transform-origin: 0 0; background: #0a1325f4; border: 1px solid #71a6da42; box-shadow: 0 4px 0 #0105105f; transition: opacity .28s ease, visibility .28s; }

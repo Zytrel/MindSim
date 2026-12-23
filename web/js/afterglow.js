@@ -7,6 +7,8 @@ import {Constellation} from './constellation.js';
 import {picture} from './dreams.js';
 import {hueStep, thash} from './details.js';
 import {AFTERGLOW_LIVES, CHILDHOOD_LIVES} from './model.js';
+import {day} from './bookview.js';
+import {isStation} from './heirlooms.js';
 
 const TAU=Math.PI*2;
 const rand=Math.random, bell=()=>rand()+rand()+rand()+rand()-2;
@@ -110,7 +112,7 @@ function makeNode(life,i){
    btn.append(orbit);
  }
  btn.onclick=()=>{
-   const link=links.find(l=>l.fade>=.15 && connects(l,selected,eventIndex) && (selected===l.a?l.b:l.a)===i);
+   const link=links.find(l=>(l.gift||l.fade>=.15) && connects(l,selected,eventIndex) && (selected===l.a?l.b:l.a)===i);
    if(link)follow(link);else choose(i);
  };
  const glow=glowSprite();world.add(glow);
@@ -370,9 +372,10 @@ function moment(j,animate=true,switching=false){
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
- const echo=links.some(l=>connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
+ const echo=links.some(l=>!l.gift&&connects(l,selected,j))?L(' · Quantenecho',' · Quantum echo'):'';
  lightStories();
  syncStoryButton();
+ syncGiftButton();
  let story='';
  for(const {arc,target,parts} of storyArcs){
    const dest=target();
@@ -413,7 +416,8 @@ function choose(index,at=null){
   tick.style.height=(j===life.peak?23:2+15*e.strength)+'px';
   tick.style.setProperty('--ink',memoryLight(e.strength));
   if(j===life.peak)tick.className='peak';
-  if(links.some(l=>connects(l,selected,j)))tick.classList.add('echo');
+  if(links.some(l=>!l.gift&&connects(l,selected,j)))tick.classList.add('echo');
+  else if(stations.has(selected+':'+j))tick.classList.add('gift');
   $('ticks').append(tick);
  });
  buildStories(life.events);
@@ -500,6 +504,67 @@ seek.onchange=()=>{settleSeek();age=0;note()};
 function selectedStory(){
  return storyArcs.find(p=>p.start===eventIndex || p.end===eventIndex)?.parts;
 }
+// The candle (see heirlooms.js): give the chosen moment to the Mind, take it back while it waits, or go on to the
+// next station of its journey.
+function giftHere(){
+ const life=archive[selected];
+ return life&&life.events[eventIndex]?view.book.heirlooms.at(life.lifeId,life.events[eventIndex]):null;
+}
+/** Where the stations of a journey are in the sky: [star, moment] for each one, or null if that life is not there. */
+function stationsOf(h){
+ return h.journey.map((s,k)=>{
+   for(let a=0;a<archive.length;a++){
+     if(archive[a].lifeId!==s.life)continue;
+     const j=archive[a].events.findIndex(m=>isStation(s,k,m));
+     if(j>=0)return [a,j];
+   }
+   return null;
+ });
+}
+function syncGiftButton(){
+ const key=$('giveMemory'),life=archive[selected],heirlooms=view.book.heirlooms;
+ if(!key||!life)return;
+ const at=giftHere(),free=!heirlooms.waiting,shown=!life.alien&&life.events.length>0,can=shown&&(!!at||free);
+ key.classList.toggle('lit',!!at);
+ key.classList.toggle('cannot',!can);
+ key.classList.toggle('hidden',!shown);
+ let label;
+ if(at){
+   const journey=at.of.journey,lives=journey.length-1,waiting=lives===0;
+   label=at.step>0 ? L(`Vom Geist weitergegeben: Leben ${at.step} von ${lives} seit ${str(journey[0].who)}`,`Passed on by the Mind: life ${at.step} of ${lives} since ${str(journey[0].who)}`)
+     : waiting ? L('Dem Geist mitgegeben, noch bei keinem Kind. Klick: zurücknehmen','Given to the Mind, with no child yet. Click: take it back')
+     : L(`Dem Geist mitgegeben am ${day(journey[0].at)}, seitdem in ${lives} Leben`,`Given to the Mind on ${day(journey[0].at)}, in ${lives} ${lives===1?'life':'lives'} since`);
+   if(!waiting)label+=L(' · Klick: nächste Station',' · Click: next station');
+ }
+ else label=free ? L('Diese Erinnerung dem Geist mitgeben','Give this memory to the Mind')
+   : L('Eine Erinnerung ist noch unterwegs zu ihrem ersten Kind','A memory is still on its way to its first child');
+ key.title=label;key.setAttribute('aria-label',label);
+}
+/** After a memory was given or taken back: the arcs and the marks under the trail follow. */
+function giftChanged(){
+ indexEchoes();
+ [...$('ticks').children].forEach((tick,j)=>tick.classList.toggle('gift',!tick.classList.contains('echo')&&stations.has(selected+':'+j)));
+ syncGiftButton();
+}
+$('giveMemory').onclick=()=>{
+ const life=archive[selected],heirlooms=view.book.heirlooms,at=giftHere();
+ if(!life||life.alien)return;
+ if(at){
+   if(at.of.journey.length===1){heirlooms.takeBack();giftChanged();return}
+   // On to the next station that is in the sky (after the last one, back to where it began).
+   const found=stationsOf(at.of);
+   for(let k=1;k<=found.length;k++){
+     const next=found[(at.step+k)%found.length];
+     if(!next||(next[0]===selected&&next[1]===eventIndex))continue;
+     choose(next[0],next[1]);
+     return;
+   }
+   return;
+ }
+ if(!view.scout.heir.entrust(life,eventIndex))return;
+ if(audio&&!audio.muted)audio.play(Sfx.Light,.5,0,1.06);
+ giftChanged();
+};
 function syncStoryButton(){
  const key=$('playStory'),parts=selectedStory();
  key.disabled=!parts;
@@ -600,7 +665,7 @@ function updatePause(){
  $('pause').querySelector('path').setAttribute('d',stopped?'M7 5L18 12 7 19Z':'M8 5V19M16 5V19');
 }
 $('pause').onclick=()=>{stopped=!stopped;updatePause()};
-const links=[],teal=[.45,.89,.87],steps=40,quietSteps=16;
+const links=[],stations=new Set(),teal=[.45,.89,.87],candle=[1,.77,.48],steps=40,quietSteps=16;
 const networkKey='mindsim-afterglow-network';
 let allEchoes=true,networkFade=0,arcs=null;
 try { allEchoes=localStorage.getItem(networkKey)!=='false'; } catch { /* Storage may be blocked. */ }
@@ -635,6 +700,18 @@ function indexEchoes(){
    if(!pairs.has(key))pairs.set(key,[]);
    pairs.get(key).push(link);
  }));
+ // The journeys of the memories the Mind passes on (see heirlooms.js): golden arcs between the stars of the lives that
+ // carried one (a life that is not in the sky is passed over).
+ stations.clear();
+ for(const h of view.book.heirlooms.all){
+   let last=null;
+   for(const at of stationsOf(h)){
+     if(!at)continue;
+     stations.add(at[0]+':'+at[1]);
+     if(last&&last[0]!==at[0])links.push({a:last[0],i:last[1],b:at[0],j:at[1],fade:0,hover:0,preview:0,local:0,bend:.5,gift:true});
+     last=at;
+   }
+ }
  for(const group of pairs.values()){
    if(group.length<2)continue;
    const spacing=Math.min(.36,.84/(group.length-1));
@@ -657,7 +734,7 @@ function follow(link){
 function nearLink(x,y){
  let closest=null,limit=phone?15:9;
  for(const l of links){
-   if((l.a===selected||l.b===selected) ? l.local<.15 : !allEchoes||networkFade<.15)continue;
+   if(!l.gift && ((l.a===selected||l.b===selected) ? l.local<.15 : !allEchoes||networkFade<.15))continue;
    const a=nodes[l.a],b=nodes[l.b],dx=b.x-a.x,dy=b.y-a.y;
    let px=a.x,py=a.y;
    for(let k=1;k<=steps;k++){
@@ -687,11 +764,12 @@ function drawEchoes(dt){
    l.hover=reduced?Number(l===hover):T.MathUtils.lerp(l.hover,Number(l===hover),1-Math.exp(-13*dt));
    const related=l.a===selected||l.b===selected;
    l.local=reduced?Number(related):clamp(l.local+(related?dt:-dt)/.5,0,1);
-   if(!l.fade&&!l.local&&!field&&l.hover<.005)continue;
+   if(!l.gift&&!l.fade&&!l.local&&!field&&l.hover<.005)continue;
    const a=nodes[l.a].p,b=nodes[l.b].p,dx=b.x-a.x,dy=b.y-a.y;
    const weight=smooth(l.fade),local=smooth(l.local);
-   const base=T.MathUtils.lerp(.2*field,.4,local);
-   const tint=blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
+   // A journey stays to be seen, whatever the network shows, in candle gold.
+   const base=l.gift?.5:T.MathUtils.lerp(.2*field,.4,local);
+   const tint=l.gift?blend(candle,white,.4*Math.max(l.hover,weight)):blend([.54,.71,1],teal,Math.max(local,l.hover,weight));
    const light=T.MathUtils.lerp(base,.81+.13*smooth(l.preview),weight)+.29*l.hover;
    // Only an arc that carries the moving light needs fine steps: the quiet ones of the network look the same with few.
    let px=a.x,py=a.y;
@@ -705,7 +783,7 @@ function drawEchoes(dt){
    if(!weight)continue;
    const f=l.bend*phase*(1-phase),x=a.x+dx*phase+dy*f,y=a.y+dy*phase-dx*f;
    const glow=weight*Math.sin(Math.PI*phase);
-   dots.add(x,y,0,13/unit,...teal,.35*glow);
+   dots.add(x,y,0,13/unit,...(l.gift?candle:teal),.35*glow);
    dots.add(x,y,0,5/unit,...white,glow);
  }
  arcs.end();
@@ -854,6 +932,7 @@ return {
  show(){
    archive=view.mind.archive;
    setNetwork(allEchoes);networkFade=Number(allEchoes);
+   view.book.heirlooms.look();
    indexEchoes();
    for(const node of nodes){world.remove(node.glow);node.glow.material.dispose();}
    $('stars').replaceChildren();

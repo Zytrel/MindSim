@@ -86,6 +86,12 @@ sealed class Stories
     /// </summary>
     public Wish? Wish;
 
+    /// <summary>
+    /// Asked when a child lives through a good moment (see Heirlooms.cs): a memory the Mind passes on comes up in it
+    /// in place of what would have happened, or null. It draws no random numbers.
+    /// </summary>
+    public Func<Reality, Txt?>? Gift;
+
     /// <summary>Of a pool, the entry that fits and has waited longest. Null if none fits.</summary>
     public T? DrawWhere<T>(T[] pool, Func<T,bool> fits, HashSet<T>? seen = null) where T : class
     {

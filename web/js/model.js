@@ -154,13 +154,16 @@ export class Reality {
     let text;
 
     // A premonition (perhaps via the quantum channel of another reality) comes true.
-    let origin = null, storyStart = -1;
+    let origin = null, storyStart = -1, gift = null;
     if (this.premonition && this.premonition.good === good) {
       const pm = this.premonition;
       origin = pm.origin;
       text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
       text.motif = pm.outcome.motif;
       this.premonition = null;
+    // A memory the Mind passes on comes up in a child (see heirlooms.js).
+    } else if (good && !this.alien && this.hasPhases && this.phase === 1 && (gift = this.stories.gift?.(this))) {
+      text = gift;
     } else {
       let scene;
       if (good && this.sequel && this.subjectiveTime>=this.sequel.due && this.setting==='Settled') {
@@ -229,6 +232,9 @@ export class Mind {
   /** The wish the Mind carries (see wishes.js), or null: what fits it happens a little more often. */
   get wish() { return this.stories.wish; }
   set wish(w) { this.stories.wish = w; }
+  /** Asked for a memory the Mind passes on to a child (see heirlooms.js). */
+  get gift() { return this.stories.gift; }
+  set gift(f) { this.stories.gift = f; }
 
 
   /** After the supernova: your own reality begins first, then the others follow one by one. */
@@ -285,14 +291,15 @@ export class Mind {
         this.completedCount++;
         this.totalInsight += life.insight;
         // Keep only complete tracks, without retaining any live realities: the very first lives (the childhood
-        // memories) for good, and the most recent ones. When the Afterglow is full, the oldest of the others makes room.
+        // memories) for good, the most recent ones, and a few that carried a memory the Mind passes on (see
+        // heirlooms.js). When the Afterglow is full, the oldest of the others makes room.
         if (i.moments.length) {
           const number = this.completedCount;   // the how-manieth life to find its result
           this.archive.unshift({ ...life, hue: i.physics.hue, events: i.moments, peak: i.peak, alien: i.alien, voice: i.voice, lifeId: i.lifeId, isThis: i.isThis,
             number, childhood: number <= CHILDHOOD_LIVES });
           while (this.archive.length > AFTERGLOW_LIVES) {
             let oldest = this.archive.length - 1;
-            while (this.archive[oldest].childhood) oldest--;
+            while (oldest > 0 && (this.archive[oldest].childhood || this.archive[oldest].heirloom)) oldest--;
             this.archive.splice(oldest, 1);
           }
         }

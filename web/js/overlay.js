@@ -41,7 +41,7 @@ export class Overlay {
     // The "z" of sleeping realities belong to the scene and stay when the panels are hidden.
     const sceneOn = v.introDone && !v.theses && !v.proof;
     // Zooming out towards the infinity, they fade gradually with the distance (gone at 135).
-    const far = smooth(clamp((135 - v.distance) / 55, 0, 1));
+    const far = smooth(clamp((135 - v.remote) / 55, 0, 1));
     const labelsOn = sceneOn && !document.body.classList.contains('ui-hidden');
     this.labelFade = Math.min(1, Math.max(0, (this.labelFade ?? 0) + (labelsOn ? dt : -dt) / 0.6));
     this.sceneFade = Math.min(1, Math.max(0, (this.sceneFade ?? 0) + (sceneOn ? dt : -dt) / 0.6));

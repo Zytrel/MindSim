@@ -147,8 +147,8 @@ export function updateDream(b, dt) {
 }
 
 export function drawDream(scene, b, radius) {
-  if (!b.dream || scene.view.distance > 90 || b.returning) return;
-  const alpha = .46 * b.dreamLight * b.sleep * smooth(clamp((90 - scene.view.distance) / 55, 0, 1));
+  if (!b.dream || scene.view.remote > 90 || b.returning) return;
+  const alpha = .46 * b.dreamLight * b.sleep * smooth(clamp((90 - scene.view.remote) / 55, 0, 1));
   if (alpha < .01) return;
   const t = b.dreamTime;
   const axis = i => new THREE.Vector3().setFromMatrixColumn(scene.camera.matrixWorld, i);

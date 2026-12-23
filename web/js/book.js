@@ -14,6 +14,7 @@ import { Gallery } from './gallery.js';
 import { WishBook, WishWatch } from './wishes.js';
 import { Memories, MemoryWatch, useChance } from './asterisms.js';
 import { Farness, FarWatch } from './expanses.js';
+import { Heirlooms, HeirloomWatch, useChanceForHeirlooms } from './heirlooms.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -24,6 +25,7 @@ export function chance(name, salt = 0) {
 }
 
 useChance(chance);
+useChanceForHeirlooms(chance);
 
 /** The constellations with their stars. A star has its place in the sky: x from −1.6 to 1.6, y from −0.9 to 0.9, y pointing down. */
 export const SKY = [];
@@ -69,6 +71,7 @@ export class Book {
     this.wishes = new WishBook(this);   // the wish the Mind carries and the ones that came true (see wishes.js)
     this.memories = new Memories(this); // the memories that found their place in the sky (see asterisms.js)
     this.far = new Farness(this);       // what lives have brought home, and the expanses that arose from it (see expanses.js)
+    this.heirlooms = new Heirlooms(this);   // the memories given to the Mind and their journeys (see heirlooms.js)
   }
 
   /** A life has ended. With a symbol: how many lives ago a life last left with it (0: never before). */
@@ -142,12 +145,13 @@ export class Book {
   }
   /** The parts of the book beside the discoveries: the trail of the lights, the gallery, the wishes and the memories. */
   more() {
-    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON(), expanses = this.far.toJSON();
+    const more = {}, gallery = this.gallery.toJSON(), wishes = this.wishes.toJSON(), asterisms = this.memories.toJSON(), expanses = this.far.toJSON(), heirlooms = this.heirlooms.toJSON();
     if (this.lives || this.left.size || this.touched.size) more.trail = { lives: this.lives, symbols: Object.fromEntries(this.left), paths: Object.fromEntries(this.touched) };
     if (gallery) more.gallery = gallery;
     if (wishes) more.wishes = wishes;
     if (asterisms) more.asterisms = asterisms;
     if (expanses) more.expanses = expanses;
+    if (heirlooms) more.heirlooms = heirlooms;
     return more;
   }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
@@ -156,6 +160,7 @@ export class Book {
     if (name === 'wishes') { this.wishes.read(value); return true; }
     if (name === 'asterisms') { this.memories.read(value); return true; }
     if (name === 'expanses') { this.far.read(value); return true; }
+    if (name === 'heirlooms') { this.heirlooms.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
     if (Number.isInteger(value.lives)) this.lives = Math.max(0, value.lives);
@@ -225,10 +230,11 @@ export class Scout {
     this.wish = new WishWatch(this, mind, chance);
     this.memory = new MemoryWatch(this);
     this.farWatch = new FarWatch(this);
+    this.heir = new HeirloomWatch(this, mind);
     const computed = mind.onComputed, completed = mind.onCompleted, aborted = mind.onAborted, reported = mind.onReportedBack, echo = mind.onEcho;
     mind.onComputed = (i) => { computed?.(i); this.live(i); };
-    mind.onCompleted = (i) => { completed?.(i); this.ended(i); };
-    mind.onAborted = (i) => { aborted?.(i); this.lived.delete(i); this.lights.forget(i); this.wish.forget(i); };
+    mind.onCompleted = (i) => { completed?.(i); this.heir.home(i); this.ended(i); };
+    mind.onAborted = (i) => { aborted?.(i); this.heir.home(i); this.lived.delete(i); this.lights.forget(i); this.wish.forget(i); };
     mind.onReportedBack = (f) => {
       reported?.(f);
       this.life('life.feedback', f.sender);
@@ -267,6 +273,7 @@ export class Scout {
       this.lights.moment(i, k, was.moments);
       if (i.alien) continue;   // nobody can read what happens there
       const m = moments[k], line = plain(m.text);
+      this.heir.lived(i, m);
       if (m.origin && m.origin.lifeId !== i.lifeId) {
         this.life('echo.true', i, line, m.time);
         if (m.text.motif) this.life('echo.shared', i, line, m.time);

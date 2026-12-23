@@ -196,7 +196,7 @@ partial class View
     void Overview(bool far)
     {
         InterruptTour();
-        selected = null; selectedBall = null; focusBubble = null; focusBall = null; zoomTarget = far ? 390 : 95; zoomByHand = false;
+        selected = null; selectedBall = null; focusBubble = null; focusBall = null; focusFar = null; zoomTarget = far ? 390 : 95; zoomByHand = false;
     }
 
     // The animation clock stays independent from the sky's pause button.
@@ -284,6 +284,8 @@ partial class View
         pressedStory=null;
         storyButtonFade=0;
         networkFade=allEchoes ? 1 : 0;
+        giftButtonFade=giftButtonLit=0;
+        book.LookAtHeirlooms();
         IndexEchoes();
         storyArcs.Clear();
         if (Tracks.Count > 0) SelectStar(0);
@@ -1175,8 +1177,9 @@ partial class View
                 {
                     float lit=Smooth(tick.Light);
                     var point=new Vector2(At(j),y+17);
-                    if (lit>0) Glow(point,9,Bands[2],.54f*lit*opacity);
-                    Dot(point,1.8f+.85f*lit,Alpha(Mix(Bands[2],Ivory,.76f*lit),opacity));
+                    var echo=tick.Gift ? Bands[0] : Bands[2];
+                    if (lit>0) Glow(point,9,echo,.54f*lit*opacity);
+                    Dot(point,1.8f+.85f*lit,Alpha(Mix(echo,Ivory,.76f*lit),opacity));
                 }
             }
             foreach (var arc in Arcs(index))
@@ -1200,7 +1203,7 @@ partial class View
     void DrawTransport(float x,float y,MemoryStar life)
     {
         const float h=38, cell=42, peakWidth=184;
-        var bar=new Rectangle(x,y,cell*3+peakWidth+10,h);
+        var bar=new Rectangle(x,y,cell*4+peakWidth+10,h);
         Raylib.DrawRectangleRounded(bar,1,12,FadedUi(new Color(10,21,40,222)));
         Raylib.DrawRectangleRoundedLinesEx(bar,1,12,1,FadedUi(new Color(135,180,212,105)));
 
@@ -1236,6 +1239,7 @@ partial class View
         if(Key(2,Glyph.Last,L("Letzter Moment","Last memory"))) SeekMemory(last);
         if(Key(3,Glyph.Peak,L("Prägendster Moment","Strongest memory"))) SeekMemory(life.Peak);
         DrawStoryButton(bar.X+bar.Width+8,y,h);
+        DrawGiftButton(x+5+cell*3+peakWidth,y,cell,h);
     }
 
     float storyButtonFade, storyButtonActive;

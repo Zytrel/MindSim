@@ -47,7 +47,7 @@ partial class View
 
     void DrawKinship()
     {
-        if (kinship is not { } pair || distance>120) return;
+        if (kinship is not { } pair || Remote>120) return;
         float u = (viewTime-pair.Start)/4.8f;
         float a = Ramp(u*4)*Ramp((1-u)*3)*Ramp((120-distance)/50);
         if (a < .01f) return;

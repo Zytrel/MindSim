@@ -177,10 +177,11 @@ sealed partial class Book
         WriteWishes(w);
         WriteAsterisms(w);
         WriteExpanses(w);
+        WriteHeirlooms(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "expanses" => ReadExpanses(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -230,12 +231,13 @@ sealed partial class Book
     {
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         if (args != null && args.Contains("asterisms")) { AsterismProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 3000); return 0; }
+        if (args != null && args.Contains("heirlooms")) { HeirloomProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int reach ? reach : 3000); return 0; }
         if (args != null && args.Contains("expanses")) { ExpanseProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int span ? span : 3000); return 0; }
         if (args != null && args.Contains("wishes")) { WishProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int most ? most : 600); return 0; }
         int failed = 0;
         void Expect(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FAILED ") + what); if (!ok) failed++; }
 
-        Expect(Sky.Length == 13 && Stars.Count == 156 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
+        Expect(Sky.Length == 13 && Stars.Count == 159 && Stars.Count == Sky.Sum(g => g.Stars.Length), $"the catalogue has {Sky.Length} constellations and {Stars.Count} stars, each id once");
         var titles = Stars.Values.SelectMany(s => new[] { s.Title.De, s.Title.En }).Concat(Sky.SelectMany(g => new[] { g.Name.De, g.Name.En })).ToList();
         Expect(titles.All(t => t.Length > 2 && !t.Contains("Selbst") && !t.Contains(" self") && !t.Contains('~')), "every title has both languages, within the word rules");
         float nearest = float.MaxValue;
@@ -272,6 +274,7 @@ sealed partial class Book
         if (WishTest() is { Length: > 0 } unmet) { foreach (string w in unmet) Expect(false, w); }
         if (AsterismTest() is { Length: > 0 } amiss) { foreach (string w in amiss) Expect(false, w); }
         if (ExpanseTest() is { Length: > 0 } astray) { foreach (string w in astray) Expect(false, w); }
+        if (HeirloomTest() is { Length: > 0 } lost) { foreach (string w in lost) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
@@ -338,9 +341,12 @@ sealed partial class Scout
         // What the lives of a world that was kept had lived before is not new.
         foreach (var i in mind.Active) lived[i] = State(i);
         CarryWish();
+        // What a life that is not running any more carried is with the Mind again; from now on the Mind asks here.
+        book.ComeHome(id => mind.Active.Any(a => a.LifeId == id));
+        mind.Gift = PassOn;
         mind.Computed += Lived;
         mind.Completed += Ended;
-        mind.Aborted += i => { lived.Remove(i); Forget(i); };
+        mind.Aborted += i => { lived.Remove(i); Forget(i); book.ComeHome(i.LifeId); };
         mind.ReportedBack += f =>
         {
             Note("life.feedback", f.Sender);
@@ -384,6 +390,7 @@ sealed partial class Scout
         {
             var m = moments[k];
             LightMoment(i, k, was.Moments);
+            HeirloomLived(i, m);
             if (i.Alien) continue;   // nobody can read what happens there
             var line = Witness.Plain(m.Text);
             if (m.Text.Generated) Note("ai.line", i, line, m.Time);
@@ -423,6 +430,7 @@ sealed partial class Scout
     void Ended(Reality i)
     {
         lived.Remove(i);
+        book.ComeHome(i.LifeId);
         Txt? core = i.Moments.Count > 0 ? Witness.Plain(i.Moments[Math.Clamp(i.Peak, 0, i.Moments.Count - 1)].Text) : null;
         Note("life.first", i, core);
         // The symbol of its strongest experience, the one its points of light gather into as it returns to the Mind:

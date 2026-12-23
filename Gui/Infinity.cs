@@ -40,13 +40,13 @@ partial class View
     // A few tiny worlds orbit distant minds. None creates a live simulation.
     void DistantLives(Vector3 right)
     {
-        float fade = Ramp((distance-114)/136);
+        float fade = Ramp((Remote-114)/136);
         if (fade <= 0) return;
         var up = Vector3.Cross(right,Vector3.Normalize(camera.Target-camera.Position));
         var stars = cosmos.Value;
         float t = viewTime;
         if (t%300 > 286)
-            Radiance(corona,wobble[0],distance*.28f,Alpha(Aqua,.7f*fade*Sin(PI*(t%300-286)/14)));
+            Radiance(corona,wobble[0],Remote*.28f,Alpha(Aqua,.7f*fade*Sin(PI*(t%300-286)/14)));
         for(int arm=0;arm<6;arm++)
         {
             var f=stars[arm*32+11+arm%3*3];
@@ -127,14 +127,14 @@ partial class View
 
     void DrawInfinity()
     {
-        if (distance <= 96) return;
+        if (Remote <= 96) return;
         Rlgl.DisableDepthMask();
         Raylib.BeginBlendMode(BlendMode.Additive);
         int id = 0;
         var right = Vector3.Normalize(Vector3.Cross(camera.Target-camera.Position,camera.Up));
         foreach (var f in cosmos.Value)
         {
-            float fade = Smooth(Math.Clamp((distance-70-f.Radius*.8f)/106,0,1));
+            float fade = Smooth(Math.Clamp((Remote-70-f.Radius*.8f)/106,0,1));
             float phase = viewTime*.11f-id*.073f;
             float pulse = Pow(.5f+.5f*Cos(phase*Tau),8);
             float light = fade*(.69f+.14f*Sin(viewTime*.72f+id*3.1f)+.16f*pulse);

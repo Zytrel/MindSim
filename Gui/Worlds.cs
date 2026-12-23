@@ -102,7 +102,7 @@ namespace MindSim
             bubbles.Clear(); sparks.Clear(); pulses.Clear(); quantum.Clear(); flights.Clear(); returnFlows.Clear(); sleepMarks.Clear();
             ripples.Clear(); floaters.Clear();
             selected = focusBubble = shownBubble = null;
-            selectedBall = focusBall = shownBall = null;
+            selectedBall = focusBall = shownBall = null; focusFar = null; farShown.Clear();
             hoverCard = null;
             readCount = 0;
         }

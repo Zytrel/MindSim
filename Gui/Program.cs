@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "expanses", "expanse", "expanse-new", "afterglow", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "expanses", "expanse", "expanse-new", "expanse-flight", "expanse-tour", "afterglow", "afterglow-gift", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs).
@@ -118,7 +118,7 @@ namespace MindSim
         readonly Dictionary<int, GlyphSet?> glyphSets = new();
         readonly Dictionary<int, Font> fonts = new();   // fallback if FreeType is missing
         string? fontPath;
-        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat(("äöüÄÖÜßéèêáàâíóôúûçñ„“”‘’…·–−×←→↑↓≈∞%‹›²³⁰¹⁴⁵⁶⁷⁸⁹⁻α" + Cryptic.Glyphs).Select(c => (int)c)).Distinct().ToArray();
+        static readonly int[] codepoints = Enumerable.Range(32, 95).Concat(("äöüÄÖÜßéèêáàâíóôúûçñ„“”‚‘’…·–−×←→↑↓≈∞%‹›²³⁰¹⁴⁵⁶⁷⁸⁹⁻α" + Cryptic.Glyphs).Select(c => (int)c)).Distinct().ToArray();
         float ui = 1;   // scale of the interface (follows the Windows display scaling, adjustable with font −/+)
         const float FontStep = 0.1f;
 
@@ -303,7 +303,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai") speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-gift" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai") speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -349,6 +349,7 @@ namespace MindSim
                 if (focus == "afterglow-childhood" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count - 1); echoAge = 1.15f; }   // the very first life
                 if (focus == "afterglow-old" && mind.Archive.Count > 0) { SelectStar(mind.Archive.Count * 3 / 5); echoAge = 1.15f; }   // a life far out, seen from as near as the sky opens
                 if (focus == "afterglow-far") SkyView(0);        // the whole sky
+                if (focus == "afterglow-gift") { PreviewHeirloom(); echoAge = 1.15f; }   // a memory the Mind passed on through three lives (made up)
                 if (focus == "afterglow-near") SkyView(2.2f);    // close to the chosen star
                 if (focus is "afterglow-old" or "afterglow-childhood") SkyView(1);
                 if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_ZOOM"), System.Globalization.CultureInfo.InvariantCulture, out float near)) SkyView(near);
@@ -369,6 +370,24 @@ namespace MindSim
                         if (!a.Seen && e.Id != "asking") expanseBorn[a] = viewTime - ExpanseBirth * (n++ == 0 ? .25f : n == 2 ? .45f : .65f);
                     }
                     if (focus == "expanse") expansePin = "wave";
+                }
+                // "expanse-flight": the camera tour flies from the infinity to an expanse that is new (MADE UP, as above).
+                // "MINDSIM_PREVIEW_SECONDS": how far into the flight the picture is taken.
+                // "expanse-tour": the same from the usual view; the tour goes there from its wide orbit.
+                if (focus is "expanse-flight" or "expanse-tour")
+                {
+                    selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = focus == "expanse-tour" ? 32 : 390; cleanView = true; Update(0);
+                    foreach (var e in Expanses.All) book.Arise(e, null, null, 0).Seen = e.Id is not ("ember" or "listeners");
+                    idle = 14;
+                    float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_SECONDS"), System.Globalization.CultureInfo.InvariantCulture, out float seconds);
+                    for (int f = 0; f < (seconds > 0 ? seconds : 17) * 60; f++)
+                    {
+                        Update(1 / 60f);
+                        // What drawing every frame would do: an expanse in view begins to show itself.
+                        foreach (var a in book.Arisen)
+                            if (Expanses.Of(a.Id) is { } e && ExpanseThere(a, e) >= 1 && !a.Seen) book.Watched(a);
+                    }
+                    Console.WriteLine($"flight {farVisit?.Id} at {farTime:0.0} s, distance {distance:0}, remote {Remote:0}, touring {Touring}, tour time {tourTime:0.0}, unseen {book.Arisen.Count(x => !x.Seen)}");
                 }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
                 if (focus == "ai-saved")
@@ -708,7 +727,7 @@ namespace MindSim
             if (bubble != null && bubble != selected) audio.Signature(bubble.Reality.Voice,Place(bubble.Position).Pan,true);
             selected = bubble;
             selectedBall = null;
-            if (bubble != null) { focusBubble = bubble; focusBall = null; }
+            if (bubble != null) { focusBubble = bubble; focusBall = null; focusFar = null; }
             if (bubble != null && zoomTarget >= 95) { zoomTarget = 26; zoomByHand = false; }
         }
 
@@ -717,7 +736,7 @@ namespace MindSim
         {
             // The panel shows one thing at a time: a reality that was selected makes way for the mind.
             selected = null;
-            selectedBall = focusBall = i; focusBubble = null;
+            selectedBall = focusBall = i; focusBubble = null; focusFar = null;
             if (i > 0 && zoomTarget >= 95) { zoomTarget = 30; zoomByHand = false; }
         }
 
@@ -863,7 +882,7 @@ namespace MindSim
             UpdateTour(dt);
             float wideView=Ramp((tourTime-48)/6)*Ramp((68-tourTime)/5);
             wideBlend=float.Lerp(wideBlend,wideView,1-MathF.Exp(-3*dt));
-            LookBack=wideBlend*Ramp((distance-96)/42);
+            LookBack=wideBlend*Ramp((Remote-96)/42);
             if (IntroDone)
             {
                 // Zoom glides in proportion (logarithmically), so a long way out to the infinity feels as calm as a small step.
@@ -918,7 +937,7 @@ namespace MindSim
             // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
             // A selected reality or mind is the exact centre of rotation.
             if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
-            var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) : Vector3.Zero);
+            var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) : focusFar ?? Vector3.Zero);
             var focusPoint = camera.Target;
             Glide(ref focusPoint, ref targetSpeed, target, 3.2f, dt);
             camera.Target = focusPoint;
@@ -1702,7 +1721,7 @@ namespace MindSim
 
         void DrawLabels()
         {
-            if (distance > 135) return;
+            if (Remote > 135) return;
             DrawDetails2D();
             foreach (var b in bubbles.Values)
                 if (b.Bluescreen) DrawBluescreen(b);
@@ -1712,7 +1731,7 @@ namespace MindSim
         /// <summary>The "z" belong to the scene, not to the interface: they stay when the panels are hidden.</summary>
         void DrawSleepMarks()
         {
-            if (distance > 135) return;
+            if (Remote > 135) return;
             foreach (var a in sleepMarks)
             {
                 if (a.Sender.Returning) continue;
@@ -2258,6 +2277,7 @@ namespace MindSim
             if (DockButton("bTheses", x + 14, y + 74, 96, thesesLabel, false, placeFont)) ToggleTheses();
             if (DockButton("bProof", x + 117, y + 74, 96, proofLabel, false, placeFont)) proof = true;
             if (DockButton("bMemory", x + 220, y + 74, 96, memoryLabel, false, placeFont)) OpenMemory();
+            AfterglowMark(x + 220 + 96 - 9, y + 74 + 7);
             // The book of discoveries (see Book.cs): a small star on the button while it holds something new.
             if (DockButton("bBook", x + 323, y + 74, 95, bookLabel, false, placeFont)) ToggleBook();
             BookMark(x + 323 + 95 - 9, y + 74 + 7);

@@ -335,6 +335,8 @@ partial class Reality
             text = Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
             Premonition = null;
         }
+        // A memory the Mind passes on comes up in a child (see Heirlooms.cs).
+        else if (!again && good && !Alien && HasPhases && Phase == 1 && stories.Gift?.Invoke(this) is { } gift) text = gift;
         // Windows only, local AI: the life comes back to the story it left open (see LocalAiStories.cs).
         else if (!again && Closing(good) is { } closing) (text, storyStart) = closing;
         else
@@ -416,6 +418,8 @@ partial class Mind
     readonly Stories stories = new();
     /// <summary>The wish the Mind carries (see Wishes.cs): events and life paths that fit it come a little more often.</summary>
     public Wish? Wish { get => stories.Wish; set => stories.Wish = value; }
+    /// <summary>Asked for a memory the Mind passes on to a child (see Heirlooms.cs).</summary>
+    public Func<Reality, Txt?>? Gift { get => stories.Gift; set => stories.Gift = value; }
     public static readonly Premonition[] Echoes = Stories.Echoes;
 
     readonly Random r;

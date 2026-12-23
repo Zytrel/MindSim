@@ -179,7 +179,7 @@ export class Details {
         this.nextBreath = t + 11.5 + 2 * Math.random();
       }
     }
-    const focus = v.tourTime ? v.visitor : v.focusBubble;
+    const focus = v.touring ? v.visitor : v.focusBubble;
     const close = !v.theses && focus && !focus.returning ? smooth(clamp((25-v.distance)/15,0,1)) : 0;
     const voices = [];
     for (const b of v.bubbles.values()) {

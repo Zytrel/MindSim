@@ -8,6 +8,7 @@ import { L, str } from './lang.js';
 import { Sfx } from './audio.js';
 import { EXPANSES, expanseOf } from './expanses.js';
 import { when } from './bookview.js';
+import { farAwaited } from './tourfar.js';
 
 const BIRTH = 9;
 const GOLD = [1, .882, .745], IVORY = [.92, .92, .96];
@@ -94,7 +95,7 @@ export class ExpanseView {
   get edge() { return Math.min(60, innerWidth * .1, innerHeight * .1); }
 
   /** How far the view is out for this expanse: 0 it is not to be seen yet, 1 it is fully there. */
-  fade(e) { return ramp((this.view.distance - 60 - Math.hypot(e.at.x, e.at.y, e.at.z) * .7) / 106); }
+  fade(e) { return ramp((this.view.remote - 60 - Math.hypot(e.at.x, e.at.y, e.at.z) * .7) / 106); }
 
   /** Where a point of the world lies on the screen (in CSS pixels). */
   screen(p) {
@@ -107,6 +108,8 @@ export class ExpanseView {
     const t = this.view.viewTime, since = this.born.get(a);
     if (since !== undefined) return clamp((t - since) / BIRTH, 0, 1);
     if (a.seen) return 1;
+    // The camera tour is on its way: it is born when the camera is nearly there (see tourfar.js).
+    if (farAwaited(this.view, a)) return 0;
     // Not before it is in view, and not while another one has only just begun.
     if (this.fade(e) <= .6) return 0;
     for (const began of this.born.values()) if (t - began <= BIRTH * .55) return 0;
@@ -212,7 +215,7 @@ export class ExpanseView {
   /** The expanse at this place of the screen (CSS pixels), if one is to be seen there. */
   at(x, y) {
     const v = this.view;
-    if (v.distance <= 120 || !v.introDone || v.proof || v.theses || v.bookOpen || v.giftOpen || v.help) return null;
+    if (v.remote <= 120 || !v.introDone || v.proof || v.theses || v.bookOpen || v.giftOpen || v.help) return null;
     const right = this.q.setFromMatrixColumn(v.scene.camera.matrixWorld, 0).clone();
     let best = Infinity, found = null;
     for (const a of this.far.arisen) {
@@ -242,7 +245,7 @@ export class ExpanseView {
   hint() {
     const v = this.view, node = this.hintNode ??= document.getElementById('farHint');
     let at = null;
-    if (v.distance > 150 && v.introDone && !v.proof && !v.theses && !v.bookOpen && !v.giftOpen)
+    if (v.remote > 150 && v.introDone && !v.proof && !v.theses && !v.bookOpen && !v.giftOpen)
       for (const a of this.far.arisen) {
         const e = expanseOf(a.id);
         if (a.seen || this.born.has(a) || !e) continue;
@@ -272,7 +275,7 @@ export class ExpanseView {
     const held = this.pinned ?? this.tapped;
     if (!hit && held) {
       const a = typeof held === 'string' ? this.far.arisen.find((o) => o.id === held) : held, e = a && expanseOf(a.id);
-      const p = e && v.distance > 120 ? this.screen(shapeOf(e).at) : null;
+      const p = e && v.remote > 120 ? this.screen(shapeOf(e).at) : null;
       if (p?.ahead) hit = { a, e, x: p.x, y: p.y }; else this.tapped = null;
     }
     $on('bOverview', 'fresh', this.far.unseen && v.distance <= 150);

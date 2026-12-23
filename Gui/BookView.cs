@@ -49,6 +49,8 @@ partial class View
             Placed = _ => bookGlow = 1,
             // Something has arisen far out: the small star on the "Overview" button glows, nothing else.
             Arose = (_, _) => expanseGlow = 1,
+            // A memory you gave has come up in a child: the small star on the "Afterglow" button glows, nothing else.
+            Passed = (_, _, _) => afterglowGlow = 1,
             Formed = _ =>
             {
                 if (!IntroDone) return;

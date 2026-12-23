@@ -25,7 +25,7 @@ function buildCosmos() {
 }
 
 export function drawInfinity(scene) {
-  const {distance,viewTime:t} = scene.view;
+  const {remote:distance,viewTime:t} = scene.view;
   if (distance<=96) return;
   const sky=scene.atmosphere, dots=scene.additiveDots;
   scene.cosmos ??= buildCosmos();
@@ -78,7 +78,7 @@ function distantLives(scene,t,fade) {
   const dot=(p,size,c,a)=>scene.additiveDots.add(p.x,p.y,p.z,size,...c,fade*a);
   const line=(p,q,c,a)=>scene.additiveLines.add(p.x,p.y,p.z,q.x,q.y,q.z,...c,fade*a);
   const {sin,cos,PI}=Math, white=[.92,.92,.96], aqua=[.44,.88,.87];
-  if(t%300>286)sky.glow(sky.corona,scene.view.wobble[0],scene.view.distance*.28,aqua,.7*fade*sin(PI*(t%300-286)/14));
+  if(t%300>286)sky.glow(sky.corona,scene.view.wobble[0],scene.view.remote*.28,aqua,.7*fade*sin(PI*(t%300-286)/14));
   for(let arm=0;arm<6;arm++) {
     const f=stars[arm*32+11+arm%3*3];
     for(let j=0;j<3;j++) {

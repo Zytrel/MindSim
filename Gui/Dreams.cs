@@ -224,7 +224,7 @@ partial class View
 
     void DrawDream(Bubble b, float radius)
     {
-        if (b.Dream is not { } e || distance > 90 || b.Returning) return;
+        if (b.Dream is not { } e || Remote > 90 || b.Returning) return;
         float alpha = .46f * b.DreamLight * b.Sleep * Smooth(Math.Clamp((90 - distance) / 55, 0, 1));
         if (alpha < .01f) return;
         float t = b.DreamTime;
