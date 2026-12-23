@@ -1,4 +1,5 @@
 import { THREE, clamp, smooth } from './gfx.js';
+import { LOOK, shineOf } from './universe.js';
 
 // The same textures as the desktop renderer. Only the baking pass needs noise.
 export class Atmosphere {
@@ -19,9 +20,13 @@ export class Atmosphere {
 
   bakeAll(renderer, source) {
     this.targets = {};
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: { layer: { value: 0 } },
+    this.renderer = renderer; this.skyCopies = [];
+    const camera = this.bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+    const eight = (make) => Array.from({ length: 8 }, make);
+    const quad = this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      // layer says which picture is baked; the rest is the personal universe (see universe.js), plain at first.
+      uniforms: { layer: { value: 0 }, depth: { value: 0 }, tintA: { value: new THREE.Vector3() }, tintB: { value: new THREE.Vector3() }, tintC: { value: new THREE.Vector3() },
+        tilt: { value: 0 }, width: { value: 0 }, warm: { value: .5 }, cloudAt: { value: eight(() => new THREE.Vector4()) }, cloudTint: { value: eight(() => new THREE.Vector3()) } },
       vertexShader: 'varying vec2 coord; void main(){coord=uv; gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: source + '\nvarying vec2 coord; void main(){gl_FragColor=bake(coord);}',
     }));
@@ -39,7 +44,86 @@ export class Atmosphere {
     this.pearl = bake(512, 512, 3);
     this.mist = bake(256, 256, 4);
     renderer.setRenderTarget(null);
-    quad.material.dispose(); quad.geometry.dispose();
+    // The quad stays: the sky is painted again whenever the history of the Mind has changed it.
+  }
+
+  /**
+   * Paints a sky into a picture of any size (the sky behind the world, if none is given): the nebula by the shared
+   * shader, then the stars of the discoveries, quiet stars among the others, joined by lines one hardly sees.
+   */
+  paintSky(u, target = this.targets.sky) {
+    const renderer = this.renderer, un = this.quad.material.uniforms, { width, height } = target, k = width / 1920, shine = shineOf(u.depth);
+    un.layer.value = 0; un.depth.value = u.depth; un.tilt.value = u.tilt; un.width.value = u.width; un.warm.value = u.warm;
+    un.tintA.value.set(...u.tintA); un.tintB.value.set(...u.tintB); un.tintC.value.set(...u.tintC);
+    for (let i = 0; i < 8; i++) {
+      const c = u.clouds[i];
+      un.cloudAt.value[i].set(...(c ? [...c.at, c.radius, c.strength] : [0, 0, 0, 0]));
+      un.cloudTint.value[i].set(...(c ? c.tint : [0, 0, 0]));
+    }
+    renderer.setRenderTarget(target);
+    renderer.render(this.quad, this.bakeCamera);
+
+    const scene = new THREE.Scene(), made = [];
+    const add = (object) => { object.frustumCulled = false; scene.add(object); made.push(object.geometry, object.material); };
+    const basis = { depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending };
+    const at = (s) => [s.at[0] * 2 - 1, 1 - s.at[1] * 2, 0];
+    const line = [], lineTint = [];
+    for (const [from, to] of u.lines) {
+      const a = u.stars[from], b = u.stars[to];
+      const dx = (b.at[0] - a.at[0]) * width, dy = (b.at[1] - a.at[1]) * height, away = Math.hypot(dx, dy);
+      if (away < 9 * k) continue;
+      const cut = 4 * k / away;   // a line ends a little before its stars
+      line.push(...at({ at: [a.at[0] + (b.at[0] - a.at[0]) * cut, a.at[1] + (b.at[1] - a.at[1]) * cut] }), ...at({ at: [b.at[0] - (b.at[0] - a.at[0]) * cut, b.at[1] - (b.at[1] - a.at[1]) * cut] }));
+      lineTint.push(...a.tint, ...a.tint);
+    }
+    if (line.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+      geometry.setAttribute('tint', new THREE.Float32BufferAttribute(lineTint, 3));
+      add(new THREE.LineSegments(geometry, new THREE.ShaderMaterial({ ...basis,
+        vertexShader: 'attribute vec3 tint; varying vec3 light; void main(){light=tint; gl_Position=vec4(position.xy,0.,1.);}',
+        fragmentShader: `varying vec3 light; void main(){gl_FragColor=vec4(light*${(LOOK.line * shine).toFixed(4)},1.);}` })));
+    }
+    if (u.stars.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(u.stars.flatMap(at), 3));
+      geometry.setAttribute('tint', new THREE.Float32BufferAttribute(u.stars.flatMap((s) => s.tint), 3));
+      geometry.setAttribute('size', new THREE.Float32BufferAttribute(u.stars.map((s) => 2 * LOOK.glow * s.size * k), 1));
+      // One point holds the soft glow and, at a third of its width, the bright core (as the Windows version draws them).
+      const core = 3.5 * (LOOK.glow / LOOK.core) ** 2;
+      add(new THREE.Points(geometry, new THREE.ShaderMaterial({ ...basis,
+        vertexShader: 'attribute vec3 tint; attribute float size; varying vec3 light; void main(){light=tint; gl_PointSize=size; gl_Position=vec4(position.xy,0.,1.);}',
+        fragmentShader: `varying vec3 light; void main(){ vec2 d=gl_PointCoord*2.-1.; float r=dot(d,d), edge=clamp((sqrt(r)-.85)/.15,0.,1.);
+          gl_FragColor=vec4((light*${LOOK.glowLight.toFixed(3)}*exp(-r*3.5)*(1.-edge*edge*(3.-2.*edge))+mix(light,vec3(1.),.5)*${LOOK.coreLight.toFixed(3)}*exp(-r*${core.toFixed(2)}))*${shine.toFixed(4)},1.); }` })));
+    }
+    const clear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(scene, this.bakeCamera);
+    renderer.autoClear = clear;
+    for (const thing of made) thing.dispose();
+    // A second canvas that shows this sky too (the Afterglow) gets the new picture.
+    if (target === this.targets.sky)
+      for (const copy of this.skyCopies) { renderer.readRenderTargetPixels(target, 0, 0, width, height, copy.image.data); copy.needsUpdate = true; }
+    renderer.setRenderTarget(null);
+    if (target === this.targets.sky) this.painted = (this.painted ?? 0) + 1;
+  }
+
+  /** A sky as a picture on a canvas of its own: the one behind the world, or (with a universe and a size) a larger one painted for it. */
+  picture(u = null, width = 1920, height = 1080) {
+    const renderer = this.renderer, most = renderer.capabilities.maxTextureSize;
+    if (width > most) { height = Math.round(height * most / width); width = most; }
+    const target = u ? new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }) : this.targets.sky;
+    if (u) this.paintSky(u, target); else ({ width, height } = target);
+    const data = new Uint8Array(width * height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, data);
+    if (u) target.dispose();
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const image = new ImageData(width, height), row = width * 4;
+    for (let y = 0; y < height; y++) image.data.set(data.subarray((height - 1 - y) * row, (height - y) * row), y * row);   // a baked picture stands on its head
+    for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+    canvas.getContext('2d').putImageData(image, 0, 0);
+    return canvas;
   }
 
   /** One baked picture as a texture for another canvas (WebGL textures cannot be shared between canvases). */
@@ -50,6 +134,7 @@ export class Atmosphere {
     const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
     texture.magFilter = texture.minFilter = THREE.LinearFilter;
     texture.needsUpdate = true;
+    if (name === 'sky') this.skyCopies.push(texture);
     return texture;
   }
 

@@ -495,6 +495,7 @@ namespace MindSim
                 // alone, MADE UP for the picture from the lives that are running. "memories-new": the latest ones are new to you.
                 // "asterism": the world at the height of the glow when a constellation forms.
                 if (focus is "abilities" or "ability") PreviewAbilities(focus);
+                if (focus is "universe" or "universe-sky" or "universe-save") PreviewUniverse(focus);
                 if (focus == "asterism") asterismAt = viewTime - 2.6f;
                 if (focus is "memories" or "memories-new")
                 {
@@ -608,6 +609,7 @@ namespace MindSim
                 frameWatch.WorldMoved();
                 KeepWorld();
                 KeepBook(Math.Min(Raylib.GetFrameTime(), .1f));
+                TendSky();
                 frameWatch.Updated();
                 Draw();
                 if (++frames == 120)

@@ -445,12 +445,27 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 @media (max-width: 620px) {
   #bookHeader { flex-wrap: wrap; }
   #bookHeader > div { flex: 1 1 0; }
-  #bookTabs { order: 3; width: 100%; margin-top: 2px; gap: 5px; }
-  #bookTabs .btn { padding: 0 8px; font-size: 12.5px; }
+  /* Five parts side by side: they are written small, and on a very narrow screen the row can be pushed sideways. */
+  #bookTabs { order: 3; width: 100%; margin-top: 2px; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+  #bookTabs .btn { padding: 0 5px; font-size: 11px; }
   #gallery { inset: 142px 18px 40px 18px; }
   #galGrid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 }
 /* The wishes to the Mind: the third part of the book (see js/wishview.js). */
+/* The personal universe: the fifth part of the book (universeview.js). */
+#universe { position: absolute; inset: 92px 30px 20px 30px; display: flex; flex-direction: column; align-items: center; }
+#universe.off { display: none; }
+#bookView.gallery:has(#universe:not(.off)) #bookFoot { display: none; }
+#uniPicture { position: static; flex: none; width: 320px; height: 180px; border: 1px solid #71a6da55; background: #04050e; }
+#uniBelow { flex: none; width: 100%; padding-top: 14px; text-align: center; }
+#uniLines p { margin: 0 0 6px; font-size: 15px; color: var(--gray); }
+#uniKeys { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px 12px; margin-top: 12px; }
+#uniKeys .btn { flex: none; height: 32px; padding: 0 17px; border-radius: 16px; pointer-events: auto; }
+#uniNote { margin: 9px 0 0; min-height: 18px; font-size: 13px; color: var(--gold); overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  #universe { inset: 142px 14px 12px 14px; overflow-y: auto; scrollbar-width: thin; touch-action: pan-y; }
+  #uniLines p { font-size: 13px; }
+}
 #wishes { position: absolute; inset: 92px 30px 46px 30px; display: flex; gap: 40px; }
 #wishes.off, #wishChoose.off, #wishCarried.off, #wishNone.off, #wishGive.off { display: none; }
 #wishNow, #wishCame { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }

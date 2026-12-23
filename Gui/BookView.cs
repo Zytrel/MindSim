@@ -200,16 +200,22 @@ partial class View
 
         // The book has four parts: the sky of the discoveries, the gallery of the drawings (GalleryView.cs), the wishes
         // (WishView.cs) and the constellations from memories (AsterismView.cs).
-        bool gallery = bookPart == 1, wishes = bookPart == 2, memories = bookPart == 3;
-        string[] parts = { L("Der Himmel", "The sky"), L("Die Galerie", "The gallery"), L("Die Wünsche", "The wishes"), L("Die Erinnerungen", "The memories") };
+        // The fifth part is the personal universe: the sky all of this has made (UniverseView.cs).
+        bool gallery = bookPart == 1, wishes = bookPart == 2, memories = bookPart == 3, cosmos = bookPart == 4;
+        string[] parts = { L("Der Himmel", "The sky"), L("Die Galerie", "The gallery"), L("Die Wünsche", "The wishes"), L("Die Erinnerungen", "The memories"), L("Das Universum", "The universe") };
         var wide = parts.Select(p => MathF.Max(w < 1100 ? 84 : 104, TextWidth(p, 15) + (w < 1100 ? 18 : 30))).ToArray();
         float tabs = w - 48 - 22 - 16 - wide.Sum() - 24;
         float TabAt(int k) => tabs + wide.Take(k).Sum() + 8 * k;
         Text(Caps(gallery ? L("Die Galerie des Geistes", "The gallery of the Mind") : wishes ? L("Wünsche an den Geist", "Wishes to the Mind")
-                  : memories ? L("Sternbilder aus Erinnerungen", "Constellations from memories") : L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
+                  : memories ? L("Sternbilder aus Erinnerungen", "Constellations from memories") : cosmos ? L("Ein persönliches Universum", "A universe of its own")
+                  : L("Das Buch der Entdeckungen", "The book of discoveries")), 30, 24, 13, Gold);
         string about = gallery ? L("Wie der Geist seine Symbole zeichnen lernt", "How the Mind learns to draw its symbols")
                      : wishes ? L("Was du dem Geist mitgibst", "What you give the Mind to take along")
                      : memories ? L("Was die Leben nach Hause gebracht haben", "What the lives have brought home")
+                     : cosmos ? (universe.Depth < .12f ? L("Noch ist dieser Himmel schlicht. Mit jedem Leben wird er mehr der eigene.", "This sky is still plain. With every life it becomes more its own.")
+                                : universe.Depth < .5f ? L("Dieser Himmel beginnt, der eigene zu werden", "This sky begins to become its own")
+                                : universe.Depth < .8f ? L("Dieser Himmel trägt die Züge dieses Geistes", "This sky bears the features of this Mind")
+                                : L("Diesen Himmel gibt es nur einmal", "There is this sky only once"))
                      : L("Was der Geist zum ersten Mal hervorgebracht hat", "What the Mind has brought forth for the first time");
         float aboutSize = TextWidth(about, 22) <= tabs - 46 ? 22 : 17;
         Text(Shorten(about, aboutSize, tabs - 46), 30, 46 + (22 - aboutSize) * .7f, aboutSize, Ivory);
@@ -217,9 +223,11 @@ partial class View
         if (Button(TabAt(1), 33, wide[1], 30, parts[1], gallery) && !gallery) { bookPart = 1; galleryPick = null; }
         if (Button(TabAt(2), 33, wide[2], 30, parts[2], wishes) && !wishes) { bookPart = 2; wishPick = null; wishPage = 0; }
         if (Button(TabAt(3), 33, wide[3], 30, parts[3], memories) && !memories) { bookPart = 3; bookTime = 0; memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0; }
+        if (Button(TabAt(4), 33, wide[4], 30, parts[4], cosmos)) bookPart = 4;
         if (RoundButton(w - 48, 48, Glyph.Close, L("Schließen", "Close"))) bookOpen = false;
         if (gallery) { DrawGallery(); return; }
         if (wishes) { DrawWishes(); return; }
+        if (cosmos) { DrawUniverse(); return; }
         if (memories) { DrawAsterisms(middle, scale, fine); return; }
 
         var found = book.Found;

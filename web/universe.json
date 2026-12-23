@@ -1,0 +1,13 @@
+{
+  "grow": 3000,
+  "least": 24,
+  "lights": 0.468,
+  "turns": 0.168,
+  "calm": 2.5,
+  "cloudLight": 0.6,
+  "usual": { "sky": 0.149, "living": 0.092, "home": 0.211, "journeys": 0.111, "people": 0.259, "doing": 0.177 },
+  "bright": [1.0, 0.8, 0.5],
+  "hard": [0.35, 0.45, 1.0],
+  "clouds": 8,
+  "paths": 64
+}

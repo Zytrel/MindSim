@@ -22,6 +22,7 @@ import { Sfx } from './audio.js';
 import { Journal, Witness, giftOf } from './gift.js';
 import { Book, Scout, STARS } from './book.js';
 import { BookView } from './bookview.js';
+import { plain as plainSky, universeJson } from './universe.js';
 import { ExpanseView } from './expanseview.js';
 import { FAR_APPROACH, FAR_STAY, FAR_OUT, farNew, nextFar, beginFar, updateFar, farTarget, farPlace } from './tourfar.js';
 
@@ -66,6 +67,22 @@ class Bubble {
 Bubble.RADIUS = R;
 
 export class View {
+  /**
+   * Once a frame. The sky follows the book: it is painted again when the book is another one, when a discovery has
+   * been made, and from time to time as lives come home (ever more rarely, as every single life changes less).
+   */
+  /** The sky of this Mind as text: what the moving background is made from (and what the tests compare with the Windows version). */
+  universeText(book = null) { return universeJson(book ? book.sky() : this.universe); }
+
+  tendSky() {
+    const book = this.book, sky = this.scene?.atmosphere;
+    if (!sky?.targets || !book) return;
+    if (book === this.skyBook && book.found.length === this.skyFound && book.lives >= this.skyLives && book.lives - this.skyLives < 5 + Math.floor(this.skyLives / 50)) return;
+    this.skyBook = book; this.skyLives = book.lives; this.skyFound = book.found.length;
+    this.universe = book.sky();
+    sky.paintSky(this.universe);
+  }
+
   constructor(atmosphere, chapters) {
     this.SPEED_DEFAULT = 0.24; this.SPEED_MIN = 0.02; this.SPEED_MAX = 4; this.SPEED_STEP = 1.25;
     // Intro: the supernova.
@@ -125,6 +142,8 @@ export class View {
     }
     this.moveLightBalls(0);
 
+    this.skySource = atmosphere;   // the shader of the sky as text: the moving background takes it along (universeview.js)
+    this.universe = plainSky();
     this.scene = new Scene(this, atmosphere);
     this.skyShader = atmosphere;
     this.overlay = new Overlay(this);
@@ -526,6 +545,7 @@ export class View {
     this.yaw = this.yawGoal; this.pitch = this.pitchGoal;
     this.thesesView.time !== undefined && this.thesesView.update(dt);
     if (!this.proof) { this.mind.compute(this.rate * dt); this.scout.look(); }
+    this.tendSky();
     // New realities appear at the pace of the speed, until about ten are there.
     if (!this.proof && !this.paused) this.mind.spawn((dt * this.speed) / this.SPEED_DEFAULT);
     this.mindPulse = Math.max(0, this.mindPulse - dt);

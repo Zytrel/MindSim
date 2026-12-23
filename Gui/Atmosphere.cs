@@ -13,8 +13,9 @@ partial class View
     {
         MakeSoftDot();
         using var source = new StreamReader(typeof(View).Assembly.GetManifestResourceStream("atmosphere.glsl")!);
+        skySource = source.ReadToEnd();
         var shader = Raylib.LoadShaderFromMemory(null!, "#version 330\nin vec2 fragTexCoord; out vec4 finalColor;\n"
-            + source.ReadToEnd() + "\nvoid main(){finalColor=bake(vec2(fragTexCoord.x,1.0-fragTexCoord.y));}");
+            + skySource + "\nvoid main(){finalColor=bake(vec2(fragTexCoord.x,1.0-fragTexCoord.y));}");
         int layer = Raylib.GetShaderLocation(shader, "layer");
         if (layer < 0) { Raylib.UnloadShader(shader); return; } // Keep the plain star field on older graphics drivers.
         var white = Raylib.GenImageColor(2, 2, Color.White);
@@ -40,8 +41,8 @@ partial class View
         glass = Bake(512, 512, 2);
         pearl = Bake(512, 512, 3);
         mist = Bake(256, 256, 4);
-        Raylib.UnloadShader(shader);
-        Raylib.UnloadTexture(quad);
+        // The shader stays: the sky is painted again whenever the history of the Mind has changed it (UniverseView.cs).
+        (skyShader, skyQuad, skyLayer) = (shader, quad, layer);
     }
 
     void MakeSoftDot()
@@ -92,6 +93,8 @@ partial class View
         if (softDot.Id != 0) { Raylib.UnloadTexture(softDot); softDot = default; }
         if (disc.Id != 0) { Raylib.UnloadTexture(disc); disc = default; }
         if (sky.Id == 0) return;
+        Raylib.UnloadShader(skyShader); skyShader = default;
+        Raylib.UnloadTexture(skyQuad);
         Raylib.UnloadRenderTexture(sky);
         Raylib.UnloadRenderTexture(corona);
         Raylib.UnloadRenderTexture(glass);

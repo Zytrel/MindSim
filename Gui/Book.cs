@@ -181,10 +181,11 @@ sealed partial class Book
         WriteSymphony(w);
         WriteRare(w);
         WriteAbilities(w);
+        WriteUniverse(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "universe" => ReadUniverse(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -235,6 +236,7 @@ sealed partial class Book
         if (args != null && args.Contains("probe")) return Scout.ProbeRun(args);
         if (args != null && args.Contains("asterisms")) { AsterismProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 3000); return 0; }
         if (args != null && args.Contains("figures")) { View.FigureProbe(); return 0; }
+        if (args != null && args.Contains("universe")) { UniverseProbe(args); return 0; }
         if (args != null && args.Contains("abilities")) { AbilityProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 1500); return 0; }
         if (args != null && args.Contains("wings")) { WingProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int lives ? lives : 600); return 0; }
         if (args != null && args.Contains("rare")) { RareProbe(args.Select(a => int.TryParse(a, out int n) ? n : 0).FirstOrDefault(n => n > 0) is > 0 and int many ? many : 3000); return 0; }
@@ -286,6 +288,8 @@ sealed partial class Book
         if (SymphonyTest() is { Length: > 0 } silent) { foreach (string w in silent) Expect(false, w); }
         if (RareTest() is { Length: > 0 } common) { foreach (string w in common) Expect(false, w); }
         if (WingTest() is { Length: > 0 } wings) { foreach (string w in wings) Expect(false, w); }
+        if (UniverseTest() is { Length: > 0 } unlike) { foreach (string w in unlike) Expect(false, w); }
+        else Expect(true, "the personal universe: plain at first, colours from the experiences, stars from the discoveries, light from the life paths");
         if (AbilityTest() is { Length: > 0 } unable) { foreach (string w in unable) Expect(false, w); }
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
@@ -461,6 +465,7 @@ sealed partial class Scout
         SymphonyEnded(i);
         RareEnded(i);
         AbilityEnded(i, core);
+        UniverseEnded(i);
         if (i.IsThis) { Note("life.own", i, core); return; }
         string? kind = i.Course.Kind switch { PathKind.Light => "life.light", PathKind.Dark => "life.dark", PathKind.Turn => "life.turn", PathKind.Alien => "life.alien", _ => null };
         if (kind != null) Note(kind, i, core);

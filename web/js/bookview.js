@@ -8,6 +8,7 @@ import { symbolPaths } from './dreams.js';
 import { GalleryView } from './galleryview.js';
 import { WishView } from './wishview.js';
 import { AsterismView } from './asterismview.js';
+import { UniverseView } from './universeview.js';
 
 const FADE = .6;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -36,6 +37,8 @@ export class BookView {
     this.gallery = new GalleryView(view);
     this.wishes = new WishView(view);
     this.asterisms = new AsterismView(view);
+    this.cosmos = new UniverseView(view);   // the fifth part: the personal universe, the sky all of this has made (universeview.js)
+    document.getElementById('bkUniverse').onclick = () => this.turnTo(4);
     document.getElementById('bkWishes').onclick = () => this.turnTo(2);
     document.getElementById('bkMemories').onclick = () => { this.time = 0; this.turnTo(3); };
     document.getElementById('bkSky').onclick = () => this.turnTo(0);
@@ -47,10 +50,10 @@ export class BookView {
   }
 
   toggle() { if (this.open) this.close(); else this.openView(); }
-  /** Turns to a part of the book: 0 the sky, 1 the gallery, 2 the wishes, 3 the constellations from memories. */
+  /** Turns to a part of the book: 0 the sky, 1 the gallery, 2 the wishes, 3 the constellations from memories, 4 the personal universe. */
   turnTo(part) {
     this.part = part;
-    this.root.classList.toggle('gallery', part === 1 || part === 2);
+    this.root.classList.toggle('gallery', part === 1 || part === 2 || part === 4);
     document.getElementById('bkSky').classList.toggle('active', part === 0);
     document.getElementById('bkGallery').classList.toggle('active', part === 1);
     document.getElementById('bkWishes').classList.toggle('active', part === 2);
@@ -58,6 +61,8 @@ export class BookView {
     this.wishes.show(part === 2);
     document.getElementById('bkMemories').classList.toggle('active', part === 3);
     this.asterisms.show(part === 3);
+    document.getElementById('bkUniverse').classList.toggle('active', part === 4);
+    this.cosmos.show(part === 4);
     this.showCard(null); this.card.classList.add('off');
     this.pointer = null;
     this.relabel();
@@ -83,9 +88,9 @@ export class BookView {
     this.fadeTimer = setTimeout(() => { this.root.style.display = 'none'; }, FADE * 1000);
   }
   relabel() {
-    const gallery = this.part === 1, wishes = this.part === 2, memories = this.part === 3;
-    document.getElementById('bookTitle').textContent = gallery ? L('Die Galerie des Geistes', 'The gallery of the Mind') : wishes ? L('Wünsche an den Geist', 'Wishes to the Mind') : memories ? L('Sternbilder aus Erinnerungen', 'Constellations from memories') : L('Das Buch der Entdeckungen', 'The book of discoveries');
-    document.getElementById('bookSub').textContent = gallery ? L('Wie der Geist seine Symbole zeichnen lernt', 'How the Mind learns to draw its symbols') : wishes ? L('Was du dem Geist mitgibst', 'What you give the Mind to take along') : memories ? L('Was die Leben nach Hause gebracht haben', 'What the lives have brought home') : L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
+    const gallery = this.part === 1, wishes = this.part === 2, memories = this.part === 3, cosmos = this.part === 4;
+    document.getElementById('bookTitle').textContent = cosmos ? L('Ein persönliches Universum', 'A universe of its own') : gallery ? L('Die Galerie des Geistes', 'The gallery of the Mind') : wishes ? L('Wünsche an den Geist', 'Wishes to the Mind') : memories ? L('Sternbilder aus Erinnerungen', 'Constellations from memories') : L('Das Buch der Entdeckungen', 'The book of discoveries');
+    document.getElementById('bookSub').textContent = cosmos ? this.cosmos.about() : gallery ? L('Wie der Geist seine Symbole zeichnen lernt', 'How the Mind learns to draw its symbols') : wishes ? L('Was du dem Geist mitgibst', 'What you give the Mind to take along') : memories ? L('Was die Leben nach Hause gebracht haben', 'What the lives have brought home') : L('Was der Geist zum ersten Mal hervorgebracht hat', 'What the Mind has brought forth for the first time');
     // On a phone the four parts stand side by side under the title, so they are named in one word.
     const short = window.innerWidth <= 620;
     this.short = short;
@@ -93,6 +98,8 @@ export class BookView {
     document.getElementById('bkGallery').textContent = short ? L('Galerie', 'Gallery') : L('Die Galerie', 'The gallery');
     document.getElementById('bkWishes').textContent = short ? L('Wünsche', 'Wishes') : L('Die Wünsche', 'The wishes');
     document.getElementById('bkMemories').textContent = short ? L('Erinnerungen', 'Memories') : L('Die Erinnerungen', 'The memories');
+    document.getElementById('bkUniverse').textContent = short ? L('Universum', 'Universe') : L('Das Universum', 'The universe');
+    this.cosmos.relabel();
     this.asterisms.footKey = null; this.asterisms.cardKey = null;
     this.gallery.relabel(); this.gallery.footKey = null;
     this.wishes.relabel();
@@ -130,7 +137,7 @@ export class BookView {
       document.getElementById('bookEmpty').classList.add('off');
       this.root.style.cursor = '';
       this.showCard(null);
-      if (this.part === 1) this.gallery.update(dt, w, h); else this.wishes.update();
+      if (this.part === 1) this.gallery.update(dt, w, h); else if (this.part === 2) this.wishes.update(); else this.cosmos.update();
       return;
     }
     document.getElementById('bookEmpty').classList.toggle('off', found.length > 0);

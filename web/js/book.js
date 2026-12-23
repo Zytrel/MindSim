@@ -18,6 +18,7 @@ import { Heirlooms, HeirloomWatch, useChanceForHeirlooms } from './heirlooms.js'
 import { Symphony, TuneWatch } from './symphony.js';
 import { RareArchive, RareWatch } from './rare.js';
 import { AbilityBook, AbilityWatch, handed } from './abilities.js';
+import { UniverseBook, universeOf } from './universe.js';
 
 /** A number from 0 to 1 that belongs to a name, the same in both versions. */
 export function chance(name, salt = 0) {
@@ -76,6 +77,7 @@ export class Book {
     this.far = new Farness(this);       // what lives have brought home, and the expanses that arose from it (see expanses.js)
     this.heirlooms = new Heirlooms(this);   // the memories given to the Mind and their journeys (see heirlooms.js)
     this.rare = new RareArchive(this);      // the rare realities that came home, with their whole lives (see rare.js)
+    this.universe = new UniverseBook(this);   // the life paths gone, for the light of the personal universe (see universe.js)
     this.abilities = new AbilityBook(this);   // the experiences gathered for the abilities of the Mind (see abilities.js)
     this.symphony = new Symphony(this);     // the tones the lives left, grown into a piece of music (see symphony.js)
   }
@@ -120,6 +122,9 @@ export class Book {
     this.seen = this.found.length; this.changes++;
   }
 
+  /** The sky of this Mind, as its history has made it so far (see universe.js). */
+  sky() { return universeOf(this, { STARS, SKY, chance }); }
+
   /** For every found star the earlier star of its constellation that lies nearest: the lines of the constellations. */
   lines() {
     const earlier = new Map(), lines = [];
@@ -161,6 +166,8 @@ export class Book {
     if (symphony) more.symphony = symphony;
     const able = this.abilities.toJSON();
     if (able) more.abilities = able;
+    const universe = this.universe.toJSON();
+    if (universe) more.universe = universe;
     if (rare) more.rare = rare;
     return more;
   }
@@ -173,6 +180,7 @@ export class Book {
     if (name === 'heirlooms') { this.heirlooms.read(value); return true; }
     if (name === 'symphony') { this.symphony.read(value); return true; }
     if (name === 'abilities') { this.abilities.read(value); return true; }
+    if (name === 'universe') { this.universe.read(value); return true; }
     if (name === 'rare') { this.rare.read(value); return true; }
     if (name !== 'trail') return false;
     if (!value || typeof value !== 'object') return true;
@@ -336,6 +344,8 @@ export class Scout {
     this.tune.ended(i);
     this.rareWatch.ended(i);
     this.able.ended(i);
+    // The path it went joins the light of the personal universe.
+    if (!i.isThis && ['light', 'dark', 'turn', 'alien', 'belief'].includes(i.course.kind)) this.book.universe.walk(i.lifePath, i.course.kind, !!peak?.good);
     if (i.isThis) { this.life('life.own', i, core); return; }
     if (KINDS[i.course.kind]) this.life(KINDS[i.course.kind], i, core);
     if (i.subjectiveTime >= 85) this.life('life.long', i, core);
