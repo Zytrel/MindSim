@@ -306,7 +306,7 @@ partial class View
         audio.Play(Sfx.Echo, .56f + .27f*(float)life.Events[momentIndex].Strength, pan, StepOf(life.Hue));
     }
 
-    void CloseMemory() { StopMemories(); inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
+    void CloseMemory() { StopMemories(); StopSymphony(); inMemory = false; guideOpen = false; pressOnUi = spinning = scrubbing = false; }
 
     void MemoryInput()
     {
@@ -1108,8 +1108,13 @@ partial class View
             : L("Alle Verbindungen anzeigen","Show all connections"),active:Smooth(networkFade)))
             ToggleNetwork();
         if (Tracks.Count == 0) return;
+        // The symphony of the Mind (see SymphonyView.cs).
+        rx -= 54;
+        SymphonyKey(rx);
         bool hoverTrack=previewMoment>=0;
         float dt=Min(.05f,Raylib.GetFrameTime());
+        UpdateSymphony(dt);
+        DrawSymphony(w);
         previewAlpha=Approach(previewAlpha,hoverTrack,dt/(hoverTrack?.39f:.44f));
         float lift = Ramp(previewAlpha/.78f)*29;
         if (RoundButton(left - 57, y - 58 - lift, Glyph.Previous, L("Vorige Realität", "Previous reality"), false)) SelectStar(starIndex-1);

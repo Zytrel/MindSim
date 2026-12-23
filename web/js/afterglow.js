@@ -9,6 +9,8 @@ import {hueStep, thash} from './details.js';
 import {AFTERGLOW_LIVES, CHILDHOOD_LIVES} from './model.js';
 import {day} from './bookview.js';
 import {isStation} from './heirlooms.js';
+import {DARK, pitchOf, tonesOf, moodOf} from './symphony.js';
+import {chordAt} from './synth.js';
 
 const TAU=Math.PI*2;
 const rand=Math.random, bell=()=>rand()+rand()+rand()+rand()-2;
@@ -623,6 +625,7 @@ $('guide').addEventListener('close',()=>$('guide').classList.remove('shown'));
 function hide(){
  hidePreview();
  playMemories(false);
+ stopTune();
  if(!dialog.open||dialog.style.opacity==='0')return;
  dialog.style.opacity='0';clearTimeout(fadeTimer);
  fadeTimer=setTimeout(()=>{dialog.close();const g=$('guide');if(g.open){g.classList.remove('shown');g.close();}},reduced?0:FADE);
@@ -635,6 +638,90 @@ function syncSound(){
  $('mute').style.display=audio.muted?'':'none';
 }
 $('sound').onclick=()=>{view.details.toggleSound();syncSound()};
+// The symphony of the Mind (see symphony.js): the round key with the note plays the whole piece, movement by movement.
+// Each movement breathes one chord (minor if its lives ended dark) and lets the tones of its lives sound; the star of a
+// life that is still in the sky lights up with its tones. A click on a dot of the row goes on from there.
+const tune={playing:false,piece:[],at:0,motif:-1,note:0,wait:0,whole:false,star:-1,light:0};
+function syncTune(){
+ const key=$('tune'),symphony=view.book.symphony;
+ key.hidden=!symphony.movements.length&&!(symphony.open?.lives>0);
+ key.setAttribute('aria-pressed',String(tune.playing));
+ const label=tune.playing?L('Symphonie anhalten','Stop the symphony'):L('Die Symphonie des Geistes anhören','Listen to the Mind’s symphony');
+ key.title=label;key.setAttribute('aria-label',label);
+ $('tuneCaption').classList.toggle('on',tune.playing);
+ if(!tune.playing){for(const n of nodes)n.btn.classList.remove('tune');return}
+ $('tuneCaption').querySelector('b').textContent=L('Die Symphonie des Geistes','The Mind’s symphony');
+ const row=$('tuneRow');
+ if(row.childElementCount!==tune.piece.length)row.replaceChildren(...tune.piece.map((m,k)=>{
+   const dot=document.createElement('i');
+   dot.title=L('Satz ','Movement ')+(k+1);
+   dot.onclick=()=>startTune(k);
+   return dot;
+ }));
+ tune.piece.forEach((m,k)=>{
+   const dot=row.children[k];
+   dot.className=(k===tune.at?'now ':k<tune.at?'past ':'')+(moodOf(m)<-.1?'minor ':'')+(m===symphony.open?'growing':'');
+ });
+ const m=tune.piece[tune.at],growing=m===symphony.open;
+ const lives=m.lives===1?L('1 Leben','1 life'):m.lives+L(' Leben',' lives');
+ const days=day(m.from)===day(m.to)?day(m.from):day(m.from)+L(' bis ',' to ')+day(m.to);
+ $('tuneWhich').textContent=L('Satz ','Movement ')+(tune.at+1)+'  ·  '+lives+'  ·  '+(growing?L('wächst noch','still growing'):days);
+}
+function startTune(from=0){
+ tune.piece=view.book.symphony.piece;
+ if(!tune.piece.length)return;
+ if(audio?.muted){view.details.toggleSound();syncSound()}
+ Object.assign(tune,{playing:true,whole:from===0,at:clamp(from,0,tune.piece.length-1),motif:-1,note:0,wait:.35,star:-1,light:0});
+ $('tuneWho').classList.remove('lit');
+ syncTune();
+}
+function stopTune(){
+ if(!tune.playing)return;
+ tune.playing=false;
+ syncTune();
+}
+$('tune').onclick=()=>tune.playing?stopTune():startTune();
+function stepTune(dt){
+ if(!tune.playing)return;
+ if(tune.light>0&&(tune.light-=dt/1.5)<=0){$('tuneWho').classList.remove('lit');for(const n of nodes)n.btn.classList.remove('tune')}
+ if(!audio||audio.muted){stopTune();return}
+ if((tune.wait-=dt)>0)return;
+ const m=tune.piece[tune.at],tones=tonesOf(m);
+ if(tune.motif<0){
+   // The movement begins with its chord: the same breath as in the simulation, in minor if its lives ended dark.
+   const chord=Sfx.PadI+2*chordAt(tune.at)+(moodOf(m)<-.1?1:0);
+   if(audio.buffers?.[chord])audio.play(chord,.85);
+   tune.motif=0;tune.note=0;tune.wait=1.1;
+   syncTune();
+   return;
+ }
+ if(tune.motif>=tones.length){
+   if(tune.at+1>=tune.piece.length){
+     // The piece has been heard to its end (for now: it keeps growing).
+     if(tune.whole)view.scout.note('tune.heard');
+     stopTune();
+     return;
+   }
+   tune.at++;tune.motif=-1;tune.wait=1.4;
+   return;
+ }
+ const t=tones[tune.motif],dark=t.mood<DARK;
+ if(tune.note===0){
+   // The star of the life these tones are of, if it is still in the sky.
+   tune.star=archive.findIndex(s=>s.lifeId===t.life&&s.voice===t.voice&&s.subjectiveTime===t.cycles);
+   for(const n of nodes)n.btn.classList.remove('tune');
+   nodes[tune.star]?.btn.classList.add('tune');
+   const who=$('tuneWho');
+   who.textContent=(t.who?str(t.who):'')+(t.path?'  ·  '+str(t.path):'');
+   who.classList.add('lit');
+ }
+ const most=Math.max(1,...tones.map(x=>x.insight)),weight=.6+.4*clamp(t.insight/most,0,1);
+ const pan=nodes[tune.star]?clamp(nodes[tune.star].p.x/17,-.5,.5):(tune.motif%2===0?-.22:.22);
+ audio.play(Sfx.Signature,weight*(1-.14*tune.note),pan,pitchOf(t,tune.note));
+ tune.light=1;
+ if(++tune.note<3)tune.wait=dark?.74:.56;
+ else{tune.note=0;tune.motif++;tune.wait=dark?1.5:1.25}
+}
 $('back').onclick=()=>hide();
 function labels(){
  const empty=archive.length===0;
@@ -868,6 +955,7 @@ function drawThread(star,index,clock,weight){
 function frame(now){
  const dt=clamp((now-last)/1000,0,.09);last=now;
  quoteClock+=dt;
+ stepTune(dt);
  for(let i=runs.length-1;i>=0;i--)if(shapeLetters(runs[i]) || !runs[i].letters[0]?.isConnected)runs.splice(i,1);
  glideMark(dt);
  if(!stopped&&!$('guide').open){t+=dt;age+=dt;}
@@ -934,11 +1022,12 @@ return {
    setNetwork(allEchoes);networkFade=Number(allEchoes);
    view.book.heirlooms.look();
    indexEchoes();
+   tune.playing=false;
    for(const node of nodes){world.remove(node.glow);node.glow.material.dispose();}
    $('stars').replaceChildren();
    nodes=archive.map(makeNode);
    starfield.points.visible=nodes.length>0;
-   labels();syncSound();updatePause();
+   labels();syncSound();updatePause();syncTune();
    clearTimeout(fadeTimer);
    if(!dialog.open)dialog.showModal();
    resize();last=performance.now();

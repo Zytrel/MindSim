@@ -238,6 +238,26 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.55;strok
 .star:before,.star:after{content:"";position:absolute;border:1px solid var(--c);border-radius:50%;inset:4px;opacity:0;transform:scale(.6);transition:.48s}
 .star.chosen:before, .star:focus-visible:before {opacity:.9;transform:scale(1)}
 @media (hover: hover) and (pointer: fine) { .star:hover:before {opacity:.9;transform:scale(1)} }
+/* The symphony of the Mind (see symphony.js): what is sounding, the row of movements, and the star whose tones sound. */
+#tuneCaption{position:fixed;left:50%;top:clamp(20px,4.4vh,50px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;
+ opacity:0;visibility:hidden;transition:opacity .5s ease,visibility .5s;pointer-events:none;width:max-content;max-width:calc(100vw - 30px)}
+#tuneCaption.on{opacity:1;visibility:visible}
+#tuneCaption b{font:500 12px "Segoe UI",sans-serif;letter-spacing:5px;text-transform:uppercase;color:#ffc47a}
+#tuneWhich{font:16px "Segoe UI",sans-serif;color:#f3ede2}
+#tuneWho{font:15px "Segoe UI",sans-serif;color:#ffe2b6;min-height:20px;opacity:0;transition:opacity .9s ease}
+#tuneWho.lit{opacity:1;transition:opacity .3s ease}
+#tuneRow{display:flex;justify-content:center;flex-wrap:wrap;gap:2px;pointer-events:auto;max-width:min(600px,calc(100vw - 40px))}
+#tuneRow i{width:9px;height:16px;position:relative;cursor:pointer}
+#tuneRow i:after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ffc47a;opacity:.45;transition:transform .3s,opacity .3s,background .3s,box-shadow .3s}
+#tuneRow i.minor:after{background:#74e3df}
+#tuneRow i.past:after{opacity:.75}
+#tuneRow i.now:after{background:#fff8e9;opacity:1;transform:scale(1.5);box-shadow:0 0 9px 3px #ffc47a88}
+#tuneRow i.growing:not(.now):after{background:none;border:1px solid #ffc47a;opacity:.75}
+@media(hover:hover){#tuneRow i:hover:after{opacity:1;transform:scale(1.35)}}
+#tune[aria-pressed=true]{background:#33284c;border-color:#ffc47aa8;color:#ffe2b6}
+.star.tune:before{border-color:#ffd9a0;opacity:.9;transform:scale(1.12);box-shadow:0 0 14px #ffc47a99,inset 0 0 10px #ffc47a55}
+@media(max-width:700px){#tuneCaption{top:124px}#tuneCaption b{font-size:10px;letter-spacing:3px}#tuneWhich{font-size:14px}#tuneWho{font-size:13px}}
+@media(max-height:560px){#tuneCaption b{display:none}#tuneCaption{top:12px;gap:2px;left:42%}}
 .star.echo-preview:before{border-color:#74e3df;opacity:.85;transform:scale(1.05);box-shadow:0 0 12px #74e3df88,inset 0 0 10px #74e3df55}
 .star.chosen:before{border-color:#fff6dd;box-shadow:0 0 0 1px #0a142768,0 0 9px var(--c);transform:scale(1.2)}
 .star.chosen:after{inset:-1px;opacity:.95;border-style:dotted;transform:scale(1.25);box-shadow:0 0 11px #0f173699}
@@ -397,11 +417,13 @@ footer{width:91vw;bottom:4vh}:is(#who,.past-who){font-size:10px;letter-spacing:1
 <header><div><div class="brand"><svg viewBox="0 0 38 28" aria-hidden="true"><g transform="rotate(-24 19 14)"><circle cx="19" cy="14" r="10" stroke-opacity=".55"/><ellipse cx="19" cy="14" rx="18" ry="5.6"/><circle cx="19" cy="14" r="3" fill="currentColor"/><circle cx="7" cy="10" r="1.5" fill="#bffbff"/></g></svg>MindSim</div>
 <h1 id="heading"></h1><p id="subtitle"></p></div>
 <nav>
+<button class="circle" id="tune" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5v-12l9-2v12"/><g fill="currentColor" stroke="none"><ellipse cx="7.1" cy="17.8" rx="2.6" ry="2.1" transform="rotate(-14 7.1 17.8)"/><ellipse cx="16.1" cy="15.8" rx="2.6" ry="2.1" transform="rotate(-14 16.1 15.8)"/></g></svg></button>
 <button class="circle" id="network" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15 10 5 20 10 14 20Z M4 15 20 10"/><g fill="currentColor" stroke="none"><circle cx="4" cy="15" r="2.3"/><circle cx="10" cy="5" r="2.3"/><circle cx="20" cy="10" r="2.3"/><circle cx="14" cy="20" r="2.3"/></g></svg></button>
 <button class="circle" id="sound" title="Klang einschalten" aria-label="Klang" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/><path id="mute" d="M2 2L22 22" stroke-width="2.5"/></svg></button>
 <button class="circle" id="pause" title="Bewegung anhalten" aria-label="Bewegung anhalten"><svg viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="3"/></svg></button>
 <button class="circle" id="info" title="So funktioniert es" aria-label="So funktioniert es"><svg viewBox="0 0 24 24"><path d="M12 11v7m-2-7h2M10 18h4"/><circle cx="12" cy="6" r=".65" fill="currentColor"/></svg></button>
 <button class="circle" id="back" autofocus><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button></nav></header>
+<div id="tuneCaption" aria-live="off"><b></b><span id="tuneWhich"></span><span id="tuneWho"></span><div id="tuneRow"></div></div>
 <footer>
 <button id="prev" class="circle" title="Vorige Realität" aria-label="Vorige Realität"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
 <div id="who"></div><div id="words" aria-live="polite"></div>

@@ -7,7 +7,7 @@ namespace MindSim;
 
 partial class View
 {
-    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye, Network, Candle }
+    enum Glyph { Sound, Muted, Pause, Play, Info, Close, Previous, Next, First, Last, Peak, Camera, Eye, Network, Candle, Note }
 
     /// <summary>A round button (44 px like the web's), centered at (cx, cy). The hint shows below or above it on hover.</summary>
     bool RoundButton(float cx, float cy, Glyph glyph, string hint, bool hintBelow = true, float size = 44, float active = 0)
@@ -97,6 +97,10 @@ partial class View
                 break;
             case Glyph.Last:
                 L(19,5,19,19,2); L(6,5,15,12); L(15,12,6,19); L(6,19,6,5);
+                break;
+            case Glyph.Note:
+                L(9.5f,17.5f,9.5f,5.5f); L(18.5f,15.5f,18.5f,3.5f); L(9.5f,5.5f,18.5f,3.5f,2.2f);
+                L(6.3f,18,7.9f,17.6f,4.4f); L(15.3f,16,16.9f,15.6f,4.4f);
                 break;
             case Glyph.Candle:
                 L(9,12,9,21); L(15,12,15,21); L(9,21,15,21); L(9,12,15,12); L(12,12,12,9.5f);
