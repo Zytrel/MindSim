@@ -1376,7 +1376,7 @@ namespace MindSim
                     // Flicker in the first moments, then a steady blue.
                     float flicker = b.ReturnT < 0.08f && ((int)(viewTime * 30) & 1) == 0 ? 0.3f : 1f;
                     float rb = Bubble.Radius * b.Size;
-                    Raylib.DrawSphereEx(b.Position, rb, 18, 18, Alpha(BluescreenBlue, 0.55f * flicker));
+                    Ball(b.Position, rb, 18, 18, Alpha(BluescreenBlue, 0.55f * flicker));
                     Raylib.DrawSphereWires(b.Position, rb * 1.02f, 8, 12, Alpha(new Color(150, 190, 255, 255), 0.5f * flicker));
                     continue;
                 }
@@ -1386,7 +1386,7 @@ namespace MindSim
                 // A rare reality that knows no colours yet is grey, and gains them as it discovers them (see Rare.cs).
                 float colour = (float)i.Colour;
                 var aura = Pale(Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f), colour);
-                Raylib.DrawSphereEx(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f * colour, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
+                Ball(b.Position, rad, 18, 18, Alpha(Mix(Brighten(Raylib.ColorFromHSV(i.Physics.Hue, 0.5f * colour, 0.6f), b.Light),Ink,b.Shadow), 0.10f + 0.10f * b.Light + .5f*b.Shadow));
                 Raylib.DrawSphereWires(b.Position, rad, 8, 12, Alpha(aura, (.05f + .12f * b.Light)*(1-LookBack)));
                 Raylib.BeginBlendMode(BlendMode.Additive);
                 var tint = Mix(aura, Raylib.ColorFromHSV(i.Physics.Hue, .48f * colour, 1), .35f);
@@ -1394,7 +1394,7 @@ namespace MindSim
                 DrawDream(b, rad);
                 // Night-blue shimmer of rest, swelling and fading with the breath.
                 if (b.Sleep > 0.01f)
-                    Raylib.DrawSphereEx(b.Position, rad * 1.2f, 16, 16, Alpha(new Color(110, 130, 255, 255), (0.09f + 0.08f * (Breath(b) + 1) / 2) * b.Sleep));
+                    Ball(b.Position, rad * 1.2f, 16, 16, Alpha(new Color(110, 130, 255, 255), (0.09f + 0.08f * (Breath(b) + 1) / 2) * b.Sleep));
                 Raylib.EndBlendMode();
                 if (b.Selection > 0) Raylib.DrawCircle3D(b.Position, rad * 1.45f, Vector3.UnitX, 90, Alpha(Color.White,Smooth(b.Selection)));
                 if (i.IsThis) Raylib.DrawCircle3D(b.Position, rad * 1.3f, Vector3.UnitX, 90 + viewTime * 20, new Color(120, 200, 255, 200));
@@ -1589,7 +1589,7 @@ namespace MindSim
             if (s <= 0.001f) return;
             float radius = MainRadius;
             var o = wobble[0];
-            Raylib.DrawSphereEx(o, radius, 40, 48, new Color(255, 243, 220, 255));
+            Ball(o, radius, 40, 48, new Color(255, 243, 220, 255));
             // Draw the core now, while it still writes depth: switching the depth mask does not flush raylib's batch,
             // so without this the core landed in the depth buffer only by chance and realities behind it showed through.
             Rlgl.DrawRenderBatchActive();
@@ -1626,7 +1626,7 @@ namespace MindSim
             // A soft wave about every seven seconds.
             float wave = t % 7f / 2.8f;
             if (wave < 1)
-                Raylib.DrawSphereEx(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * strength * MathF.Pow(1 - wave, 2))));
+                Ball(o, 2.0f * s * (1.05f + 1.6f * Smooth(wave)), 24, 24, new Color(255, 242, 220, (int)(22 * strength * MathF.Pow(1 - wave, 2))));
             Raylib.EndBlendMode();
             DepthMaskOn();
         }
@@ -1648,7 +1648,7 @@ namespace MindSim
                 float phase = viewTime * .68f + i * 2.4f;
                 float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase));
                 var light = Mix(color, Color.White, .78f);
-                Raylib.DrawSphereEx(pos, radius * (pearl.Id == 0 ? 1 : .32f), 20, 24, Alpha(light, seen));
+                Ball(pos, radius * (pearl.Id == 0 ? 1 : .32f), 20, 24, Alpha(light, seen));
                 Rlgl.DrawRenderBatchActive();   // the ball writes depth before the mask goes off (see DrawMind)
                 Rlgl.DisableDepthMask();
                 Raylib.BeginBlendMode(BlendMode.Additive);

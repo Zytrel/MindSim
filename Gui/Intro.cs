@@ -127,7 +127,7 @@ namespace MindSim
                 if (u < 1)
                 {
                     for (int k = 1; k <= 5; k++)
-                        Raylib.DrawSphereEx(Vector3.Zero, radius * 0.1f * k, 24, 24, new Color(255, 235 - k * 12, 210 - k * 10, (int)(36 * fade)));
+                        Ball(Vector3.Zero, radius * 0.1f * k, 24, 24, new Color(255, 235 - k * 12, 210 - k * 10, (int)(36 * fade)));
                     // The sparks of the shell and the dust below: more than a thousand small balls, handed over in one go.
                     shellSparks ??= new BallBatch(4, 4, shellPoints.Length);
                     foreach (var p in shellPoints)

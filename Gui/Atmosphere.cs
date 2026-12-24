@@ -80,6 +80,9 @@ partial class View
     /// dots of a particle's trail then cut pieces out of each other and out of every light behind them. So the batch goes first.</summary>
     static void DepthMaskOn() { Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthMask(); }
 
+    /// <summary>A large ball like Raylib.DrawSphereEx draws it, from a mesh on the graphics card (see OneBall.cs).</summary>
+    static void Ball(Vector3 middle, float radius, int rings, int slices, Color colour) => OneBall.Draw(middle, radius, rings, slices, colour);
+
     /// <summary>A soft camera-facing glow (call inside additive blending with the depth mask off).</summary>
     void SoftDot(Vector3 center, float diameter, Color tint) => Billboard(softDot, center, diameter, tint);
 

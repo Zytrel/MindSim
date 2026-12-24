@@ -328,7 +328,7 @@ namespace MindSim
                     case Setting.Seclusion:
                         // A quiet, pale veil inside.
                         Rlgl.DisableDepthMask(); Raylib.BeginBlendMode(BlendMode.Additive);
-                        Raylib.DrawSphereEx(P, R * (0.55f + 0.03f * MathF.Sin(t * 0.7f + b.Phase)), 14, 14, new Color(220, 225, 255, (int)(16 * b.Light)));
+                        Ball(P, R * (0.55f + 0.03f * MathF.Sin(t * 0.7f + b.Phase)), 14, 14, new Color(220, 225, 255, (int)(16 * b.Light)));
                         Raylib.EndBlendMode(); DepthMaskOn();
                         Raylib.DrawCircle3D(P, R * 0.6f, Vector3.UnitY, t * 6, new Color(220, 225, 255, (int)(42 * b.Light)));
                         break;
@@ -357,9 +357,9 @@ namespace MindSim
                 if (i.Fixation > 0.35)
                     SoftDot(P + b.Knot * s, 0.9f * s, Alpha(new Color(120, 110, 255, 255), 0.45f * (float)(i.Fixation - 0.35) / 0.65f));
                 if (b.ThoughtFlash > 0)
-                    Raylib.DrawSphereEx(P, R * (1.05f + 0.5f * (1 - b.ThoughtFlash)), 16, 16, new Color(130, 220, 240, (int)(60 * b.ThoughtFlash)));
+                    Ball(P, R * (1.05f + 0.5f * (1 - b.ThoughtFlash)), 16, 16, new Color(130, 220, 240, (int)(60 * b.ThoughtFlash)));
                 if (b.PhaseFlash > 0)
-                    Raylib.DrawSphereEx(P, R * (1.05f + 0.7f * Smooth(1 - b.PhaseFlash)), 16, 16, Alpha(PathColor(i.Course.Kind), 0.22f * b.PhaseFlash * b.PhaseFlash));
+                    Ball(P, R * (1.05f + 0.7f * Smooth(1 - b.PhaseFlash)), 16, 16, Alpha(PathColor(i.Course.Kind), 0.22f * b.PhaseFlash * b.PhaseFlash));
                 Raylib.EndBlendMode(); DepthMaskOn();
             }
 
@@ -371,7 +371,7 @@ namespace MindSim
                 {
                     float fade=(1-w)*(1-w), radius=2*(1.1f+3*Smooth(w));
                     Radiance(glass,wobble[0],radius*3.1f,Alpha(tint,.34f*fade));
-                    Raylib.DrawSphereEx(wobble[0],radius,24,24,Alpha(Mix(tint,Gold,.5f),.085f*fade));
+                    Ball(wobble[0],radius,24,24,Alpha(Mix(tint,Gold,.5f),.085f*fade));
                 }
                 Raylib.EndBlendMode(); DepthMaskOn();
             }

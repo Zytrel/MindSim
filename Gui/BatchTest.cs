@@ -74,9 +74,56 @@ partial class View
             return image;
         }
 
+        // Single large balls from a mesh (OneBall) against Raylib.DrawSphereEx: among lines and other balls, some of
+        // them see-through, with depth. The corners are the same; the graphics card places them instead of Raylib,
+        // so a point on an outline may fall to the other side now and then.
+        Image Balls(bool meshed)
+        {
+            var rng = new Random(9);
+            float F(float from, float to) => from + (to - from) * rng.NextSingle();
+            var fineness = new[] { (40, 48), (20, 24), (18, 18), (16, 16), (24, 24), (14, 14) };
+            var target = Raylib.LoadRenderTexture(800, 600);
+            Raylib.BeginTextureMode(target);
+            Raylib.ClearBackground(new Color(4, 5, 14, 255));
+            Raylib.BeginMode3D(camera);
+            for (int k = 0; k < 60; k++)
+            {
+                var p = new Vector3(F(-14, 14), F(-9, 9), F(-10, 10)); float r = F(.4f, 3.2f);
+                var c = new Color(rng.Next(256), rng.Next(256), rng.Next(256), k % 3 == 0 ? 255 : rng.Next(30, 200));
+                var (rings, slices) = fineness[k % fineness.Length];
+                if (k == 30) { Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask(); }
+                if (k == 45) Raylib.BeginBlendMode(BlendMode.Additive);
+                Raylib.DrawLine3D(p - new Vector3(4, 1, 0), p + new Vector3(4, 2, 1), new Color(255, 255, 255, 160));
+                if (meshed) OneBall.Draw(p, r, rings, slices, c); else Raylib.DrawSphereEx(p, r, rings, slices, c);
+                Raylib.DrawSphereEx(p + new Vector3(r, 0, 0), .2f, 6, 6, Color.White);
+            }
+            Raylib.EndBlendMode();
+            Raylib.EndMode3D();
+            Rlgl.EnableDepthMask();
+            Raylib.EndTextureMode();
+            var image = Raylib.LoadImageFromTexture(target.Texture);
+            Raylib.UnloadRenderTexture(target);
+            return image;
+        }
+
         int failed = 0;
         unsafe
         {
+            {
+                Image one = Balls(false), other = Balls(true);
+                var a = new Span<byte>(one.Data, 800 * 600 * 4);
+                var b = new Span<byte>(other.Data, 800 * 600 * 4);
+                int differing = 0, lit = 0;
+                for (int k = 0; k < a.Length; k += 4)
+                {
+                    if (Math.Abs(a[k] - b[k]) > 1 || Math.Abs(a[k + 1] - b[k + 1]) > 1 || Math.Abs(a[k + 2] - b[k + 2]) > 1) differing++;
+                    if (a[k] > 40) lit++;
+                }
+                bool same = differing <= 800 * 600 / 2000 && lit > 100000;
+                Console.WriteLine($"{(same ? "ok    " : "FAILED")} single large balls from a mesh: {differing} of {800 * 600} points differ by more than 1, {lit} points are lit");
+                if (!same) failed++;
+                Raylib.UnloadImage(one); Raylib.UnloadImage(other);
+            }
             foreach (bool additive in new[] { false, true })
             {
                 Image one = Picture(false, additive), other = Picture(true, additive);
