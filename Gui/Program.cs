@@ -1659,17 +1659,21 @@ namespace MindSim
                 // After the arrival its realities grow out of the mind one by one: each rises softly onto its orbit.
                 var moons = arrived >= 1 ? ballMoons[i].Moons : NoMoons;
                 float way = MathF.Sign(ballMoons[i].Speed);
-                foreach (var moon in moons)
-                {
-                    float grow = Smooth(moon.Grow);
-                    if (grow <= 0) continue;
-                    float angle = moon.Angle - 1.2f * way * (1 - grow), d = moon.Radius * (.3f + .7f * grow);
-                    var mp = moon.At(pos, angle, d);
-                    for (int k = 1; k <= 7; k++)
-                        Raylib.DrawLine3D(moon.At(pos, angle - way * (k - 1) * .044f, d), moon.At(pos, angle - way * k * .044f, d), Alpha(moon.Color, .38f * (1 - k / 8f) * grow));
-                    Raylib.DrawSphereEx(mp, .11f * moon.Size * (.4f + .6f * grow), 6, 6, Alpha(moon.Light, .95f * grow));
-                    Radiance(pearl, mp, 1.65f * moon.Size * (.6f + .4f * grow), Alpha(moon.Color, .55f * grow));
-                }
+                // Kind by kind (all tails, all bodies, all lights): light that adds up does not care about the order,
+                // and the graphics card gets three orders for a mind's realities instead of three for each.
+                for (int kind = 0; kind < 3; kind++)
+                    foreach (var moon in moons)
+                    {
+                        float grow = Smooth(moon.Grow);
+                        if (grow <= 0) continue;
+                        float angle = moon.Angle - 1.2f * way * (1 - grow), d = moon.Radius * (.3f + .7f * grow);
+                        var mp = moon.At(pos, angle, d);
+                        if (kind == 0)
+                            for (int k = 1; k <= 7; k++)
+                                Raylib.DrawLine3D(moon.At(pos, angle - way * (k - 1) * .044f, d), moon.At(pos, angle - way * k * .044f, d), Alpha(moon.Color, .38f * (1 - k / 8f) * grow));
+                        else if (kind == 1) Raylib.DrawSphereEx(mp, .11f * moon.Size * (.4f + .6f * grow), 6, 6, Alpha(moon.Light, .95f * grow));
+                        else Radiance(pearl, mp, 1.65f * moon.Size * (.6f + .4f * grow), Alpha(moon.Color, .55f * grow));
+                    }
                 Raylib.EndBlendMode();
                 DepthMaskOn();
                 if (ballSelection[i]>0) Raylib.DrawCircle3D(pos, 3.6f, Vector3.UnitX, 90, Alpha(Color.White,Smooth(ballSelection[i])));
@@ -1685,14 +1689,18 @@ namespace MindSim
                 float head = Smooth(Math.Clamp(f.T, 0, 1));
                 float ending = f.Interaction.Hit ? 1 : 1 - Math.Max(0, f.T - 0.7f) / 0.3f;
                 var color = Raylib.ColorFromHSV(f.Interaction.Sender.Hue, .55f, 1f);
-                Vector3 old = Orbit(Math.Max(0, head - 0.25f));
-                for (int s = 1; s <= 12; s++)
+                // The thread first, then its lights: one order each instead of two for every piece.
+                for (int kind = 0; kind < 2; kind++)
                 {
-                    float u = Math.Max(0, head - 0.25f) + (head - Math.Max(0, head - 0.25f)) * s / 12f;
-                    var fresh = Orbit(u);
-                    Raylib.DrawLine3D(old, fresh, Alpha(color, ending * s / 12f));
-                    Radiance(pearl, fresh, .4f + 1.65f * s / 12f, Alpha(color, ending * s / 27f));
-                    old = fresh;
+                    Vector3 old = Orbit(Math.Max(0, head - 0.25f));
+                    for (int s = 1; s <= 12; s++)
+                    {
+                        float u = Math.Max(0, head - 0.25f) + (head - Math.Max(0, head - 0.25f)) * s / 12f;
+                        var fresh = Orbit(u);
+                        if (kind == 0) Raylib.DrawLine3D(old, fresh, Alpha(color, ending * s / 12f));
+                        else Radiance(pearl, fresh, .4f + 1.65f * s / 12f, Alpha(color, ending * s / 27f));
+                        old = fresh;
+                    }
                 }
                 var headPos = Orbit(head);
                 Raylib.DrawSphereEx(headPos, .23f, 10, 10, Alpha(Color.White, ending));
