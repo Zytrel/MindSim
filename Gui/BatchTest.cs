@@ -39,6 +39,13 @@ partial class View
                 var p = new Vector2(F(-10, 810), F(-10, 610)); float size = F(.6f, 6); var c = C();
                 if (batched) squares.Square(p, size, c); else Raylib.DrawRectangleV(p, new Vector2(size), c);
             }
+            for (int k = 0; k < 600; k++)
+            {
+                int x = rng.Next(-10, 800), y = rng.Next(-10, 600), w = rng.Next(1, 60), h = rng.Next(1, 60); Color c = C(), d = C(); bool down = k % 2 == 0;
+                if (batched) squares.Gradient(x, y, w, h, c, d, down);
+                else if (down) Raylib.DrawRectangleGradientV(x, y, w, h, c, d);
+                else Raylib.DrawRectangleGradientH(x, y, w, h, c, d);
+            }
             squares.Draw();
             for (int k = 0; k < 1500; k++)
             {

@@ -7,6 +7,9 @@ namespace MindSim
 {
     partial class View
     {
+        /// <summary>The strips of the glow, handed to the graphics card in one go (see QuadBatch.cs).</summary>
+        QuadBatch? glowBatch;
+
         void DrawEdgeGlow()
         {
             int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
@@ -15,6 +18,7 @@ namespace MindSim
             float presence = Math.Clamp((introTime - IgniteAt) / 3f, 0, 1);
             if (presence <= 0) return;
             const int step = 5;
+            glowBatch ??= new QuadBatch(null, 4096);
             Raylib.BeginBlendMode(BlendMode.Additive);
             for (int edge = 0; edge < 4; edge++)
             {
@@ -29,10 +33,11 @@ namespace MindSim
                     var color = Raylib.ColorFromHSV(hue, 0.78f, 1f);
                     float d = depth * (0.5f + 1.5f * wave);
                     // A wide, soft veil and a narrow, brighter seam.
-                    Band(edge, s, step, d * 1.8f, Alpha(color, (0.05f + 0.12f * wave) * presence), w, h);
-                    Band(edge, s, step, d * 0.55f, Alpha(color, (0.06f + 0.2f * wave * wave) * presence), w, h);
+                    Band(glowBatch, edge, s, step, d * 1.8f, Alpha(color, (0.05f + 0.12f * wave) * presence), w, h);
+                    Band(glowBatch, edge, s, step, d * 0.55f, Alpha(color, (0.06f + 0.2f * wave * wave) * presence), w, h);
                 }
             }
+            glowBatch.Draw();
             // Fine dust drifting through the glow and twinkling.
             for (int k = 0; k < 70; k++)
             {
@@ -44,22 +49,23 @@ namespace MindSim
                 else if (u < 2 * w + h) { x = w - (u - w - h); y = h - inset; }
                 else { x = inset; y = h - (u - 2 * w - h); }
                 float twinkle = MathF.Max(0, MathF.Sin(t * (0.8f + Hash(k, 94)) + k * 2.3f));
+                if (twinkle * presence < 0.004f) continue;   // dark just now: nothing to see
                 Raylib.DrawCircleV(new System.Numerics.Vector2(x, y), (0.8f + 1.2f * twinkle) * ui, Alpha(new Color(190, 215, 255, 255), 0.5f * twinkle * presence));
             }
             Raylib.EndBlendMode();
         }
 
         /// <summary>A strip of the glow running from the edge inwards and fading out.</summary>
-        static void Band(int edge, int s, int step, float d, Color color, int w, int h)
+        static void Band(QuadBatch batch, int edge, int s, int step, float d, Color color, int w, int h)
         {
             var none = Alpha(color, 0);
             int di = (int)d;
             switch (edge)
             {
-                case 0: Raylib.DrawRectangleGradientV(s, 0, step, di, color, none); break;
-                case 1: Raylib.DrawRectangleGradientH(w - di, s, di, step, none, color); break;
-                case 2: Raylib.DrawRectangleGradientV(s, h - di, step, di, none, color); break;
-                default: Raylib.DrawRectangleGradientH(0, s, di, step, color, none); break;
+                case 0: batch.Gradient(s, 0, step, di, color, none, true); break;
+                case 1: batch.Gradient(w - di, s, di, step, none, color, false); break;
+                case 2: batch.Gradient(s, h - di, step, di, none, color, true); break;
+                default: batch.Gradient(0, s, di, step, color, none, false); break;
             }
         }
     }

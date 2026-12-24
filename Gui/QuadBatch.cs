@@ -61,6 +61,29 @@ sealed unsafe class QuadBatch
         count++;
     }
 
+    /// <summary>
+    /// A rectangle whose colour runs from one side to the other, as Raylib.DrawRectangleGradientV (top to bottom) and
+    /// DrawRectangleGradientH (left to right) draw it.
+    /// </summary>
+    public void Gradient(int x, int y, int width, int height, Color first, Color second, bool downwards)
+    {
+        if (OneByOne)
+        {
+            if (downwards) Raylib.DrawRectangleGradientV(x, y, width, height, first, second);
+            else Raylib.DrawRectangleGradientH(x, y, width, height, first, second);
+            return;
+        }
+        if (count == room) Draw();
+        var p = corners + 6 * count;
+        Vector3 a = new(x, y, 0), b = new(x, y + height, 0), c = new(x + width, y + height, 0), d = new(x + width, y, 0);
+        p[0] = a; p[1] = b; p[2] = c; p[3] = a; p[4] = c; p[5] = d;
+        var q = colours + 6 * count;
+        // top left, bottom left, bottom right; top left, bottom right, top right
+        q[0] = q[3] = first; q[2] = q[4] = second;
+        q[1] = downwards ? second : first; q[5] = downwards ? first : second;
+        count++;
+    }
+
     /// <summary>A square with its top left corner at the point, as Raylib.DrawRectangleV(point, (size, size), colour).</summary>
     public void Square(Vector2 point, float size, Color colour)
     {
