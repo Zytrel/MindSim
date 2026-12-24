@@ -80,7 +80,8 @@ partial class View
     int[] starRing = [];
     float[] starScale = [], starLight = [];   // how large and how bright a star is among the others
     float[] ringCos = [], ringSin = [], ringLoose = [], ringLeanCos = [], ringLeanSin = [], ringShare = [];
-    int laidRings = 3, laidStars = -1;
+    int laidRings = 1, laidStars = -1;
+    float[] laneIn = { 1, 0, 0 };   // how far each of the three inner orbits has appeared
     float laidReach;   // how far out the farthest star stands
     static readonly Color[] Bands = { new(255,195,131,255), new(141,185,255,255), new(116,227,223,255) };
     static readonly float[] Radii = { 4.4f, 7.25f, 10.25f };
@@ -117,26 +118,31 @@ partial class View
     /// <summary>The colour of an orbit: gold, blue and turquoise for the inner three, then cooler and paler ones in turn.</summary>
     static Color RingTint(int k) => k < 3 ? Bands[k]
         : Mix(Mix(Bands[1 + k%2], new Color(201,136,255,255), .18f + .14f*(k%3)), new Color(150,170,215,255), Min(.5f, .07f*(k-2)));
-    /// <summary>The orbits the sky has now: three at least, as it always had.</summary>
+    /// <summary>The orbits the sky has now: one at first, and a further one only when the lives no longer fit.</summary>
     int Rings => laidRings;
 
     // The view: how near (1: the three inner orbits fill the picture) and where its middle lies. Seen from afar the
     // Mind is the middle; coming nearer, the picture moves over to the chosen star, as the main view does with a reality.
-    float skyZoom = 1, skyZoomGoal = 1, skyAway;
+    // A young sky of one or two orbits is seen from nearer, so that what it has fills the picture just the same.
+    float skyZoom = 1, skyZoomGoal = 1, skyAway, skyHome = 1;   // skyHome: Home, following as softly as the zoom
     Vector2 skyShift;   // from the Mind to the middle of the picture, in units of the sky
     bool skySettled;
-    const float ZoomIn = 2.6f;
+    float ZoomIn => Max(2.6f, 1.7f*ZoomOut);
+    /// <summary>The zoom at which the whole of a sky of up to three orbits fills the picture (1 with all three).</summary>
+    float Home => Max(1, ZoomOut);
     /// <summary>The zoom at which orbit k just fits into the picture.</summary>
     static float FitZoom(int k) => 12.1f/(Radius(k)*(1 + LeanMost*Loose(k)) + 1.85f + .5f*Loose(k));
-    float ZoomOut => laidRings <= 3 ? 1 : Min(1, 12.1f/(laidReach*1.06f + 1.85f));
+    float ZoomOut => laidRings <= 3 ? FitZoom(laidRings-1) : Min(1, 12.1f/(laidReach*1.06f + 1.85f));
     float OpenZoom => Max(.45f, ZoomOut);
     bool skyByHand;   // the wheel has chosen the distance
+    int skyHandRings;   // ... in a sky of so many orbits
 
     void LayOutSky()
     {
         int n = Tracks.Count;
         if (laidStars == n && starPlace.Length == n) return;
         laidStars = n;
+        float opened = OpenZoom;
         // The places in the order in which they are taken: orbit by orbit, and where the sky is loose a place may
         // wait up to two and a half orbits longer. So the last orbits are never a clean arc, they thin out.
         var places = new List<(float turn, int ring, int place)>();
@@ -148,10 +154,10 @@ partial class View
             if (last < 0 && places.Count >= n) last = k + 3;
         }
         places.Sort();
-        laidRings = 3;
+        laidRings = 1;
         laidReach = 0;
         for (int i = 0; i < n; i++) laidRings = Math.Max(laidRings, places[i].ring + 1);
-        int rings = laidRings;
+        int rings = Math.Max(3, laidRings);   // the three inner orbits always have their place in the lists
         ringCos = new float[rings]; ringSin = new float[rings]; ringLoose = new float[rings];
         ringLeanCos = new float[rings]; ringLeanSin = new float[rings]; ringShare = new float[rings];
         starPlace = new Vector3[n]; starFlat = new Vector2[n]; starPoints = new Vector2[n];
@@ -179,6 +185,8 @@ partial class View
             // An orbit with few stars, at the fraying edge, shows little of its line and its dust.
             ringShare[k] = k < 3 ? 1 : Ramp(1.6f*ringShare[k]/PlacesOn(k));
         }
+        // A sky that grows by an orbit while it is open moves back softly, as long as nothing else chose the distance.
+        if (!skyByHand && Abs(skyZoomGoal-opened) < .0001f) skyZoomGoal = OpenZoom;
     }
 
     /// <summary>Sets the view at once (for the opening and for preview pictures).</summary>
@@ -278,7 +286,9 @@ partial class View
         memoryMix=peakGlow=1;
         laidStars=-1;
         LayOutSky();
-        // The sky opens with all its orbits in the picture, as far as they can be told apart; where the wheel left it, it stays.
+        // The sky opens with all its orbits in the picture, as far as they can be told apart; where the wheel left it,
+        // it stays, until the sky has grown by an orbit: then all of it is shown again.
+        if (skyHandRings != laidRings) skyByHand = false;
         SkyView(skyByHand ? skyZoomGoal : OpenZoom);
         pressedStory=null;
         storyButtonFade=0;
@@ -344,7 +354,7 @@ partial class View
         if (Raylib.IsKeyPressed(KeyboardKey.Escape)) { CloseMemory(); return; }
         // The mouse wheel brings the sky nearer or takes it farther away, as softly as the camera of the main view.
         float wheel = Raylib.GetMouseWheelMove();
-        if (wheel != 0) { skyZoomGoal = Math.Clamp(skyZoomGoal*Pow(1.12f, wheel), ZoomOut, ZoomIn); skyByHand = true; }
+        if (wheel != 0) { skyZoomGoal = Math.Clamp(skyZoomGoal*Pow(1.12f, wheel), ZoomOut, ZoomIn); skyByHand = true; skyHandRings = laidRings; }
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             pressStart = Mouse;
@@ -621,18 +631,20 @@ partial class View
     void StepSkyView(float dt)
     {
         skyZoomGoal = Math.Clamp(skyZoomGoal, ZoomOut, ZoomIn);
+        for (int k = 0; k < 3; k++) laneIn[k] = skySettled ? Approach(laneIn[k], k < laidRings, dt/1.4f) : k < laidRings ? 1 : 0;
         float zoom = skySettled ? Exp(Log(skyZoom) + (Log(skyZoomGoal)-Log(skyZoom))*(1-Exp(-8*dt))) : skyZoomGoal;
+        skyHome = skySettled ? Exp(Log(skyHome) + (Log(Home)-Log(skyHome))*(1-Exp(-8*dt))) : Home;
         var goal = Vector2.Zero;
         if (Tracks.Count > 0 && starIndex < starFlat.Length)
         {
             // While the orbit of the chosen star fits into the picture, the Mind stays in the middle.
             // Nearer than that the picture moves over to the star.
-            float fits = Min(1, FitZoom(starRing[starIndex]));
+            float fits = Min(skyHome, FitZoom(starRing[starIndex]));
             goal = starFlat[starIndex]*Ramp(Log(zoom/fits)/Log(1.6f));
         }
         skyShift = skySettled ? skyShift + (goal-skyShift)*(1-Exp(-5*dt)) : goal;
         skyZoom = zoom;
-        bool away = Rings > 3 || skyZoom > 1.01f || skyShift.LengthSquared() > .01f;
+        bool away = Rings > 3 || skyZoom > skyHome*1.01f || skyShift.LengthSquared() > .01f;
         skyAway = skySettled ? Approach(skyAway, away, dt/.4f) : away ? 1 : 0;
         skySettled = true;
     }
@@ -645,7 +657,7 @@ partial class View
         var tilt = Matrix3x2.CreateRotation(-.136f-.025f*Cos(t*.09f));
         float v = inclination+.02f*Sin(.135f*t);
         LayOutSky();
-        int rings = Rings;
+        int rings = ringCos.Length;
         for (int k=0; k<rings; k++)
         {
             (ringSin[k], ringCos[k]) = SinCos(spin + t*Turn(k));
@@ -699,7 +711,7 @@ partial class View
         dustInView.Clear();
         int inView = 0;
         bool inner = nearest-slack < Radii[2];
-        if (inner) inView += 3*LaneGrains;
+        if (inner) inView += Math.Min(3, Rings)*LaneGrains;
         for (int k=firstRing; k<=lastRing; k++)
         {
             var (count, specks) = Dust(k);
@@ -722,14 +734,17 @@ partial class View
         // each kind is gathered and handed to the graphics card in one go (see QuadBatch.cs).
         PrepareSkyBatches();
         BeginAdditive();
+        // Of the three inner orbits only those are there that hold a star; a new one comes up softly.
         if (inner) for (int k=0; k<3; k++)
         {
+            float there = Smooth(laneIn[k]);
+            if (there <= 0) continue;
             var lane = grains.Value[k];
             int shown = (int)(lane.Length*share);
             for (int j=0; j<shown; j++)
             {
                 var point = Project(k, lane[j].Local);
-                if (Seen(point, 2)) dustBatch.Square(point,lane[j].Size*grainSize,lane[j].Tint);
+                if (Seen(point, 2)) dustBatch.Square(point,lane[j].Size*grainSize,there < 1 ? Alpha(lane[j].Tint,there) : lane[j].Tint);
             }
         }
         int lit = -1;
@@ -767,11 +782,13 @@ partial class View
         // The lines of the orbits after all the dust: one kind of shape at a time is drawn in one go.
         if (inner) for (int k=0; k<3; k++)
         {
+            float there = Smooth(laneIn[k]);
+            if (there <= 0) continue;
             var prev = Project(k, OrbitPoint(k,0,Radii[k]));
             for (int j=1; j<=240; j++)
             {
                 var p = Project(k, OrbitPoint(k,j*Tau/240,Radii[k]));
-                lineBatch.Line(prev,p,1,Alpha(Bands[k],(.17f+.08f*Sin(j*Tau/120))*lineLight)); prev=p;
+                lineBatch.Line(prev,p,1,Alpha(Bands[k],(.17f+.08f*Sin(j*Tau/120))*lineLight*there)); prev=p;
             }
         }
         lit = -1;
@@ -807,7 +824,9 @@ partial class View
             DrawRecollection(center,figure,shownStar,shownMoment,lastAge,mix);
         }
         float pulse = Tracks.Count > 0 ? .45f*Exp(-Pow((echoAge-1.68f)*2.65f,2)) : 0;
-        if (Seen(center, unit*4)) SceneMind(center,unit*.91f,1,.17f+pulse,t);
+        // In a young sky, seen from nearer, the Mind is not as much larger as its orbits are.
+        float mindSize = unit*.91f/Sqrt(skyHome);
+        if (Seen(center, mindSize*4.4f)) SceneMind(center,mindSize,1,.17f+pulse,t);
 
         frameWatch.Lap("Afterglow: orbit lines");
         // Stars: first all their light in one go, then their bodies and marks, at last what belongs to the pointer.

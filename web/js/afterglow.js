@@ -71,7 +71,7 @@ for(let k=0;k<3;k++){
  fields.push(dust);fogs.push(fog);
  const path=(a,r=R,z=0)=>new T.Vector3(r*Math.cos(a),r*Math.sin(a),z+.22*Math.sin(2*a+k)+.12*Math.sin(a*3+2*k));
  const tint=[gold,[.47,.73,1],[.4,.91,.89]][k];
- lanes.push({group,path,R,tint});
+ lanes.push({group,path,R,tint,dust,fog});
  for(let j=0;j<FOG+DUST;j++){
    const gas=j<FOG, strand=j%7, a=rand()*TAU;
    const band=.62*Math.sin(2*a+strand*1.7+k)+.32*Math.sin(4*a+strand*.75);
@@ -135,6 +135,17 @@ function makeNode(life,i){
  return {lane,pos,p,btn,glow,color,size:.12+.08*clamp(life.insight/42,0,1)};
 }
 
+// The sky begins with one orbit, and a further one comes only when the lives no longer fit on those it has.
+// A young sky of one or two orbits is seen from nearer, so that what it has fills the picture just the same
+// (Gui/MemorySky.cs: FitZoom). The Mind and the stars grow less than the orbits do.
+const fitZoom=[12.1/6.25,12.1/9.1,1];
+let zoom=1;
+function layOrbits(){
+ const rings=nodes.length?nodes[nodes.length-1].lane+1:1;
+ zoom=fitZoom[rings-1];
+ disk.scale.setScalar(zoom);
+ lanes.forEach((lane,k)=>{lane.group.visible=k<rings;});
+}
 let w,h,unit,spin=0,tilt=0,drag=null,stopped=reduced,selected=0,eventIndex=0,age=0,t=0,last=performance.now();
 const audio=view.audio;
 function resize(){
@@ -145,7 +156,8 @@ function resize(){
  camera.left=-w/(2*unit);camera.right=-camera.left;camera.top=mid/unit;camera.bottom=-(h-mid)/unit;
  camera.updateProjectionMatrix();camera.updateMatrixWorld();
  for(const f of fields)f.uniforms.scale.value=unit*dpr*40;
- for(const f of fogs)f.uniforms.scale.value=unit*dpr*40/HAZE;
+ for(const f of fogs)f.uniforms.scale.value=unit*dpr*40*zoom**.8/HAZE;
+ for(const lane of lanes)lane.dust.uniforms.scale.value=unit*dpr*40*Math.sqrt(zoom);
  haze.setSize(Math.ceil(w*dpr/HAZE),Math.ceil(h*dpr/HAZE));
  if(quoteText)$('words').classList.toggle('long',isLong(quoteText));
  fitQuotes();
@@ -1098,7 +1110,7 @@ function frame(now){
  for(let i=0;i<3;i++)lanes[i].group.rotation.z=spin+t*(.036-.0085*i);
  disk.updateMatrixWorld(true);
  dots.begin();rays.begin();
- const hit=stopped||!nodes.length?0:Math.exp(-((age-1.68)**2)*7), size=.91+.033*Math.sin(t*1.1)+.09*hit;
+ const hit=stopped||!nodes.length?0:Math.exp(-((age-1.68)**2)*7), size=(.91+.033*Math.sin(t*1.1)+.09*hit)*Math.sqrt(zoom);
  core.scale.setScalar(size);
  sky.glow(sky.corona,zero,size*8,white,.84,t*.045);
  sky.glow(sky.corona,zero,size*9,gold,.52,-t*.023);
@@ -1117,7 +1129,7 @@ function frame(now){
    const focus=active?(switching?blendIn:1):switching && i===previous.star?1-blendIn:0;
    n.hover=reduced?Number(hover):T.MathUtils.lerp(n.hover??0,Number(hover),1-Math.exp(-14*dt));
    const power=(.78+Math.max(.36*focus,.31*n.hover))*(.94+.09*Math.sin(t*1.7+i*2.7));
-   const r=Math.min(Math.max(n.size,3.8/unit)*power,(10-focus)/unit);
+   const r=Math.min(Math.max(n.size,3.8/unit)*power,(10-focus)/unit)*Math.min(1.35,zoom**.55);
    setGlow(n.glow,r*6.8,n.color,.51*power);
    n.glow.position.copy(p);
    sky.glow(sky.corona,p,r*5.7,n.color,.72,t*.18+i);
@@ -1153,6 +1165,7 @@ return {
    for(const node of nodes){world.remove(node.glow);node.glow.material.dispose();}
    $('stars').replaceChildren();
    nodes=archive.map(makeNode);
+   layOrbits();
    starfield.points.visible=nodes.length>0;
    labels();syncSound();updatePause();syncTune();syncRare();
    clearTimeout(fadeTimer);

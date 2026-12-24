@@ -497,9 +497,11 @@ partial class Mind
     /// <summary>Along an echo the two passed each other drawings: the things the sender got, and those the target got.</summary>
     public event Action<Reality, Reality, string[], string[]>? Traded;
 
-    /// <summary>Only for preview pictures and for measuring: fills the Afterglow up to so many lives with copies of those it has.</summary>
+    /// <summary>Only for preview pictures and for measuring: an Afterglow of so many lives, filled up with copies of those it has or cut down to its first ones.</summary>
     public void PreviewLives(int count)
     {
+        // Fewer than the world has: a young sky, of the first lives only.
+        if (Archive.Count > count) { Archive.RemoveRange(0, Archive.Count - count); CompletedCount = count; }
         var own = Archive.ToList();
         for (int block = 1; own.Count > 0 && Archive.Count < count; block++)
         {
