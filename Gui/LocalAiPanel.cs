@@ -492,8 +492,8 @@ partial class View
         Text(Shorten(L($"Stufe: {stage.De} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "Ding" : "Dinge")}, {made} {(made == 1 ? "Zeichnung" : "Zeichnungen")}",
                        $"Stage: {stage.En} ({LocalAi.Hand() * 100:0} %) · {things} {(things == 1 ? "thing" : "things")}, {made} {(made == 1 ? "drawing" : "drawings")}"), 15, inner - 40), x, y, 15, Aqua);
         y += 24;
-        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden zeichnet sie ab, was sie von der Vorlage sah: erst wenig, dann mehr. Nichts wird nachgebessert. Jede Realität hat ihre eigene Hand, von ungelenk bis sicher; über Quantenechos geben sie einander ihre klareren Zeichnungen weiter.",
-                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold is copied from what it saw of the template: little at first, then more. Nothing is touched up. Every reality has a hand of its own, from clumsy to sure; along quantum echoes they pass each other their clearer drawings."), 14, inner))
+        foreach (string line in Wrap(L("Jede Reihe ist ein Ding, so wie die KI es nennt: links seine erste Zeichnung, rechts die neueste. Blau zeichnet sie aus dem Kopf, golden zeichnet sie ab, was sie von der Vorlage sah: erst wenig, dann mehr. Nichts wird nachgebessert. Jede Realität hat ihre eigene Hand, von ungelenk bis sicher; über Quantenechos geben sie einander ihre klareren Zeichnungen weiter. Die Zahl rechts unten ist die Bewertung der Zeichnung von 0 bis 10 (Maus darauf: woraus sie sich ergibt); die am besten bewertete ist golden markiert, sie zeigt eine Realität mit sicherer Hand.",
+                                       "Every row is one thing, named in the AI's own word: its first drawing on the left, its latest on the right. Blue is drawn from its own idea, gold is copied from what it saw of the template: little at first, then more. Nothing is touched up. Every reality has a hand of its own, from clumsy to sure; along quantum echoes they pass each other their clearer drawings. The number at the bottom right is the rating of the drawing from 0 to 10 (point at it to see what it is made of); the one rated best is marked in gold, and that is the one a reality with a sure hand shows."), 14, inner))
         { Text(line, x, y, 14, Gray); y += 18; }
         y += 10;
 
@@ -504,6 +504,7 @@ partial class View
         int sheets = Math.Max(1, (pages.Length + rows - 1) / rows);
         aiBookPage = Math.Clamp(aiBookPage, 0, sheets - 1);
         if (pages.Length == 0) Text(L("Noch nichts gezeichnet.", "Nothing drawn yet."), x, y + 6, 15, Dim);
+        (Vector2 At, string Text)? pointed = null;
         for (int row = 0; row < rows && aiBookPage * rows + row < pages.Length; row++)
         {
             var (thing, versions) = pages[aiBookPage * rows + row];
@@ -519,6 +520,15 @@ partial class View
                 // A copy says how closely the symbol was seen (several of them can come from the same hand), the others how practised the hand was.
                 var seen = LocalAi.LookName(drawing.Look);
                 Text(drawing.Copied && drawing.Look is > 0 and < 4 ? L(seen.De, seen.En) : $"{drawing.Hand * 100:0} %", x + Names + k * cell + 4, top + 4, 11, Dim);
+                // How the drawing is rated (see LocalAiCraft.cs), from 0 to 10: the best of its thing in gold. Pointing at the drawing says what the rating is made of.
+                var rating = LocalAi.RatingOf(drawing, thing);
+                string mark = rating.Mark(!Lang.English);
+                bool best = LocalAi.Best(thing, drawing);
+                float markX = x + Names + (k + 1) * cell - TextWidth(mark, 11) - 6, markY = top + rowHeight - 15;
+                Text(mark, markX, markY, 11, best ? Gold : Dim);
+                if (best) Raylib.DrawPoly(new Vector2(markX - 7, markY + 6), 4, 3.2f, 0, Faded(Gold));
+                if (Raylib.CheckCollisionPointRec(Mouse, new Rectangle(x + Names + k * cell, top, cell, rowHeight)))
+                    pointed = (new Vector2(x + Names + (k + .5f) * cell, top + 6), rating.Words());
                 foreach (var path in drawing.Paths)
                 {
                     for (int j = 2; j + 1 < path.Length; j += 2)
@@ -527,6 +537,8 @@ partial class View
                 }
             }
         }
+
+        if (pointed is { } shown) Hint(shown.At.X, shown.At.Y, shown.Text);
 
         float foot = bottom - 30;
         if (Button(x, foot, 150, 30, L("Schließen", "Close"))) ai = false;
