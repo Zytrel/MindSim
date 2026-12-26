@@ -12,15 +12,16 @@ namespace MindSim;
 // own drawing for good. Nothing is smoothed afterwards: every drawing is shown as the model made it, and the first
 // one of every thing is kept.
 //
-// Every reality has a hand of its own (see Signs): of the drawings kept of a thing, a clumsy one shows an early one
-// and a sure one the latest. Along a quantum echo two realities pass each other the things they draw more clearly.
+// Every reality has a hand of its own (see Signs): of the drawings kept of a thing, a clumsy one shows the least
+// and a sure one the best (see LocalAiCraft.cs: a later drawing is not the better one just because it is later).
+// Along a quantum echo two realities pass each other the things they draw more clearly.
 
 /// <summary>
 /// What one reality makes of the drawings of the collection. Its hand, from clumsy (0) to sure (1), is its own from
-/// the start and decides which of the kept drawings of a thing it shows, from the first scribble to the latest. What
+/// the start and decides which of the kept drawings of a thing it shows, from the least to the best. What
 /// another reality gave it along a quantum echo is remembered thing by thing.
 /// </summary>
-sealed class Signs
+sealed partial class Signs
 {
     public double Hand { get; }
     /// <summary>Thing → how clearly it is drawn since another reality passed it on (0 to 1, like the hand).</summary>
@@ -32,6 +33,7 @@ sealed class Signs
         uint h = (uint)lifeId * 2654435761u;
         h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
         Hand = Math.Sqrt((h & 0xFFFFFF) / (double)0x1000000);   // more sure hands than clumsy ones
+        Lean(lifeId);   // and a slight manner of its own (see Dialects.cs)
     }
 
     public double Level(string thing) => Given.TryGetValue(thing, out double given) ? Math.Max(given, Hand) : Hand;
@@ -69,6 +71,7 @@ static partial class LocalAi
     static readonly ConcurrentDictionary<string, string> thingOf = new();   // English text of a line → its thing
     static readonly ConcurrentDictionary<string, Drawing> latest = new();   // thing → its newest drawing
     static readonly ConcurrentDictionary<string, Drawing[]> kept = new();   // thing → all its kept drawings, the first one first
+    static readonly ConcurrentDictionary<string, Drawing[]> ranked = new(); // thing → the same drawings, the best one last
     // Lines the view wanted a drawing for although nobody has named their thing: they are named before the others.
     static readonly ConcurrentQueue<string> wanted = new();
     static readonly ConcurrentDictionary<string, byte> asked = new();
@@ -77,6 +80,8 @@ static partial class LocalAi
 
     // The symbols drawn by hand (the same file the dreams use): what can be put beside the model to copy.
     static readonly string[] templateNames;
+    // The strokes of a symbol → its points of light as they were set by hand (filled while the symbols are read).
+    static readonly Dictionary<int[][], int[]> templateLights = new(ReferenceEqualityComparer.Instance);
     static readonly Dictionary<string, int[][]> templates = ReadTemplates(out templateNames);
 
     static Dictionary<string, int[][]> ReadTemplates(out string[] names)
@@ -92,6 +97,7 @@ static partial class LocalAi
             if (item.Name == "alien") continue;
             var paths = item.Value.GetProperty("paths").EnumerateArray().Select(p => p.EnumerateArray().Select(n => n.GetInt32()).ToArray()).ToArray();
             all[item.Name.ToLowerInvariant()] = paths;
+            templateLights[paths] = item.Value.GetProperty("points").EnumerateArray().Select(n => n.GetInt32()).ToArray();
             // A symbol also answers to the single words it is known by ("lock" is drawn as the key).
             foreach (var word in item.Value.GetProperty("words").EnumerateArray())
                 if (word.GetString() is { } w && w.All(c => c is >= 'a' and <= 'z')) also.Add((w, paths));
@@ -118,11 +124,15 @@ static partial class LocalAi
     /// <summary>An event that proved a premonition right carries the thought behind it in brackets.</summary>
     static string Bare(string english) => english.IndexOf(" (", StringComparison.Ordinal) is > 0 and int end ? english[..end] : english;
 
-    /// <summary>The drawing of a thing as one reality shows it (with its hand, or as it was given), without one the latest.</summary>
+    /// <summary>
+    /// The drawing of a thing as one reality shows it: with its hand, or as it was given, one of the kept drawings
+    /// from the least to the best. Without a reality the latest.
+    /// </summary>
     internal static Drawing? SketchOf(string thing, Signs? signs = null)
     {
         if (!kept.TryGetValue(thing, out var versions) || versions.Length == 0) return null;
-        return versions[signs == null ? versions.Length - 1 : Which(signs.Level(thing), versions.Length)];
+        if (signs == null || !ranked.TryGetValue(thing, out var order) || order.Length == 0) return versions[^1];
+        return order[Which(signs.Level(thing), order.Length)];
     }
 
     static int Which(double level, int versions) => (int)Math.Round(Math.Clamp(level, 0, 1) * (versions - 1));
@@ -435,7 +445,12 @@ static partial class LocalAi
             turns.Add(("assistant", Json(w => { w.WriteStartObject(); WriteStrokes(w, "strokes", strokes); w.WriteEndObject(); })));
         }
         turns.Add(("user", "Draw: " + thing));
-        string content = Converse(turns, StrokeSchema, 420, token, temperature, false);
+        // What is drawn freely stays short. A copy may be as long as what lies beside it, so that every symbol
+        // drawn by hand can be copied whole, with its dots; the answer as a whole is no longer than before.
+        var beside = copy ? Glance(templates[thing], look) : null;
+        string schema = beside == null ? StrokeSchema(OwnStrokes, OwnPoints, false)
+            : StrokeSchema(Math.Max(OwnStrokes, beside.Length), Math.Max(OwnPoints, beside.Max(s => s.Length / 2)), beside.Any(s => s.Length == 2));
+        string content = Converse(turns, schema, 420, token, temperature, false);
         int[][]? paths = null;
         try
         {
@@ -459,29 +474,52 @@ static partial class LocalAi
         WriteLibrary();
     }
 
-    /// <summary>A new drawing of a thing: the first one is kept for good, of the later ones only the latest. (Under "gate".)</summary>
+    /// <summary>
+    /// A new drawing of a thing. The first one is kept for good and the latest stays the latest; when there are too
+    /// many, the one between them that came out worst goes, of equally good ones the earliest. (Under "gate".)
+    /// </summary>
     static void Add(string thing, Sketch sketch, Drawing drawing)
     {
+        Regard(thing, drawing);
         sketch.Versions.Add(drawing);
-        if (sketch.Versions.Count > KeptVersions) sketch.Versions.RemoveAt(1);
+        if (sketch.Versions.Count > KeptVersions)
+        {
+            int worst = 1;
+            for (int k = 2; k < sketch.Versions.Count - 1; k++)
+                if (Tenth(sketch.Versions[k]) < Tenth(sketch.Versions[worst])) worst = k;
+            sketch.Versions.RemoveAt(worst);
+        }
         latest[thing] = drawing;
         newest = drawing;
         kept[thing] = sketch.Versions.ToArray();
+        ranked[thing] = Ranked(sketch.Versions);
     }
 
-    static readonly string StrokeSchema = Json(w =>
+    /// <summary>So many strokes of so many points the model draws freely; a copy may have as many as its symbol.</summary>
+    const int OwnStrokes = 6, OwnPoints = 14;
+    /// <summary>
+    /// The most a drawing can hold at all. The symbols drawn by hand have up to nine strokes of up to twenty points,
+    /// and some of their strokes are single dots: a practised hand must be able to draw every one of them whole.
+    /// </summary>
+    const int MostStrokes = 12, MostPoints = 24;
+
+    static readonly ConcurrentDictionary<(int, int, bool), string> strokeSchemas = new();
+
+    /// <summary>The form of an answer: so many strokes of so many points at most, with or without single dots.</summary>
+    static string StrokeSchema(int strokes, int points, bool dots) => strokeSchemas.GetOrAdd(
+        (Math.Min(strokes, MostStrokes), Math.Min(points, MostPoints), dots), limits => Json(w =>
     {
         w.WriteStartObject(); w.WriteString("type", "object");
         w.WriteStartObject("properties"); w.WriteStartObject("strokes");
-        w.WriteString("type", "array"); w.WriteNumber("minItems", 1); w.WriteNumber("maxItems", 6);
-        w.WriteStartObject("items"); w.WriteString("type", "array"); w.WriteNumber("minItems", 4); w.WriteNumber("maxItems", 28);
+        w.WriteString("type", "array"); w.WriteNumber("minItems", 1); w.WriteNumber("maxItems", limits.Item1);
+        w.WriteStartObject("items"); w.WriteString("type", "array"); w.WriteNumber("minItems", limits.Item3 ? 2 : 4); w.WriteNumber("maxItems", limits.Item2 * 2);
         w.WriteStartObject("items"); w.WriteString("type", "integer"); w.WriteNumber("minimum", -9); w.WriteNumber("maximum", 9); w.WriteEndObject();
         w.WriteEndObject();
         w.WriteEndObject(); w.WriteEndObject();
         w.WriteStartArray("required"); w.WriteStringValue("strokes"); w.WriteEndArray();
         w.WriteBoolean("additionalProperties", false);
         w.WriteEndObject();
-    });
+    }));
 
     static void WriteStrokes(Utf8JsonWriter w, string? name, int[][] paths)
     {
@@ -497,7 +535,7 @@ static partial class LocalAi
 
     /// <summary>
     /// What can be shown of the strokes somebody wrote: whole points on the grid, no point twice in a row, at most
-    /// six strokes of at most fourteen points. A stroke that is a single point is a dot. Null if nothing is left.
+    /// twelve strokes of at most twenty-four points. A stroke that is a single point is a dot. Null if nothing is left.
     /// </summary>
     static int[][]? Strokes(JsonElement list)
     {
@@ -509,9 +547,9 @@ static partial class LocalAi
             var numbers = stroke.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Number && n.TryGetDouble(out _))
                 .Select(n => (int)Math.Clamp(Math.Round(n.GetDouble()), -9, 9)).ToArray();
             var path = new List<int>();
-            for (int i = 0; i + 1 < numbers.Length && path.Count < 28; i += 2)
+            for (int i = 0; i + 1 < numbers.Length && path.Count < MostPoints * 2; i += 2)
                 if (path.Count < 2 || path[^2] != numbers[i] || path[^1] != numbers[i + 1]) { path.Add(numbers[i]); path.Add(numbers[i + 1]); }
-            if (path.Count >= 2 && paths.Count < 6) paths.Add(path.ToArray());
+            if (path.Count >= 2 && paths.Count < MostStrokes) paths.Add(path.ToArray());
         }
         return paths.Count == 0 ? null : paths.ToArray();
     }
@@ -520,7 +558,7 @@ static partial class LocalAi
 
     static void EmptySketchbook()
     {
-        sketches.Clear(); unnamed.Clear(); thingOf.Clear(); latest.Clear(); kept.Clear(); asked.Clear();
+        sketches.Clear(); unnamed.Clear(); thingOf.Clear(); latest.Clear(); kept.Clear(); ranked.Clear(); asked.Clear();
         while (wanted.TryDequeue(out _)) { }
         Volatile.Write(ref drawn, 0);
         newest = null;
@@ -671,6 +709,27 @@ static partial class LocalAi
             if (looks.Select(Flat).Distinct().Count() == Closest) apart++;
         }
         Expect(sound && apart >= symbols.Length * 9 / 10, $"a symbol seen from afar has fewer strokes and corners on a coarser grid; of {symbols.Length} symbols {apart} look different at each of the {Closest} looks");
+        // Every symbol drawn by hand fits into a drawing whole, at every look, and comes back as it was written.
+        int whole = 0, tight = 0;
+        foreach (var symbol in symbols)
+        {
+            bool fits = true;
+            for (int look = 1; look <= Closest; look++)
+            {
+                var glance = Glance(symbol, look);
+                using var written = JsonDocument.Parse(Json(w => WriteStrokes(w, null, glance)));
+                fits &= Strokes(written.RootElement) is { } back && Flat(back) == Flat(glance);
+            }
+            if (fits) whole++;
+            if (symbol.Length > OwnStrokes || symbol.Any(s => s.Length / 2 > OwnPoints || s.Length == 2)) tight++;
+        }
+        using (var form = JsonDocument.Parse(StrokeSchema(9, 20, true)))
+        using (var free = JsonDocument.Parse(StrokeSchema(OwnStrokes, OwnPoints, false)))
+        {
+            static (int Strokes, int Low, int High) Limits(JsonDocument d) { var s = d.RootElement.GetProperty("properties").GetProperty("strokes"); return (s.GetProperty("maxItems").GetInt32(), s.GetProperty("items").GetProperty("minItems").GetInt32(), s.GetProperty("items").GetProperty("maxItems").GetInt32()); }
+            Expect(whole == symbols.Length && tight > 0 && Limits(form) == (9, 2, 40) && Limits(free) == (OwnStrokes, 4, OwnPoints * 2),
+                $"every symbol drawn by hand can be copied whole ({tight} of {symbols.Length} are larger than a free drawing or have dots), a free drawing stays short");
+        }
         var path = new List<int>();
         for (int k = 0, last = 0; k < 65; k++)
         {
@@ -698,6 +757,49 @@ static partial class LocalAi
         var hands = Enumerable.Range(1, 2000).Select(id => new Signs(id).Hand).ToArray();
         Expect(new Signs(clumsyId).Hand == new Signs(clumsyId).Hand && hands.Average() is > .6 and < .72 && hands.Min() >= 0 && hands.Max() <= 1,
             $"the hand of a life is its own and stays the same (on average {hands.Average() * 100:0} %)");
+
+        // How well a drawing came out decides which one a sure hand shows, not how late it was made.
+        var doorSymbol = templates["door"];
+        var scribble = new Drawing(new[] { new[] { -1, 0, 1, 1, 0, -1, 2, 0 } }, .05, false);
+        var true1 = new Drawing(doorSymbol.Select(s => s.ToArray()).ToArray(), .8, true, Closest);
+        var slipped = new Drawing(new[] { new[] { -2, 3, 3, 2, -1, -2, 2, 4, 3, -1, -2, 1 } }, 1, true, Closest);
+        var nearer = new Drawing(Glance(doorSymbol, 3), .9, true, 3);
+        Drawing[] doors;
+        lock (gate)
+        {
+            Name("The door stays open", "door");
+            foreach (var d in new[] { scribble, nearer, true1, slipped }) Add("door", sketches["door"], d);
+            doors = sketches["door"].Versions.ToArray();
+        }
+        Expect(Quality(true1) > .95 && Quality(nearer) > Quality(slipped) + .2 && Quality(true1) > Quality(nearer) && Quality(scribble) < .45 && Quality(slipped) < .45,
+            $"a drawing is judged by what came out: the true copy {Quality(true1) * 100:0}, a close look {Quality(nearer) * 100:0}, a hand that slipped {Quality(slipped) * 100:0}, a scribble {Quality(scribble) * 100:0}");
+        Expect(SketchOf("door", new Signs(sureId)) == true1 && SketchOf("door") == slipped && SketchOf("door", new Signs(clumsyId)) is { } least && least != true1 && least != nearer,
+            "a sure reality shows the best drawing of a thing, not the latest; a clumsy one the least");
+        lock (gate)
+        {
+            for (int k = 0; k < KeptVersions; k++) Add("door", sketches["door"], new Drawing(new[] { new[] { -2 + k, 3, 3, 2, -1, -2, 2, 4 } }, 1, true, Closest));
+            doors = sketches["door"].Versions.ToArray();
+        }
+        Expect(doors.Length == KeptVersions && doors[0] == scribble && doors.Contains(true1) && doors[^1].Paths[0][0] == KeptVersions - 3 && SketchOf("door", new Signs(sureId)) == true1,
+            "a drawing that came out well is not pushed out by later ones that did not; the first one and the latest stay");
+
+        // The points of light follow the care a drawing was made with.
+        var even = Lights(nearer);
+        bool onStrokes = true, apartEnough = true;
+        for (int j = 0; j + 1 < even.Length; j += 2) onStrokes &= Away(even[j], even[j + 1], nearer.Paths) <= .75;
+        Expect(Lights(scribble).SequenceEqual(CornerLights(scribble.Paths)) && Lights(true1).SequenceEqual(templateLights[doorSymbol])
+               && onStrokes && even.Length > CornerLights(nearer.Paths).Length && even.Length <= MostLights * 2,
+            $"a scribble has its points of light on its corners, a close look spreads them along the strokes ({even.Length / 2}), a true copy has them where they were set by hand ({templateLights[doorSymbol].Length / 2})");
+        int most = 0, least1 = int.MaxValue;
+        foreach (var symbol in symbols)
+        {
+            var lights = EvenLights(symbol, 3);
+            most = Math.Max(most, lights.Length / 2); least1 = Math.Min(least1, lights.Length / 2);
+            for (int j = 0; j + 1 < lights.Length; j += 2) apartEnough &= Away(lights[j], lights[j + 1], symbol) <= .75;
+            apartEnough &= LightsOf(new Drawing(symbol, 1, true, Closest), symbol) == templateLights[symbol];
+        }
+        Expect(apartEnough && most <= MostLights && least1 >= 4, $"spread along the strokes every symbol has between {least1} and {most} points of light, all of them on its lines");
+
         var world = new Mind(7);
         world.Awaken();
         for (int k = 0; k < 20000 && world.Active.Count(a => !a.Alien) < 2; k++) { world.Compute(.24 / 60 * 8); world.Spawn(8 / 60.0); }
@@ -724,6 +826,28 @@ static partial class LocalAi
             var read = new Signs(clumsyId);
             Saved.Given(saved.RootElement, read);
             Expect(read.Given.Count == 1 && read.Level("key") == clumsy.Signs.Level("key") && read.Level("door") == read.Hand, "and what it was given comes back from the file");
+
+            // Manners of drawing: two that exchange echoes again and again find a handwriting together (see Dialects.cs).
+            Signs one = sure.Signs, other = clumsy.Signs;
+            (one.Soft, one.Slant, one.Sparse) = (.12, .02, 0); (other.Soft, other.Slant, other.Sparse) = (.06, -.02, 0);
+            one.Met.Clear(); other.Met.Clear();
+            bool unseen = one.MannerName() == null && other.MannerName() == null;
+            var first1 = Attune(sure, clumsy);
+            Expect(unseen && first1 == (false, false) && one.Soft == .12 && other.Soft is > .06 and < .07 && other.MannerName() == null,
+                "every life has a slight manner of its own that cannot be seen; at a first echo the fainter one takes a little of the other's");
+            var second = Attune(clumsy, sure);
+            Expect(second == (false, false) && one.Manner == other.Manner && one.Manner.Soft == 1 && !one.Distinct && one.MannerName()?.En == "a little rounder",
+                $"at their second echo the two draw alike, and something of it can be seen: {one.MannerName()?.En}");
+            var third = Attune(sure, clumsy);
+            Expect(third == (true, true) && one.Distinct && other.Distinct && one.MannerName()?.De == "rund und weich",
+                $"with the third they have found a handwriting together: {one.MannerName()?.De}");
+            using var page = new MemoryStream();
+            using (var w = new Utf8JsonWriter(page)) { w.WriteStartObject(); Saved.Given(w, one, true); w.WriteEndObject(); }
+            using var kept1 = JsonDocument.Parse(page.ToArray());
+            var back = new Signs(sureId);
+            Saved.Given(kept1.RootElement, back);
+            Expect(back.Manner == one.Manner && back.Shaped && back.Met.Count == 1 && back.Met.Values.Single() == 3 && !new Signs(sureId).Shaped,
+                "and the handwriting comes back from the file, with whom it was found");
             Enabled = wasOn;
         }
         else Expect(false, "two realities for the exchange");
@@ -748,18 +872,60 @@ static partial class LocalAi
         Enabled = wasOn;
         say($"     in a world of {grown.CompletedCount + grown.Active.Count} lives: {echoes} echoes, along {trades} of them {things} drawings were passed on");
         Expect(trades > 0 && trades <= echoes && things <= trades * 2 * Passed, "in a running world drawings pass along the quantum echoes");
+        var lives = grown.Archive.Where(star => !star.Alien).Select(star => star.Signs).Concat(grown.Active.Where(a => !a.Alien).Select(a => a.Signs)).ToArray();
+        int seen = lives.Count(l => l.MannerName() != null), distinct = lives.Count(l => l.Distinct), heirs = lives.Count(l => l.Like != null);
+        say($"     of {lives.Length} lives {seen} draw in a manner that can be seen, {distinct} of them in a handwriting of their own, {heirs} have that of a life long gone: "
+            + string.Join(" · ", lives.Where(l => l.Distinct).Select(l => l.MannerName()!.En).GroupBy(n => n).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Count()}× {g.Key}")));
+        Expect(distinct > 0 && distinct < lives.Length / 2 && seen < lives.Length * 4 / 5 && heirs > 0 && lives.Where(l => l.Like != null).All(l => l.Distinct),
+            "in a running world some realities find a handwriting, most do not, and now and then one of a life long gone comes back");
+
+        // What a manner makes of a drawing.
+        var cup = templates["cup"];
+        var asDrawn = Dialect.Apply(cup, templateLights[cup], 0, 0, 0);
+        bool sheet = true;
+        int fewest = int.MaxValue;
+        foreach (var symbol in symbols)
+            for (int soft = -2; soft <= 2; soft++)
+                for (int slant = -2; slant <= 2; slant++)
+                    for (int sparse = 0; sparse <= 2; sparse++)
+                    {
+                        var (strokes, lights) = Dialect.Apply(symbol, templateLights[symbol], soft, slant, sparse);
+                        sheet &= strokes.Length == symbol.Length && strokes.All(s => s.Length >= 2 && s.Length % 2 == 0 && s.All(n => n is >= -9 and <= 9)) && lights.All(n => n is >= -9 and <= 9);
+                        fewest = Math.Min(fewest, lights.Length / 2);
+                    }
+        Expect(asDrawn.Paths == cup && asDrawn.Points == templateLights[cup] && sheet && fewest >= 6,
+            $"in every manner every symbol keeps all its strokes on the sheet and at least {fewest} points of light");
+        var box = new[] { new[] { -6, -6, 6, -6, 6, 6, -6, 6, -6, -6 } };
+        var boxLights = EvenLights(box, 3);
+        var round = Dialect.Apply(box, boxLights, 2, 0, 0);
+        var clock = templates["clock"];
+        var straight = Dialect.Apply(clock, templateLights[clock], -2, 0, 0);
+        var leaning = Dialect.Apply(box, boxLights, 0, 2, 0);
+        var few = Dialect.Apply(box, boxLights, 0, 0, 2);
+        var fewer = Dialect.Apply(box, boxLights, 0, 0, 1);
+        static double Middle(int[] points, bool top) => Enumerable.Range(0, points.Length / 2).Where(k => points[2 * k + 1] > 0 == top && points[2 * k + 1] != 0).Average(k => points[2 * k]);
+        Expect(round.Paths[0].Length > box[0].Length && Enumerable.Range(0, round.Paths[0].Length / 2).All(k => Math.Abs(round.Paths[0][2 * k]) + Math.Abs(round.Paths[0][2 * k + 1]) < 12)
+               && round.Points.Length == boxLights.Length,
+            "round and soft: the corners are cut off, and the points of light go along");
+        Expect(straight.Paths.All(s => s.All(n => n % 3 == 0)) && straight.Paths.Sum(s => s.Length) < clock.Sum(s => s.Length),
+            "geometric: the corners sit on a coarse grid, and what was nearly straight is straight");
+        Expect(Middle(leaning.Paths[0], true) > Middle(leaning.Paths[0], false) + 1 && Middle(leaning.Points, true) > Middle(leaning.Points, false) + 1,
+            "leaning: the top goes to one side and the bottom to the other, strokes and points of light alike");
+        Expect(few.Points.Length < fewer.Points.Length && fewer.Points.Length < boxLights.Length && few.Paths[0].SequenceEqual(box[0]),
+            $"few points of light: of {boxLights.Length / 2} stay {fewer.Points.Length / 2}, or {few.Points.Length / 2}; the strokes stay as they are");
         Forget();
         return fine;
     }
 
     /// <summary>
     /// The sketchbook as a picture file (SVG) beside the collection, for the self-test: one row for every thing with
-    /// all its kept drawings from the first to the latest, the more practised the hand the brighter.
+    /// all its kept drawings from the first to the latest, each with the practice of the hand, how well it came out
+    /// and its place among the drawings of its thing (the best one has the highest), and with its points of light.
     /// </summary>
     static string SketchSheet()
     {
         var pages = Sketchbook().OrderBy(p => p.Thing, StringComparer.Ordinal).ToArray();
-        const int cell = 110, left = 150;
+        const int cell = 150, left = 150;
         var svg = new StringBuilder();
         svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{left + KeptVersions * cell}\" height=\"{Math.Max(1, pages.Length) * cell}\" style=\"background:#0a1224\">\n");
         for (int row = 0; row < pages.Length; row++)
@@ -770,15 +936,19 @@ static partial class LocalAi
                 var drawing = pages[row].Versions[k];
                 double cx = left + k * cell + cell / 2.0, cy = row * cell + cell / 2.0, unit = cell / 22.0;
                 string ink = drawing.Copied ? "#ffdc9b" : "#9bcdff";
-                svg.Append($"<text x=\"{cx - cell / 2.0 + 4:0}\" y=\"{cy - cell / 2.0 + 14:0}\" fill=\"#55688a\" font-family=\"sans-serif\" font-size=\"11\">{drawing.Hand * 100:0} %</text>\n");
+                int place = ranked.TryGetValue(pages[row].Thing, out var order) ? Array.IndexOf(order, drawing) + 1 : 0;
+                svg.Append($"<text x=\"{cx - cell / 2.0 + 4:0}\" y=\"{cy - cell / 2.0 + 14:0}\" fill=\"#55688a\" font-family=\"sans-serif\" font-size=\"11\">{drawing.Hand * 100:0} % · {(drawing.Copied ? "look " + drawing.Look : "own")} · {Quality(drawing) * 100:0} · #{place}</text>\n");
                 foreach (var path in drawing.Paths)
                 {
                     string points = string.Join(" ", Enumerable.Range(0, path.Length / 2).Select(i =>
                         FormattableString.Invariant($"{cx + path[2 * i] * unit:0.#},{cy - path[2 * i + 1] * unit:0.#}")));
                     svg.Append(path.Length == 2
                         ? $"<circle cx=\"{points.Split(',')[0]}\" cy=\"{points.Split(',')[1]}\" r=\"2.5\" fill=\"{ink}\"/>\n"
-                        : $"<polyline points=\"{points}\" fill=\"none\" stroke=\"{ink}\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n");
+                        : $"<polyline points=\"{points}\" fill=\"none\" stroke=\"{ink}\" stroke-opacity=\".45\" stroke-width=\"1.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n");
                 }
+                var lights = Lights(drawing);
+                for (int i = 0; i + 1 < lights.Length; i += 2)
+                    svg.Append(FormattableString.Invariant($"<circle cx=\"{cx + lights[i] * unit:0.#}\" cy=\"{cy - lights[i + 1] * unit:0.#}\" r=\"2\" fill=\"#ffffff\"/>\n"));
             }
         }
         svg.Append("</svg>\n");

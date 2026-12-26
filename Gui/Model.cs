@@ -605,6 +605,11 @@ partial class Mind
         clock[i] = 0.6 + r.NextDouble();
         account[i] = r.NextDouble();
         Started?.Invoke(i);
+        // Windows only, while the local AI draws: now and then a new life has the handwriting of one that is long gone.
+        if (LocalAi.Heritage(i, Archive) is { } earlier)
+            AddToLog(new Entry(i, i.SubjectiveTime, Kind.Signal, Txt.Both(en => en
+                ? $"draws in the handwriting of {earlier.En}, which is long gone: {i.Signs.MannerName()?.En}"
+                : $"zeichnet in der Handschrift von {earlier.De}, die längst vergangen ist: {i.Signs.MannerName()?.De}")));
     }
 
     /// <summary>
@@ -723,6 +728,13 @@ partial class Mind
         if (toTarget.Length > 0) AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal, Clearer(toTarget.Length, from)));
         if (toSender.Length > 0) AddToLog(new Entry(sender, sender.SubjectiveTime, Kind.Signal, Clearer(toSender.Length, target.Name)));
         if (toTarget.Length + toSender.Length > 0) Traded?.Invoke(sender, target, toSender, toTarget);
+        // And their manners of drawing come closer; two that exchange echoes again and again find one of their own (see Dialects.cs).
+        var (senderFound, targetFound) = LocalAi.Attune(sender, target);
+        static Txt Found(Signs signs, Txt with) => Txt.Both(en => en
+            ? $"has found a handwriting together with {with.En}: {signs.MannerName()?.En}"
+            : $"hat mit {with.De} zu einer gemeinsamen Handschrift gefunden: {signs.MannerName()?.De}");
+        if (targetFound) AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal, Found(target.Signs, from)));
+        if (senderFound) AddToLog(new Entry(sender, sender.SubjectiveTime, Kind.Signal, Found(sender.Signs, target.Name)));
     }
 }
 

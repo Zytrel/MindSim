@@ -38,23 +38,29 @@ partial class View
     static Motif Sketched(LocalAi.Drawing drawing)
     {
         if (sketched.TryGetValue(drawing, out var motif)) return motif;
-        // The points of light gather on the corners of the strokes, and on the middle of the long lines.
-        var points = new List<(int X, int Y)>();
-        void Point(int x, int y) { if (points.Count < 36 && !points.Contains((x, y))) points.Add((x, y)); }
-        foreach (var path in drawing.Paths)
-            for (int j = 0; j + 1 < path.Length; j += 2) Point(path[j], path[j + 1]);
-        foreach (var path in drawing.Paths)
-            for (int j = 2; j + 1 < path.Length; j += 2)
-                if (Math.Abs(path[j] - path[j - 2]) + Math.Abs(path[j + 1] - path[j - 1]) >= 6)
-                    Point((path[j] + path[j - 2]) / 2, (path[j + 1] + path[j - 1]) / 2);
-        return sketched[drawing] = new Motif(Array.Empty<string>(), drawing.Paths, points.SelectMany(p => new[] { p.X, p.Y }).ToArray());
+        // Where the points of light sit follows the care the drawing was made with (see LocalAiCraft.cs).
+        return sketched[drawing] = new Motif(Array.Empty<string>(), drawing.Paths, LocalAi.Lights(drawing));
+    }
+
+    // A drawing as a reality with a manner of its own shows it (see Dialects.cs): made once for every manner.
+    static readonly Dictionary<(Motif, (int, int, int)), Motif> written = new();
+
+    static Motif Written(Motif drawn, Signs? signs)
+    {
+        if (signs == null) return drawn;
+        var manner = signs.Manner;
+        if (manner == (0, 0, 0)) return drawn;
+        if (written.TryGetValue((drawn, manner), out var motif)) return motif;
+        var (paths, points) = Dialect.Apply(drawn.Paths, drawn.Points, manner.Soft, manner.Slant, manner.Sparse);
+        return written[(drawn, manner)] = new Motif(drawn.Words, paths, points);
     }
 
     static Motif Picture(bool alien, Moment e, Signs? signs = null)
     {
-        // Every reality shows a thing the way its own hand draws it, or the way another reality passed it on.
+        // Every reality shows a thing the way its own hand draws it, or the way another reality passed it on,
+        // and in its own manner.
         if (!alien && LocalAi.Sketched(e.Text))
-            return LocalAi.SketchFor(e.Text.En, signs) is { } drawing ? Sketched(drawing) : blank;
+            return LocalAi.SketchFor(e.Text.En, signs) is { } drawing ? Written(Sketched(drawing), signs) : blank;
         return Symbol(alien, e) ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"];
     }
 

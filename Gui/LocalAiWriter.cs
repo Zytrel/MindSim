@@ -1043,6 +1043,28 @@ static partial class LocalAi
             return fine ? 0 : 1;
         }
 
+        if (args.Contains("--ai-sketch") && args.Contains("dialects"))
+        {
+            // Only a picture: a few of the symbols drawn by hand in every manner of drawing (see Dialects.cs).
+            string sheet = Path.Combine(Home, "dialects.svg");
+            Directory.CreateDirectory(Home);
+            File.WriteAllText(sheet, Dialect.Sheet(new[] { "door", "cat", "phone", "boat", "cup", "moon", "clock", "letter" }
+                .Where(templates.ContainsKey).Select(name => (name, templates[name], templateLights[templates[name]])).ToArray(), args.Contains("de")), Encoding.UTF8);
+            Say($"the manners of drawing are shown in {sheet}");
+            return 0;
+        }
+
+        if (args.Contains("--ai-sketch") && args.Contains("sheet"))
+        {
+            // Only the picture of the sketchbook of the open collection, as it is.
+            FindCollections();
+            ReadLibrary();
+            string sheet = Path.Combine(Home, "sketchbook.svg");
+            File.WriteAllText(sheet, SketchSheet(), Encoding.UTF8);
+            Say($"the sketchbook of collection {Collection} is drawn in {sheet}");
+            return 0;
+        }
+
         if (args.Contains("--ai-sketch"))
         {
             bool fine = SketchSelfTest(Say);
@@ -1366,7 +1388,11 @@ static partial class LocalAi
             // Only the sketchbook, with lines of the catalogue standing in for written ones and a hand that is
             // practised after 24 drawings instead of 120: all its stages within a few minutes.
             Events = Echoes = Paths = false; Sketches = true; practised = 24; Gentle = false;
-            lock (gate)
+            // "things:sun,cat": only these things, without asking for names (to see how given symbols are copied).
+            if (args.FirstOrDefault(a => a.StartsWith("things:", StringComparison.Ordinal)) is { } chosen)
+                lock (gate)
+                    foreach (string thing in chosen[7..].Split(',', StringSplitOptions.RemoveEmptyEntries)) Name("A line about the " + thing, thing);
+            else lock (gate)
                 foreach (var line in Stories.Catalogue.Where(g => !g.Key.StartsWith("Alien", StringComparison.Ordinal) && scenes.ContainsKey(g.Key[..^1]))
                              .SelectMany(g => g.Value).OrderBy(_ => dice.Next()).Take(args.Contains("steady") ? 12 : 36))
                     Unnamed(line.Text.En);

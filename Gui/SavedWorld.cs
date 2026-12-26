@@ -51,19 +51,41 @@ static class Saved
     public const int Version = 1;
 
     /// <summary>What a life was given of the drawings of others (see Signs): only if there is something.</summary>
-    public static void Given(Utf8JsonWriter w, Signs signs)
+    /// <remarks>Also its manner of drawing, once echoes or an earlier life have shaped it (see Dialects.cs); for a life that is still under way also with whom it has exchanged echoes.</remarks>
+    public static void Given(Utf8JsonWriter w, Signs signs, bool underWay = false)
     {
-        if (signs.Given.Count == 0) return;
-        w.WriteStartObject("signs");
-        foreach (var (thing, level) in signs.Given) w.WriteNumber(thing, level);
-        w.WriteEndObject();
+        if (signs.Given.Count > 0)
+        {
+            w.WriteStartObject("signs");
+            foreach (var (thing, level) in signs.Given) w.WriteNumber(thing, level);
+            w.WriteEndObject();
+        }
+        if (!signs.Shaped) return;
+        w.WriteStartArray("manner");
+        w.WriteNumberValue(Math.Round(signs.Soft, 3)); w.WriteNumberValue(Math.Round(signs.Slant, 3)); w.WriteNumberValue(Math.Round(signs.Sparse, 3));
+        w.WriteEndArray();
+        if (signs.Like != null) Text(w, "like", signs.Like);
+        if (underWay && signs.Met.Count > 0)
+        {
+            w.WriteStartArray("met");
+            foreach (var (life, times) in signs.Met.OrderBy(m => m.Key)) { w.WriteNumberValue(life); w.WriteNumberValue(times); }
+            w.WriteEndArray();
+        }
     }
 
     public static void Given(JsonElement e, Signs signs)
     {
-        if (!e.TryGetProperty("signs", out var given) || given.ValueKind != JsonValueKind.Object) return;
-        foreach (var thing in given.EnumerateObject())
-            if (thing.Value.TryGetDouble(out double level)) signs.Given[thing.Name] = Math.Clamp(level, 0, 1);
+        if (e.TryGetProperty("signs", out var given) && given.ValueKind == JsonValueKind.Object)
+            foreach (var thing in given.EnumerateObject())
+                if (thing.Value.TryGetDouble(out double level)) signs.Given[thing.Name] = Math.Clamp(level, 0, 1);
+        if (!e.TryGetProperty("manner", out var manner) || manner.ValueKind != JsonValueKind.Array || manner.GetArrayLength() < 3) return;
+        static double Trait(JsonElement n) => n.TryGetDouble(out double v) ? Math.Clamp(v, -1, 1) : 0;
+        (signs.Soft, signs.Slant, signs.Sparse) = (Trait(manner[0]), Trait(manner[1]), Trait(manner[2]));
+        signs.Shaped = true;
+        if (e.TryGetProperty("like", out var like) && like.ValueKind == JsonValueKind.Array) signs.Like = Text(like);
+        if (e.TryGetProperty("met", out var met) && met.ValueKind == JsonValueKind.Array)
+            for (int k = 0; k + 1 < met.GetArrayLength(); k += 2)
+                if (met[k].TryGetInt32(out int life) && met[k + 1].TryGetInt32(out int times)) signs.Met[life] = Math.Max(1, times);
     }
 
     public static void Text(Utf8JsonWriter w, string? name, Txt t)
@@ -233,7 +255,7 @@ partial class Reality
             w.WriteEndObject();
         }
         if (StoriesClosed > 0) w.WriteNumber("closed", StoriesClosed);
-        Saved.Given(w, Signs);
+        Saved.Given(w, Signs, true);
         w.WriteNumber("fixation", Fixation); w.WriteNumber("night", NightMode); w.WriteNumber("peak", Peak);
         w.WriteNumber("strongest", strongest);
         Saved.Text(w, "core", coreExperience);

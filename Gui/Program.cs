@@ -204,7 +204,7 @@ namespace MindSim
             {
                 int k = quantum.FindLastIndex(q => q.Sender.Reality == sender && q.Target.Reality == target);
                 if (k < 0) return;
-                var gift = toTarget.Length > 0 && LocalAi.SketchOf(toTarget[0], target.Signs) is { } drawing ? Sketched(drawing).Points : null;
+                var gift = toTarget.Length > 0 && LocalAi.SketchOf(toTarget[0], target.Signs) is { } drawing ? Written(Sketched(drawing), target.Signs).Points : null;
                 quantum[k] = quantum[k] with { Forth = toTarget.Length, Back = toSender.Length, Gift = gift };
             };
             // Before falling asleep: the first light point of the feedback stream starts immediately.
@@ -325,7 +325,7 @@ namespace MindSim
                 }
                 if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing") || focus == "afterglow-story")) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
-                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock"));   // the kept lines count as just written
+                if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock" or "manner") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock" or "manner"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -383,6 +383,15 @@ namespace MindSim
                     camera.Target = (pair[0].Position + pair[1].Position) / 2;
                     zoomTarget = distance = Vector3.Distance(pair[0].Position, pair[1].Position) * .8f + 9;
                     Update(0);
+                }
+                // "manner": a reality that draws in a handwriting it has from a life long gone (MADE UP for the picture).
+                if (focus == "manner" && bubbles.Values.FirstOrDefault(b => !b.Returning && !b.Reality.Alien && !b.Reality.IsThis && b.Size > .99f && b.Reality.State == State.Awake) is { } hand)
+                {
+                    var signs = hand.Reality.Signs;
+                    (signs.Soft, signs.Slant) = (.8, .4);
+                    signs.Like = mind.Archive.Count > 0 ? mind.Archive[^1].Life.Reality : new Txt("Realität 3", "Reality 3");
+                    hand.Reality.Premonition = null;
+                    selected = hand; focusBubble = hand; camera.Target = hand.Position; Update(0);
                 }
                 showCard = focus == "card";
                 cleanView = focus is "scene" or "infinity" or "tour" or "farewell" or "mind" or "trade";
@@ -2555,6 +2564,9 @@ namespace MindSim
             Text(L($"Chance auf Gutes gerade: etwa {chance:P0}", $"Chance of something good right now: about {chance:P0}"), x + 14, y + 290, 15, Ivory);
             if (i.Premonition != null) Text(Shorten(L($"Kreisender Gedanke: „{i.Premonition.Thought}“", $"Circling thought: “{i.Premonition.Thought}”"), 15, inner), x + 14, y + 310, 15, new Color(130, 220, 240, 255));
             else if (i.Alien) Text(Shorten(L("Für das, was hier geschieht, hat unsere Sprache keine Wörter.", "Our language has no words for what happens here."), 14, inner), x + 14, y + 310, 14, Alpha(PathColor(PathKind.Alien), 0.8f));
+            // While the local AI draws: the manner this reality draws in, once something of it can be seen (see Dialects.cs).
+            else if (LocalAi.Sketching && i.Signs.MannerName() is { } manner)
+                Text(Shorten((i.Signs.Like is { } like ? L($"Handschrift von {like}: ", $"Handwriting of {like}: ") : L("Handschrift: ", "Handwriting: ")) + manner, 14, inner), x + 14, y + 310, 14, new Color(255, 220, 155, 255));
 
             // The mindset over the life so far, with the phases and every good and bad event.
             Text(L("Mindset im Lebensverlauf", "Mindset over this life"), x + 14, y + 334, 17, Gold);
