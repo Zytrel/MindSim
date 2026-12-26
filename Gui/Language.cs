@@ -20,6 +20,11 @@ record Txt(string De, string En)
     public string? Motif { get; init; }
     /// <summary>Written by the local AI (Windows version only), not taken from the catalogue.</summary>
     public bool Generated { get; init; }
+    /// <summary>
+    /// Not yet proper language: 1 babble, 2 first words (0: a line as any other). Such a line is what a life can say
+    /// at its age (see Ages.cs), or what the local AI wrote while its collection was learning to speak.
+    /// </summary>
+    public int Early { get; init; }
     public override string ToString() => Lang.English ? En : De;
 
     public static implicit operator string(Txt t) => t.ToString();

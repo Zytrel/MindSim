@@ -113,10 +113,10 @@ static partial class LocalAi
     /// The drawing that stands for a line right now, or null: nobody has drawn its thing yet. A line whose thing has
     /// no name either (one of the catalogue, a station of a life path) is noted, so that it gets one soon.
     /// </summary>
-    internal static Drawing? SketchFor(string english, Signs? signs = null)
+    internal static Drawing? SketchFor(string english, Signs? signs = null, double age = 1)
     {
         english = Bare(english);
-        if (thingOf.TryGetValue(english, out var thing)) return SketchOf(thing, signs);
+        if (thingOf.TryGetValue(english, out var thing)) return SketchOf(thing, signs, age);
         if (asked.Count < 4000 && asked.TryAdd(english, 0)) wanted.Enqueue(english);
         return null;
     }
@@ -128,11 +128,13 @@ static partial class LocalAi
     /// The drawing of a thing as one reality shows it: with its hand, or as it was given, one of the kept drawings
     /// from the least to the best. Without a reality the latest.
     /// </summary>
-    internal static Drawing? SketchOf(string thing, Signs? signs = null)
+    internal static Drawing? SketchOf(string thing, Signs? signs = null, double age = 1)
     {
         if (!kept.TryGetValue(thing, out var versions) || versions.Length == 0) return null;
         if (signs == null || !ranked.TryGetValue(thing, out var order) || order.Length == 0) return versions[^1];
-        return order[Which(signs.Level(thing), order.Length)];
+        // "Age": how sure the hand of the life is at its age (see Ages.cs). A baby shows the least of the kept
+        // drawings however sure the hand of its reality is, and with the years it shows better ones.
+        return order[Which(Math.Min(signs.Level(thing), age), order.Length)];
     }
 
     static int Which(double level, int versions) => (int)Math.Round(Math.Clamp(level, 0, 1) * (versions - 1));

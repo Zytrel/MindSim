@@ -10,7 +10,8 @@ const generic=new Set([motifs.moon,motifs.storm,motifs.star]);
 // Compare at event time only, excluding premonitions and their existing quantum links.
 export function rememberSimilarity(v,b,e) {
   if (b.reality.alien || e.text.en.includes(' (') || b.size<.8) return;
-  const good=e.kind===Kind.Good, shape=picture(b.reality,{text:e.text,good});
+  // (The symbol as it is, not as the hand of the reality's age draws it: two realities are compared by what they mean.)
+  const good=e.kind===Kind.Good, shape=picture({alien:false},{text:e.text,good});
   b.recent={text:e.text.en,good,shape,time:v.viewTime};
   if (v.viewTime<v.nextKinship || v.theses || v.proof) return;
   for (const other of v.bubbles.values()) {

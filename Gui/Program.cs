@@ -20,6 +20,9 @@ if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains
 
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
+// "--ages-test" checks what the ages of a life say and draw (see Ages.cs), without a window.
+if (args.Contains("--ages-test") && args.Contains("sheet")) { File.WriteAllText("ages.svg", MindSim.View.AgesSheet(args.Contains("de"))); Console.WriteLine("ages.svg"); return 0; }
+if (args.Contains("--ages-test")) return MindSim.Ages.Test();
 // "--book-test" checks the book of discoveries (see Book.cs), without a window.
 if (args.Contains("--book-test")) return MindSim.Book.SelfTest(args);
 // "--batch-test" checks that shapes handed to the graphics card in one go look like the ones drawn one by one (see BatchTest.cs). Needs a window.

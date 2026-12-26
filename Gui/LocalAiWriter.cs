@@ -17,6 +17,8 @@ static partial class LocalAi
         public readonly Dictionary<T, double> Shown = new(ReferenceEqualityComparer.Instance);
         /// <summary>Lines from the time the collection was still learning to speak: they need not be proper language.</summary>
         public readonly HashSet<T> Early = new(ReferenceEqualityComparer.Instance);
+        /// <summary>Which of its lines can be said right now (null: every one). What a life can say follows its age, see Fit.</summary>
+        public Func<T, bool>? Fits;
         public int Asked;        // how often the lives wanted such a line since the last batch
         public int Count;        // how often since the use was last measured (see LocalAiSupply.cs)
         public double Rate;      // how often a minute, lately
@@ -46,7 +48,7 @@ static partial class LocalAi
             foreach (var line in Old)
             {
                 double shown = Shown.TryGetValue(line, out double at) ? at : double.MinValue;
-                if (shown >= oldest || now - shown < memory || (known != null && known(line))) continue;
+                if (shown >= oldest || now - shown < memory || (known != null && known(line)) || (Fits != null && !Fits(line))) continue;
                 oldest = shown; best = line;
             }
             if (best != null) { Shown[best] = now; Wanted = Since = 0; }
@@ -57,7 +59,7 @@ static partial class LocalAi
         public int Ready(double now, double memory)
         {
             int n = Fresh.Count;
-            foreach (var line in Old) if (!Shown.TryGetValue(line, out double at) || now - at >= memory) n++;
+            foreach (var line in Old) if ((!Shown.TryGetValue(line, out double at) || now - at >= memory) && (Fits == null || Fits(line))) n++;
             return n;
         }
 
@@ -138,7 +140,118 @@ static partial class LocalAi
         "a second chance,a farewell,a reunion,the way home").Split(',');
 
     static readonly Dictionary<string, Pool<Stories.Scene>> pools =
-        scenes.Keys.SelectMany(name => new[] { name + "+", name + "-" }).ToDictionary(g => g, _ => new Pool<Stories.Scene>());
+        scenes.Keys.SelectMany(name => new[] { name + "+", name + "-" }).ToDictionary(g => g, g => new Pool<Stories.Scene> { Fits = line => Fit(g, line.Text.Early) });
+
+    // ---------------------------------------------------------------- What a life can say follows its age (see Ages.cs)
+
+    /// <summary>How the collection speaks, in the three kinds a line can be of: babble, first words, language (inside the gate; see Sort).</summary>
+    static int spoken = Ages.Babble;
+
+    /// <summary>
+    /// Whether a line of this kind of event can be said: "early" is 1 for babble, 2 for first words, 0 for language.
+    /// A baby only babbles, however well the collection speaks. Once the collection speaks in sentences a child
+    /// still speaks first words, and everybody older speaks as the collection does. While the collection is still
+    /// learning, everybody but the babies says whatever it has. The lines that do not fit stay in the collection.
+    /// </summary>
+    static bool Fit(string group, int early)
+    {
+        if (group.StartsWith("Baby", StringComparison.Ordinal)) return early == Ages.Babble;
+        if (spoken < Ages.Sentences) return true;
+        return group.StartsWith("Child", StringComparison.Ordinal) ? early == Ages.FirstWords : early == 0;
+    }
+
+    /// <summary>How much of the collection's speech the lives of a kind of event have at their age: the model writes for them with at most this much (see Speech).</summary>
+    static double Allowed(string group) =>
+        // (For the babies single sounds and one to three words: tried with Gemma 4 E2B, later babble already comes in five words with pieces of real ones.)
+        group.StartsWith("Baby", StringComparison.Ordinal) ? .03 + .09 * dice.NextDouble()
+        : group.StartsWith("Child", StringComparison.Ordinal) ? .26 + .22 * dice.NextDouble()
+        : group.StartsWith("Youth", StringComparison.Ordinal) ? .8 : 1;
+
+    /// <summary>
+    /// Puts every line where it can be said (inside the gate): after reading a collection, and whenever it has
+    /// grown. Once the collection speaks in sentences, what it babbled while it was learning goes to the babies and
+    /// its first words go to the children, whatever kind of event they were written for: so nothing it ever wrote
+    /// is lost, and the grown-ups speak in sentences. A new line nobody can say right now waits among the kept ones.
+    /// </summary>
+    static void Sort()
+    {
+        double speech = Speech();
+        spoken = speech < .22 ? Ages.Babble : speech < Speaks ? Ages.FirstWords : Ages.Sentences;
+        if (spoken >= Ages.Sentences)
+            foreach (var (group, pool) in pools)
+            {
+                var leaving = pool.Old.Concat(pool.Fresh).Where(line => line.Text.Early > 0 && HomeOf(group, line.Text.Early) != group).ToList();
+                if (leaving.Count == 0) continue;
+                var gone = new HashSet<Stories.Scene>(leaving, ReferenceEqualityComparer.Instance);
+                pool.Old.RemoveAll(gone.Contains);
+                var unseen = pool.Fresh.Where(line => !gone.Contains(line)).ToList();
+                pool.Fresh.Clear();
+                foreach (var line in unseen) pool.Fresh.Enqueue(line);
+                foreach (var line in leaving)
+                {
+                    var home = pools[HomeOf(group, line.Text.Early)];
+                    home.Old.Add(line); home.Early.Add(line);
+                    if (pool.Shown.Remove(line, out double shown)) home.Shown[line] = shown;
+                    pool.Early.Remove(line);
+                }
+            }
+        foreach (var pool in pools.Values)
+        {
+            if (pool.Fresh.All(line => pool.Fits!(line))) continue;
+            var unseen = pool.Fresh.ToList();
+            pool.Fresh.Clear();
+            foreach (var line in unseen) if (pool.Fits!(line)) pool.Fresh.Enqueue(line); else pool.Old.Add(line);
+        }
+    }
+
+    /// <summary>
+    /// Part of "--ages-test": the collection of the local AI gives every age the lines it can say. It happens in a
+    /// collection of its own, which is deleted again: the open one is not touched.
+    /// </summary>
+    internal static void AgesTest(Action<bool, string> expect)
+    {
+        FindCollections();
+        ReadLibrary();
+        int open = Collection;
+        NewCollection();
+        bool sole = Enabled; double share = Share;
+        Enabled = true; State = Step.Idle; Share = 1;
+        var random = new Random(1);
+        string Ask(string group) { var (scene, wait) = Event(group, 30, random, new HashSet<Stories.Scene>()); return scene?.Text.De ?? (wait ? "wait" : "catalogue"); }
+        int Ready(string group) { lock (gate) return pools[group].Ready(Clock(), Memory); }
+        // What a collection wrote while it was learning to speak, for whatever kind of event.
+        Accept("Adult+", "Blorf", "Blarf", false, -1, Ages.Babble);
+        Accept("Adult+", "Wuna tek solan", "Wuna tak solan", false, -1, Ages.FirstWords);
+        Accept("Baby+", "Gagu", "Gagoo", false, -1, Ages.Babble);
+        Accept("Baby+", "Hund will raus heute blau", "Dog wants out today blue", false, -1, Ages.FirstWords);
+        lock (gate) Sort();
+        expect(spoken == Ages.Babble && Ready("Adult+") == 2 && Ready("Baby+") == 1 && Ask("Baby+") == "Gagu" && Ask("Baby+") == "wait",
+            "while a collection is learning to speak, a baby still only babbles and everybody else says what there is");
+        // The same collection once it speaks in sentences.
+        eloquent = true;
+        lock (gate) Sort();
+        expect(spoken == Ages.Sentences && Ready("Adult+") == 0 && pools["Baby+"].Old.Count == 2 && pools["Child+"].Old.Count == 2 && pools["Baby+"].Old.All(l => l.Text.Early == Ages.Babble) && pools["Child+"].Old.All(l => l.Text.Early == Ages.FirstWords),
+            "once it speaks in sentences, what it babbled goes to the babies and its first words go to the children");
+        bool sentence = Accept("Adult+", "Der Zug hält an einem leeren Bahnsteig", "The train stops at an empty platform", true);
+        bool whole = Accept("Baby+", "Lernt die ersten Schritte am Küchentisch", "Learns the first steps at the kitchen table", true);
+        expect(sentence && whole && pools["Adult+"].Fresh.Count == 1 && pools["Baby+"].Fresh.Count == 0 && Ready("Baby+") == 1 && Ask("Baby+") == "Blorf" && Ask("Baby+") == "wait"
+            && Ask("Child+") is "Wuna tek solan" or "Hund will raus heute blau" && Ask("Adult+") == "Der Zug hält an einem leeren Bahnsteig",
+            "then a baby gets babble, a child first words and a grown-up sentences, and a sentence written for babies waits unsaid");
+        double baby = Enumerable.Range(0, 200).Max(_ => Allowed("Baby-")), child = Enumerable.Range(0, 200).Max(_ => Allowed("Child-")), least = Enumerable.Range(0, 200).Min(_ => Allowed("Child-"));
+        expect(baby < .12 && least >= .22 && child < Speaks && Allowed("Youth+") is > Speaks and < 1 && Allowed("Adult+") == 1 && Allowed("Street-") == 1,
+            "the model writes babble for the babies, first words for the children and looser sentences for the young, however well the collection speaks");
+        WriteLibrary();
+        lock (gate) { Empty(); ReadLibrary(); }
+        expect(pools["Baby+"].Old.Count(l => l.Text.Early == Ages.Babble) == 2 && pools["Baby+"].Old.Count == 3 && pools["Child+"].Old.Count(l => l.Text.Early == Ages.FirstWords) == 2 && pools["Adult+"].Old.Concat(pools["Adult+"].Fresh).All(l => l.Text.Early == 0),
+            "and the file keeps which lines are babble and which are first words");
+        eloquent = false;
+        Enabled = sole; Share = share; State = Step.Off;
+        Forget();
+        if (Collection != open) Open(open);
+    }
+
+    /// <summary>The kind of event whose lives say a line that is babble (1) or first words (2): the babies or the children, with the same sign.</summary>
+    static string HomeOf(string group, int early) => (early == Ages.Babble ? "Baby" : "Child") + group[^1];
     static readonly Pool<Premonition>[] echoPools = { new(), new() };   // bad, good
 
     const int Target = 6;      // so many unseen lines of each kind are kept ready
@@ -329,7 +442,7 @@ static partial class LocalAi
             void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int least = Target, int whole = 0) where T : class
             {
                 if (pool.RestUntil > now) return;
-                if (only != null && !group.StartsWith(only, StringComparison.Ordinal)) return;
+                if (only != null && !only.Split('|').Any(start => group.StartsWith(start, StringComparison.Ordinal))) return;
                 // A life is standing still for this one (it asks again every few seconds): first of all, and the
                 // one that has been waiting longest before the others, so that no reality falls behind.
                 bool awaited = pool.Wanted > 0 && now - pool.Wanted < 20_000;
@@ -488,10 +601,13 @@ static partial class LocalAi
         }
 
 
-        // How well the collection speaks by now decides how the model is left to speak (see Speech).
-        double speech = Speech();
+        // How well the collection speaks by now decides how the model is left to speak (see Speech), and so does
+        // whom it writes for: a baby only babbles and a child speaks its first words, however well the collection
+        // speaks, and a young person's sentences are still a little loose (see Ages.cs).
+        double speech = job.Echo ? Speech() : Math.Min(Speech(), Allowed(job.Group));
         var voice = Voice(speech);
         bool early = speech < Speaks;
+        int said = !early ? 0 : speech < .22 ? Ages.Babble : Ages.FirstWords;
         if (!job.Echo && early) schema = Form("events", Babble(voice.MinWords, voice.MaxWords, voice.Letters), "de", "en");
         string content = Converse(system, first, examples, more, schema, job.Echo ? Batch * 110 + 40 : early ? Batch * (24 + 12 * voice.MaxWords) + 100 : Batch * 60 + 40, token, job.Echo ? .6 : voice.Temperature);
         int kept = 0;
@@ -501,7 +617,7 @@ static partial class LocalAi
             foreach (var item in lines.RootElement.GetProperty(job.Echo ? "pairs" : "events").EnumerateArray())
             {
                 string Field(string name) => Clean(item.GetProperty(name).GetString() ?? "");
-                if (!job.Echo) kept += Accept(job.Group, Field("de"), Field("en"), true, -1, early) ? 1 : 0;
+                if (!job.Echo) kept += Accept(job.Group, Field("de"), Field("en"), true, -1, said) ? 1 : 0;
                 else kept += AcceptEcho(job.Good, Field("thought_de"), Field("thought_en"), Field("outcome_de"), Field("outcome_en"), true) ? 1 : 0;
             }
         }
@@ -514,6 +630,7 @@ static partial class LocalAi
         {
             if (job.Echo) Rested(echoPools[job.Good ? 1 : 0], kept);
             else Rested(pools[job.Group], kept);
+            if (kept > 0) Sort();
         }
         if (kept > 0) WriteLibrary();
     }
@@ -723,6 +840,7 @@ static partial class LocalAi
         pathNames.Clear();
         recent.Clear();
         known.Clear(); wordsOf.Clear(); knownRead = false;
+        spoken = Ages.Babble;
         Unmeasured();
         EmptySketchbook();
         EmptyStories();
@@ -781,19 +899,21 @@ static partial class LocalAi
     }
 
     /// <summary>Checks a line and, if it may appear, puts it into its pool. "fresh": just written (otherwise read from the file).</summary>
-    static bool Accept(string group, string de, string en, bool fresh, double shown = -1, bool early = false)
+    /// <summary>"Early": 1 for babble, 2 for first words (a line that need not be language), 0 for a line as any other.</summary>
+    static bool Accept(string group, string de, string en, bool fresh, double shown = -1, int early = 0)
     {
         lock (gate)
         {
             ReadKnown();
             if (!pools.TryGetValue(group, out var pool)) return false;
-            string? why = Refuse(de, en, false, early, group.StartsWith("Belief", StringComparison.Ordinal)) ?? (Repeats(group, de, en) ? "repeats" : null);
+            string? why = Refuse(de, en, false, early > 0, group.StartsWith("Belief", StringComparison.Ordinal)) ?? (Repeats(group, de, en) ? "repeats" : null);
             if (why != null) { if (fresh) Drop($"{de} | {en}", why); return false; }
             Remember(group, de, en);
-            var line = new Stories.Scene(new Txt(de, en) { Generated = true }, null);
-            if (early) pool.Early.Add(line);
+            var line = new Stories.Scene(new Txt(de, en) { Generated = true, Early = early }, null);
+            if (early > 0) pool.Early.Add(line);
             Unnamed(en);
-            if (fresh) { pool.Fresh.Enqueue(line); Noted(line.Text); } else pool.Old.Add(line);
+            // A new line that the lives of this kind cannot say at their age waits among the kept ones (see Fit).
+            if (fresh && Fit(group, early)) { pool.Fresh.Enqueue(line); Noted(line.Text); } else pool.Old.Add(line);
             if (shown >= 0) pool.Shown[line] = shown;
             while (pool.Old.Count + pool.Fresh.Count > Keep && pool.Old.Count > 0) { pool.Shown.Remove(pool.Old[0]); pool.Early.Remove(pool.Old[0]); pool.Old.RemoveAt(0); }
             return true;
@@ -851,6 +971,7 @@ static partial class LocalAi
                 foreach (var course in pool.Old) pool.Fresh.Enqueue(course);
                 pool.Old.Clear();
             }
+            Sort();
         }
         Enabled = true;
         State = Step.Idle;
@@ -874,6 +995,7 @@ static partial class LocalAi
             // A file of an earlier version does not say when its lines were shown (or says it in the seconds the app
             // had run, "age"): they count as shown when the file was written, so none of them repeats too early.
             earlier = !json.RootElement.TryGetProperty("clock", out _);
+            bool voices = json.RootElement.TryGetProperty("voices", out _);
             earlierAge = json.RootElement.TryGetProperty("age", out var age) && age.TryGetDouble(out double ran) ? ran : -1;
             fileTime = new DateTimeOffset(File.GetLastWriteTimeUtc(LibraryFile)).ToUnixTimeSeconds();
             ReadSketchbook(json.RootElement);
@@ -883,7 +1005,16 @@ static partial class LocalAi
                 foreach (var group in events.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
                         if (row.GetArrayLength() >= 2)
-                            Accept(group.Name, Clean(row[0].GetString() ?? ""), Clean(row[1].GetString() ?? ""), false, ShownIn(row, 2), row.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.True));
+                        {
+                            // "true" marks a line from the time of learning to speak, a second "true" babble. A file
+                            // from before the ages (no "voices") only says that a line is early: there one or two
+                            // words count as babble, more as first words.
+                            int marks = row.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.True);
+                            string de = Clean(row[0].GetString() ?? "");
+                            int early = marks == 0 ? 0 : voices ? (marks >= 2 ? Ages.Babble : Ages.FirstWords) : de.Count(c => c == ' ') <= 1 ? Ages.Babble : Ages.FirstWords;
+                            Accept(group.Name, de, Clean(row[1].GetString() ?? ""), false, ShownIn(row, 2), early);
+                        }
+            lock (gate) Sort();
             if (json.RootElement.TryGetProperty("echoes", out var echoes))
                 foreach (var group in echoes.EnumerateObject())
                     foreach (var row in group.Value.EnumerateArray())
@@ -925,6 +1056,7 @@ static partial class LocalAi
                 {
                     w.WriteStartObject();
                     w.WriteNumber("clock", 1);   // the moments of showing are times of day (see Clock)
+                    w.WriteNumber("voices", 1);  // early lines say whether they are babble or first words
                     w.WriteStartObject("events");
                     foreach (var (group, pool) in pools)
                     {
@@ -932,9 +1064,10 @@ static partial class LocalAi
                         w.WriteStartArray(group);
                         foreach (var line in pool.Old.Concat(pool.Fresh))
                         {
-                            // After the two texts: "true" for a line from the time of learning to speak, then the moment it was last shown.
+                            // After the two texts: "true" for a line that is not language yet (twice for babble, once for first words), then the moment it was last shown.
                             w.WriteStartArray(); w.WriteStringValue(line.Text.De); w.WriteStringValue(line.Text.En);
-                            if (pool.Early.Contains(line)) w.WriteBooleanValue(true);
+                            if (line.Text.Early > 0) w.WriteBooleanValue(true);
+                            if (line.Text.Early == Ages.Babble) w.WriteBooleanValue(true);
                             ShownOut(w, pool, line); w.WriteEndArray();
                         }
                         w.WriteEndArray();
@@ -1319,7 +1452,8 @@ static partial class LocalAi
             ReadLibrary();
             int open = Collection;
             NewCollection();
-            string group = Stories.Catalogue.Keys.First(g => !g.StartsWith("Alien"));
+            // (A kind of event of grown-ups: babies and children only say babble and first words, see Fit.)
+            string group = Stories.Catalogue.Keys.First(g => !g.StartsWith("Alien") && !g.StartsWith("Baby") && !g.StartsWith("Child"));
             var pool = pools[group];
             string[] words = { "Der Zug hält an einem leeren Bahnsteig", "Ein Brief liegt unter der Tür", "Die Lampe im Flur flackert kurz" };
             string[] wordsEn = { "The train stops at an empty platform", "A letter lies under the door", "The lamp in the hall flickers briefly" };
@@ -1371,6 +1505,8 @@ static partial class LocalAi
         if (args.Contains("fluent")) { eloquent = true; Gentle = false; }   // whole sentences from the start, as a grown collection writes
         // Only the events of the lives that lose their way in a faith, and in whole sentences from the start.
         if (args.Contains("belief")) { Echoes = Paths = Sketches = false; only = "Belief"; eloquent = true; Gentle = false; }
+        // "ages": a collection that speaks fluently writes for the young only, to see what each age gets (see Ages.cs).
+        if (args.Contains("ages")) { Echoes = Paths = Sketches = false; only = "Baby|Child|Youth"; eloquent = true; Gentle = false; }
         if (args.Contains("stories"))
         {
             // Only open stories: how a few lines of the catalogue go on, in whole sentences.

@@ -297,7 +297,8 @@ partial class Reality
     /// Returns the line as the log shows it.</summary>
     Txt PerhapsOpen(Txt line, string? group, Random r)
     {
-        if (Open != null || Alien || group == null || !LocalAi.OpensNewStories || !LocalAi.Opens(line)) return line;
+        // Only a life that speaks in sentences leaves a story open: babble and first words have no story to go on with.
+        if (Open != null || Alien || group == null || line.Early > 0 || SpeechStage < Ages.Sentences || !LocalAi.OpensNewStories || !LocalAi.Opens(line)) return line;
         if (Setting == Setting.Belief || Physics.Lifespan - SubjectiveTime < 10 || r.NextDouble() >= OpenChance) return line;
         int due = SubjectiveTime + r.Next(6, 19);
         Open = new OpenStory { Line = line, Group = group, Since = SubjectiveTime, Due = Math.Min(due, Physics.Lifespan - 2), Start = Moments.Count };

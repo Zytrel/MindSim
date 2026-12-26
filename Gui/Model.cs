@@ -114,6 +114,18 @@ partial class Reality
     /// </summary>
     public bool Freed { get; internal set; }
 
+    /// <summary>How much of its span this life has lived (0 to 1). A reality without phases counts as grown.</summary>
+    double Lived => Alien || !HasPhases || Physics.Lifespan <= 0 ? 1 : Math.Clamp((double)LivedTime / Physics.Lifespan, 0, 1);
+    /// <summary>How this life can speak at its age: 0 first sounds, 1 babble, 2 first words, 3 simple sentences, 4 fluent (see Ages.cs).</summary>
+    public int SpeechStage => Ages.Stage(Lived);
+    /// <summary>How sure its hand is at its age, from a scribble to the symbol as it is (see Ages.cs).</summary>
+    public double DrawingHand => Ages.Hand(Lived);
+    /// <summary>A line as this life can say it at its age: a baby only babbles, a child speaks its first words.</summary>
+    Txt Say(Txt line) => Alien ? line : Ages.Say(line, SpeechStage, $"{LifeId}#{Moments.Count}");
+    /// <summary>A thought that reaches this life from another reality is in its head the way it can think it at its age.</summary>
+    public Premonition Hears(Premonition p) => Alien || SpeechStage >= Ages.Sentences ? p
+        : p with { Thought = Ages.Say(p.Thought, SpeechStage, $"{LifeId}#{Moments.Count}#thought"), Outcome = Say(p.Outcome) };
+
     /// <summary>Windows version, local AI: the hand of this life for the drawings of the collection, and what it was given (see LocalAiSketch.cs).</summary>
     public Signs Signs => signs ??= new Signs(LifeId);
     Signs? signs;
@@ -349,19 +361,21 @@ partial class Reality
         EchoOrigin? origin = null;
         int storyStart = -1;
         Txt? continued = null, imagined = null;
+        bool whole = false;
         if (!again && Premonition != null && Premonition.Good == good && SubjectiveTime >= Premonition.Due)
         {
             var p = Premonition;
             origin = p.Origin;
             // Foresight: what was foreseen long ago weighs more when it comes (see Abilities.cs).
             if (p.Due > 0) strength = Math.Max(strength, .8);
-            text = p.Due > 0 ? Foreseen(p) : Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated };
+            text = p.Due > 0 ? Foreseen(p) : Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated, Early = p.Outcome.Early };
             Premonition = null;
         }
         // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see Rare.cs).
         else if (!again && Rarity != Rarity.None && RareEvent(good, r, ref origin) is { } rare) text = rare;
         // A memory the Mind passes on comes up in a child (see Heirlooms.cs).
-        else if (!again && good && !Alien && Rarity == Rarity.None && HasPhases && Phase == 1 && stories.Gift?.Invoke(this) is { } gift) text = gift;
+        // (It is the Mind's memory, not the child's own words: it comes up whole.)
+        else if (!again && good && !Alien && Rarity == Rarity.None && HasPhases && Phase == 1 && stories.Gift?.Invoke(this) is { } gift) { text = gift; whole = true; }
         // Connectedness: a story that began in another reality goes on here (see Abilities.cs).
         else if (!again && good && handed is { } told && SubjectiveTime >= told.Due && Setting == Setting.Settled)
         {
@@ -369,7 +383,8 @@ partial class Reality
             if (told.Scene.Later != null && sequel == null && Open == null) sequel = (told.Scene.Later, SubjectiveTime + r.Next(3, 8), Moments.Count);
         }
         // Creative power: the moment is the making of a figure of a completely new kind.
-        else if (!again && good && Create(strength) is { } made) text = made;
+        // (It takes a hand that is nearly sure: a baby or a child makes none.)
+        else if (!again && good && SpeechStage >= Ages.Sentences && Create(strength) is { } made) text = made;
         // Windows only, local AI: the life comes back to the story it left open (see LocalAiStories.cs).
         else if (!again && Closing(good) is { } closing) (text, storyStart) = closing;
         else
@@ -402,6 +417,8 @@ partial class Reality
             else if (sequel == null && scene.Later == null && storyStart < 0) text = PerhapsOpen(text, group, r);
         }
 
+        // What a life can say follows its age: a baby only babbles, a child speaks its first words (see Ages.cs).
+        if (!whole) text = Say(text);
         // Imagination: the symbol of a good moment may join with one this life has seen before.
         if (!again && good && origin == null) text = Imagine(text, out imagined);
         Live(text, strength, good, origin, storyStart, r);
@@ -427,7 +444,10 @@ partial class Reality
         Insight += learned;
         if (Points < MaxPoints && r.NextDouble() < (circling ? .1 : 1) * strength * (good ? 0.25 + 1.6 * Math.Pow(Math.Max(0, Mindset), 1.5) : 0.05)) Points++;
         Fixation = Math.Clamp(Fixation + (good ? -0.25 : 0.2) + (Mindset < -0.3 ? 0.1 : 0), 0, 1);
-        if (strength > strongest) { strongest = strength; coreExperience = text; Peak = Moments.Count; }
+        // What a life takes home as its strongest experience is rather one it had words for: a moment of babble
+        // counts half for that, one of first words three quarters.
+        double weight = strength * (Alien ? 1 : text.Early == Ages.Babble ? .5 : text.Early == Ages.FirstWords ? .75 : 1);
+        if (weight > strongest) { strongest = weight; coreExperience = text; Peak = Moments.Count; }
         Moments.Add(new(SubjectiveTime, Alien ? Cryptic.Ensure(text) : text, strength, good, origin, storyStart) { Wing = wing });
         Report(good ? Kind.Good : Kind.Bad, text);
         // The way out of the circle: something that another reality had a hunch of really happens here.
@@ -713,6 +733,7 @@ partial class Mind
         if (written == null && LocalAi.SoleEchoes) return;   // only its texts: no echo until the model has one
         var v = (written ?? stories.Draw(Echoes,r)) with { Origin = new EchoOrigin(sender.LifeId, sender.SubjectiveTime) };
         v = PerhapsFar(v, target);   // foresight: now and then it reaches far ahead (see Abilities.cs)
+        v = target.Hears(v);         // a baby or a child has it in its head the way it can think at its age
         target.Premonition = v;
         var from = sender.Name;
         AddToLog(new Entry(target, target.SubjectiveTime, Kind.Signal,

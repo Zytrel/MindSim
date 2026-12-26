@@ -70,7 +70,9 @@ export class Stories {
   signal(name,rnd) { return this.draw(scenes.get(name),rnd).text; }
   event(setting,phase,good,rnd,seen) {
     const group = setting!=='Settled' ? setting
-      : phase<0 || (phase>0 && rnd()>=.55) ? 'Everyday' : phases[phase];
+      // What happens fits the age: a baby, a child and a young person live through the things of their own years.
+      // The everyday life of grown-ups (the way to work, neighbours, bills) only begins with adulthood.
+      : phase<0 || (phase>0 && rnd()>=.55 && phase>=3) ? 'Everyday' : phases[phase];
     const sign = good ? '+' : '-';
     let scene = this.draw(scenes.get(group+sign),rnd,seen);
     if (phase!==0 && setting!=='Alien' && seen.has(scene))

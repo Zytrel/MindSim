@@ -5,6 +5,8 @@ import { LifeCourse, pickCourse, YOU } from './lifepaths.js';
 import { rules as rare, perhapsRare, rareOf } from './rare.js';
 import { wings, WingField, WING_LIVES } from './wings.js';
 import { abilities } from './abilities.js';
+import * as ages from './ages.js';
+import { symbolOf } from './dreams.js';
 
 export const State = { Awake: 'Awake', Reporting: 'Reporting', Sleeping: 'Sleeping', Completed: 'Completed', Aborted: 'Aborted' };
 // What a line of the log is: something good or bad that happens in a reality, a signal from inside it (an echo),
@@ -16,6 +18,7 @@ const rnd = Math.random;
 const randInt = (a, b) => a + Math.floor(rnd() * (b - a));   // a ≤ x < b
 const round = (x, d) => { const f = 10 ** d; return Math.round(x * f) / f; };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const HUMAN = { alien: false };
 
 /** "The physical laws are fixed and unchangeable in this reality." Other realities run with other parameters. */
 export const OUR_PHYSICS = { gravity: 9.81, lightSpeed: 1.0, elasticity: 0.75, noise: 0.30, mindsetCoupling: 0.35, eventDensity: 1.0, lifespan: 500, hue: 205 };
@@ -78,6 +81,21 @@ export class Reality {
     attitude = clamp(attitude, -1, 1);
     this.mindset = clamp(this.mindset + attitude - this.attitude, -1, 1);
     this.attitude = attitude;
+  }
+  /** How much of its span this life has lived (0 to 1). A reality without phases counts as grown. */
+  get lived() { return this.alien || !this.hasPhases || this.physics.lifespan <= 0 ? 1 : clamp(rare.livedTime(this) / this.physics.lifespan, 0, 1); }
+  /** How this life can speak at its age: 0 first sounds, 1 babble, 2 first words, 3 simple sentences, 4 fluent (see ages.js). */
+  get speechStage() { return ages.stage(this.lived); }
+  /** How sure its hand is at its age, from a scribble to the symbol as it is (see ages.js). */
+  get drawingHand() { return ages.hand(this.lived); }
+  /** A line as this life can say it at its age: a baby only babbles, a child speaks its first words. */
+  voiced(line, key = `${this.lifeId}#${this.moments.length}`) {
+    return this.alien ? line : ages.say(line, this.speechStage, key, (t) => symbolOf(HUMAN, { text: t }));
+  }
+  /** A thought that reaches this life from another reality is in its head the way it can think it at its age. */
+  hears(p) {
+    if (this.alien || this.speechStage >= ages.SENTENCES) return p;
+    return { ...p, thought: this.voiced(p.thought, `${this.lifeId}#${this.moments.length}#thought`), outcome: this.voiced(p.outcome) };
   }
   get phaseName() { return this.hasPhases ? this.course.phaseName(this.phase, this.ending) : EMPTY; }
   get stage() { return this.hasPhases ? this.course.stage(this.phase, this.ending) : EMPTY; }
@@ -183,7 +201,7 @@ export class Reality {
     let text;
 
     // A premonition (perhaps via the quantum channel of another reality) comes true.
-    let origin = null, storyStart = -1, gift = null, own = null, continued = null, created = null;
+    let origin = null, storyStart = -1, gift = null, own = null, continued = null, created = null, whole = false;
     if (this.premonition && this.premonition.good === good && this.subjectiveTime >= (this.premonition.due ?? 0)) {
       const pm = this.premonition;
       origin = pm.origin;
@@ -195,20 +213,23 @@ export class Reality {
         text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
         text.motif = pm.outcome.motif;
       }
+      if (pm.outcome.early) text.early = pm.outcome.early;
       this.premonition = null;
     // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see rare.js).
     } else if (this.rare && (own = rare.event(this, good))) {
       text = own.text; origin = own.origin;
     // A memory the Mind passes on comes up in a child (see heirlooms.js).
     } else if (good && !this.alien && !this.rare && this.hasPhases && this.phase === 1 && (gift = this.stories.gift?.(this))) {
-      text = gift;
+      // (It is the Mind's memory, not the child's own words: it comes up whole.)
+      text = gift; whole = true;
     // Connectedness: a story that began in another reality goes on here (see abilities.js).
     } else if (good && this.handed && this.subjectiveTime >= this.handed.due && this.setting === 'Settled') {
       const told = this.handed;
       text = told.scene.text; origin = told.from; storyStart = -2; this.handed = null; continued = told.where;
       if (told.scene.later && !this.sequel) this.sequel = { scene: told.scene.later, due: this.subjectiveTime + randInt(3, 8), start: this.moments.length };
     // Creative power: the moment is the making of a figure of a completely new kind.
-    } else if (good && (created = abilities.create(this, strength))) {
+    // (It takes a hand that is nearly sure: a baby or a child makes none.)
+    } else if (good && this.speechStage >= ages.SENTENCES && (created = abilities.create(this, strength))) {
       text = created;
     } else {
       let scene;
@@ -227,6 +248,8 @@ export class Reality {
         this.sequel = {scene:scene.later,due:this.subjectiveTime+randInt(3,8),start:this.moments.length};
     }
 
+    // What a life can say follows its age: a baby only babbles, a child speaks its first words (see ages.js).
+    if (!whole) text = this.voiced(text);
     // Imagination: the symbol of a good moment may join with one this life has seen before.
     const joined = good && !origin ? abilities.imagine(this, text) : null;
     if (joined) text = joined.text;
@@ -248,7 +271,10 @@ export class Reality {
     this.insight += strength;
     if (this.points < MAX_POINTS && rnd() < strength * (good ? 0.25 + 1.6 * Math.pow(Math.max(0, this.mindset), 1.5) : 0.05)) this.points++;
     this.fixation = clamp(this.fixation + (good ? -0.25 : 0.2) + (this.mindset < -0.3 ? 0.1 : 0), 0, 1);
-    if (strength > this.strongest) { this.strongest = strength; this.coreExperience = text; this.peak = this.moments.length; }
+    // What a life takes home as its strongest experience is rather one it had words for: a moment of babble
+    // counts half for that, one of first words three quarters.
+    const weight = strength * (this.alien ? 1 : text.early === ages.BABBLE ? .5 : text.early === ages.FIRST_WORDS ? .75 : 1);
+    if (weight > this.strongest) { this.strongest = weight; this.coreExperience = text; this.peak = this.moments.length; }
     this.moments.push({ time: this.subjectiveTime, text: this.alien ? ensureCryptic(text) : text, strength, good, origin, storyStart, wing });
     this.say(good ? Kind.Good : Kind.Bad, text);
   }
@@ -421,7 +447,8 @@ export class Mind {
     if (targets.length === 0) return;
     const target = targets[randInt(0, targets.length)];
     // Foresight: now and then it reaches far ahead (see abilities.js).
-    const v = abilities.perhapsFar(this, { ...this.stories.draw(ECHOES,rnd), origin: {lifeId: sender.lifeId, cycle: sender.subjectiveTime} }, target);
+    // A baby or a child has it in its head the way it can think at its age.
+    const v = target.hears(abilities.perhapsFar(this, { ...this.stories.draw(ECHOES,rnd), origin: {lifeId: sender.lifeId, cycle: sender.subjectiveTime} }, target));
     target.premonition = v;
     const from = sender.name;
     this.addToLog({ source: target, section: target.subjectiveTime, kind: Kind.Signal,

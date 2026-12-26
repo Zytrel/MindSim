@@ -55,14 +55,100 @@ partial class View
         return written[(drawn, manner)] = new Motif(drawn.Words, paths, points);
     }
 
-    static Motif Picture(bool alien, Moment e, Signs? signs = null)
+    // A symbol as the hand of an age draws it (see Ages.cs): made once for every life and step of its hand.
+    const int HandSteps = 12;
+    static readonly Dictionary<(Motif, int, int), Motif> aged = new();
+
+    /// <summary>
+    /// A picture as a life of this age shows it: a baby only scribbles (the longest strokes, off their place and
+    /// wobbly), a child draws clumsily, in youth the hand is nearly sure, and from adulthood on the picture is as
+    /// it is. The hand is the one of the gallery (see Book.Draft), and every life has its own.
+    /// </summary>
+    static Motif Aged(Motif drawn, double hand, int life)
+    {
+        int step = (int)Math.Round(Math.Clamp(hand, 0, 1) * HandSteps);
+        if (step >= HandSteps || drawn == blank) return drawn;
+        if (aged.TryGetValue((drawn, life, step), out var known)) return known;
+        if (aged.Count > 6000) aged.Clear();
+        var strokes = new List<int[]>();
+        foreach (var (points, ink) in Book.Draft(drawn.Paths, symbolNames.TryGetValue(drawn, out var name) ? name : "", life, step / (double)HandSteps))
+        {
+            if (ink < .5f) continue;
+            var stroke = new List<int>();
+            foreach (var p in points)
+            {
+                int x = (int)MathF.Round(Math.Clamp(p.X, -9, 9)), y = (int)MathF.Round(Math.Clamp(p.Y, -9, 9));
+                if (stroke.Count >= 2 && stroke[^2] == x && stroke[^1] == y) continue;
+                stroke.Add(x); stroke.Add(y);
+            }
+            strokes.Add(stroke.ToArray());
+        }
+        var paths = strokes.ToArray();
+        // The points of light sit where an unpractised hand puts them: on the corners and the middles of long lines.
+        return aged[(drawn, life, step)] = new Motif(drawn.Words, paths, LocalAi.CornerLights(paths));
+    }
+
+    /// <summary>
+    /// The picture of a moment. "Hand" and "life": how sure the hand of the one who shows it is at its age, and
+    /// whose it is (see Aged); without them the picture is as it is, as the Afterglow and the book show it.
+    /// </summary>
+    static Motif Picture(bool alien, Moment e, Signs? signs = null, double hand = 1, int life = 0)
     {
         // Every reality shows a thing the way its own hand draws it, or the way another reality passed it on,
-        // and in its own manner.
+        // and in its own manner. A young life shows no more of the kept drawings than its age lets it.
         if (!alien && LocalAi.Sketched(e.Text))
-            return LocalAi.SketchFor(e.Text.En, signs) is { } drawing ? Written(Sketched(drawing), signs) : blank;
-        return Symbol(alien, e) ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"];
+            return LocalAi.SketchFor(e.Text.En, signs, hand) is { } drawing ? Aged(Written(Sketched(drawing), signs), hand, life) : blank;
+        return Aged(Symbol(alien, e) ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"], alien ? 1 : hand, life);
     }
+
+    /// <summary>
+    /// For "--ages-test sheet": a few symbols as lives of different ages show them, with how each age speaks and
+    /// what it makes of some lines of the catalogue (an SVG picture).
+    /// </summary>
+    internal static string AgesSheet(bool german)
+    {
+        (Txt Name, double Lived)[] ages =
+        {
+            (new("Baby, gerade da", "Baby, just arrived"), .012), (new("Baby", "Baby"), .055), (new("Kind, früh", "Child, early"), .085), (new("Kind, spät", "Child, late"), .18),
+            (new("Jugend, früh", "Youth, early"), .22), (new("Jugend, spät", "Youth, late"), .30), (new("Erwachsen", "Grown up"), .5),
+        };
+        string[] names = new[] { "sun", "cat", "house", "heart", "key", "boat", "tree", "bird", "star", "letter" }.Where(motifs.ContainsKey).Take(5).ToArray();
+        var lines = new[] { "Child+", "Child-", "Youth+" }.Select((g, k) => Stories.Catalogue[g][k * 3 % Stories.Catalogue[g].Length].Text).ToArray();
+        const int cell = 150, left = 20, top = 46;
+        int width = left * 2 + ages.Length * cell, height = top + names.Length * cell + 30 + lines.Length * 24 + 16;
+        var svg = new System.Text.StringBuilder();
+        svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" style=\"background:#0a1224\">\n");
+        string T(Txt t) => System.Net.WebUtility.HtmlEncode(german ? t.De : t.En);
+        for (int k = 0; k < ages.Length; k++)
+        {
+            double x = left + k * cell + 8;
+            svg.Append($"<text x=\"{x}\" y=\"18\" fill=\"#c8d4ec\" font-family=\"sans-serif\" font-size=\"14\">{T(ages[k].Name)}</text>\n");
+            svg.Append($"<text x=\"{x}\" y=\"36\" fill=\"#8496b8\" font-family=\"sans-serif\" font-size=\"12\">{T(Ages.Stages[Ages.Stage(ages[k].Lived)])}</text>\n");
+            for (int row = 0; row < names.Length; row++)
+            {
+                var shape = Aged(motifs[names[row]], Ages.Hand(ages[k].Lived), 7 + row);
+                double cx = left + k * cell + cell / 2.0, cy = top + row * cell + cell / 2.0, unit = cell / 24.0;
+                foreach (var path in shape.Paths)
+                    if (path.Length >= 4)
+                        svg.Append("<polyline points=\"" + string.Join(" ", Enumerable.Range(0, path.Length / 2).Select(i => FormattableString.Invariant($"{cx + path[2 * i] * unit:0.#},{cy - path[2 * i + 1] * unit:0.#}")))
+                                   + "\" fill=\"none\" stroke=\"#ffdc9b\" stroke-opacity=\".5\" stroke-width=\"1.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n");
+                for (int i = 0; i + 1 < shape.Points.Length; i += 2)
+                    svg.Append(FormattableString.Invariant($"<circle cx=\"{cx + shape.Points[i] * unit:0.#}\" cy=\"{cy - shape.Points[i + 1] * unit:0.#}\" r=\"2.2\" fill=\"#ffffff\"/>\n"));
+            }
+            for (int row = 0; row < lines.Length; row++)
+            {
+                var said = Ages.Say(lines[row], Ages.Stage(ages[k].Lived), $"{k}#{row}");
+                string text = T(said);
+                if (text.Length > 22) text = text[..21] + "…";
+                svg.Append($"<text x=\"{x}\" y=\"{top + names.Length * cell + 34 + row * 24}\" fill=\"#ffdc9b\" font-family=\"sans-serif\" font-size=\"12\">{text}</text>\n");
+            }
+        }
+        svg.Append("</svg>\n");
+        return svg.ToString();
+    }
+
+    /// <summary>The picture of a moment as a living reality shows it at its age.</summary>
+    static Motif Picture(Reality life, Moment e) => Picture(life.Alien, e, life.Signs, life.DrawingHand, life.LifeId);
 
     /// <summary>The symbol that belongs to a line: the one it names, or the one its words point to. Null if it has none of its own.</summary>
     static Motif? Symbol(bool alien, Moment e) => Symbol(alien, e.Text);
@@ -148,7 +234,7 @@ partial class View
             if (life.Moments[j].Strength > strongest.Strength) strongest = life.Moments[j];
         b.SeenMoments = life.Moments.Count;
         if (life.State != State.Awake || b.FigureAge < 12f || strongest.Strength < .73) return;
-        b.Figure = Picture(life.Alien, strongest, life.Signs).Points;
+        b.Figure = Picture(life, strongest).Points;
         b.FigureAge = 0;
         b.FigureFade = 1;
     }
@@ -177,11 +263,11 @@ partial class View
         // once more as its successor clears the Mind. Physics runs throughout.
         var life = b.Reality;
         var last = b.Returning && !b.Bluescreen && life.Moments.Count > 0
-            ? Picture(life.Alien, life.Moments[life.Peak], life.Signs) : null;
+            ? Picture(life, life.Moments[life.Peak]) : null;
         float gather = last == null ? 0 : Ramp(b.ReturnT/.17f);
         if (!b.Returning && b.Heirloom is { } memory && b.Rebirth > 4)
         {
-            last = Picture(false, memory, life.Signs);
+            last = Picture(false, memory, life.Signs, life.DrawingHand, life.LifeId);
             gather = Ramp((b.Rebirth-4)/.94f) * Ramp((7-b.Rebirth)/1.28f);
         }
         if (last != null && gather > .5f)
@@ -273,7 +359,7 @@ partial class View
         var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
         var up = Vector3.Cross(right, forward);
         var center = b.Position + radius * (up * (.21f + .035f * Sin(t * 1.3f)) - forward * .24f);
-        var shape = Picture(b.Reality.Alien, e, b.Reality.Signs);
+        var shape = Picture(b.Reality, e);
         var tint=e.Good ? new Color(255,220,155,255) : new Color(155,205,255,255);
         float scale=.76f*radius*(.061f+.009f*(float)e.Strength)*(1+.045f*Sin(t+b.Phase));
         foreach(var path in shape.Paths)

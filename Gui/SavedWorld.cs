@@ -93,10 +93,11 @@ static class Saved
         if (name != null) w.WriteStartArray(name); else w.WriteStartArray();
         w.WriteStringValue(t.De);
         w.WriteStringValue(t.En);
-        if (t.Motif != null || t.Generated)
+        if (t.Motif != null || t.Generated || t.Early > 0)
         {
             if (t.Motif != null) w.WriteStringValue(t.Motif); else w.WriteNullValue();
             w.WriteBooleanValue(t.Generated);
+            if (t.Early > 0) w.WriteNumberValue(t.Early);   // babble or first words (see Ages.cs)
         }
         w.WriteEndArray();
     }
@@ -105,6 +106,7 @@ static class Saved
     {
         var t = new Txt(e[0].GetString() ?? "", e[1].GetString() ?? "");
         if (e.GetArrayLength() > 3) t = t with { Motif = e[2].GetString(), Generated = e[3].GetBoolean() };
+        if (e.GetArrayLength() > 4 && e[4].TryGetInt32(out int early)) t = t with { Early = early };
         // The same line stands in thousands of lives: while a file is read, each text is kept once.
         return shared == null ? t : shared.GetOrAdd(t, t);
     }

@@ -113,7 +113,9 @@ sealed partial class Stories
 
     /// <summary>The kind of event a life gets next: from its surroundings, its phase of life or plain everyday life.</summary>
     public string Group(Setting setting, int phase, Random random) => setting != Setting.Settled ? setting.ToString()
-        : phase<0 || (phase>0 && random.NextDouble()>=.55) ? "Everyday" : phases[phase];
+        // What happens fits the age: a baby, a child and a young person live through the things of their own years.
+        // The everyday life of grown-ups (the way to work, neighbours, bills) only begins with adulthood.
+        : phase<0 || (phase>0 && random.NextDouble()>=.55 && phase>=3) ? "Everyday" : phases[phase];
 
     /// <summary>
     /// An event of the given kind. Null only in the Windows version, with the local AI at a share of 100 %:

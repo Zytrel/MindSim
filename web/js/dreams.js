@@ -5,6 +5,7 @@ import { State, MAX_POINTS } from './model.js';
 const IVORY = [.92, .92, .96];
 import { cryptic } from './lang.js';
 import { madePaths, pointsOf } from './abilities.js';
+import { draft } from './gallery.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -48,8 +49,48 @@ function symbol(reality, event) {
   return pictures.get(text);
 }
 
+// A symbol as the hand of an age draws it (see ages.js): made once for every life and step of its hand.
+const HAND_STEPS = 12;
+const agedShapes = new Map();
+
+/**
+ * A picture as a life of this age shows it: a baby only scribbles (the longest strokes, off their place and
+ * wobbly), a child draws clumsily, in youth the hand is nearly sure, and from adulthood on the picture is as it
+ * is. The hand is the one of the gallery (see draft in gallery.js), and every life has its own.
+ */
+function aged(shape, hand, life) {
+  const step = Math.round(clamp(hand, 0, 1) * HAND_STEPS);
+  if (step >= HAND_STEPS) return shape;
+  let own = agedShapes.get(shape);
+  if (!own) agedShapes.set(shape, own = new Map());
+  const key = life + '#' + step;
+  if (own.has(key)) return own.get(key);
+  if (own.size > 400) own.clear();
+  const paths = [];
+  for (const { points, ink } of draft(shape.paths, symbolNames.get(shape) ?? '', life, step / HAND_STEPS)) {
+    if (ink < .5) continue;
+    const stroke = [];
+    for (let j = 0; j + 1 < points.length; j += 2) {
+      const x = Math.round(clamp(points[j], -9, 9)), y = Math.round(clamp(points[j + 1], -9, 9));
+      if (stroke.length >= 2 && stroke[stroke.length - 2] === x && stroke[stroke.length - 1] === y) continue;
+      stroke.push(x, y);
+    }
+    paths.push(stroke);
+  }
+  // The points of light sit where an unpractised hand puts them: on the corners and the middles of long lines.
+  const made = { ...shape, paths, points: pointsOf(paths) };
+  own.set(key, made);
+  return made;
+}
+
+/**
+ * The picture of a moment. A living reality shows it with the hand of its age (see aged); the Afterglow and the
+ * book, which know no age, show it as it is.
+ */
 export function picture(reality, event) {
-  return symbol(reality, event) ?? (reality.alien ? motifs.alien : event.good ? motifs.bloom : motifs.moon);
+  const shape = symbol(reality, event) ?? (reality.alien ? motifs.alien : event.good ? motifs.bloom : motifs.moon);
+  const hand = reality.alien ? 1 : reality.drawingHand ?? 1;
+  return hand < 1 ? aged(shape, hand, reality.lifeId ?? 0) : shape;
 }
 
 const symbolNames = new Map(Object.entries(motifs).map(([name, shape]) => [shape, name]));
