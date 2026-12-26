@@ -452,6 +452,27 @@ namespace MindSim
                     }
                     Console.WriteLine($"flight {farVisit?.Id} at {farTime:0.0} s, distance {distance:0}, remote {Remote:0}, touring {Touring}, tour time {tourTime:0.0}, unseen {book.Arisen.Count(x => !x.Seen)}");
                 }
+                // "sights": the round over the sights of the infinity, started by hand (expanses MADE UP, as above); "sights-ui" with the panels.
+                // "MINDSIM_PREVIEW_SECONDS": how far into the round the picture is taken.
+                if (focus is "sights" or "sights-ui")
+                {
+                    if (!IntroDone) SkipIntro();
+                    selected = null; camera.Target = Vector3.Zero; distance = zoomTarget = 390; cleanView = focus == "sights"; Update(0);
+                    foreach (var e in Expanses.All.Take(7)) book.Arise(e, null, null, 0).Seen = e.Id != "tide";
+                    StartTour();
+                    float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_SECONDS"), System.Globalization.CultureInfo.InvariantCulture, out float seconds);
+                    var stops = new List<string>();
+                    for (int f = 0; f < (seconds > 0 ? seconds : 15) * 60; f++)
+                    {
+                        Update(1 / 60f);
+                        TendSights(1 / 60f);
+                        foreach (var a in book.Arisen)
+                            if (Expanses.Of(a.Id) is { } e && ExpanseThere(a, e) >= 1 && !a.Seen) book.Watched(a);
+                        string at = farSight?.Arisen?.Id ?? farSight?.Kind ?? "end";
+                        if (stops.LastOrDefault() != at) stops.Add(at);
+                    }
+                    Console.WriteLine($"sights: {string.Join(" ", stops)}; at {farTime:0.0} s, distance {distance:0}, remote {Remote:0}, touring {Touring}, caption {sightFade:0.00}, unseen {book.Arisen.Count(x => !x.Seen)}");
+                }
                 if (focus == "mind") { selected = null; SelectMind(1); selectedBall = null; distance = zoomTarget = 16; camera.Target = BallPos(1); Update(0); }
                 if (focus == "ai-saved")
                 {
@@ -1455,6 +1476,8 @@ namespace MindSim
                         drawFade = 1;
                     }
                     frameWatch.Lap("sleep marks, caption");
+                    // What the camera tour is showing out in the infinity (see SightView.cs).
+                    DrawSightCaption();
                     if (uiFade > 0) DrawFadingInterface();
                     frameWatch.Lap("panels and labels");
                     // What the mouse rests on far out in the infinity (see ExpanseView.cs).
@@ -2380,7 +2403,7 @@ namespace MindSim
             SpeedSlider(x + 52, y + 12, 140);
             if (ValueButton(x + 208, y + 4, 52, SpeedText, paused ? Gold : Aqua, L("Zurück auf 1×", "Back to 1×"))) { speed = SpeedDefault; paused = false; }
             VolumeSlider(x + 306, y + 16, 76);
-            if (IconButton(x + 393, y + 4, Icon.Camera, Touring, Touring ? L("Kamerafahrt stoppen", "Stop camera tour") : L("Kamerafahrt starten", "Start camera tour")))
+            if (IconButton(x + 393, y + 4, Icon.Camera, Touring, Touring ? L("Kamerafahrt stoppen", "Stop camera tour") : Remote >= FarOut ? L("Kamerafahrt über die Besonderheiten starten", "Start camera tour of the sights") : L("Kamerafahrt starten", "Start camera tour")))
             {
                 if (Touring) InterruptTour();
                 else StartTour();

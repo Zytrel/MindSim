@@ -95,8 +95,10 @@ export class UI {
     key.setAttribute('aria-pressed',String(auto));
     key.title=L('Kamerafahrt nach 14 Sekunden Ruhe','Camera tour after 14 seconds of inactivity');
     const start=L('Kamerafahrt starten','Start camera tour');
-    const action=document.body.classList.contains('touring') ? L('Kamerafahrt stoppen','Stop camera tour') : start;
-    $('tourNow').querySelector('span').textContent=action;
+    const touring=document.body.classList.contains('touring');
+    $('tourNow').querySelector('span').textContent=touring ? L('Kamerafahrt stoppen','Stop camera tour') : start;
+    // Out in the infinity the tour is a round over the sights there (see tourfar.js).
+    const action=touring ? L('Kamerafahrt stoppen','Stop camera tour') : this.view.remote>=150 ? L('Kamerafahrt über die Besonderheiten starten','Start camera tour of the sights') : start;
     $('toggleUi').querySelector('span').textContent=L('Anzeigen','Show UI');
     $('toggleUi').setAttribute('aria-label',L('Anzeigen','Show UI'));
     for (const id of ['startTour','tourNow']) {

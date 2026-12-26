@@ -2,7 +2,7 @@ import { THREE, clamp, smooth, hsv } from './gfx.js';
 import { thash } from './details.js';
 
 // Same geometry as Gui/Infinity.cs. The outer lights are scenery, independent of the model.
-function buildCosmos() {
+export function buildCosmos() {
   const fibers = [];
   for (let arm = 0; arm < 6; arm++) {
     let prev = new THREE.Vector3();

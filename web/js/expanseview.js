@@ -86,6 +86,7 @@ export class ExpanseView {
   constructor(view) {
     this.view = view;
     this.born = new Map();   // arisen expanse → when it began to show itself (in viewTime)
+    this.all = EXPANSES;   // the catalogue, for those who only have the view at hand
     this.card = document.getElementById('farCard');
     this.shown = null; this.pinned = null; this.tapped = null;
     this.tmp = new THREE.Vector3(); this.p = new THREE.Vector3(); this.q = new THREE.Vector3();

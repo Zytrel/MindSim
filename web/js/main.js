@@ -24,7 +24,8 @@ import { Book, Scout, STARS } from './book.js';
 import { BookView } from './bookview.js';
 import { plain as plainSky, universeJson } from './universe.js';
 import { ExpanseView } from './expanseview.js';
-import { FAR_APPROACH, FAR_STAY, FAR_OUT, farNew, nextFar, beginFar, updateFar, farTarget, farPlace } from './tourfar.js';
+import { FAR_OUT, farNew, nextFar, beginFar, updateFar, farTarget, farPlace, startSights } from './tourfar.js';
+import { SightView } from './sightview.js';
 
 /** Critically damped spring: starts gently, arrives gently, never overshoots (exact for any frame time). Returns [value, speed]. */
 function glide(value, speed, goal, stiffness, dt) {
@@ -107,7 +108,7 @@ export class View {
     // What the camera turns around. It stays when the panel of the selection is closed (click into the void).
     this.focusBubble = null; this.focusBall = null;
     // The camera tour's flights to the unknown expanses (see tourfar.js).
-    this.far = null; this.focusFar = null; this.farShown = new Set(); this.farPoint = new THREE.Vector3();
+    this.far = null; this.farRound = null; this.focusFar = null; this.farShown = new Set(); this.farPoint = new THREE.Vector3();
     this.reducedTour = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.tourEnabled = !this.reducedTour;
     this.visited = new Set();
@@ -150,6 +151,7 @@ export class View {
     this.thesesView = new ThesesView(this, chapters);
     this.proofView = new ProofView(this);
     this.bookView = new BookView(this);
+    this.sights = new SightView(this);   // what the camera tour names out there (see sightview.js)
     this.expanses = new ExpanseView(this);   // what has arisen far out in the infinity (see expanseview.js)
     this.panels = new UI(this);
     this.wingView = new WingView(this);   // the small decisions (see wingview.js)
@@ -803,6 +805,13 @@ export class View {
 
   // The tour starts at once and leaves the panels as they are.
   startTour() {
+    // Out in the infinity it is a round over the sights there (see tourfar.js).
+    if (!this.touring && this.remote >= FAR_OUT) {
+      startSights(this);
+      document.body.classList.add('touring');
+      this.panels.tourLabel();
+      return;
+    }
     this.idle = 14;
     this.manualTour = true;
   }
@@ -814,9 +823,9 @@ export class View {
       this.targetSpeed.setScalar(0);
       // The camera stays with what the tour was just visiting: a reality, a mind in the distance or an expanse.
       const visiting = this.tourTime < HOMEWARD+4 && !this.far;
-      this.focusFar = this.far && this.far.time < FAR_APPROACH + FAR_STAY ? farPlace(this) : null;
+      this.focusFar = this.far && this.far.sight.kind !== 'spiral' && this.far.time < this.far.approach + this.far.stay ? farPlace(this) : null;
       // An expanse the flight did not reach in time is still new for the next tour.
-      if (this.far && !this.far.visit.seen && !this.expanses.born.has(this.far.visit)) this.farShown.delete(this.far.visit);
+      if (this.far?.visit && !this.far.visit.seen && !this.expanses.born.has(this.far.visit)) this.farShown.delete(this.far.visit);
       this.focusBubble = visiting && !this.visitor?.returning ? this.visitor : null;
       this.focusBall = visiting && this.visitBall > 0 ? this.visitBall : null;
       this.visited.clear();
@@ -824,7 +833,7 @@ export class View {
       this.panels.tourLabel();
     }
     this.idle = this.tourTime = 0;
-    this.far = null;
+    this.far = null; this.farRound = null;
     this.visitor = null; this.visitBall = -1;
     this.manualTour = false;
   }
@@ -906,7 +915,7 @@ export class View {
     }
     this.idle += dt;
     if (this.idle < 14 || dt<=0) return;
-    if (this.far) { updateFar(this, dt); if (this.far) return; }
+    if (this.far && updateFar(this, dt)) return;
     // From out in the infinity the tour flies straight to an expanse that is new.
     if (!this.touring && this.distance >= FAR_OUT) {
       const fresh = nextFar(this, false);
@@ -1134,6 +1143,7 @@ export class View {
       this.scene.draw();
       this.updateSceneHover();
       this.expanses.update(this.scenePointer);
+      this.sights.update(dt);
       this.overlay.draw(dt);
       this.proofView.update();
       this.bookView.update(dt);

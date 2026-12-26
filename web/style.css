@@ -558,6 +558,14 @@ button.wish-sign { cursor: pointer; }
   box-shadow: 0 0 22px 12px #ffe1be33; transform: scale(var(--ui)); animation: bookStar 3.9s ease-in-out infinite; transition: opacity .8s ease, visibility .8s; }
 #farHint.off { opacity: 0; visibility: hidden; }
 #farCard p.off { display: none; }
+/* What the camera tour shows out in the infinity: a few quiet words below the sight, under the panels (see sightview.js). */
+#sightNote { position: fixed; left: 0; top: 0; z-index: 4; box-sizing: border-box; max-width: min(376px, calc((100vw - 24px) / var(--ui))); padding: 12px 18px; border-radius: 20px; pointer-events: none;
+  transform: scale(var(--ui)); transform-origin: 0 0; background: #060c1896; text-align: center; opacity: 0; visibility: hidden; }
+#sightNote h5 { margin: 0 0 4px; font-size: 11px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
+#sightNote h4 { margin: 0 0 4px; font-size: 18px; line-height: 25px; font-weight: 400; color: var(--ivory); }
+#sightNote p { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray); }
+#farEvent { position: fixed; left: 0; top: 0; z-index: 4; white-space: nowrap; font-size: 13px; line-height: 18px; color: #b3e2e6; pointer-events: none;
+  transform: scale(var(--ui)); transform-origin: 0 0; opacity: 0; visibility: hidden; }
 #farKind { margin: 0 0 6px; font-size: 11px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); }
 #farName { margin: 0 0 8px; font-size: 18px; line-height: 25px; font-weight: 400; color: var(--ivory); }
 #farText { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray); }
