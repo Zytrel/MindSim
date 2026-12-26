@@ -142,7 +142,11 @@ namespace MindSim
         bool pressOnUi, draggingCamera, proofOnPress, pointerHand;
         // While something lies under a window (or a window fades out), it neither sees the mouse nor takes clicks.
         bool inputOff;
-        Vector2 Mouse => inputOff ? new Vector2(-1e5f, -1e5f) : Raylib.GetMousePosition() / ui;
+        Vector2 Mouse => previewMouse ?? (inputOff ? new Vector2(-1e5f, -1e5f) : Raylib.GetMousePosition() / ui);
+        // Only for preview images: "MINDSIM_MOUSE=x,y" puts the pointer there (in the units of the layout), to show what pointing at something looks like.
+        static readonly Vector2? previewMouse = Environment.GetEnvironmentVariable("MINDSIM_MOUSE")?.Split(',') is { Length: 2 } at
+            && float.TryParse(at[0], System.Globalization.CultureInfo.InvariantCulture, out float mouseX) && float.TryParse(at[1], System.Globalization.CultureInfo.InvariantCulture, out float mouseY)
+            ? new Vector2(mouseX, mouseY) : null;
         bool UiPress => pressOnUi && !inputOff;
         Camera3D camera;
         float yaw = 0.6f, pitch = 0.35f, distance = 26f, zoomTarget = 26f, mindPulse;

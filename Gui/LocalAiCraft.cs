@@ -11,14 +11,52 @@ namespace MindSim;
 
 static partial class LocalAi
 {
-    sealed record Craft(double Quality, int[] Lights);
+    sealed record Craft(double Quality, int[] Lights, Rating Rating);
+
+    /// <summary>
+    /// How a drawing is rated, each part from 0 to 1. With a symbol drawn by hand for its thing ("Template"): how
+    /// close it comes to it, how calm its lines are (none crossing without need) and how much of the sheet it uses.
+    /// Without one, what can be seen: the sheet used, calm lines, enough line, and the practice of the hand.
+    /// </summary>
+    internal sealed record Rating(double Total, bool Template, double Likeness, double Calm, double Sheet, double Line, double Practice)
+    {
+        /// <summary>The rating as it is shown: from 0 to 10 with one decimal ("7,6" in German).</summary>
+        public string Mark(bool german) => (Total * 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', german ? ',' : '.');
+
+        /// <summary>The rating in words, with what it is made of.</summary>
+        public Txt Words()
+        {
+            static string P(double share) => $"{share * 100:0} %";
+            return Template
+                ? new Txt($"Bewertung {Mark(true)} von 10 · Nähe zur Vorlage {P(Likeness)} · ruhige Linien {P(Calm)} · Blatt genutzt {P(Sheet)}",
+                          $"Rating {Mark(false)} of 10 · close to the template {P(Likeness)} · calm lines {P(Calm)} · sheet used {P(Sheet)}")
+                : new Txt($"Bewertung {Mark(true)} von 10 · Blatt genutzt {P(Sheet)} · ruhige Linien {P(Calm)} · genug Linie {P(Line)} · Übung der Hand {P(Practice)}",
+                          $"Rating {Mark(false)} of 10 · sheet used {P(Sheet)} · calm lines {P(Calm)} · enough line {P(Line)} · practice of the hand {P(Practice)}");
+        }
+    }
+
+    /// <summary>
+    /// The rating of a drawing, for showing it. One that is in the sketchbook has it from when it came in; any other
+    /// (a favourite the sketchbook has let go) is rated now, against the symbol of its thing if there is one.
+    /// </summary>
+    internal static Rating RatingOf(Drawing drawing, string? thing = null)
+    {
+        if (crafts.TryGetValue(drawing, out var craft)) return craft.Rating;
+        int[][]? symbol = null;
+        if (thing != null) templates.TryGetValue(thing, out symbol);
+        return Rate(drawing, symbol);
+    }
+
+    /// <summary>Whether this is the drawing of its thing that is rated best: the one a reality with a sure hand shows.</summary>
+    internal static bool Best(string thing, Drawing drawing) => ranked.TryGetValue(thing, out var order) && order.Length > 1 && ReferenceEquals(order[^1], drawing);
     static readonly ConditionalWeakTable<Drawing, Craft> crafts = new();
 
     /// <summary>Looks at a drawing of a thing once, when it comes into the sketchbook.</summary>
     static void Regard(string thing, Drawing drawing)
     {
         templates.TryGetValue(thing, out var symbol);
-        crafts.AddOrUpdate(drawing, new Craft(QualityOf(drawing, symbol), LightsOf(drawing, symbol)));
+        var rating = Rate(drawing, symbol);
+        crafts.AddOrUpdate(drawing, new Craft(rating.Total, LightsOf(drawing, symbol), rating));
     }
 
     /// <summary>How well a drawing came out, from 0 to 1 (one that is in no sketchbook is judged by what can be seen).</summary>
@@ -44,7 +82,10 @@ static partial class LocalAi
     /// much of the sheet is used. Without one only what can be seen: the sheet used, few crossings, enough line,
     /// and the practice of the hand that made it.
     /// </summary>
-    static double QualityOf(Drawing drawing, int[][]? symbol)
+    static double QualityOf(Drawing drawing, int[][]? symbol) => Rate(drawing, symbol).Total;
+
+    /// <summary>The same with its parts, for showing them (see Rating).</summary>
+    static Rating Rate(Drawing drawing, int[][]? symbol)
     {
         var paths = drawing.Paths;
         int left = 9, right = -9, low = 9, high = -9, segments = 0;
@@ -56,7 +97,7 @@ static partial class LocalAi
                 low = Math.Min(low, path[j + 1]); high = Math.Max(high, path[j + 1]);
                 if (j >= 2) { segments++; length += Math.Sqrt(Math.Pow(path[j] - path[j - 2], 2) + Math.Pow(path[j + 1] - path[j - 1], 2)); }
             }
-        if (right < left) return 0;
+        if (right < left) return new Rating(0, symbol != null, 0, 0, 0, 0, drawing.Hand);
         double spread = Math.Min(1, (right - left + high - low) / 28.0);
         int crossings = Crossings(paths);
         if (symbol != null)
@@ -64,10 +105,10 @@ static partial class LocalAi
             double apart = (Apart(paths, symbol) + Apart(symbol, paths)) / 2;
             double likeness = 1 - Math.Min(1, apart / 3.5);
             double calm = 1 - Math.Min(1, Math.Max(0, crossings - Crossings(symbol)) / 4.0);
-            return .75 * likeness + .15 * calm + .1 * spread;
+            return new Rating(.75 * likeness + .15 * calm + .1 * spread, true, likeness, calm, spread, Math.Min(1, length / 40), drawing.Hand);
         }
         double quiet = 1 - Math.Min(1, crossings / Math.Max(3.0, segments * .5));
-        return .3 * spread + .3 * quiet + .2 * Math.Min(1, length / 40) + .2 * drawing.Hand;
+        return new Rating(.3 * spread + .3 * quiet + .2 * Math.Min(1, length / 40) + .2 * drawing.Hand, false, 0, quiet, spread, Math.Min(1, length / 40), drawing.Hand);
     }
 
     /// <summary>How far the strokes of one drawing are from those of another, on average along the strokes.</summary>
