@@ -112,7 +112,11 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
 .item .dot { position: absolute; left: 8px; top: 11px; width: 8px; height: 8px; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 20%, transparent); border-radius: 50%; }
 .item .l1 { display: flex; justify-content: space-between; font-size: 15px; line-height: 18px; gap: 8px; }
 .item .l1 .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item .l1 .st { font-size: 14px; color: var(--gray); white-space: nowrap; }
+.item .l1 .st { font-size: 14px; color: var(--gray); white-space: nowrap; margin-left: auto; }
+/* The sign of an open decision beside the name: the butterfly in its round frame, as at the reality in the scene. */
+.item .l1 .fk { flex: none; width: 0; height: 18px; margin: 0 0 0 -8px; color: rgb(176, 236, 196); opacity: 0; overflow: hidden; transition: opacity .6s ease, width .6s ease, margin .6s ease; }
+.item .l1 .fk.on { width: 18px; margin-left: -1px; opacity: 1; }
+.item .l1 .fk svg { display: block; width: 18px; height: 18px; }
 .item .l2 { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; gap: 8px; }
 .item .l2 .pa { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .l2 .cy { color: var(--dim); font-size: 12px; white-space: nowrap; }

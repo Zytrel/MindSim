@@ -1,5 +1,7 @@
-// The butterfly effect in the scene (see wings.js): a small, quiet butterfly flutters at a reality while its one decision is
-// open; whoever points at that reality (on a touch screen: selects it) gets a small card with the two ways and may decide.
+// The butterfly effect in the scene (see wings.js): a reality whose one decision is open carries a sign, a small butterfly
+// in a round frame. It sits at the rim of the sphere in the scene and beside the name in the list of the realities
+// (ui.js), still and quiet, so it is found at a glance (the small star stays the sign for something new).
+// Whoever points at that reality (on a touch screen: selects it) gets a small card with the two ways and may decide.
 // Nothing waits for it: after a few cycles the reality decides by itself and the butterfly flies off. Mirrors the
 // scene half of Gui/WingView.cs (the Afterglow half is in afterglow.js).
 import { L, str, lang } from './lang.js';
@@ -27,6 +29,21 @@ export function butterfly(c, x, y, size, open, tilt, color, alpha) {
   c.restore();
 }
 
+/** The sign of an open decision on a 2D canvas: a butterfly in a round frame. It does not fly about; only its wings move, slowly. */
+export function forkSign(c, x, y, radius, light, time, phase = 0) {
+  if (light <= 0.01) return;
+  c.fillStyle = `rgba(9,16,30,${0.784 * light})`;
+  c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = `rgba(${WING_TINT},${0.78 * light})`; c.lineWidth = 1.25;
+  c.beginPath(); c.arc(x, y, radius - 0.625, 0, Math.PI * 2); c.stroke();
+  butterfly(c, x, y + radius * 0.06, radius * 0.66, 0.78 + 0.22 * Math.sin(time * 2.4 + phase), 0, WING_TINT, light);
+}
+
+/** The same sign as a picture for the list of the realities (the wings rest there). */
+export const FORK_SIGN = '<svg viewBox="-10 -10 20 20" aria-hidden="true"><circle r="8.9" fill="rgba(9,16,30,.78)" stroke="currentColor" stroke-opacity=".78" stroke-width="1.25"/>'
+  + '<g transform="translate(0 .5) scale(5.8)" fill="currentColor"><path d="M0 0L-.88 -1L-.97 -.12Z"/><path d="M0 0L-.91 -.12L-.51 .82Z"/><path d="M0 0L.88 -1L.97 -.12Z"/><path d="M0 0L.91 -.12L.51 .82Z"/>'
+  + '<path d="M0 -.55V.6" stroke="currentColor" stroke-width=".16" fill="none"/></g></svg>';
+
 export class WingView {
   constructor(view) {
     this.view = view;
@@ -45,7 +62,7 @@ export class WingView {
   /** The card of an open decision stands for this reality: it takes the place of the small hover card. */
   shows(i) { return this.life === i && this.el.classList.contains('on'); }
 
-  /** The butterflies at the realities with an open decision (drawn with the labels of the scene): quiet, brighter at the reality
+  /** The signs at the realities with an open decision (drawn with the labels of the scene): a little brighter at the reality
    *  that is pointed at or selected, dimmed behind a sphere that stands in front and gone behind the Mind. */
   draw(c, right, infront, dt) {
     const v = this.view, t0 = v.viewTime ?? performance.now() / 1000, eye = v.scene.camera.position;
@@ -61,10 +78,10 @@ export class WingView {
       const circle = v.overlay.circle(b, right);
       if (!circle || circle.r < 1) continue;
       if (open && infront(b.position)) this.circles.set(b.reality, circle);
-      // It circles the upper right of the sphere, just outside its ring of life, in a loose loop and beats its wings, unhurried.
-      const t = t0 * 0.6 + b.phase * 7, angle = -0.75 + 0.35 * Math.sin(t * 0.7), reach = circle.r * 1.17 + 10 + 4 * Math.sin(t * 1.3);
-      const x = circle.m.x + Math.cos(angle) * reach, y = circle.m.y + Math.sin(angle) * reach - (1 - smooth(now)) * 26;   // it comes down to the sphere and rises away from it
-      // Where it flies in the scene: the Mind hides it, and a sphere in front of it lets it through only dimly.
+      // It sits at the upper right of the sphere, just outside its ring of life, always at the same place.
+      const reach = circle.r * 1.17 + 13;
+      const x = circle.m.x + Math.cos(-0.75) * reach, y = circle.m.y + Math.sin(-0.75) * reach - (1 - smooth(now)) * 14;   // it comes down to the sphere and rises away from it
+      // Where it sits in the scene: the Mind hides it, and a sphere in front of it lets it through only dimly.
       const perPixel = RADIUS * b.size / circle.r;
       if (!infront(at.copy(b.position).addScaledVector(right, (x - circle.m.x) * perPixel).addScaledVector(above, -(y - circle.m.y) * perPixel))) continue;
       const depth = b.position.distanceToSquared(eye);
@@ -75,14 +92,7 @@ export class WingView {
         if (o) covered = Math.max(covered, Math.min(1, Math.max(0, (o.r - Math.hypot(x - o.m.x, y - o.m.y)) / 6)));
       }
       const i = b.reality, close = b === v.selected || v.hoverScene === i || v.hoverFromList === i || this.shows(i);
-      const light = smooth(now) * (close ? 0.85 : 0.5) * (1 - 0.7 * covered);
-      const size = Math.min(11, Math.max(7, circle.r * 0.15)), beat = 0.5 + 0.5 * Math.sin(t0 * 6.5 + b.phase * 5);
-      const glow = c.createRadialGradient(x, y, 0, x, y, size * 2);
-      glow.addColorStop(0, `rgba(${WING_TINT},${0.12 * light})`); glow.addColorStop(1, `rgba(${WING_TINT},0)`);
-      const alpha = c.globalAlpha;
-      c.fillStyle = glow; c.beginPath(); c.arc(x, y, size * 2, 0, Math.PI * 2); c.fill();
-      butterfly(c, x, y, size, beat, 0.25 * Math.sin(t * 1.9), WING_TINT, light);
-      c.globalAlpha = alpha;
+      forkSign(c, x, y, Math.min(14, Math.max(11, circle.r * 0.2)), smooth(now) * (close ? 1 : 0.8) * (1 - 0.7 * covered), t0, b.phase * 5);
     }
     for (const b of this.flutters.keys()) if (v.bubbles.get(b.reality) !== b) this.flutters.delete(b);
   }

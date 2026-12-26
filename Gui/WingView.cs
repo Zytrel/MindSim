@@ -1,6 +1,7 @@
-// The butterfly effect in the picture (see Wings.cs). In the scene a small, quiet butterfly flutters at a reality while its
-// one decision is open; whoever points at that reality gets a small card with the two ways and
-// may decide. Nothing waits for it: after a few cycles the reality decides by itself and the butterfly flies off.
+// The butterfly effect in the picture (see Wings.cs). A reality whose one decision is open carries a sign: a small
+// butterfly in a round frame. It sits at the rim of the sphere in the scene and beside the name in the list of the
+// realities, still and quiet, so it is found at a glance (the small star stays the sign for something new). Whoever
+// points at that reality gets a small card with the two ways and may decide. Nothing waits for it: after a few cycles the reality decides by itself and the butterfly flies off.
 // In the Afterglow a decision and its late effects carry a small butterfly below their tick (golden when the hand
 // of whoever watches made it), a line says where a moment came from, a round key leads from one to the other, and
 // the star of a life you touched has a butterfly beside it.
@@ -37,6 +38,18 @@ partial class View
         Raylib.DrawLineEx(At(0, -.55f), At(0, .6f), Max(1, size * .16f), new Color(ink.R, ink.G, ink.B, (byte)(ink.A * .9f)));
     }
 
+    /// <summary>
+    /// The sign of an open decision: a butterfly in a round frame, the same in the scene and in the list. It does not
+    /// fly about; only its wings move, slowly.
+    /// </summary>
+    void ForkSign(Vector2 p, float radius, float light, float phase = 0)
+    {
+        if (light <= .01f) return;
+        Raylib.DrawCircleV(p, radius, Faded(new Color(9, 16, 30, (int)(200 * light))));
+        Raylib.DrawRing(p, radius - 1.25f, radius, 0, 360, 40, Faded(Alpha(WingTint, .78f * light)));
+        Butterfly(p + new Vector2(0, radius * .06f), radius * .66f, .78f + .22f * Sin(viewTime * 2.4f + phase), Faded(Alpha(WingTint, light)));
+    }
+
     // The card of the open decision: one at a time, it fades in and out and keeps its last content while it goes.
     Bubble? forkBubble;
     Fork? forkShown;
@@ -45,8 +58,8 @@ partial class View
     Rectangle forkArea;
     readonly Dictionary<Bubble, float> flutters = new();
 
-    /// <summary>The butterflies at the realities with an open decision. They belong to the labels of the scene: quiet, below the panels,
-    /// brighter at the reality that is pointed at or selected, dimmed behind a sphere that stands in front and gone behind the Mind.</summary>
+    /// <summary>The signs at the realities with an open decision. They belong to the labels of the scene: below the panels,
+    /// a little brighter at the reality that is pointed at or selected, dimmed behind a sphere that stands in front and gone behind the Mind.</summary>
     void DrawFlutters()
     {
         float dt = Min(.1f, Raylib.GetFrameTime());
@@ -64,11 +77,11 @@ partial class View
             if (Vector3.Dot(b.Position - camera.Position, forward) <= 0) continue;
             var (middle, radius) = ScreenCircle(b);
             if (radius < 1) continue;
-            // It circles the upper right of the sphere, just outside its ring of life, in a loose loop and beats its wings, unhurried.
-            float t = viewTime * .6f + b.Phase * 7, light = Smooth(now) * FarFade;
-            var p = middle + new Vector2(Cos(-.75f + .35f * Sin(t * .7f)), Sin(-.75f + .35f * Sin(t * .7f))) * (radius * 1.17f + 10 + 4 * Sin(t * 1.3f))
-                    + new Vector2(0, -(1 - Smooth(now)) * 26);   // it comes down to the sphere and rises away from it
-            // Where it flies in the scene: the Mind hides it, and a sphere in front of it lets it through only dimly.
+            // It sits at the upper right of the sphere, just outside its ring of life, always at the same place.
+            float light = Smooth(now) * FarFade;
+            var p = middle + new Vector2(Cos(-.75f), Sin(-.75f)) * (radius * 1.17f + 13)
+                    + new Vector2(0, -(1 - Smooth(now)) * 14);   // it comes down to the sphere and rises away from it
+            // Where it sits in the scene: the Mind hides it, and a sphere in front of it lets it through only dimly.
             float perPixel = Bubble.Radius * b.Size / radius;
             if (!InFront(b.Position + (side * (p.X - middle.X) - above * (p.Y - middle.Y)) * perPixel)) continue;
             float depth = Vector3.DistanceSquared(b.Position, camera.Position), covered = 0;
@@ -79,11 +92,8 @@ partial class View
                 covered = Max(covered, Math.Clamp((r - Vector2.Distance(p, m)) / 6, 0, 1));
             }
             bool close = b == selected || hoverCard?.Reality == b.Reality || forkBubble == b && forkFade > 0;
-            light *= (close ? .85f : .5f) * (1 - .7f * covered);
-            float beat = .5f + .5f * Sin(viewTime * 6.5f + b.Phase * 5);
-            float size = Math.Clamp(radius * .15f, 7, 11);
-            Raylib.DrawCircleGradient(p, size * 2, Faded(Alpha(WingTint, .12f * light)), Alpha(WingTint, 0));
-            Butterfly(p, size, beat, Faded(Alpha(WingTint, light)), .25f * Sin(t * 1.9f));
+            light *= (close ? 1 : .8f) * (1 - .7f * covered);
+            ForkSign(p, Math.Clamp(radius * .2f, 11, 14), light, b.Phase * 5);
         }
         foreach (var gone in flutters.Keys.Where(b => !bubbles.ContainsValue(b)).ToList()) flutters.Remove(gone);
     }

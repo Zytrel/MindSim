@@ -7,6 +7,7 @@ import { Sfx } from './audio.js';
 import { clamp } from './gfx.js';
 import { picture } from './dreams.js';
 import { rareOf } from './rare.js';
+import { FORK_SIGN } from './wingview.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -308,14 +309,16 @@ export class UI {
       let it = this.items.get(i);
       if (!it) {
         const root = el('div', 'item'), dot = el('span', 'dot'), l1 = el('div', 'l1'), nm = el('span', 'nm'), st = el('span', 'st');
+        // A reality whose decision is open carries the sign of the scene beside its name (see wingview.js).
+        const fk = el('span', 'fk'); fk.innerHTML = FORK_SIGN;
         const l2 = el('div', 'l2'), pa = el('span', 'pa'), cy = el('span', 'cy'), l3 = el('div', 'l3'), life = el('div', 'life'), lf = el('i');
-        l1.append(nm, st); l2.append(pa, cy); life.append(lf); root.append(dot, l1, l2, l3, life);
+        l1.append(nm, fk, st); l2.append(pa, cy); life.append(lf); root.append(dot, l1, l2, l3, life);
         root.setAttribute('role', 'button');
         // A second click on the same reality closes its panel again (the camera stays).
         root.onclick = () => { document.body.classList.remove('list-open'); const b = v.bubbles.get(i); if (b && !b.returning) { if (v.selected === b) v.selected = null; else v.selectReality(b); } };
         root.onpointerenter = (e) => { if (e.pointerType === 'mouse') { v.hoverFromList = i; const r = root.getBoundingClientRect(); v.hoverAt = { x: r.right / v.ui + 8, y: r.top / v.ui }; } };
         root.onpointerleave = () => { if (v.hoverFromList === i) v.hoverFromList = null; };
-        it = { root, dot, nm, st, pa, cy, l3, lf };
+        it = { root, dot, nm, fk, st, pa, cy, l3, lf };
         this.items.set(i, it);
       }
       if (listEl.children[idx] !== it.root) listEl.insertBefore(it.root, listEl.children[idx] ?? null);
@@ -324,6 +327,8 @@ export class UI {
       it.root.classList.toggle('sel', b === v.selected);
       it.dot.style.color = it.lf.style.background = css(mindsetColor(i.mindset));
       it.nm.textContent = str(i.name); it.nm.style.color = i.isThis ? '#8cd2ff' : '';
+      it.fk.classList.toggle('on', !!i.fork);
+      it.fk.title = i.fork ? L('Eine Entscheidung ist offen', 'A decision is open') : '';
       it.st.textContent = stateWord(i);
       it.st.style.color = i.state === State.Sleeping ? '#96a5ff' : i.state === State.Reporting ? '#82dcf0' : i.nightMode > 0 ? '#787896' : '';
       const cycle = `${L('Zyklus', 'Cycle')} ${i.subjectiveTime}/${i.physics.lifespan}`;

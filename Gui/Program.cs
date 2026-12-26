@@ -2169,7 +2169,12 @@ namespace MindSim
                 float left = x + 32, space = right - stateWidth - 10 - left, full = right - left;
                 Txt path = i.LifePath;
                 string cycle = $"{L("Zyklus", "Cycle")} {i.SubjectiveTime}/{i.Physics.Lifespan}";
-                Text(Shorten(i.Name, 15, space), left, zy, 15, i.IsThis ? Blue : Ivory);
+                // A reality whose decision is open carries the sign of the scene beside its name (see WingView.cs).
+                float fork = Hover(("fork", i), i.Fork != null);
+                if (fork > 0) space -= 24;
+                string name = Shorten(i.Name, 15, space);
+                Text(name, left, zy, 15, i.IsThis ? Blue : Ivory);
+                if (fork > 0) ForkSign(new Vector2(left + TextWidth(name, 15) + 16, Midline(zy, 15)), 9, Smooth(fork), b.Phase * 5);
                 // The cycle stands at the right below the state, for your own reality just as for the others.
                 string below = i.IsThis ? path : $"{path} · {i.PhaseName}";
                 float cw = TextWidth(cycle, 12) + 8;
