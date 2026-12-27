@@ -117,6 +117,12 @@ sealed partial class Stories
         // The everyday life of grown-ups (the way to work, neighbours, bills) only begins with adulthood.
         : phase<0 || (phase>0 && random.NextDouble()>=.55 && phase>=3) ? "Everyday" : phases[phase];
 
+    /// <summary>The same as shares: how often each kind of event comes in these surroundings and this phase (see Group).</summary>
+    internal static (string Group, double Part)[] Groups(Setting setting, int phase) =>
+        setting != Setting.Settled ? new[] { (setting.ToString(), 1.0) }
+        : phase<0 ? new[] { ("Everyday", 1.0) }
+        : phase>=3 ? new[] { (phases[phase], .55), ("Everyday", .45) } : new[] { (phases[phase], 1.0) };
+
     /// <summary>
     /// An event of the given kind. Null only in the Windows version, with the local AI at a share of 100 %:
     /// the model has not written the text yet, and the life waits for it ("again" asks once more for the same event).

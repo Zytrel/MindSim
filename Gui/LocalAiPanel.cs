@@ -308,6 +308,7 @@ partial class View
             LocalAi.Step.Writing => waiting > 0 ? L($"Schreibt gerade · {waiting} {(waiting == 1 ? "Realität wartet" : "Realitäten warten")} darauf", $"Writing right now · {waiting} {(waiting == 1 ? "reality is" : "realities are")} waiting for it")
                 : L("Schreibt gerade", "Writing right now"),
             LocalAi.Step.Idle when LocalAi.AtRest => RestNote().Status,
+            LocalAi.Step.Idle when LocalAi.Pausing => L("Macht kurz Pause, niemand wartet", "Taking a short break, nobody is waiting"),
             LocalAi.Step.Idle => fresh > 0 ? L("Ruht, neue Texte liegen bereit", "Resting, new texts are ready") : L("Bereit", "Ready"),
             LocalAi.Step.Failed => L("Es klappt gerade nicht", "It does not work right now"),
             _ when missing > 0 && File.Exists(LocalAi.ModelPath(model)) => L($"Aus · die KI-Engine fehlt noch ({LocalAi.Size(missing)})", $"Off · the AI engine is still missing ({LocalAi.Size(missing)})"),

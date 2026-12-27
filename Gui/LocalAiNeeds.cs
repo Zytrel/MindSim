@@ -1,0 +1,278 @@
+// What the running realities are going to need from the local AI (Windows version only, share of 100 %).
+//
+// At a share of 100 % every event waits for a text of the model. Two things follow from what the lives need:
+// the model writes on without a pause while a life waits, asleep or awake, or while the ready texts do not carry
+// the present lives; and a new reality only comes once they do, and one more whole life besides. So a world is as
+// large as its texts can feed: it no longer grows while those it has stand still.
+//
+// The Mind looks at one life after the other, ten a second, so that no picture has to wait for it.
+namespace MindSim;
+
+static partial class LocalAi
+{
+    /// <summary>
+    /// "Owed": the kinds of event a life stands still for (asleep or awake) and that nothing ready would do for, with
+    /// the moment since when. "Marks": so many ready lines of a kind there have to be to carry the present lives to
+    /// their end, and one more life; only the kinds that did not have enough when they were counted.
+    /// </summary>
+    internal sealed record Needs(IReadOnlyDictionary<string, long> Owed, IReadOnlyDictionary<string, int> Marks);
+    static volatile Needs? needs;
+
+    /// <summary>The Mind says what its lives need (null: nothing waits for the model).</summary>
+    internal static void Need(Needs? now) => needs = now;
+
+    /// <summary>
+    /// How many lines of this kind a life could still be told right now, counted up to "enough": ready ones it has
+    /// not lived through yet. A kind the model cannot write for the moment has enough: there the catalogue steps in.
+    /// </summary>
+    internal static int Untold(string group, HashSet<Stories.Scene>? seen, int enough)
+    {
+        lock (gate)
+        {
+            if (!pools.TryGetValue(group, out var pool) || pool.RestUntil > Environment.TickCount64) return enough;
+            double now = Clock();
+            int n = pool.Fresh.Count;
+            for (int k = 0; k < pool.Old.Count && n < enough; k++)
+                if (pool.Rested(pool.Old[k], now, Memory) && seen?.Contains(pool.Old[k]) != true) n++;
+            return Math.Min(n, enough);
+        }
+    }
+
+    /// <summary>All ready lines of a kind.</summary>
+    internal static int ReadyOf(string group) { lock (gate) return pools.TryGetValue(group, out var pool) ? pool.Ready(Clock(), Memory) : 0; }
+
+    /// <summary>Since when a life has been standing still for a line of this kind (0: none does). (Under "gate".)</summary>
+    static long OwedSince(string group, int fresh) =>
+        fresh == 0 && SoleEvents && needs is { } n && n.Owed.TryGetValue(group, out long since) ? since : 0;
+
+    /// <summary>The ready lines of this kind do not carry the present lives. (Under "gate".)</summary>
+    static int Lacking(string group, Pool<Stories.Scene> pool) =>
+        SoleEvents && needs is { } n && n.Marks.TryGetValue(group, out int mark) ? Math.Max(0, mark - pool.Ready(Clock(), Memory)) : 0;
+
+    /// <summary>
+    /// There is work that must not wait for a pause: a life stands still for its text, or the ready texts do not
+    /// carry the present lives.
+    /// </summary>
+    static bool Pressing()
+    {
+        if (Awaited()) return true;
+        if (!SoleEvents || needs is not { } n) return false;
+        long now = Environment.TickCount64;
+        lock (gate) return n.Marks.Keys.Any(g => pools.TryGetValue(g, out var pool) && pool.RestUntil <= now && Lacking(g, pool) > 0);
+    }
+
+    /// <summary>The model has work but takes a breath ("go gently"): nobody is waiting.</summary>
+    public static bool Pausing => pausing;
+    static volatile bool pausing;
+
+    /// <summary>
+    /// "--ai-needs": checks without a model that a life waiting in its sleep is not forgotten, that the model writes
+    /// first what the present lives lack, and that the world only grows once they are supplied. In the memory only.
+    /// </summary>
+    static int NeedsTest(Action<string> Say)
+    {
+        bool enabled = Enabled, events = Events, echoes = Echoes, paths = Paths, sketches = Sketches;
+        double share = Share;
+        var state = State;
+        Enabled = Events = true; Echoes = Paths = Sketches = false; Share = 1; State = Step.Idle;
+        Mind.LookEvery = 0;
+        bool fine = true;
+        void Expect(bool ok, string what) { Say($"{(ok ? "ok  " : "FAIL")} {what}"); fine &= ok; }
+        int serial = 0;
+        void Write(string group, int lines)
+        {
+            int early = group.StartsWith("Baby", StringComparison.Ordinal) ? Ages.Babble : group.StartsWith("Child", StringComparison.Ordinal) ? Ages.FirstWords : 0;
+            lock (gate)
+                for (int k = 0; k < lines; k++)
+                    pools[group].Fresh.Enqueue(new(new Txt($"Zeile {++serial} {group}", $"Line {serial} {group}") { Generated = true, Early = early }, null));
+        }
+        static void Pass(Mind world, double seconds)
+        {
+            for (double t = 0; t < seconds; t += 1 / 30.0) { world.Compute(.24 / 30); world.Spawn(1 / 30.0); }
+        }
+        try
+        {
+            lock (gate) { Empty(); eloquent = true; Sort(); }
+
+            // ---- Nothing is written: every life ends up waiting, and sleeps and wakes meanwhile.
+            var world = new Mind(5) { RareChance = 0 };
+            world.Awaken();
+            int asleep = 0, unnoticed = 0, most = 0;
+            for (int k = 0; k < 1800; k++)
+            {
+                Pass(world, 1);
+                most = Math.Max(most, world.Active.Count);
+                if (k < 60 || !world.Active.Any(i => i.Waiting) || world.Active.Any(i => i.Waiting && i.State == MindSim.State.Awake)) continue;
+                asleep++;
+                // What the old rule went by (a life that asked within the last 20 seconds) knows nothing of a sleeper.
+                lock (gate) foreach (var p in pools.Values) p.Wanted = p.Since = 0;
+                if (!Awaited() || NextJob() is not { What: "event" }) unnoticed++;
+            }
+            Expect(asleep > 20 && unnoticed == 0, $"while all waiting lives are asleep the model still knows that they wait ({asleep} moments, {unnoticed} missed)");
+            Expect(most <= Mind.SmallWorld && !world.Supplied, $"in half an hour without a text the world stays small (at most {most} realities)");
+            var owed = world.Active.First(i => i.Owing != null).Owing!;
+            lock (gate) foreach (var p in pools.Values) p.Wanted = p.Since = 0;
+            Expect(NextJob()?.Group is { } first && world.Active.Any(i => i.Owing == first), $"what a life waits for is written first ({owed})");
+
+            // ---- A great stock: the world grows to its usual size without anyone waiting.
+            foreach (string group in pools.Keys) Write(group, 900);
+            int grown = 0, waited = 0;
+            for (int k = 0; k < 900; k++) { Pass(world, 1); grown = Math.Max(grown, world.Active.Count); if (k > 60) waited += world.Active.Count(i => i.Waiting); }
+            Expect(grown >= 8 && waited == 0, $"with a great stock it grows to its usual size ({grown} realities, {waited} waits)");
+
+            // ---- One kind runs out: no new reality begins, and that kind is written without a pause.
+            string gone = "Everyday+";
+            lock (gate) { pools[gone].Fresh.Clear(); pools[gone].Old.Clear(); }
+            Pass(world, 3);
+            bool held = !world.Supplied && Pressing();
+            var job = NextJob();
+            Expect(held && job?.Group == gone, $"one kind runs out: the model writes it at once ({job?.Group})");
+            int began = 0;
+            world.Started += i => { if (!i.IsThis) began++; };
+            Pass(world, 240);
+            Expect(began == 0 || world.Active.Count <= Mind.SmallWorld, $"and no new reality begins meanwhile ({began} in four minutes)");
+            Write(gone, 900);
+            Pass(world, 240);
+            Expect(began > 0 && world.Supplied && !Pressing(), $"as soon as it is there again, new ones follow ({began})");
+
+            // ---- Below 100 % nothing waits and nothing is held back.
+            Share = .5;
+            lock (gate) foreach (var p in pools.Values) { p.Fresh.Clear(); p.Old.Clear(); }
+            Pass(world, 5);
+            Expect(world.Supplied && !Pressing() && needs == null, "at a share below 100 % nothing is held back");
+            Say(fine ? "the lives get what they need, and the world grows with it" : "NOT as expected");
+            return fine ? 0 : 1;
+        }
+        finally
+        {
+            Mind.LookEvery = 100;
+            eloquent = false;
+            lock (gate) { Empty(); Unmeasured(); }
+            Enabled = enabled; Events = events; Echoes = echoes; Paths = paths; Sketches = sketches; Share = share; State = state;
+        }
+    }
+}
+
+partial class Reality
+{
+    /// <summary>The kind of event it stands still for (local AI at a share of 100 %), or null.</summary>
+    internal string? Owing => owed is { } o ? o.Group + (o.Good ? "+" : "-") : null;
+    /// <summary>Since when it has been standing still, as far as the Mind has noticed.</summary>
+    internal long OwedSince;
+
+    internal int Untold(string group, int enough) => LocalAi.Untold(group, seen, enough);
+
+    /// <summary>
+    /// Adds how many lines of each kind this life is going to need until its end, going by the phases still to
+    /// come, their surroundings and its mindset as it is now.
+    /// </summary>
+    internal void Foresee(Dictionary<string, double> lines)
+    {
+        if (OwnLines || (Rarity == Rarity.Moment && SubjectiveTime >= 1)) return;
+        double good = Math.Clamp(0.5 + Mindset * Physics.MindsetCoupling, 0, 1);
+        void Add(int phase, double events)
+        {
+            var where = HasPhases ? Course.SettingAt(phase, Ending) : Setting.Settled;
+            if (where == Setting.Belief && Freed) where = Setting.Settled;
+            foreach (var (group, part) in Stories.Groups(where, phase)) Expect(lines, group, events * part, good);
+        }
+        if (midCycle) Add(HasPhases ? Phase : -1, todo);
+        int last = Rarity == Rarity.Moment ? 1 : Physics.Lifespan;
+        for (int t = SubjectiveTime + 1; t <= last; t++)
+            Add(HasPhases ? LifeCourse.PhaseAt(Rarity == Rarity.Backwards ? Physics.Lifespan - t : t, Physics.Lifespan) : -1, Physics.EventDensity);
+    }
+
+    /// <summary>The same for a life that has not begun: an ordinary one of average length.</summary>
+    internal static void ForeseeOrdinary(Dictionary<string, double> lines)
+    {
+        const int cycles = 60;
+        for (int t = 1; t <= cycles; t++)
+            foreach (var (group, part) in Stories.Groups(Setting.Settled, LifeCourse.PhaseAt(t, cycles))) Expect(lines, group, 1.25 * part, .5);
+    }
+
+    static void Expect(Dictionary<string, double> lines, string group, double events, double good)
+    {
+        lines[group + "+"] = lines.GetValueOrDefault(group + "+") + events * good;
+        lines[group + "-"] = lines.GetValueOrDefault(group + "-") + events * (1 - good);
+    }
+}
+
+partial class Mind
+{
+    /// <summary>So many realities there may be even while the texts do not suffice, so that a young world is not empty.</summary>
+    public const int SmallWorld = 3;
+    /// <summary>Milliseconds between two looks at a life (the self-test does not wait).</summary>
+    internal static int LookEvery = 100;
+
+    /// <summary>
+    /// Local AI at a share of 100 %: no life waits for a text, and the ready ones carry all present lives to their
+    /// end and one more besides. Always true otherwise. Only then a new reality comes (see Spawn).
+    /// </summary>
+    public bool Supplied { get; private set; } = true;
+    /// <summary>So many lines are missing for that.</summary>
+    public int LinesMissing { get; private set; }
+
+    /// <summary>What was seen at the last look at a life: what it will need, and how much of it was missing for it.</summary>
+    sealed class Outlook
+    {
+        public readonly Dictionary<string, double> Lines = new();
+        public readonly Dictionary<string, int> Missing = new();
+    }
+    readonly Dictionary<Reality, Outlook> outlooks = new(ReferenceEqualityComparer.Instance);
+    readonly Outlook newcomer = new();
+    long lookedAt;
+    int lookNext;
+
+    /// <summary>Looks at the next life, and tells the local AI what all of them need.</summary>
+    void LookAhead()
+    {
+        if (!LocalAi.SoleEvents)
+        {
+            if (Supplied && outlooks.Count == 0) return;
+            outlooks.Clear(); newcomer.Lines.Clear();
+            Supplied = true; LinesMissing = 0;
+            LocalAi.Need(null);
+            return;
+        }
+        long now = Environment.TickCount64;
+        if (now - lookedAt < LookEvery && now >= lookedAt) return;
+        lookedAt = now;
+        foreach (var gone in outlooks.Keys.Where(i => !Active.Contains(i)).ToList()) outlooks.Remove(gone);
+        if (newcomer.Lines.Count == 0) Reality.ForeseeOrdinary(newcomer.Lines);
+
+        // One life a look; the place after the last one stands for the reality that would come next.
+        lookNext = lookNext >= Active.Count ? 0 : lookNext + 1;
+        var life = lookNext < Active.Count ? Active[lookNext] : null;
+        var outlook = newcomer;
+        if (life != null)
+        {
+            if (!outlooks.TryGetValue(life, out outlook!)) outlooks[life] = outlook = new();
+            outlook.Lines.Clear();
+            life.Foresee(outlook.Lines);
+        }
+        outlook.Missing.Clear();
+        foreach (string group in outlook.Lines.Keys)
+        {
+            // All lives draw from the same lines, and none of them hears one twice.
+            double all = newcomer.Lines.GetValueOrDefault(group) + outlooks.Values.Sum(o => o.Lines.GetValueOrDefault(group));
+            int enough = (int)Math.Ceiling(all), have = life?.Untold(group, enough) ?? LocalAi.Untold(group, null, enough);
+            int missing = (int)Math.Round(all - have);
+            if (missing > 0) outlook.Missing[group] = missing;
+        }
+
+        var short_ = new Dictionary<string, int>();
+        foreach (var o in outlooks.Values.Append(newcomer))
+            foreach (var (group, missing) in o.Missing) short_[group] = Math.Max(short_.GetValueOrDefault(group), missing);
+        LinesMissing = short_.Values.Sum();
+
+        var owed = new Dictionary<string, long>();
+        foreach (var i in Active)
+        {
+            if (i.Owing is not { } group) { i.OwedSince = 0; continue; }
+            if (i.OwedSince == 0) i.OwedSince = now;
+            if (i.Untold(group, 1) == 0) owed[group] = Math.Min(owed.GetValueOrDefault(group, long.MaxValue), i.OwedSince);
+        }
+        Supplied = short_.Count == 0 && outlooks.Count == Active.Count && !Active.Any(i => i.Waiting);
+        LocalAi.Need(new(owed, short_.ToDictionary(p => p.Key, p => LocalAi.ReadyOf(p.Key) + p.Value)));
+    }
+}

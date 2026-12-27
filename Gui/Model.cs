@@ -650,6 +650,7 @@ partial class Mind
         flowDone *= .9995; flowOffered *= .9995;   // looks back over about half a minute
         if (!sole) flowDone = flowOffered = 0;
         double flow = Flow;
+        LookAhead();   // what the lives need from the model (see LocalAiNeeds.cs)
         foreach (var i in Active.ToList())
         {
             account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.OwnLines ? flow : 1);
@@ -709,7 +710,9 @@ partial class Mind
         if (!Awake) return;
         // Windows only, local AI at a share of 100 %: the world grows with its collection. A new reality takes the
         // longer to come, the less is written yet and the more the lives have to wait for their texts: where
-        // they wait most of the time, hardly any new one comes, so the world stays as large as its texts allow.
+        // they wait most of the time, hardly any new one comes. And beyond the first few none comes at all until
+        // the ready texts carry the lives there are and one more (see LocalAiNeeds.cs).
+        if (!Supplied && Active.Count >= SmallWorld) return;
         if (LocalAi.Sole && owedKind == null) seconds *= LocalAi.Growth * Flow * Flow;
         NewRealityIn -= seconds;
         if (NewRealityIn > 0) return;

@@ -62,9 +62,10 @@ partial class View
     /// <summary>
     /// The state of the local AI on its button, each with a shape of its own (not only a colour): an open ring = off,
     /// an arrow into a tray = downloading (with a line that fills), a turning arc = the model is being loaded,
-    /// the pen with its line growing = writing, a full dot = ready, a warning triangle = it does not work.
+    /// the pen with its line growing = writing, two bars = a short pause, a moon = resting because enough texts are
+    /// ready, a full dot = ready, a warning triangle = it does not work.
     /// </summary>
-    void AiSign(float x, float y, float width, float left, float mid, float hover)
+    void AiSign(float x, float y, float width, float left, float mid, float hover, bool button = true)
     {
         var state = LocalAi.State;
         Vector2 P(float u, float v) => new(left + u * .88f, mid + (v - 8) * .88f);
@@ -85,9 +86,9 @@ partial class View
                 Stroke(down, 2.5f, 13.5f, 13.5f, 13.5f);
                 if (LocalAi.Total > 0)
                 {
-                    float bar = width - 20;
-                    Raylib.DrawRectangleRec(new Rectangle(x + 10, y + 24, bar, 2), Faded(Frame));
-                    Raylib.DrawRectangleRec(new Rectangle(x + 10, y + 24, bar * Math.Clamp(LocalAi.Loaded / (float)LocalAi.Total, 0, 1), 2), Faded(Aqua));
+                    float bar = width - 20, under = y + (button ? 24 : 19);
+                    Raylib.DrawRectangleRec(new Rectangle(x + 10, under, bar, 2), Faded(Frame));
+                    Raylib.DrawRectangleRec(new Rectangle(x + 10, under, bar * Math.Clamp(LocalAi.Loaded / (float)LocalAi.Total, 0, 1), 2), Faded(Aqua));
                 }
                 break;
             case LocalAi.Step.Checking or LocalAi.Step.Starting:
@@ -102,6 +103,13 @@ partial class View
                 float written = Math.Clamp(viewTime * .45f % 1 * 1.4f, 0, 1);
                 Stroke(pen, 8.5f, 13.5f, 8.5f + 6 * written, 13.5f);
                 break;
+            case LocalAi.Step.Idle when LocalAi.AtRest:
+                Moon(P(8, 8), 5.4f, Faded(Lit(AiRests)));
+                break;
+            case LocalAi.Step.Idle when LocalAi.Pausing:
+                Raylib.DrawRectangleRec(new Rectangle(P(4.4f, 0).X, P(0, 3.4f).Y, 2.2f, 8.1f), Faded(Lit(Aqua)));
+                Raylib.DrawRectangleRec(new Rectangle(P(9.2f, 0).X, P(0, 3.4f).Y, 2.2f, 8.1f), Faded(Lit(Aqua)));
+                break;
             case LocalAi.Step.Idle:
                 Raylib.DrawCircleV(P(8, 8), 5, Faded(Lit(Aqua)));
                 break;
@@ -111,17 +119,58 @@ partial class View
         }
     }
 
-    /// <summary>The same state in words, for the hint above the button.</summary>
-    static string AiStateText()
+    static readonly Color AiRests = new(150, 165, 255, 255);
+
+    /// <summary>
+    /// The line at the foot of the button bar: what the local AI is doing right now, in words and in the colour of its
+    /// sign, readable without pointing at anything. A click opens its window.
+    /// </summary>
+    void AiLine(float x, float y, float w)
     {
+        const float h = 22, size = 13;
+        var box = new Rectangle(x, y, w, h);
+        uiAreasNew.Add(box);
+        bool over = Raylib.CheckCollisionPointRec(Mouse, box);
+        if (over) pointerHand = true;
+        float hover = Hover("aiLine", over);
+        var state = LocalAi.State;
+        bool off = state is LocalAi.Step.Off or LocalAi.Step.Missing, busy = state is LocalAi.Step.Writing or LocalAi.Step.Starting or LocalAi.Step.Loading or LocalAi.Step.Checking;
+        var colour = state switch
+        {
+            LocalAi.Step.Failed => new Color(255, 143, 143, 255),
+            LocalAi.Step.Writing => Gold,
+            LocalAi.Step.Off or LocalAi.Step.Missing => Dim,
+            LocalAi.Step.Idle when LocalAi.AtRest => AiRests,
+            _ => Aqua,
+        };
+        // A tint behind the words: quiet while nothing happens, breathing slowly while the AI is at work.
+        float tint = off ? .05f : busy ? .13f + .04f * MathF.Sin(viewTime * 2.2f) : .1f;
+        Raylib.DrawRectangleRounded(box, .6f, 8, Faded(Alpha(colour, tint + .1f * hover)));
+        AiSign(x, y, w, x + 9, y + h / 2, hover, false);
+        Text(Shorten(AiStateText(), size, w - 40), x + 30, y + h / 2 - size * .625f, size, Mix(off ? new Color(150, 163, 186, 255) : colour, Color.White, .25f + hover * .4f));
+        if (LocalAi.SoleEvents && !mind.Supplied && hover > 0)
+            Hint(x + w / 2, y, L("Neue Realitäten kommen erst, wenn die Texte für die jetzigen reichen", "New realities only come once there are enough texts for the present ones"), hover);
+        if (!Clicked(box)) return;
+        audio.Play(Sfx.Click);
+        ToggleAi();
+    }
+
+    /// <summary>The state of the local AI in words, for the line in the button bar and the hint above its button.</summary>
+    string AiStateText()
+    {
+        // Asleep or awake: every life that stands still for its text.
+        int waiting = mind.Active.Count(i => i.Waiting);
         long total = LocalAi.Total;
         string what = LocalAi.State switch
         {
             LocalAi.Step.Loading => total > 0 ? L($"lädt herunter ({100 * LocalAi.Loaded / total} %)", $"downloading ({100 * LocalAi.Loaded / total} %)") : L("lädt herunter", "downloading"),
             LocalAi.Step.Checking => L("prüft die geladene Datei", "checking the downloaded file"),
             LocalAi.Step.Starting => L("das Modell wird geladen", "the model is being loaded"),
-            LocalAi.Step.Writing => L("schreibt gerade", "writing right now"),
-            LocalAi.Step.Idle => LocalAi.AtRest ? L("ruht, genug Texte liegen bereit", "resting, enough texts are ready") : L("bereit", "ready"),
+            LocalAi.Step.Writing => (LocalAi.Doing?.What == "draw" ? L("zeichnet", "drawing") : L("schreibt", "writing"))
+                + (waiting > 0 ? L($" · {waiting} {(waiting == 1 ? "Realität wartet" : "Realitäten warten")} auf Text", $" · {waiting} {(waiting == 1 ? "reality is" : "realities are")} waiting for a text")
+                    : LocalAi.SoleEvents && !mind.Supplied ? L(" · füllt den Vorrat für die Realitäten", " · filling the stock for the realities") : L(" auf Vorrat", " ahead")),
+            LocalAi.Step.Idle when LocalAi.AtRest => L("ruht · genug Texte liegen bereit", "resting · enough texts are ready"),
+            LocalAi.Step.Idle => LocalAi.Pausing ? L("macht kurz Pause · niemand wartet", "taking a short break · nobody is waiting") : L("bereit", "ready"),
             LocalAi.Step.Failed => L("es klappt gerade nicht", "it does not work right now"),
             LocalAi.Step.Missing => L("aus, das Modell ist noch nicht geladen", "off, the model is not downloaded yet"),
             _ => L("aus", "off"),

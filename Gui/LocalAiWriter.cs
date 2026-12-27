@@ -55,11 +55,15 @@ static partial class LocalAi
             return best;
         }
 
+        /// <summary>A kept line may be shown again: it was not shown for long enough, and it can be said right now.</summary>
+        public bool Rested(T line, double now, double memory) =>
+            (!Shown.TryGetValue(line, out double at) || now - at >= memory) && (Fits == null || Fits(line));
+
         /// <summary>Lines that could be shown right now: the new ones and the kept ones that have rested long enough.</summary>
         public int Ready(double now, double memory)
         {
             int n = Fresh.Count;
-            foreach (var line in Old) if ((!Shown.TryGetValue(line, out double at) || now - at >= memory) && (Fits == null || Fits(line))) n++;
+            foreach (var line in Old) if (Rested(line, now, memory)) n++;
             return n;
         }
 
@@ -254,6 +258,9 @@ static partial class LocalAi
     static string HomeOf(string group, int early) => (early == Ages.Babble ? "Baby" : "Child") + group[^1];
     static readonly Pool<Premonition>[] echoPools = { new(), new() };   // bad, good
 
+    /// <summary>Lives ask the model for this kind of event. (The quiet moments only ever stand in for a line of the catalogue.)</summary>
+    static bool Lived(string group) => !group.StartsWith("Quiet", StringComparison.Ordinal);
+
     const int Target = 6;      // so many unseen lines of each kind are kept ready
     const int Batch = 5;       // lines per question
     const int Keep = 3000;     // at most so many lines of each kind stay on this computer (the catalogue has 14 to 69)
@@ -296,7 +303,9 @@ static partial class LocalAi
     static bool Awaited()
     {
         long now = Environment.TickCount64;
-        lock (gate) return (SoleEvents && pools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now))
+        // (A life that waits in its sleep does not ask, but it is not forgotten: see LocalAiNeeds.cs.)
+        lock (gate) return (SoleEvents && pools.Any(g => g.Value is var p && p.Fresh.Count == 0 && p.RestUntil <= now
+                                                      && ((p.Wanted > 0 && now - p.Wanted < 20_000) || OwedSince(g.Key, 0) > 0)))
                         || (SolePaths && pathPools.Values.Any(p => p.Wanted > 0 && now - p.Wanted < 20_000 && p.Fresh.Count == 0 && p.RestUntil <= now));
     }
 
@@ -360,9 +369,14 @@ static partial class LocalAi
         lock (gate)
         {
             double sum = 0, now = Clock();
+            int kinds = 0;
             foreach (var (group, pool) in pools)
+            {
+                if (!Lived(group)) continue;
+                kinds++;
                 sum += Math.Min(1, pool.Ready(now, Memory) / (6.0 * Math.Max(1, Stories.Catalogue[group].Length)));
-            return pools.Count > 0 ? sum / pools.Count : 0;
+            }
+            return kinds > 0 ? sum / kinds : 0;
         }
     }
 
@@ -439,22 +453,28 @@ static partial class LocalAi
             double speech = Speech();
             bool speaks = speech >= Speaks, fluent = speech >= 1, grown = Share >= 1;
             var stock = new Stocktaking(fluent, Share, Clock());
-            void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int least = Target, int whole = 0) where T : class
+            void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int least = Target, int whole = 0, long owed = 0, int lacking = 0) where T : class
             {
                 if (pool.RestUntil > now) return;
                 if (only != null && !only.Split('|').Any(start => group.StartsWith(start, StringComparison.Ordinal))) return;
                 // A life is standing still for this one (it asks again every few seconds): first of all, and the
                 // one that has been waiting longest before the others, so that no reality falls behind.
-                bool awaited = pool.Wanted > 0 && now - pool.Wanted < 20_000;
-                var (ready, enough) = stock.Count(pool, least, whole, awaited);
-                if (!enough) return;
+                bool asked = pool.Wanted > 0 && now - pool.Wanted < 20_000, awaited = asked || owed > 0;
+                var (ready, wanted) = stock.Count(pool, least, whole, awaited);
+                if (lacking > 0) stock.Low = true;
+                if (!wanted && lacking == 0) return;
                 double need = (pool.Asked + 1.0) / (ready + 1) * (.8 + .4 * dice.NextDouble());
-                if (awaited) need = 1000 + (now - pool.Since) / 1000.0;
+                // Then what the present lives are going to need and nothing is ready for, the largest gap first.
+                if (lacking > 0) need = 100 + Math.Min(lacking, 400) * (.8 + .4 * dice.NextDouble());
+                if (awaited) need = 1000 + (now - (owed > 0 ? owed : pool.Since)) / 1000.0;
                 if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
             }
             // At a share of 100 % the world grows with the stock (see Growth): there the stock of a kind of event
             // is only whole when it would do for a grown world, the measure of Maturity.
-            if (Events) foreach (var (group, pool) in pools) Look(pool, group, false, whole: grown ? 6 * Stories.Catalogue[group].Length : 0);
+            if (Events)
+                foreach (var (group, pool) in pools)
+                    if (Lived(group))
+                        Look(pool, group, false, whole: grown ? 6 * Stories.Catalogue[group].Length : 0, owed: OwedSince(group, pool.Fresh.Count), lacking: Lacking(group, pool));
             if (Echoes && speaks) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
             if (Paths)
             {
@@ -839,6 +859,7 @@ static partial class LocalAi
         foreach (var p in pathPools.Values) p.Clear();
         pathNames.Clear();
         recent.Clear();
+        needs = null;
         known.Clear(); wordsOf.Clear(); knownRead = false;
         spoken = Ages.Babble;
         Unmeasured();
@@ -1442,6 +1463,7 @@ static partial class LocalAi
         }
 
         if (args.Contains("--ai-rest")) return RestTest(Say);
+        if (args.Contains("--ai-needs")) return NeedsTest(Say);
 
         if (args.Contains("--ai-memory"))
         {
@@ -1574,7 +1596,7 @@ static partial class LocalAi
                 if (now - lastCount >= 30)
                 {
                     lastCount = now;
-                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, flow {mind.Flow:0.00}, growth {Growth:0.000}, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
+                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, {(mind.Supplied ? "supplied" : $"{mind.LinesMissing} lines missing")}, flow {mind.Flow:0.00}, growth {Growth:0.000}, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
                 }
             }
             var state = State;

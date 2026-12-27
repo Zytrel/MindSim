@@ -47,7 +47,7 @@ partial class View
         int waiting = mind.Active.Count(r => r.Waiting);
         Line(L("Welt", "World"), L($"Realitäten {mind.Active.Count} · warten auf Text {waiting} · Nachglühen {mind.Archive.Count}",
                                    $"realities {mind.Active.Count} · waiting for text {waiting} · Afterglow {mind.Archive.Count}")
-                                 + (LocalAi.Sole ? L($" · Fluss {P(mind.Flow)}", $" · flow {P(mind.Flow)}") : "")
+                                 + (LocalAi.Sole ? L($" · Fluss {P(mind.Flow)} · " + (mind.Supplied ? "versorgt" : $"{mind.LinesMissing} Zeilen fehlen"), $" · flow {P(mind.Flow)} · " + (mind.Supplied ? "supplied" : $"{mind.LinesMissing} lines missing")) : "")
                                  + (LocalAi.OpensStories ? L($" · offene Geschichten {mind.Active.Count(r => r.Open != null)}, davon {LocalAi.StoriesWaiting} ungeschrieben",
                                                               $" · open stories {mind.Active.Count(r => r.Open != null)}, {LocalAi.StoriesWaiting} of them unwritten") : ""));
         double pace = LocalAi.Sole ? mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;

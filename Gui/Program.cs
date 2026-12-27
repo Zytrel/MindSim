@@ -15,8 +15,8 @@ for (int i = 0; i < args.Length - 1; i++)
         focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "expanses", "expanse", "expanse-new", "expanse-flight", "expanse-tour", "afterglow", "afterglow-gift", "afterglow-tune", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
-// Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs).
-if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-rest") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
+// Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs), "--ai-needs" what the lives need of it (see LocalAiNeeds.cs).
+if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-rest") || args.Contains("--ai-needs") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
@@ -1752,7 +1752,7 @@ namespace MindSim
 
         static readonly Color Gold = new(255, 225, 190, 255), Ivory = new(235, 235, 245, 255), Gray = new(170, 175, 200, 255),
                               Dim = new(130, 135, 165, 255), Blue = new(140, 210, 255, 255);
-        const float Margin = 14, Gap = 12, LeftWidth = 330, RightWidth = 432, ButtonWidth = 432, ButtonHeight = 150;
+        const float Margin = 14, Gap = 12, LeftWidth = 330, RightWidth = 432, ButtonWidth = 432, ButtonHeight = 176;
 
         int Pixel(float size) => Math.Max(6, (int)MathF.Round(size * ui));
 
@@ -2310,7 +2310,7 @@ namespace MindSim
         {
             float w = right - left;
             if (w < 220) return;
-            const int maxLines = 6;
+            const int maxLines = 7;
             const float zh = 21;
             var lines = new List<(string Text, Entry Entry, bool Next, float Fade)>();
             for (int k = Math.Min(readCount, mind.Log.Count) - 1; k >= 0 && lines.Count < maxLines; k--)
@@ -2453,6 +2453,9 @@ namespace MindSim
             if (DockButton("bFontMinus", x + 117, y + 110, 96, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
             if (DockButton("bFontPlus", x + 220, y + 110, 96, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
             if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; ai = false; }
+
+            // What the local AI is doing, in words (see Dock.cs).
+            AiLine(x + 14, y + 144, ButtonWidth - 28);
         }
 
         enum Icon { Pause, Play, Camera }

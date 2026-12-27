@@ -468,6 +468,7 @@ static partial class LocalAi
                     if (!mayFetch) { State = Step.Missing; token.WaitHandle.WaitOne(60_000); continue; }
                     Fetch(model, token);
                 }
+                pausing = false;
                 var job = NextJob();
                 if (job == null)
                 {
@@ -485,13 +486,16 @@ static partial class LocalAi
                 try { Write(job, token); } finally { Doing = null; }
                 lastWork = Environment.TickCount64;
                 failures = 0; Error = null;
-                // While a life stands still for its text (share of 100 %), the next batch follows at once.
-                if (Awaited()) continue;
+                // While a life stands still for its text, or the ready texts do not carry the present lives (share of
+                // 100 %), the next batch follows at once.
+                if (Pressing()) continue;
                 State = Step.Idle;
+                pausing = true;
                 // Gentle: rest as long as the writing took, so the processor is busy at most half of the time.
                 // The rest ends as soon as a life stands still for its text.
                 long rest = lastWork + (Gentle ? Math.Clamp(lastWork - begun, 2000, 45_000) : 1500);
-                while (Environment.TickCount64 < rest && !Awaited() && !token.WaitHandle.WaitOne(250)) { }
+                while (Environment.TickCount64 < rest && !Pressing() && !token.WaitHandle.WaitOne(250)) { }
+                pausing = false;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Again) { }
