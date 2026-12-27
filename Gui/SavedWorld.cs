@@ -419,7 +419,8 @@ partial class Mind
         {
             var life = Reality.Read(a, mind.AddToLog, mind.stories, scenes, out double clock, out double account);
             mind.Active.Add(life);
-            mind.clock[life] = Math.Clamp(clock, .3, 2); mind.account[life] = Math.Clamp(account, 0, 2);
+            mind.clock[life] = Math.Clamp(clock, .3, 2); mind.account[life] = Math.Clamp(account, -1.2, 2);   // (below 0: it has just woken up)
+            life.JustWoke = account < 0;
         }
         if (mind.Active.Count(i => i.IsThis) != 1) throw new InvalidDataException("this reality");
         // "older": the build of 2026-12-22 wrote the stars beyond the 24th there, before every life got a file of its own.

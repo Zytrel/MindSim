@@ -160,7 +160,7 @@ partial class Reality
     /// <summary>Stands still: the local AI has not written the text of the next event yet.</summary>
     public bool Waiting => owed != null && !TextReady;
     /// <summary>It has just woken up and nothing has happened to it since: a quiet while (see Mind.Compute).</summary>
-    internal bool JustWoke { get; private set; }
+    internal bool JustWoke { get; set; }
 
     Txt coreExperience = new("noch keine", "none yet");
     double strongest;
