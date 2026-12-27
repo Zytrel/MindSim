@@ -12,7 +12,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help", "proof", "expanses", "expanse", "expanse-new", "expanse-flight", "expanse-tour", "afterglow", "afterglow-gift", "afterglow-tune", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help" ("help0" to "help6": its chapters, "help3-de" in German), "proof", "expanses", "expanse", "expanse-new", "expanse-flight", "expanse-tour", "afterglow", "afterglow-gift", "afterglow-tune", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs), "--ai-needs" what the lives need of it (see LocalAiNeeds.cs).
@@ -324,7 +324,7 @@ namespace MindSim
             if (screenshot != null)
             {
                 // For preview images: compute ahead for a while, then save an image.
-                Lang.English = focus is not ("german" or "theses-de");
+                Lang.English = focus is not ("german" or "theses-de") && !(focus?.StartsWith("help") == true && focus.EndsWith("-de"));
                 if (focus != null && focus.EndsWith("-de"))   // "afterglow-de", "thesis7-de" …: the same picture in German
                 {
                     Lang.English = false;
@@ -493,7 +493,8 @@ namespace MindSim
                     selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                     keepsWorld = false;
                 }
-                help = focus == "help";
+                help = focus?.StartsWith("help") == true;   // "help3": the fourth chapter
+                if (help && focus!.Length > 4 && char.IsDigit(focus[4])) { ShowHelpChapter(focus[4] - '0'); helpTurned -= 3.4f; }
                 debug = focus == "debug";
                 // Only for the preview image: the sign on the button of the local AI in a given state ("ai-state-Writing").
                 if (focus?.StartsWith("ai-state-") == true && Enum.TryParse<LocalAi.Step>(focus[9..], out var shown)) LocalAi.State = shown;
@@ -2336,68 +2337,6 @@ namespace MindSim
             }
         }
 
-        /// <summary>The help: [title, rows], each row (what, what it means). The same as HELP in web/js/ui.js, except for the local AI (Windows only).</summary>
-        static readonly (Txt Title, (Txt Key, Txt Text)[] Rows)[] HelpSections =
-        {
-            (new("Bedienen", "Controls"), new (Txt, Txt)[]
-            {
-                (new("Ziehen", "Drag"), new("Ansicht drehen · Mausrad: zoomen", "Turn the view · mouse wheel: zoom")),
-                (new("Klick", "Click"), new("Realität oder Geist auswählen · ins Leere: Fenster zu", "Choose a reality or a mind · into the void: close the panel")),
-                (new("„1.0×“", "“1.0×”"), new("Zurück zum normalen Tempo", "Back to normal speed")),
-                (new("Mindset-Regler", "Mindset slider"), new("Deine Grundhaltung · dein Mindset schwankt mit dem, was geschieht, und kehrt dorthin zurück", "Your basic attitude · your mindset sways with what happens and returns to it")),
-                (new("Übersicht", "Overview"), new("Zweiter Klick: Unendlichkeit", "Second click: infinity")),
-                (new("Lokale KI", "Local AI"), new("Ein Sprachmodell auf diesem Rechner schreibt zusätzliche Ereignisse", "A language model on this computer writes additional events")),
-            }),
-            (new("Was du siehst", "What you see"), new (Txt, Txt)[]
-            {
-                (new("Helle Lichtbälle", "Bright balls of light"), new("Geister in der Ferne", "Minds in the distance")),
-                (new("Leuchtende Kügelchen", "Glowing particles"), new("Das Leben in einer Realität", "The life in a reality")),
-                (new("Goldene · rote Funken", "Golden · red sparks"), new("Gutes · Schlechtes", "Good · bad")),
-                (new("Türkise Wellen", "Turquoise waves"), new("Quantenechos zwischen Realitäten", "Quantum echoes between realities")),
-                (new("Lichtpunkte zum Geist", "Light towards the Mind"), new("Rückmeldung vor dem Schlaf", "Feedback before sleep")),
-                (new("Aufsteigende „z“", "Rising “z”"), new("Die Realität schläft", "The reality sleeps")),
-                (new("Violette Zeichen", "Violet glyphs"), new("Eine fremdartige Realität", "An alien reality")),
-                (new("Ring mit Punkt im Protokoll", "Ring with a dot in the log"), new("Meldung des Systems: Rückmeldung, Lebensphase, Ende", "Note of the system: feedback, phase of life, end")),
-                (new("Mond · Sonne im Protokoll", "Moon · sun in the log"), new("Die Realität schläft ein · wacht auf", "The reality falls asleep · wakes up")),
-            }),
-        };
-
-        void DrawHelp(int viewWidth)
-        {
-            // Two short sections, each a list of "what · what it means"; a click anywhere closes the help.
-            float w = MathF.Min(720, viewWidth - 2 * Margin), pad = 22;
-            float keyWidth = HelpSections.SelectMany(sct => sct.Rows).Max(r => TextWidth(r.Key, 15)) + 18;
-            float textWidth = w - 2 * pad - keyWidth;
-            var layout = HelpSections.Select(sct => (Title: (string)sct.Title,
-                Rows: sct.Rows.Select(r => ((string)r.Key, Wrap(r.Text, 15, textWidth))).ToList())).ToList();
-            string? note = fontPath != null && GlyphSet.Error != null ? L($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}", $"Note: sharp font not available, {GlyphSet.Error}") : null;
-            float h = 16 + 30 + layout.Sum(sct => 34 + sct.Rows.Sum(r => r.Item2.Count * 20 + 5)) + 14 + 20 + (note != null ? 22 : 0) + 12;
-            float hx = (viewWidth - w) / 2, hy = MathF.Max(Margin, (LogicalHeight - h) / 2);
-            Raylib.DrawRectangle(0, 0, LogicalWidth, LogicalHeight, Alpha(Ink, .4f * drawFade));
-            Panel(hx, hy, w, h, HelpSeeThrough);
-            float ty = hy + 16;
-            Text(L("So geht's", "How it works"), hx + pad, ty, 22, Ivory);
-            ty += 30;
-            foreach (var (title, rows) in layout)
-            {
-                ty += 14;
-                Text(string.Join(" ", title.ToUpperInvariant().ToCharArray()), hx + pad, ty, 13, Gold);
-                ty += 20;
-                foreach (var (key, lines) in rows)
-                {
-                    Text(key, hx + pad, ty, 15, Aqua);
-                    foreach (var line in lines) { Text(line, hx + pad + keyWidth, ty, 15, Ivory); ty += 20; }
-                    ty += 5;
-                }
-            }
-            ty += 14;
-            if (note != null) { Text(note, hx + pad, ty, 14, Gray); ty += 22; }
-            Text(L("Ein Klick irgendwo schließt die Hilfe.", "Click anywhere to close the help."), hx + pad, ty, 14, Blue);
-            var f = new Rectangle(hx, hy, w, h);
-            if (Raylib.CheckCollisionPointRec(Mouse, f)) pointerHand = true;
-            if (!inputOff && Raylib.IsMouseButtonReleased(MouseButton.Left)) help = false;
-        }
-
         /// <summary>All actions as buttons, so that only the mouse is needed.</summary>
         void DrawButtonBar(float x, float y)
         {
@@ -2452,7 +2391,7 @@ namespace MindSim
             if (DockButton("bLang", x + 14, y + 110, 96, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
             if (DockButton("bFontMinus", x + 117, y + 110, 96, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
             if (DockButton("bFontPlus", x + 220, y + 110, 96, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; ai = false; }
+            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; helpPress = false; ai = false; }
 
             // What the local AI is doing, in words (see Dock.cs).
             AiLine(x + 14, y + 144, ButtonWidth - 28);

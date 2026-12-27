@@ -4,7 +4,9 @@
 
 The theses as a 3D scene. Built with [Raylib-cs](https://github.com/ChrisDill/Raylib-cs), runs on Windows, Linux and macOS. The same simulation also runs in the browser, see [`web/`](../web/MindSim.html) and the [main README](../README.md#platforms-and-download).
 
-Source files: `Program.cs` (view, input, drawing), `Intro.cs` (the supernova at the start and the arrival of the minds), `Theses.cs` (the theses in full screen), `ThesisScenes.cs` (a moving picture for every thesis), `Details.cs` (small details of what is going on inside the realities), `Synth.cs` and `Audio.cs` (the sounds, computed without any sound files), `EdgeGlow.cs` (the glow at the edge), `Model.cs` (the simulation model), `LifePaths.cs` (life paths and their events), `Language.cs` (German/English and the script of the alien realities), `Typography.cs` (sharp text with FreeType).
+Source files: `Program.cs` (view, input, drawing), `Intro.cs` (the supernova at the start and the arrival of the minds), `Theses.cs` (the theses in full screen), `ThesisScenes.cs` (a moving picture for every thesis), `Details.cs` (small details of what is going on inside the realities), `Synth.cs` and `Audio.cs` (the sounds, computed without any sound files), `EdgeGlow.cs` (the glow at the edge), `Model.cs` (the simulation model), `LifePaths.cs` (life paths and their events), `Language.cs` (German/English and the script of the alien realities), `Typography.cs` (sharp text with FreeType), `Help.cs` (the help window) and `HelpPictures.cs` (its moving pictures).
+
+The help is the same in both versions: its chapters and words are in `web/help.json`, its pictures in `Gui/HelpPictures.cs`. After a change to either run `node tools/helppictures.mjs`, which makes `web/js/helppictures.js` from it and checks that every card has its picture (`node tools/helppictures.mjs check` only says whether it is up to date).
 
 The on-screen text is English by default; the button **Deutsch** switches everything to German (and **English** back). Quoted German text below is what you see in the German interface. In German, the mind in the middle is called *der Geist*.
 

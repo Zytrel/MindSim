@@ -34,7 +34,7 @@ MindSim runs on two platforms, with the same content and controls (the only exce
 
 ## Usage
 
-Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, your own reality, overview, proof, theses, language, font size and help. There are no keyboard controls. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
+Everything works with the **mouse**: drag to rotate, mouse wheel to zoom, click a reality or a mind for details, hover over a reality for a short card, buttons at the bottom right for speed, your own reality, overview, proof, theses, language, font size and help. There are no keyboard controls. **Help** explains everything there is to see, in chapters, each thing with a small moving picture beside its words. On phones and tablets in the web version, drag with one finger to rotate and pinch with two to zoom.
 
 Click **Hide UI** to see the scene without panels or labels. While the panels are hidden, a faint bar appears at the top right when you move the mouse and fades out again after 3 seconds, together with the mouse pointer. Point at it and click **Show UI** to bring the panels back. In a narrow browser window, use **Realities** to open the list. A click on a reality in the list opens its info panel, a second click on the same reality, in the list or in the scene, closes it again. The same goes for the Mind and the minds in the distance.
 

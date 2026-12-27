@@ -32,7 +32,7 @@ MindSim läuft auf zwei Plattformen, mit gleichem Inhalt und gleicher Bedienung 
 
 ## Bedienung
 
-Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, die eigene Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
+Alles geht mit der **Maus**: ziehen zum Drehen, Mausrad zum Zoomen, Klick auf eine Realität oder einen Geist für Details, Maus über eine Realität für eine kurze Karte, Knöpfe unten rechts für Geschwindigkeit, die eigene Realität, Übersicht, Beweis, Thesen, Sprache, Schriftgröße und Hilfe. Eine Tastatursteuerung gibt es nicht. Die **Hilfe** erklärt in Kapiteln alles, was es zu sehen gibt, jedes mit einem kleinen bewegten Bild neben den Worten. Auf Handys und Tablets drehst du in der Web-Version mit einem Finger und zoomst mit zwei Fingern.
 
 Die Programmoberfläche startet auf Englisch, der Knopf **Deutsch** schaltet alles auf Deutsch um (und **English** wieder zurück). Code, Dateinamen, Kommentare und die englischen READMEs sind englisch.
 

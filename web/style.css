@@ -136,7 +136,24 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
   overflow: auto; z-index: 6; cursor: pointer; background: var(--help-see-through); box-shadow: 0 0 0 200vmax #03091366; }
 #help, #aiNote { transition: opacity .6s ease, visibility .6s; }
 #help.off, #aiNote.off { opacity: 0; visibility: hidden; pointer-events: none; }
-#help { width: min(720px, 94%); padding: 16px 22px 14px; }
+/* The help: chapters, and one card with a small moving picture for each thing that can be seen (see js/helpview.js). */
+#helpBack { position: absolute; inset: 0; z-index: 5; pointer-events: auto; cursor: pointer; }
+#helpBack.off { display: none; }
+#help { width: min(1080px, 94%); height: min(740px, 92%); max-height: none; padding: 16px 22px 12px; display: flex; flex-direction: column; overflow: hidden; cursor: default; container-type: inline-size; }
+#help header { display: flex; justify-content: space-between; align-items: center; }
+#helpClose { width: 34px; height: 34px; border-radius: 50%; padding: 0; border: 1px solid var(--frame); background: #16263d; color: var(--ivory); cursor: pointer; display: grid; place-items: center; }
+#helpClose:hover { background: #27435d; }
+#helpClose svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#helpTabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+#helpTabs .btn { flex: none; height: 28px; padding: 0 13px; font-size: 15px; }
+#helpLines { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-content: start; padding-right: 6px; scrollbar-width: thin; scrollbar-color: #5f6eaf #282a40; }
+#helpLines.turned { animation: help-turned .35s ease; }
+@keyframes help-turned { from { opacity: 0; } }
+#helpLines article { display: flex; align-items: center; gap: 14px; padding: 9px; border-radius: 10px; background: #111e3496; }
+#helpLines canvas { position: static; flex: none; width: 156px; height: 92px; border-radius: 8px; background: #050916eb; }
+#helpLines h4 { margin: 0 0 3px; font-size: 15px; line-height: 20px; font-weight: 400; color: var(--aqua); }
+#helpLines p { margin: 0; font-size: 14px; line-height: 18px; color: var(--ivory); }
+@container (max-width: 860px) { #helpLines { grid-template-columns: 1fr; } }
 #aiNote { width: min(520px, 94%); padding: 16px 22px 14px; }
 #helpTitle, #aiNoteTitle { font-size: 22px; margin-bottom: 2px; }
 /* The gift of the morning: the look back when you return (see js/gift.js). It also shows while the panels are hidden. */
@@ -159,14 +176,12 @@ body.ui-hidden #ui > #gift:not(.off) { opacity: 1; visibility: visible; }
 #giftHide { margin-top: 18px; font-size: 14px; }
 #aiNoteText { margin: 10px 0 0; font-size: 15px; line-height: 21px; color: var(--ivory); }
 #aiNoteHide { margin-top: 14px; font-size: 14px; }
-#helpLines h4 { margin: 14px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
-#helpLines dl { display: grid; grid-template-columns: 12.5em 1fr; column-gap: 18px; row-gap: 5px; margin: 0; }
-#helpLines dt { color: var(--aqua); font-size: 15px; line-height: 20px; }
-#helpLines dd { margin: 0; color: var(--ivory); font-size: 15px; line-height: 20px; }
-#helpHide { margin-top: 14px; font-size: 14px; }
+#helpHide { margin: 10px 0 0; font-size: 14px; }
 @media (max-width: 560px) {
-  #helpLines dl { grid-template-columns: 1fr; row-gap: 0; }
-  #helpLines dd { margin-bottom: 6px; color: var(--gray); }
+  #help { padding: 12px 12px 10px; }
+  #helpTabs { gap: 6px; margin: 6px 0 10px; } #helpTabs .btn { font-size: 14px; padding: 0 10px; }
+  #helpLines article { gap: 11px; padding: 8px; }
+  #helpLines canvas { width: 125px; height: 74px; }
 }
 
 #log { left: 356px; right: 458px; bottom: 14px; height: var(--dock-height);

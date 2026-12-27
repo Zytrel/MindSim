@@ -8,6 +8,7 @@ import { clamp } from './gfx.js';
 import { picture } from './dreams.js';
 import { rareOf } from './rare.js';
 import { FORK_SIGN } from './wingview.js';
+import { HelpView } from './helpview.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -59,33 +60,12 @@ function fresh(node, key) {
   node.style.animationDelay = -(now - born.get(key)) / 1000 + 's';
 }
 
-/** The help: [title, rows], each row [what, what it means], every text as [German, English]. Same as Gui/Program.cs. */
-const HELP = [
-  [['Bedienen', 'Controls'], [
-    [['Ziehen', 'Drag'], ['Ansicht drehen · Mausrad oder zwei Finger: zoomen', 'Turn the view · mouse wheel or two fingers: zoom']],
-    [['Klick', 'Click'], ['Realität oder Geist auswählen · ins Leere: Fenster zu', 'Choose a reality or a mind · into the void: close the panel']],
-    [['„1.0×“', '“1.0×”'], ['Zurück zum normalen Tempo', 'Back to normal speed']],
-    [['Mindset-Regler', 'Mindset slider'], ['Deine Grundhaltung · dein Mindset schwankt mit dem, was geschieht, und kehrt dorthin zurück', 'Your basic attitude · your mindset sways with what happens and returns to it']],
-    [['Übersicht', 'Overview'], ['Zweiter Klick: Unendlichkeit', 'Second click: infinity']],
-  ]],
-  [['Was du siehst', 'What you see'], [
-    [['Helle Lichtbälle', 'Bright balls of light'], ['Geister in der Ferne', 'Minds in the distance']],
-    [['Leuchtende Kügelchen', 'Glowing particles'], ['Das Leben in einer Realität', 'The life in a reality']],
-    [['Goldene · rote Funken', 'Golden · red sparks'], ['Gutes · Schlechtes', 'Good · bad']],
-    [['Türkise Wellen', 'Turquoise waves'], ['Quantenechos zwischen Realitäten', 'Quantum echoes between realities']],
-    [['Lichtpunkte zum Geist', 'Light towards the Mind'], ['Rückmeldung vor dem Schlaf', 'Feedback before sleep']],
-    [['Aufsteigende „z“', 'Rising “z”'], ['Die Realität schläft', 'The reality sleeps']],
-    [['Violette Zeichen', 'Violet glyphs'], ['Eine fremdartige Realität', 'An alien reality']],
-    [['Ring mit Punkt im Protokoll', 'Ring with a dot in the log'], ['Meldung des Systems: Rückmeldung, Lebensphase, Ende', 'Note of the system: feedback, phase of life, end']],
-    [['Mond · Sonne im Protokoll', 'Moon · sun in the log'], ['Die Realität schläft ein · wacht auf', 'The reality falls asleep · wakes up']],
-  ]],
-];
-
 export class UI {
   constructor(view) {
     this.view = view; this.items = new Map(); this.tick = 0; this.sideKey = null;
     this.stats = []; this.side = $('side');
     for (let k = 0; k < 5; k++) { const d = el('div'); d.append(el('strong'), el('span')); $('stats').appendChild(d); this.stats.push(d); }
+    this.help = new HelpView(view);
     this.wire();
     this.static();
   }
@@ -145,7 +125,6 @@ export class UI {
     }
     // Every button ticks softly.
     document.addEventListener('click', (e) => { if (e.target.closest?.('.btn, .icon-btn, .round, button.wish-sign')) v.audio.play(Sfx.Click); }, true);
-    $('help').onclick = () => v.setHelp(false);
     $('startTour').onclick = () => v.touring ? v.interruptTour() : v.startTour();
     $('tourNow').onclick = () => v.touring ? v.interruptTour() : v.startTour();
     $('tour').onclick = () => {
@@ -196,16 +175,7 @@ export class UI {
     $('bBook').textContent = L('Das Buch', 'The book');
     $('bBook').title = L('Das Buch der Entdeckungen', 'The book of discoveries');
     $('toggleUi').title = L('Anzeigen ein/aus', 'Show / hide panels');
-    $('helpTitle').textContent = L("So geht's", 'How it works');
-    $('helpHide').textContent = L('Ein Klick irgendwo schließt die Hilfe.', 'Click anywhere to close the help.');
-    // The help in two short sections, each a list of "what · what it does" (the same as DrawHelp on Windows).
-    const hl = $('helpLines'); hl.textContent = '';
-    for (const [title, rows] of HELP) {
-      hl.appendChild(el('h4', '', L(...title)));
-      const list = el('dl');
-      for (const [key, text] of rows) { list.appendChild(el('dt', '', L(...key))); list.appendChild(el('dd', '', L(...text))); }
-      hl.appendChild(list);
-    }
+    this.help.relabel();
     document.documentElement.lang = lang.english ? 'en' : 'de';
     document.title = L('MindSim 3D: Der Geist und seine Realitäten', 'MindSim 3D: The Mind and its realities');
     this.sideKey = null; this.skillRows = null; this.memo?.clear();
@@ -248,7 +218,8 @@ export class UI {
 
   update(dt) {
     const v = this.view, put = (k, x, f) => this.put(k, x, f);
-    put('help', !v.help, (off) => $('help').classList.toggle('off', off));
+    put('help', !v.help, (off) => { $('help').classList.toggle('off', off); $('helpBack').classList.toggle('off', off); });
+    this.help.update(dt);
     const listOpen = document.body.classList.contains('list-open');
     put('list', listOpen + L('', ' '), () => { $('toggleList').textContent = listOpen ? L('Schließen', 'Close') : L('Realitäten', 'Realities'); });
     const pauseTitle = v.paused ? L('Weiter', 'Play') : 'Pause';
