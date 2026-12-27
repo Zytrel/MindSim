@@ -3,7 +3,7 @@
 # It only ever works in its own folder (-Work, below Release\ai-trial, which git ignores) and on a COPY of the
 # collection; the real one under %LOCALAPPDATA%\MindSim is read, never written. Nothing is downloaded, and a
 # MindSim that is already running is never closed: the step stops and says so.
-# Steps, each by itself:  check | gen | big1 | big2 | model | fresh | fine-big | fine-fresh | old
+# Steps, each by itself:  check | gen | big1 | big2 | model | fresh | fine-big | fine-fresh | old | pace
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\measure.ps1 -Step check
 #   gen:   makes a kept world of 6000 lives and a book to go with it (made up by the app itself)
 #   big1, big2: the walk through that world, without a model
@@ -13,6 +13,8 @@
 #   old:   half a minute of a new world with each exe in Release\Ideen, one after the other at the place of
 #          Release\MindSim3D.exe (the graphics card may run at full speed only for that path); the exe that was
 #          there is put back at the end
+#   pace:  how many lines a minute the model writes, and how smooth the picture stays, with different words to the
+#          engine: -Ways 'now=','threads=-t 4' -Seconds 100
 #   -OneByOne: with any walk, every star, grain and line is handed to the graphics card by itself as it used
 #          to be (MINDSIM_DRAW_ONE_BY_ONE=1), to compare both ways of drawing with the same exe
 # While the app runs, the state of the graphics card is noted every two seconds (results\gpu-*.csv).
@@ -21,6 +23,8 @@ param(
     [string]$Exe = 'C:\Development\MindSim\Release\MindSim3D.exe',
     [string]$Work = 'C:\Development\MindSim\Release\ai-trial\measure5',
     [switch]$OneByOne,
+    [string[]]$Ways = @('now='),
+    [int]$Seconds = 100,
     [string]$Real = (Join-Path $env:LOCALAPPDATA 'MindSim\LocalAI')
 )
 $ErrorActionPreference = 'Stop'
@@ -167,6 +171,33 @@ if ($Step -eq 'model') {
     Result $mine 'walk-model'
     $left = Running
     if ($left -ne '') { Write-Output "NOTE: still running afterwards: $left (not closed)" }
+    exit 0
+}
+
+if ($Step -eq 'pace') {
+    # How much the model writes a minute, and how smooth the picture stays, with different words to the engine.
+    # Every run starts with the same copy of the real collection and shows the app as usual for -Seconds.
+    if (-not (Test-Path $Real)) { Write-Output "STOP: no real collection at $Real"; exit 6 }
+    $model = Join-Path $Real 'models\gemma-4-E4B-it-Q4_K_M.gguf'
+    $engine = Get-ChildItem (Join-Path $Real 'engine') -Recurse -Filter 'llama-server.exe' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'vulkan' } | Select-Object -First 1
+    if (-not (Test-Path $model) -or -not $engine) { Write-Output 'STOP: the larger model or the engine for the graphics card is not on this computer. Nothing is downloaded.'; exit 8 }
+    foreach ($way in $Ways) {
+        # "name=words to the engine", for example "threads=-t 4"
+        $name, $words = $way -split '=', 2
+        if (Test-Path $mine) { Remove-Item $mine -Recurse -Force }
+        & robocopy $Real $mine /E /XD models engine /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { Write-Output "STOP: copying the collection failed ($LASTEXITCODE)"; exit 7 }
+        $more = @{ MINDSIM_AI_MODEL = $model; MINDSIM_AI_ENGINE = $engine.FullName; MINDSIM_AI_ENGINE_LOG = '1' }
+        if ($words) { $more['MINDSIM_AI_ENGINE_ARGS'] = $words }
+        if (-not (Run "$name ($words)" $mine @('--frame-log', "$Seconds", 'ai', 'gpu') $more ([int]($Seconds / 60) + 3) "pace-$name")) { exit 3 }
+        $frames = Join-Path $mine 'frames.txt'
+        if (-not (Test-Path $frames)) { Write-Output "no frames.txt for $name"; continue }
+        Copy-Item $frames (Join-Path $out "pace-$name.txt") -Force
+        if (Test-Path (Join-Path $mine 'engine.log')) { Copy-Item (Join-Path $mine 'engine.log') (Join-Path $out "pace-$name-engine.log") -Force }
+        Write-Output "---- $name ----"
+        Get-Content $frames | Where-Object { $_ -match 'prompt \d+ tokens' -or $_ -like 'MindSim *' -or $_ -like 'all pictures:*' -or $_ -like 'while it*' -or $_ -like 'the hitches spent*' -or $_ -like 'local AI *' }
+        Get-Content (Join-Path $out "pace-$name-engine.log") -ErrorAction SilentlyContinue | Where-Object { $_ -match 'offloaded|buffer size|checkpoint|re-processing' } | Select-Object -First 14
+    }
     exit 0
 }
 
