@@ -262,9 +262,9 @@ static partial class LocalAi
     static bool Lived(string group) => !group.StartsWith("Quiet", StringComparison.Ordinal);
 
     const int Target = 6;      // so many unseen lines of each kind are kept ready
-    const int Batch = 5;       // lines per question
+    internal const int Batch = 5;       // lines per question
     const int Keep = 3000;     // at most so many lines of each kind stay on this computer (the catalogue has 14 to 69)
-    static readonly Random dice = new();
+    static readonly Random dice = Random.Shared;   // two hands write at once (see LocalAiHands.cs)
 
     // ---------------------------------------------------------------- Drawing (called by the lives, on the main thread)
 
@@ -437,17 +437,18 @@ static partial class LocalAi
     sealed record Job(string Group, bool Echo, bool Good, string What = "event");
 
     /// <summary>
-    /// The kind of line that is needed most: asked for often, few in stock. Null if everything is well stocked, or
+    /// The kind of line that is needed most: what a life waits for, then the kind of event with the least stock. Null if everything is well stocked, or
     /// if the model rests because the stock lasts for a while (see LocalAiSupply.cs).
     /// </summary>
-    static Job? NextJob()
+    /// <param name="second">For the second hand (see LocalAiHands.cs): only an event, or null.</param>
+    static Job? NextJob(bool second = false)
     {
         long now = Environment.TickCount64;
         lock (gate)
         {
-            Measure(Tick());
-            Job? best = null;
-            double most = 0;
+            if (!second) Measure(Tick());
+            Job? best = null, other = null;
+            double most = 0, mostOther = 0;
             // A collection that is still learning to speak only babbles about what happens: premonitions and the
             // lines for falling asleep and waking up come once it has words (until then they pass without a word).
             double speech = Speech();
@@ -456,6 +457,7 @@ static partial class LocalAi
             void Look<T>(Pool<T> pool, string group, bool echo, string what = "event", int least = Target, int whole = 0, long owed = 0, int lacking = 0) where T : class
             {
                 if (pool.RestUntil > now) return;
+                if (what == "event" && inHand.Contains(group)) return;   // the other hand is at it
                 if (only != null && !only.Split('|').Any(start => group.StartsWith(start, StringComparison.Ordinal))) return;
                 // A life is standing still for this one (it asks again every few seconds): first of all, and the
                 // one that has been waiting longest before the others, so that no reality falls behind.
@@ -464,10 +466,14 @@ static partial class LocalAi
                 if (lacking > 0) stock.Low = true;
                 if (!wanted && lacking == 0) return;
                 double need = (pool.Asked + 1.0) / (ready + 1) * (.8 + .4 * dice.NextDouble());
-                // Then what the present lives are going to need and nothing is ready for, the largest gap first.
-                if (lacking > 0) need = 100 + Math.Min(lacking, 400) * (.8 + .4 * dice.NextDouble());
+                // Nobody waits: the kind with the least stock comes first. Before all others those the
+                // lives need within their next few cycles, the one that runs out soonest first; then simply the kind
+                // with the fewest ready lines. (The dice only decide between equals.)
+                if (what == "event" && !echo)
+                    need = Soon(group, pool) is > 0 and var soon ? 600 + 300.0 * soon / (soon + ready) + dice.NextDouble() : 100 + 300.0 / (1 + ready) * (1 + .001 * dice.NextDouble());
                 if (awaited) need = 1000 + (now - (owed > 0 ? owed : pool.Since)) / 1000.0;
                 if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
+                if ((echo || what != "event") && need > mostOther) { mostOther = need; other = new(group, echo, group.EndsWith('+'), what); }
             }
             // At a share of 100 % the world grows with the stock (see Growth): there the stock of a kind of event
             // is only whole when it would do for a grown world, the measure of Maturity.
@@ -475,6 +481,7 @@ static partial class LocalAi
                 foreach (var (group, pool) in pools)
                     if (Lived(group))
                         Look(pool, group, false, whole: grown ? 6 * Stories.Catalogue[group].Length : 0, owed: OwedSince(group, pool.Fresh.Count), lacking: Lacking(group, pool));
+            if (second) return best;
             if (Echoes && speaks) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
             if (Paths)
             {
@@ -489,17 +496,21 @@ static partial class LocalAi
             if (story && most < 1000) job = new("", false, false, "sequel");
             // The sketchbook has its turn when nothing is to be written, and otherwise after every third batch of
             // text: drawing is slower than waiting lives would like, but it is part of what a collection learns.
-            else if (Sketches && (best == null || sinceSketch >= 3) && SketchJob() is { } sketch) { sinceSketch = 0; job = sketch; }
-            else { if (best != null) sinceSketch++; job = best; }
-            Rest(stock, job == null);
+            // While the lives are held back for want of texts, it comes only half as often.
+            else if (Sketches && (best == null || sinceSketch >= (most >= 600 ? 6 : 3)) && SketchJob() is { } sketch) { sinceSketch = 0; job = sketch; }
+            // And while the events never quite suffice, the premonitions, life paths and lines for falling asleep and
+            // waking up still have their turn, otherwise there would be no quantum echoes at all.
+            else if (best is { What: "event", Echo: false } && sinceOther >= 5 && other != null) { sinceOther = 0; sinceSketch++; job = other; }
+            else { if (best != null) { sinceSketch++; sinceOther++; } job = best; }
+            Rest(stock, job == null && inHand.Count == 0);
             return job;
         }
     }
 
     const string Rules =
-        "Every text is given twice with the same meaning: \"de\" in natural, grammatically correct German and \"en\" in natural English. " +
-        "Never use I, we, you, he, she or names. No full stop at the end. No religion, nothing supernatural. " +
-        "Each one is about a different thing. Answer only with JSON.";
+        "Every text is given twice with the same meaning: first in natural, grammatically correct German, then in natural English. " +
+        "Never use I, we, you, he, she or names. No full stop at the end. Nothing supernatural, and no religion unless the setting asks for a faith. " +
+        "Each one is about a different thing. Answer only with JSON, a list of entries.";
     // A life that has lost its way in a faith: its events may speak of belief in general words, and they keep
     // circling the same few things on purpose. No religion is named.
     const string BeliefRules = "The faith is spoken of only in general words (a prayer, a sign, doubt, heaven): never name a real religion, a holy book, a house of worship, a god or a prophet. " +
@@ -544,7 +555,6 @@ static partial class LocalAi
         ("Verfickt, das Ding könnte echt halten", "Fuck, this thing might really hold", "Das geflickte Rad rollt bis nach Hause", "The patched wheel rolls all the way home"),
     };
     const string SwearFirst = " In every one somebody swears crudely about it, the way people really curse.";
-    const string SwearMore = " Again somebody swears crudely in every one, each time with different swear words.";
 
     static void Write(Job job, CancellationToken token)
     {
@@ -553,73 +563,45 @@ static partial class LocalAi
         if (job.What == "signal") { WriteSignal(job, token); return; }
         if (job.What == "path") { WritePath(job, token); return; }
         if (job.What == "sequel") { WriteSequel(token); return; }
-        var catalogue = job.Echo ? null : Stories.Catalogue[job.Group];
-        var echoes = job.Echo ? Stories.Echoes.Where(e => e.Good == job.Good).ToArray() : null;
-        int count = catalogue?.Length ?? echoes!.Length;
-        var picks = Enumerable.Range(0, count).OrderBy(_ => dice.Next()).Take(7).ToArray();
         string system, first, examples, more, schema;
-        bool swear = !Child && dice.NextDouble() < (job.Echo ? (job.Good ? .03 : .12) : job.Good ? .04 : .15);
+        bool swear = !Child && Random.Shared.NextDouble() < (job.Echo ? (job.Good ? .03 : .12) : job.Good ? .04 : .15);
         string kind = job.Good ? "GOOD: something pleasant, lucky or comforting happens to the person" : "BAD: something unpleasant, unlucky or painful happens to the person";
         var things = !job.Echo && ideas.TryGetValue(job.Group[..^1], out var own) ? own : everyday;
         string pick = string.Join(", ", things.OrderBy(_ => dice.Next()).Take(Batch + 2));
+        // The engine still knows the beginning of a request it has read before, and reading is half of the work on a
+        // graphics card (see CardPortion). So a request begins the same for every kind of event, examples and all, and
+        // only its last turn says what is wanted this time. The examples change after a while (see Steady).
         if (!job.Echo)
         {
             system = "You write very short captions for single events in a human life. " +
-                     "Style: like a note in a diary without a subject, present tense, 3 to 10 words. Something happens: a small concrete event that is typical for the setting, " +
-                     "not a description of weather or light. " +
-                     (job.Group.StartsWith("Belief", StringComparison.Ordinal) ? Rules.Replace("No religion, nothing supernatural. ", BeliefRules + " ") : Rules);
-            var curses = (job.Good ? cursesGood : cursesBad).OrderBy(_ => dice.Next()).Take(5).ToArray();
-            first = $"Setting: {scenes[job.Group[..^1]]}. Kind of event: {kind}.{(swear ? SwearFirst : "")} Write {(swear ? curses.Length : picks.Length)} captions.";
-            examples = Json(w =>
-            {
-                w.WriteStartObject(); w.WriteStartArray("events");
-                if (!swear)
-                    foreach (int i in picks)
-                    {
-                        w.WriteStartObject(); w.WriteString("de", catalogue![i].Text.De); w.WriteString("en", catalogue[i].Text.En); w.WriteEndObject();
-                    }
-                else
-                    foreach (var c in curses)
-                    {
-                        w.WriteStartObject(); w.WriteString("de", c.De); w.WriteString("en", c.En); w.WriteEndObject();
-                    }
-                w.WriteEndArray(); w.WriteEndObject();
-            });
-            more = $"Very good. Same setting, same kind ({(job.Good ? "GOOD" : "BAD")}). Write {Batch} more captions about completely different things. " +
-                   $"Ideas you can use: {pick}." + (swear ? SwearMore : "");
-            schema = Schema("events", "de", "en");
+                     "Style: like a note in a diary without a subject, present tense, 3 to 10 words. Something happens: a small concrete event that is typical for the setting asked for, " +
+                     "not a description of weather or light. " + Rules;
+            var shown = Steady("events", () => scenes.Keys.Where(k => Lived(k) && k != "Belief")
+                .SelectMany(k => new[] { k + "+", k + "-" }).OrderBy(_ => dice.Next()).Take(9)
+                .Select(g => (Group: g, Line: Stories.Catalogue[g][dice.Next(Stories.Catalogue[g].Length)].Text)).ToArray());
+            first = "Write one caption for each of these: " + string.Join("; ", shown.Select(l => $"{scenes[l.Group[..^1]].Split(" (")[0]}, {(l.Group.EndsWith('+') ? "GOOD" : "BAD")}")) + ".";
+            examples = Rows(shown.Select(l => new[] { l.Line.De, l.Line.En }));
+            more = $"Very good. Now write {Batch} captions, all of them for this one setting: {scenes[job.Group[..^1]]}. Every one must fit it. Kind of event: {kind}. " +
+                   $"Each is about a completely different thing. Ideas you can use: {pick}." +
+                   (job.Group.StartsWith("Belief", StringComparison.Ordinal) ? " " + BeliefRules : "") +
+                   (swear ? SwearFirst + " Like these: " + Rows((job.Good ? cursesGood : cursesBad).OrderBy(_ => dice.Next()).Take(4).Select(c => new[] { c.De, c.En })) : "");
+            schema = Schema(2);
         }
         else
         {
             system = "You write pairs for a calm story game: first a short thought that keeps circling in someone's head, a hunch about a small everyday thing " +
-                     "(a question or a half sentence, 3 to 8 words), then what really happens a little later and proves the hunch right (3 to 9 words, present tense, no subject). " + Rules;
-            var curses = (job.Good ? curseEchoesGood : curseEchoesBad).OrderBy(_ => dice.Next()).Take(4).ToArray();
-            first = $"Kind of outcome: {kind}.{(swear ? SwearFirst.Replace("about it", "in the thought") : "")} Write {(swear ? curses.Length : picks.Length)} pairs.";
-            examples = Json(w =>
-            {
-                w.WriteStartObject(); w.WriteStartArray("pairs");
-                foreach (int i in swear ? Array.Empty<int>() : picks)
-                {
-                    w.WriteStartObject();
-                    w.WriteString("thought_de", echoes![i].Thought.De); w.WriteString("thought_en", echoes[i].Thought.En);
-                    w.WriteString("outcome_de", echoes[i].Outcome.De); w.WriteString("outcome_en", echoes[i].Outcome.En);
-                    w.WriteEndObject();
-                }
-                if (swear)
-                    foreach (var c in curses)
-                    {
-                        w.WriteStartObject();
-                        w.WriteString("thought_de", c.ThoughtDe); w.WriteString("thought_en", c.ThoughtEn);
-                        w.WriteString("outcome_de", c.OutcomeDe); w.WriteString("outcome_en", c.OutcomeEn);
-                        w.WriteEndObject();
-                    }
-                w.WriteEndArray(); w.WriteEndObject();
-            });
-            more = $"Very good. Same kind of outcome ({(job.Good ? "GOOD" : "BAD")}). Write {Batch} more pairs about completely different everyday things. " +
-                   $"Ideas you can use: {pick}." + (swear ? SwearMore : "");
-            schema = Schema("pairs", "thought_de", "thought_en", "outcome_de", "outcome_en");
+                     "(a question or a half sentence, 3 to 8 words), then what really happens a little later and proves the hunch right (3 to 9 words, present tense, no subject). " +
+                     Rules + " Each entry is [thought in German, thought in English, outcome in German, outcome in English].";
+            var shown = Steady("echoes", () => new[] { true, false, true, false, true, false, true }
+                .Select(good => Stories.Echoes.Where(e => e.Good == good).OrderBy(_ => dice.Next()).First()).DistinctBy(e => e.Thought.De).ToArray());
+            first = "Write one pair for each of these outcomes: " + string.Join(", ", shown.Select(e => e.Good ? "GOOD" : "BAD")) + ".";
+            examples = Rows(shown.Select(e => new[] { e.Thought.De, e.Thought.En, e.Outcome.De, e.Outcome.En }));
+            more = $"Very good. Now write {Batch} pairs about completely different everyday things, all with this kind of outcome: {kind}. " +
+                   $"Ideas you can use: {pick}." +
+                   (swear ? SwearFirst.Replace("about it", "in the thought") + " Like these: " + Rows((job.Good ? curseEchoesGood : curseEchoesBad).OrderBy(_ => dice.Next()).Take(3)
+                       .Select(c => new[] { c.ThoughtDe, c.ThoughtEn, c.OutcomeDe, c.OutcomeEn })) : "");
+            schema = Schema(4);
         }
-
 
         // How well the collection speaks by now decides how the model is left to speak (see Speech), and so does
         // whom it writes for: a baby only babbles and a child speaks its first words, however well the collection
@@ -628,20 +610,20 @@ static partial class LocalAi
         var voice = Voice(speech);
         bool early = speech < Speaks;
         int said = !early ? 0 : speech < .22 ? Ages.Babble : Ages.FirstWords;
-        if (!job.Echo && early) schema = Form("events", Babble(voice.MinWords, voice.MaxWords, voice.Letters), "de", "en");
+        if (!job.Echo && early) schema = Schema(2, Babble(voice.MinWords, voice.MaxWords, voice.Letters));
         string content = Converse(system, first, examples, more, schema, job.Echo ? Batch * 110 + 40 : early ? Batch * (24 + 12 * voice.MaxWords) + 100 : Batch * 60 + 40, token, job.Echo ? .6 : voice.Temperature);
         int kept = 0;
         try
         {
             using var lines = JsonDocument.Parse(content);
-            foreach (var item in lines.RootElement.GetProperty(job.Echo ? "pairs" : "events").EnumerateArray())
+            foreach (var item in lines.RootElement.EnumerateArray())
             {
-                string Field(string name) => Clean(item.GetProperty(name).GetString() ?? "");
-                if (!job.Echo) kept += Accept(job.Group, Field("de"), Field("en"), true, -1, said) ? 1 : 0;
-                else kept += AcceptEcho(job.Good, Field("thought_de"), Field("thought_en"), Field("outcome_de"), Field("outcome_en"), true) ? 1 : 0;
+                string Field(int at) => Clean(item[at].GetString() ?? "");
+                if (!job.Echo) kept += Accept(job.Group, Field(0), Field(1), true, -1, said) ? 1 : 0;
+                else kept += AcceptEcho(job.Good, Field(0), Field(1), Field(2), Field(3), true) ? 1 : 0;
             }
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
         {
             Drop(content.Length > 60 ? content[..60] : content, "no valid answer");
         }
@@ -652,6 +634,7 @@ static partial class LocalAi
             else Rested(pools[job.Group], kept);
             if (kept > 0) Sort();
         }
+        if (!job.Echo) Delivered(kept);
         if (kept > 0) WriteLibrary();
     }
 
@@ -718,6 +701,47 @@ static partial class LocalAi
                       : $"^[A-ZÄÖÜa-zäöüß][a-zäöüß]{{1,{letters - 1}}}( [A-ZÄÖÜa-zäöüß][a-zäöüß]{{1,{letters - 1}}}){{{minWords - 1},{maxWords - 1}}}$";
 
     static string Schema(string list, params string[] fields) => Form(list, null, fields);
+
+    /// <summary>
+    /// The form of an answer without names for its parts: a list of entries of so many texts each. With names a third
+    /// of what the model wrote was the same few names and signs over and over.
+    /// </summary>
+    static string Schema(int texts, string? pattern = null) => Json(w =>
+    {
+        w.WriteStartObject(); w.WriteString("type", "array"); w.WriteNumber("minItems", Batch); w.WriteNumber("maxItems", Batch);
+        w.WriteStartObject("items"); w.WriteString("type", "array"); w.WriteNumber("minItems", texts); w.WriteNumber("maxItems", texts);
+        w.WriteStartArray("prefixItems");
+        for (int k = 0; k < texts; k++)
+        {
+            w.WriteStartObject(); w.WriteString("type", "string");
+            if (pattern != null) w.WriteString("pattern", pattern); else w.WriteNumber("maxLength", 90);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray(); w.WriteEndObject(); w.WriteEndObject();
+    });
+
+    /// <summary>Entries the way the model is to write them.</summary>
+    static string Rows(IEnumerable<string[]> rows) => Json(w =>
+    {
+        w.WriteStartArray();
+        foreach (var row in rows) { w.WriteStartArray(); foreach (string text in row) w.WriteStringValue(text); w.WriteEndArray(); }
+        w.WriteEndArray();
+    });
+
+    /// <summary>
+    /// The examples of a kind of request: the same ones for the next forty requests, so that the engine need not read
+    /// them again, then others, so that the model does not take after the same few for good.
+    /// </summary>
+    static T[] Steady<T>(string kind, Func<T[]> choose)
+    {
+        lock (steady)
+        {
+            if (!steady.TryGetValue(kind, out var held) || held.Uses >= 40) held = (choose(), 0);
+            steady[kind] = (held.Examples, held.Uses + 1);
+            return (T[])held.Examples;
+        }
+    }
+    static readonly Dictionary<string, (object Examples, int Uses)> steady = new();
 
     /// <summary>
     /// The form of an answer: a list of so many entries, each with these fields. With a pattern every field has to
@@ -1066,8 +1090,11 @@ static partial class LocalAi
         if (pool.Shown.TryGetValue(line, out double at)) w.WriteNumberValue(Math.Round(at));
     }
 
+    static readonly object writing = new();   // both hands (see LocalAiHands.cs) keep what they wrote
+
     static void WriteLibrary()
     {
+        lock (writing)
         try
         {
             string text;
@@ -1596,7 +1623,7 @@ static partial class LocalAi
                 if (now - lastCount >= 30)
                 {
                     lastCount = now;
-                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, {(mind.Supplied ? "supplied" : $"{mind.LinesMissing} lines missing")}, flow {mind.Flow:0.00}, growth {Growth:0.000}, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
+                    Say($"{now,6:0.0}s  {mind.Active.Count(i => i.Waiting)} of {mind.Active.Count} realities waiting, {(mind.Supplied ? "supplied" : $"{mind.LinesMissing} lines missing")}, pace {mind.Pace:0.00}, flow {mind.Flow:0.00}, {LinesAMinute:0.0} lines a minute, growth {Growth:0.000}, collection {Fullness() * 100:0} % of the catalogue, cycles so far {mind.Active.Sum(i => i.SubjectiveTime)}");
                 }
             }
             var state = State;

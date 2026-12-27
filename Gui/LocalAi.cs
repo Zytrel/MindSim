@@ -169,6 +169,7 @@ static partial class LocalAi
                 Events = Flag("events", true); Echoes = Flag("echoes", true); Gentle = Flag("gentle", true); Mark = Flag("mark", true); Paths = Flag("paths", true);
                 Gpu = Flag("gpu", false); Child = Flag("child", true); Sketches = Flag("sketches", true);
                 if (o.TryGetProperty("collection", out var c) && c.TryGetInt32(out int number) && number > 0) Collection = number;
+                if (o.TryGetProperty("lines", out var l) && l.TryGetDouble(out double lines) && lines is > 0 and < 10_000) measured = lines;
                 if (o.TryGetProperty("share", out var s) && s.TryGetDouble(out double share)) Share = Math.Clamp(share, 0, 1);
                 if (o.TryGetProperty("model", out var m) && m.GetString() is { } id) Model = Math.Max(0, Array.FindIndex(Models, x => x.Id == id));
             }
@@ -191,6 +192,7 @@ static partial class LocalAi
                 w.WriteBoolean("enabled", Enabled); w.WriteString("model", Chosen.Id);
                 w.WriteBoolean("events", Events); w.WriteBoolean("echoes", Echoes);
                 w.WriteNumber("share", Math.Round(Share, 2)); w.WriteBoolean("gentle", Gentle); w.WriteBoolean("mark", Mark); w.WriteBoolean("paths", Paths); w.WriteBoolean("gpu", Gpu); w.WriteBoolean("child", Child); w.WriteBoolean("sketches", Sketches); w.WriteNumber("collection", Collection);
+                w.WriteNumber("lines", Math.Round(LinesAMinute, 1));   // a minute, as measured (see LocalAiHands.cs)
                 w.WriteEndObject();
             }
             File.WriteAllBytes(SettingsFile, stream.ToArray());
@@ -215,6 +217,7 @@ static partial class LocalAi
     public static void Choose(int model)
     {
         if (model == Model) return;
+        MeterAnew();
         Model = model; mayFetch = false; Error = null; failures = 0;
         Save();
         Interrupt();
@@ -233,6 +236,7 @@ static partial class LocalAi
         Events = events ?? Events; Echoes = echoes ?? Echoes; Gentle = gentle ?? Gentle; Mark = mark ?? Mark; Paths = paths ?? Paths;
         Share = Math.Clamp(share ?? Share, 0, 1);
         Save();
+        if (restart) MeterAnew();
         if (restart || sift) Interrupt();
         if (sift) Sift();
     }
@@ -424,6 +428,9 @@ static partial class LocalAi
             if (worker != null) return;
             worker = new Thread(Work) { IsBackground = true, Name = "Local AI", Priority = ThreadPriority.BelowNormal };
             worker.Start();
+            if (Hands < 2) return;
+            helper = new Thread(Help) { IsBackground = true, Name = "Local AI, second hand", Priority = ThreadPriority.BelowNormal };
+            helper.Start();
         }
     }
 
@@ -469,21 +476,27 @@ static partial class LocalAi
                     Fetch(model, token);
                 }
                 pausing = false;
-                var job = NextJob();
+                var job = TakeJob();
                 if (job == null)
                 {
                     // Enough in stock: rest. After a while the engine leaves the memory, it is back within seconds;
                     // sooner when the stock lasts for many minutes (see LocalAiSupply.cs).
+                    if (DoingToo != null) { token.WaitHandle.WaitOne(250); continue; }   // the second hand is still at it
                     State = Step.Idle;
                     if (engine != null && Environment.TickCount64 - lastWork > (AtRest ? 20_000 : 90_000)) StopEngine();
                     token.WaitHandle.WaitOne(1000);
                     continue;
                 }
-                EnsureEngine(model, token);
-                State = Step.Writing;
-                long begun = Environment.TickCount64;
-                Doing = new(job.What, job.Group, begun);
-                try { Write(job, token); } finally { Doing = null; }
+                long begun;
+                try
+                {
+                    EnsureEngine(model, token);
+                    State = Step.Writing;
+                    begun = Environment.TickCount64;
+                    Doing = new(job.What, job.Group, begun);
+                    using (new Stint()) Write(job, token);
+                }
+                finally { Doing = null; PutDown(job); }
                 lastWork = Environment.TickCount64;
                 failures = 0; Error = null;
                 // While a life stands still for its text, or the ready texts do not carry the present lives (share of
@@ -688,9 +701,9 @@ static partial class LocalAi
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(program)!,
         };
-        // One slot, a small context, no web page, no thinking aloud, reachable from this computer only.
+        // Room for what is written at once (they share a small context between them), no web page, no thinking aloud, reachable from this computer only.
         foreach (string a in new[] { "-m", ModelPath(model), "--host", "127.0.0.1", "--port", $"{port}", "--api-key", key,
-                                     "-c", "4096", "-np", "1", "-t", $"{Threads}", "--no-webui", "--reasoning-budget", "0" })
+                                     "-c", "4096", "-np", $"{Hands}", "--kv-unified", "-t", $"{Threads}", "--no-webui", "--reasoning-budget", "0" })
             info.ArgumentList.Add(a);
         // With the graphics card nothing more has to be said: that engine puts as much of the model onto the card
         // as fits there (its "fit" is on by default) and leaves the rest to the processor. It only tells how many
@@ -699,6 +712,11 @@ static partial class LocalAi
         GpuLayers = null;
         bool card = Gpu;
         if (card) { info.ArgumentList.Add("-lv"); info.ArgumentList.Add("4"); }
+        // So much of the card's memory (MB) stays free when the model is laid on it; the engine alone would leave 1024.
+        // Every layer left to the processor makes the card wait for it. Measured on a GTX 970 (4 GB) with Gemma 4 E4B:
+        // 37 of 43 layers on the card 5.4 words a second, 42 of 43 (700 free) 10.3, both with a smooth picture. With 512
+        // free all 43 were on it: slower again (4.8), and 425 pictures a minute took longer than 30 ms.
+        if (card) { info.ArgumentList.Add("-fitt"); info.ArgumentList.Add($"{CardSpare}"); }
         // For trying things out: more arguments for the engine (say "-ub 32 -ngl 20"), and everything it says in a file.
         EngineExtra = Environment.GetEnvironmentVariable("MINDSIM_AI_ENGINE_ARGS") ?? "";
         // On the graphics card the model reads what it is given in small portions. The card cannot break off a
@@ -784,6 +802,8 @@ static partial class LocalAi
 
     /// <summary>So many words at once the model reads on the graphics card (the engine's "-ub").</summary>
     public const int CardPortion = 4;
+    /// <summary>So much of the card's memory stays free, in MB (the engine's "-fitt").</summary>
+    const int CardSpare = 700;
 
     /// <summary>What the engine was told in addition (MINDSIM_AI_ENGINE_ARGS), for the frame log.</summary>
     public static string EngineExtra { get; private set; } = "";
@@ -794,7 +814,7 @@ static partial class LocalAi
         string card = !Gpu ? "processor only"
             : $"graphics card{(GpuLayers is { } l ? $" ({l.On} of {l.Of} layers)" : "")}, its turn on the card: " +
               (CardPriority == 0 ? "behind everything else" : CardPriority == null ? "like everything else" : $"could not be lowered (0x{CardPriority:X8})");
-        return FormattableString.Invariant($"local AI {(Enabled ? State + (State == Step.Failed && Error is { } trouble ? $" ({trouble.En})" : "") : "off")} · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } file ? Path.GetFileName(file) : Chosen.Name)} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {Written} written since the start");
+        return FormattableString.Invariant($"local AI {(Enabled ? State + (State == Step.Failed && Error is { } trouble ? $" ({trouble.En})" : "") : "off")} · {(Environment.GetEnvironmentVariable("MINDSIM_AI_MODEL") is { Length: > 0 } file ? Path.GetFileName(file) : Chosen.Name)} · share {Share * 100:0} % · {card} · {(Gentle ? "gentle" : "not gentle")}{(EngineExtra.Length > 0 ? " · engine also told: " + EngineExtra : "")} · {Pace:0.#} words/s · {LinesAMinute:0.0} events a minute · {Written} written since the start");
     }
 
     /// <summary>Why the graphics card was given up the last time, for the window.</summary>

@@ -158,7 +158,7 @@ partial class Reality
     bool midCycle;
     int todo;
     /// <summary>Stands still: the local AI has not written the text of the next event yet.</summary>
-    public bool Waiting => owed != null;
+    public bool Waiting => owed != null && !TextReady;
 
     Txt coreExperience = new("noch keine", "none yet");
     double strongest;
@@ -648,7 +648,8 @@ partial class Mind
     /// <summary>The share of steps in which a life really moved on, lately (1: nobody has to wait).</summary>
     public double Flow => flowOffered > .5 ? Math.Clamp(flowDone / flowOffered, 0, 1) : 1;
 
-    public void Compute(double rate)
+    /// <param name="wish">The speed that is set, as a multiple of 1× (see FindPace).</param>
+    public void Compute(double rate, double wish = 1)
     {
         // Windows only, local AI at a share of 100 %: how freely time flows right now, measured on the lives that
         // may have to wait for a text. Alien realities need no text; they keep the pace of the others, so they
@@ -657,10 +658,15 @@ partial class Mind
         flowDone *= .9995; flowOffered *= .9995;   // looks back over about half a minute
         if (!sole) flowDone = flowOffered = 0;
         double flow = Flow;
-        LookAhead();   // what the lives need from the model (see LocalAiNeeds.cs)
+        LookAhead(wish);   // what the lives need from the model (see LocalAiNeeds.cs)
+        // Time glides to the pace the texts allow, within about ten seconds at 1×: nobody is to see it jump.
+        Pace += (paceGoal - Pace) * (1 - Math.Exp(-rate / Math.Max(.01, wish) / 2.4));
+        rate *= Pace;
         foreach (var i in Active.ToList())
         {
             account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.OwnLines ? flow : 1);
+            // Its text has come: it goes on at once, however slowly time runs (see FindPace).
+            if (i.Owing != null && i.TextReady && i.State == State.Awake) account[i] = Math.Max(1, account[i]);
             while (account[i] >= 1 && i.State is not (State.Completed or State.Aborted))
             {
                 account[i] -= 1;

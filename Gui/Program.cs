@@ -161,7 +161,11 @@ namespace MindSim
         double speed = SpeedDefault;
         bool paused;
         double Rate => paused ? 0 : speed;
-        string SpeedText => paused ? L("Pause", "Paused") : $"{speed / SpeedDefault:0.0#}×";
+        /// <summary>The local AI (at a share of 100 %) cannot write as fast as the lives would run: time runs slower than the slider says (see LocalAiHands.cs).</summary>
+        bool HeldBack => !paused && mind.Pace < .93;
+        /// <summary>How fast time really runs.</summary>
+        string SpeedText => paused ? L("Pause", "Paused") : SpeedOf(HeldBack ? speed * mind.Pace : speed);
+        static string SpeedOf(double speed) => $"{speed / SpeedDefault:0.0#}×";
         static string L(string de, string en) => Lang.L(de, en);
         bool proof, help, cleanView;   // The help only opens on request.
         float viewTime;
@@ -937,7 +941,7 @@ namespace MindSim
             // Windows only, local AI at a share of 100 %: the minds practise at the pace at which the realities
             // really live (they wait for their texts), and a young collection, which has little to tell yet, lets
             // them practise more slowly still. So the practice does not run ahead of everything else.
-            double pace = LocalAi.Sole ? mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;
+            double pace = LocalAi.Sole ? mind.Pace * mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;
             var fresh = community.Practise(Rate * dt * 1.8 * pace);
             if (fresh != null) StartFlight(fresh);
 
@@ -1042,7 +1046,7 @@ namespace MindSim
             yaw = yawGoal; pitch = pitchGoal;
             if (theses && IntroDone) UpdateTheses(dt);
             // The world runs on under every view that lies over it (the theses, the proof, the book).
-            mind.Compute(Rate * dt); scout?.Look();
+            mind.Compute(Rate * dt, speed / SpeedDefault); scout?.Look();
             // New realities appear at the pace of the speed, until an equilibrium of about ten is reached.
             if (!paused) mind.Spawn(dt * speed / SpeedDefault);
             mindPulse = MathF.Max(0, mindPulse - dt);
@@ -1969,7 +1973,10 @@ namespace MindSim
             float a = (float)(Math.Log(speed / SpeedMin) / span);
             var color = paused ? new Color(110, 115, 140, 255) : Aqua;
             Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w, 4), Frame);
-            Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w * a, 4), color);
+            // Up to the knob goes what is wished for, bright only as far as time really runs.
+            float real = HeldBack ? Math.Clamp((float)(Math.Log(speed * mind.Pace / SpeedMin) / span), 0, a) : a;
+            Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w * a, 4), HeldBack ? Alpha(color, .3f) : color);
+            if (HeldBack) Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w * real, 4), Gold);
             // marker at the 1× default
             float s = x + w * (float)(Math.Log(SpeedDefault / SpeedMin) / span);
             Raylib.DrawRectangleRec(new Rectangle(s - 1, y - 3, 2, 14), new Color(200, 205, 230, 255));
@@ -2344,7 +2351,9 @@ namespace MindSim
             // Playback, speed, volume and the manual camera tour.
             if (IconButton(x + 14, y + 4, paused ? Icon.Play : Icon.Pause, paused, paused ? L("Weiter", "Play") : "Pause")) paused = !paused;
             SpeedSlider(x + 52, y + 12, 140);
-            if (ValueButton(x + 208, y + 4, 52, SpeedText, paused ? Gold : Aqua, L("Zurück auf 1×", "Back to 1×"))) { speed = SpeedDefault; paused = false; }
+            if (ValueButton(x + 208, y + 4, 52, SpeedText, paused || HeldBack ? Gold : Aqua,
+                    HeldBack ? L($"Eingestellt sind {SpeedOf(speed)}, die Texte der KI reichen gerade für {SpeedText}", $"Set to {SpeedOf(speed)}, the AI's texts are enough for {SpeedText} right now") : L("Zurück auf 1×", "Back to 1×")))
+            { speed = SpeedDefault; paused = false; }
             VolumeSlider(x + 306, y + 16, 76);
             if (IconButton(x + 393, y + 4, Icon.Camera, Touring, Touring ? L("Kamerafahrt stoppen", "Stop camera tour") : Remote >= FarOut ? L("Kamerafahrt über die Besonderheiten starten", "Start camera tour of the sights") : L("Kamerafahrt starten", "Start camera tour")))
             {

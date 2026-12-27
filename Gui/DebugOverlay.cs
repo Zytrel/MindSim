@@ -47,10 +47,10 @@ partial class View
         int waiting = mind.Active.Count(r => r.Waiting);
         Line(L("Welt", "World"), L($"Realitäten {mind.Active.Count} · warten auf Text {waiting} · Nachglühen {mind.Archive.Count}",
                                    $"realities {mind.Active.Count} · waiting for text {waiting} · Afterglow {mind.Archive.Count}")
-                                 + (LocalAi.Sole ? L($" · Fluss {P(mind.Flow)} · " + (mind.Supplied ? "versorgt" : $"{mind.LinesMissing} Zeilen fehlen"), $" · flow {P(mind.Flow)} · " + (mind.Supplied ? "supplied" : $"{mind.LinesMissing} lines missing")) : "")
+                                 + (LocalAi.Sole ? L($" · Tempo {P(mind.Pace)} · Fluss {P(mind.Flow)} · " + (mind.Supplied ? "versorgt" : $"{mind.LinesMissing} Zeilen fehlen"), $" · pace {P(mind.Pace)} · flow {P(mind.Flow)} · " + (mind.Supplied ? "supplied" : $"{mind.LinesMissing} lines missing")) : "")
                                  + (LocalAi.OpensStories ? L($" · offene Geschichten {mind.Active.Count(r => r.Open != null)}, davon {LocalAi.StoriesWaiting} ungeschrieben",
                                                               $" · open stories {mind.Active.Count(r => r.Open != null)}, {LocalAi.StoriesWaiting} of them unwritten") : ""));
-        double pace = LocalAi.Sole ? mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;
+        double pace = LocalAi.Sole ? mind.Pace * mind.Flow * Math.Sqrt(LocalAi.Growth) : 1;
         Line(L("Geister", "Minds"), L($"Übung im Schnitt {N($"{community.AverageSkill * 100:0.0}")} % · Tempo der Übung {P(pace)}",
                                       $"average practice {N($"{community.AverageSkill * 100:0.0}")} % · pace of practice {P(pace)}"));
 
@@ -69,8 +69,8 @@ partial class View
                                                        : L($"Vorrang nicht gesenkt (0x{LocalAi.CardPriority:X8})", $"priority not lowered (0x{LocalAi.CardPriority:X8})"))
                   + (LocalAi.EngineExtra.Split(' ').Contains("-ub") ? "" : L($" · Pakete zu {LocalAi.CardPortion}", $" · portions of {LocalAi.CardPortion}"));
             Line(L("Modell", "Model"), $"{LocalAi.Chosen.Name} · {card}" + (LocalAi.EngineExtra.Length > 0 ? $" · {LocalAi.EngineExtra}" : ""));
-            Line(L("Schreiben", "Writing"), L(N($"{LocalAi.Pace:0.0} Wörter/s · seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen"),
-                                              N($"{LocalAi.Pace:0.0} words/s · since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped")));
+            Line(L("Schreiben", "Writing"), L(N($"{LocalAi.Pace:0.0} Wörter/s · {LocalAi.LinesAMinute:0.0} Ereignisse/min · seit dem Start {LocalAi.Written} geschrieben, {LocalAi.Dropped} verworfen"),
+                                              N($"{LocalAi.Pace:0.0} words/s · {LocalAi.LinesAMinute:0.0} events/min · since the start {LocalAi.Written} written, {LocalAi.Dropped} dropped")));
             if (LocalAi.LastAsked is { } turn)
                 Line(L("zuletzt", "last"), L(N($"Vorgabe {turn.PromptTokens} Token gelesen in {turn.PromptMs / 1000:0.0} s ({turn.Known} bekannt) · Antwort {turn.AnswerTokens} Token in {turn.AnswerMs / 1000:0.0} s"),
                                              N($"prompt {turn.PromptTokens} tokens read in {turn.PromptMs / 1000:0.0} s ({turn.Known} known) · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s")));

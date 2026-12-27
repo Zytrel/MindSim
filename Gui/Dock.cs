@@ -168,6 +168,7 @@ partial class View
             LocalAi.Step.Starting => L("das Modell wird geladen", "the model is being loaded"),
             LocalAi.Step.Writing => (LocalAi.Doing?.What == "draw" ? L("zeichnet", "drawing") : L("schreibt", "writing"))
                 + (waiting > 0 ? L($" · {waiting} {(waiting == 1 ? "Realität wartet" : "Realitäten warten")} auf Text", $" · {waiting} {(waiting == 1 ? "reality is" : "realities are")} waiting for a text")
+                    : HeldBack ? L($" · die Zeit läuft im Takt der Texte ({SpeedText})", $" · time keeps pace with the texts ({SpeedText})")
                     : LocalAi.SoleEvents && !mind.Supplied ? L(" · füllt den Vorrat für die Realitäten", " · filling the stock for the realities") : L(" auf Vorrat", " ahead")),
             LocalAi.Step.Idle when LocalAi.AtRest => L("ruht · genug Texte liegen bereit", "resting · enough texts are ready"),
             LocalAi.Step.Idle => LocalAi.Pausing ? L("macht kurz Pause · niemand wartet", "taking a short break · nobody is waiting") : L("bereit", "ready"),
