@@ -188,6 +188,8 @@ if ($Step -eq 'pace') {
         & robocopy $Real $mine /E /XD models engine /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { Write-Output "STOP: copying the collection failed ($LASTEXITCODE)"; exit 7 }
         $more = @{ MINDSIM_AI_MODEL = $model; MINDSIM_AI_ENGINE = $engine.FullName; MINDSIM_AI_ENGINE_LOG = '1' }
+        # "hands=1" among them: only one text at a time
+        if ($words -match 'hands=(\d)') { $more['MINDSIM_AI_HANDS'] = $Matches[1]; $words = ($words -replace 'hands=\d', '').Trim() }
         if ($words) { $more['MINDSIM_AI_ENGINE_ARGS'] = $words }
         if (-not (Run "$name ($words)" $mine @('--frame-log', "$Seconds", 'ai', 'gpu') $more ([int]($Seconds / 60) + 3) "pace-$name")) { exit 3 }
         $frames = Join-Path $mine 'frames.txt'
@@ -196,6 +198,20 @@ if ($Step -eq 'pace') {
         if (Test-Path (Join-Path $mine 'engine.log')) { Copy-Item (Join-Path $mine 'engine.log') (Join-Path $out "pace-$name-engine.log") -Force }
         Write-Output "---- $name ----"
         Get-Content $frames | Where-Object { $_ -match 'prompt \d+ tokens' -or $_ -like 'MindSim *' -or $_ -like 'all pictures:*' -or $_ -like 'while it*' -or $_ -like 'the hitches spent*' -or $_ -like 'local AI *' }
+        # What it wrote: the lines the copy has and the real collection has not.
+        $kept = @{}
+        foreach ($file in Get-ChildItem (Join-Path $Real 'collections') -Filter 'collection-*.json') {
+            $was = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($kind in $was.events.PSObject.Properties) { foreach ($row in $kind.Value) { $kept[[string]$row[0]] = 1 } }
+        }
+        $new = 0
+        foreach ($file in Get-ChildItem (Join-Path $mine 'collections') -Filter 'collection-*.json') {
+            $now = Get-Content $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($kind in $now.events.PSObject.Properties) {
+                foreach ($row in $kind.Value) { if (-not $kept.ContainsKey([string]$row[0])) { $new++; if ($new -le 45) { Write-Output "   $($kind.Name): $($row[0]) | $($row[1])" } } }
+            }
+        }
+        Write-Output "   $new new lines of events"
         Get-Content (Join-Path $out "pace-$name-engine.log") -ErrorAction SilentlyContinue | Where-Object { $_ -match 'offloaded|buffer size|checkpoint|re-processing' } | Select-Object -First 14
     }
     exit 0
