@@ -659,7 +659,7 @@ namespace MindSim
                     while (LocalAi.Askeds.TryDequeue(out var turn))
                         frameWatch.Request((Environment.TickCount64 - turn.EndTick) / 1000.0, turn.PromptMs / 1000, turn.AnswerMs / 1000,
                             FormattableString.Invariant($"prompt {turn.PromptTokens} tokens new, {turn.Known} known, in {turn.PromptMs / 1000:0.0} s · answer {turn.AnswerTokens} tokens in {turn.AnswerMs / 1000:0.0} s"));
-                if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report()); break; }
+                if (frameWatch.LogDone) { frameWatch.EndLog(LocalAi.Report() + FormattableString.Invariant($" · {mind.Active.Count} realities, {mind.Active.Count(i => i.Waiting)} waiting for a text, time at {mind.Pace * 100:0} % of the speed set")); break; }
                 FitPanels();
                 NotePlace();
                 Input();

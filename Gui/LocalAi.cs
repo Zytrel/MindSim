@@ -495,6 +495,7 @@ static partial class LocalAi
                     begun = Environment.TickCount64;
                     Doing = new(job.What, job.Group, begun);
                     using (new Stint()) Write(job, token);
+                    warm = true;
                 }
                 finally { Doing = null; PutDown(job); }
                 lastWork = Environment.TickCount64;
@@ -747,7 +748,7 @@ static partial class LocalAi
         TieToApp(p);
         CardPriority = null;
         if (card) YieldCard(p);
-        engineReady = false;
+        engineReady = warm = false;
         engine = p; engineModel = model.Id; engineGentle = Gentle; engineGpu = card; address = $"http://127.0.0.1:{port}";
     }
 

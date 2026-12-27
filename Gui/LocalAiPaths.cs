@@ -99,7 +99,8 @@ static partial class LocalAi
     {
         var kind = Enum.Parse<PathKind>(job.Group);
         var (what, themes) = pathKinds[kind];
-        var examples = PathCatalogue(kind).OrderBy(_ => dice.Next()).Take(3).ToArray();
+        // The same examples for a while, so that the engine need not read them again: see Steady.
+        var examples = Steady("path " + kind, () => PathCatalogue(kind).OrderBy(_ => dice.Next()).Take(3).Select(p => (Path: p, End: p.Endings[dice.Next(p.Endings.Length)])).ToArray());
         string system =
             "You invent life paths for a calm simulation of many lives. A life path has a name (a word for the person: an occupation or a role, a noun without article) " +
             "and one very short station for each stage of life: baby, child, youth, adult, then the evening of life with a place (a phrase like 'in a mountain hut', 'on the farm') and what happens there. " +
@@ -110,9 +111,8 @@ static partial class LocalAi
         string shown = Json(w =>
         {
             w.WriteStartObject(); w.WriteStartArray("paths");
-            foreach (var p in examples)
+            foreach (var (p, e) in examples)
             {
-                var e = p.Endings[dice.Next(p.Endings.Length)];
                 w.WriteStartObject();
                 w.WriteString("name_de", p.Name.De); w.WriteString("name_en", p.Name.En);
                 string[] stages = { "baby", "child", "youth", "adult" };
@@ -172,7 +172,7 @@ static partial class LocalAi
     static void WriteSignal(Job job, CancellationToken token)
     {
         var catalogue = Stories.Catalogue[job.Group];
-        var picks = catalogue.OrderBy(_ => dice.Next()).Take(7).ToArray();
+        var picks = Steady("signal " + job.Group, () => catalogue.OrderBy(_ => dice.Next()).Take(7).ToArray());
         bool sleep = job.Group == "Sleep";
         string system =
             "You write very short lines for a calm simulation of lives. Each line says in a quiet, slightly poetic way that " + (sleep ? "someone falls asleep" : "someone wakes up") + ". " +
@@ -186,7 +186,7 @@ static partial class LocalAi
             foreach (var p in picks) { w.WriteStartObject(); w.WriteString("de", p.Text.De); w.WriteString("en", p.Text.En); w.WriteEndObject(); }
             w.WriteEndArray(); w.WriteEndObject();
         });
-        string content = Converse(system, $"Write {picks.Length} lines.", shown, $"Very good. Write {Batch} more lines, each with a different picture.", Schema("lines", "de", "en"), Batch * 60 + 40, token);
+        string content = Converse(system, $"Write {picks.Length} lines.", shown, $"Very good. Write {Batch} more lines, each with a different picture. One of them may have to do with {string.Join(", another with ", everyday.OrderBy(_ => dice.Next()).Take(3))}.", Schema("lines", "de", "en"), Batch * 60 + 40, token);
         int kept = 0;
         try
         {

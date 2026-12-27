@@ -493,7 +493,8 @@ static partial class LocalAi
             Job? job;
             // An open story is written as soon as no life stands still for a text: it is short, and the life
             // that left it open comes back to it only many cycles later.
-            if (story && most < 1000) job = new("", false, false, "sequel");
+            // (While the lives are short of texts for what comes next, not two stories in a row.)
+            if (story && most < 1000 && (most < 600 || sinceStory >= 3)) { sinceStory = 0; job = new("", false, false, "sequel"); }
             // The sketchbook has its turn when nothing is to be written, and otherwise after every third batch of
             // text: drawing is slower than waiting lives would like, but it is part of what a collection learns.
             // While the lives are held back for want of texts, it comes only half as often.
@@ -501,7 +502,7 @@ static partial class LocalAi
             // And while the events never quite suffice, the premonitions, life paths and lines for falling asleep and
             // waking up still have their turn, otherwise there would be no quantum echoes at all.
             else if (best is { What: "event", Echo: false } && sinceOther >= 5 && other != null) { sinceOther = 0; sinceSketch++; job = other; }
-            else { if (best != null) { sinceSketch++; sinceOther++; } job = best; }
+            else { if (best != null) { sinceSketch++; sinceOther++; sinceStory++; } job = best; }
             Rest(stock, job == null && inHand.Count == 0);
             return job;
         }

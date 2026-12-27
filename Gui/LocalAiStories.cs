@@ -79,9 +79,10 @@ static partial class LocalAi
         if (thread == null) return;
         string where = thread.Group.Length > 1 && scenes.TryGetValue(thread.Group[..^1], out var scene) ? scene : "everyday life";
         var turns = new List<(string, string)> { ("system", SequelRules + Rules.Replace("Each one is about a different thing. ", "")) };
-        foreach (var e in sequelExamples.OrderBy(_ => dice.Next()).Take(2))
+        // (The same two for a while, so that the engine need not read them again: see Steady.)
+        foreach (var (e, later) in Steady("sequels", () => sequelExamples.OrderBy(_ => dice.Next()).Take(2).Select(e => (e, 5 + dice.Next(12))).ToArray()))
         {
-            turns.Add(("user", SequelAsk(e.De, e.En, "everyday life", 5 + dice.Next(12))));
+            turns.Add(("user", SequelAsk(e.De, e.En, "everyday life", later)));
             turns.Add(("assistant", Json(w =>
             {
                 w.WriteStartObject();

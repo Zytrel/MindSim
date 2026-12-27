@@ -19,6 +19,9 @@ static partial class LocalAi
     /// <summary>The kinds of event that are being written right now. (Under "gate".)</summary>
     static readonly HashSet<string> inHand = new();
     static int sinceOther;      // batches of events since anything else had its turn
+    static int sinceStory = 3;  // and since the last ending of an open story
+    /// <summary>The engine has given a first answer since it was started: until then one hand alone gets it sooner.</summary>
+    static volatile bool warm;
     static Thread? helper;
     /// <summary>What the second hand is writing, or null.</summary>
     public static volatile Piece? DoingToo;
@@ -48,7 +51,7 @@ static partial class LocalAi
             Job? job = null;
             try
             {
-                if (engineReady && Enabled && State == Step.Writing && Pressing()) job = TakeJob(true);
+                if (engineReady && warm && Enabled && State == Step.Writing && Pressing()) job = TakeJob(true);
                 if (job == null) { token.WaitHandle.WaitOne(250); continue; }
                 DoingToo = new(job.What, job.Group, Environment.TickCount64);
                 using (new Stint()) Write(job, token);
