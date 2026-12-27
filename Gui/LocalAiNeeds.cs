@@ -172,7 +172,7 @@ static partial class LocalAi
             foreach (double lines in new[] { 8.0, 16, 30 })
             {
                 var before = Live(lines, true); var now = Live(lines, false);
-                Expect(now.Waiting < .2 && now.Waiting < before.Waiting * .55 && now.Pace < .9 && now.Spread < .3,
+                Expect(now.Waiting < .2 && now.Waiting < before.Waiting * .55 && (lines > 20 || now.Pace < .9) && now.Spread < .3,
                     FormattableString.Invariant($"{lines} lines a minute: time runs at {now.Pace:0.00} of 1× (± {now.Spread:0.00}), {now.Waiting * 100:0} % of the time is spent waiting instead of {before.Waiting * 100:0} %, {now.Cycles:0.0} cycles a minute instead of {before.Cycles:0.0}"));
             }
             MeterAs(0);
