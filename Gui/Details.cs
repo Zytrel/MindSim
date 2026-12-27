@@ -4,7 +4,7 @@
 //  - The number of particles grows with the phase of life (a baby has few), in the evening of life they calm down and turn warm.
 //  - The surroundings of a life can be seen: bars in prison, rain on the street, a crown of power, a slow swirl
 //    in addiction, a quiet veil in seclusion, flashing lights in a criminal life, turning rings in alien realities.
-//  - A circling thought (premonition) circles the bubble as a small turquoise point; when it comes true, it flashes.
+//  - A circling thought (premonition) circles the bubble as a small lying eight in turquoise; when it comes true, it opens and flashes.
 //  - Being stuck pulls the particles together into a knot.
 //  - Every event sends a ripple over the bubble and a small "+" or "−" rises (for the selected reality the event itself).
 //  - A new phase of life rises below the bubble as a word; a result that arrives makes the Mind send out a wave.

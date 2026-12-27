@@ -3,7 +3,7 @@
 //  - A seed of light in every bubble grows with its insight; a ring around it shows how far its life has come.
 //  - Particles grow in number with what the reality lives through, calm down and turn warm in the evening of life.
 //  - Surroundings: bars in prison, rain on the street, a crown of power, a swirl in addiction, a veil in seclusion,
-//    flashing lights in a criminal life, turning rings in alien realities. A circling thought circles as a turquoise point.
+//    flashing lights in a criminal life, turning rings in alien realities. A circling thought circles as a small lying eight in turquoise.
 //  - Every event sends a ripple and a small "+" or "−"; a new phase rises as a word; results make the Mind send a wave.
 import { THREE, clamp, smooth } from './gfx.js';
 import { both } from './lang.js';

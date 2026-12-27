@@ -30,24 +30,33 @@ sealed partial class HelpArt
             case "birth": Birth(t); return true;
             case "mind": TheMind(t); return true;
             case "reality": OneReality(t); return true;
+            case "mine": Mine(t); return true;
             case "thread": Thread(t); return true;
             case "ring": LifeRing(t); return true;
             case "seed": Seed(t); return true;
             case "glow": Shell(t); return true;
             case "places": Places(t); return true;
+            case "places2": MorePlaces(t); return true;
             case "alien": Alien(t); return true;
             case "rare": Rare(t); return true;
+            case "eclipse": Eclipse(t); return true;
+            case "unison": Unison(t); return true;
             case "sparks": Sparks(t); return true;
             case "ages": Ages(t); return true;
             case "figure": Figure(t); return true;
             case "echo": Echo(t); return true;
             case "thought": Thought(t); return true;
+            case "kin": Kin(t); return true;
+            case "senses": Senses(t); return true;
+            case "phase": Phase(t); return true;
+            case "knot": KnotOfPoints(t); return true;
             case "night": Night(t); return true;
             case "feedback": Feedback(t); return true;
             case "sleep": Sleep(t); return true;
             case "dream": Dream(t); return true;
             case "decision": Decision(t); return true;
             case "result": Result(t); return true;
+            case "rebirth": Rebirth(t); return true;
             case "bluescreen": Bluescreen(t); return true;
             case "star": NewStar(t); return true;
             case "dots": LogDots(t); return true;
@@ -59,6 +68,7 @@ sealed partial class HelpArt
             case "minds": Minds(t); return true;
             case "shapes": Shapes(t); return true;
             case "play": Play(t); return true;
+            case "duet": Duet(t); return true;
             case "infinity": Infinity(t); return true;
             case "spiral": Spiral(t); return true;
             case "expanse": Expanse(t); return true;
@@ -562,6 +572,57 @@ sealed partial class HelpArt
         }
     }
 
+    void Mine(float t)
+    {
+        float p = Frac(t / 8), chosen = Span(p, .42f, .95f, .06f), press = Ramp(p, .4f, .5f);
+        Bubble(-34, 0, 23, 200, 8, t, 1, 0, 1);
+        Oval(-34, 0, 33, 11, 14 + 8 * Sin(t * .4f), 1.6f, Blue, 1);
+        Bubble(42, 0, 19, 30, 7, t, 1, 0, 1);
+        Oval(42, 0, 30, 10, 0, 1.5f, White, chosen);
+        Pointer(Mid(72, 47, Ramp(p, .15f, .36f)), Mid(38, 6, Ramp(p, .15f, .36f)), press, Span(p, .08f, .72f, .08f));
+    }
+
+    void MorePlaces(float t)
+    {
+        Bubble(-51, 0, 21, 300, 4, t, 1, 0, .8f);
+        float ox = -51, oy = 0;
+        for (int k = 1; k <= 30; k++)
+        {
+            float u = k / 30f, w = u * 9 - t * 2.4f, x = -51 + Cos(w) * u * 17, y = Sin(w) * u * 17;
+            L(ox, oy, x, y, 1.2f, H(300 + u * 120, .6f, 1), .8f); ox = x; oy = y;
+        }
+        Bubble(0, 0, 21, 215, 6, t, 1, 0, .8f);
+        float at = t * 1.3f, lx = Cos(at) * 21, ly = -7 + Sin(at) * 6;
+        Color c = Frac(t * 1.25f) < .5f ? Bad : H(218, .65f, 1);
+        G(lx, ly, 13, c, 1); D(lx, ly, 2, c, 1);
+        Bubble(51, 0, 21, 235, 5, t * .4f, 1, 0, .8f);
+        D(51, 0, 13 + .8f * Sin(t * .7f), Ivory, .2f); G(51, 0, 24, Ivory, .4f); Oval(51, 0, 14, 5, t * 6, 1, Ivory, .6f);
+    }
+
+    void Eclipse(float t)
+    {
+        float p = Frac(t / 9), x = Mid(-92, 92, p), near = Max(0, 1 - Abs(x) / 46), dark = Ramp(near, .1f, .8f);
+        Core(0, 0, 24, t, 1);
+        G(x, 3, 44, Good, .9f * dark);
+        D(x, 3, 19, Night0, .93f * dark); Bubble(x, 3, 19, 215, 7, t, 1 - .55f * dark, 0, 1 - .4f * dark);
+        R(x, 3, 19.5f, 1.8f, Gold, dark);
+    }
+
+    void Unison(float t)
+    {
+        // First light runs along all threads, then everything breathes together.
+        float p = Frac(t / 12), all = Span(p, .36f, 1, .1f), beat = all * (.5f - .5f * Cos((p - .36f) * 12 * 2.2f));
+        G(0, 0, 70, Warm, .5f * beat);
+        for (int k = 0; k < 5; k++)
+        {
+            float turn = k * 1.2566f + .5f, x = Cos(turn) * 56, y = Sin(turn) * 31, run = Ramp(p, .02f + k * .03f, .26f + k * .03f);
+            L(0, 0, x, y, 1, H(k * 72, .4f, 1), .25f + .5f * beat);
+            Mote(0, 0, x, y, 0, run, 1.7f, H(k * 72, .4f, 1), 1);
+            Bubble(x, y, 10.5f * (1 + .13f * beat), k * 72, 4, t, 1, 0, 1);
+        }
+        Core(0, 0, 11 * (1 + .16f * beat), t, 1);
+    }
+
     void Rare(float t)
     {
         Sky(14, 72, t, .7f);
@@ -638,17 +699,90 @@ sealed partial class HelpArt
 
     void Thought(float t)
     {
-        float p = Frac(t / 7), true0 = Ramp(p, .68f, .74f), gone = Ramp(p, .74f, .95f), at = t * 1.9f;
-        Bubble(0, 0, 25, 320, 8, t, 1, 0, 1);
-        for (int half = 0; half < 9; half++)
+        // The lying eight circles at the edge; when the premonition comes true it opens into a ring and flashes.
+        float p = Frac(t / 8), true0 = Ramp(p, .66f, .72f), gone = Ramp(p, .7f, .9f), at = -2.6f + Min(p, .7f) * 9, a = Ramp(p, 0, .06f) * (1 - gone), open = 26 * gone;
+        Bubble(0, 0, 31, 320, 9, t, 1, 0, 1);
+        float x = Cos(at) * 28, y = Sin(at) * 28, ox = 0, oy = 0;
+        G(x, y, 26, Wave, .75f * a);
+        for (int k = 0; k <= 32; k++)
         {
-            float b = at - half * .14f;
-            D(Cos(b) * 40, Sin(b) * 15, 2.6f - half * .22f, Wave, (1 - true0) * (1 - half / 9f) * Ramp(p, 0, .08f));
+            float w = k * .19635f, nx = x + 11 * Sin(w) + open * Cos(w), ny = y - 6.4f * Sin(2 * w) - open * Sin(w);
+            if (k > 0) L(ox, oy, nx, ny, 1.5f, Wave, a);
+            ox = nx; oy = ny;
         }
-        G(Cos(at) * 40, Sin(at) * 15, 11, Wave, .8f * (1 - true0) * Ramp(p, 0, .08f));
         float flash = true0 * (1 - gone);
-        G(0, 0, 62, Wave, .8f * flash); Star4(0, 0, 34 * flash, White, .85f * flash);
-        R(0, 0, 25 + 38 * gone, 1.6f, Wave, flash);
+        G(Mid(x, 0, gone), Mid(y, 0, gone), 48, Ivory, .9f * flash); R(0, 0, 31 + 24 * gone, 1.6f, Wave, .9f * flash);
+    }
+
+    void Phase(float t)
+    {
+        float p = Frac(t / 9) * 3;
+        int now = (int)Floor(p);
+        float v = p - now, flash = Span(v, 0, .45f, .06f), a = Span(v, .02f, .72f, .1f);
+        G(0, -9, 56, Aqua, .6f * flash); R(0, -9, 26 + 18 * Ramp(v, 0, .45f), 1.5f, Aqua, .7f * flash);
+        Bubble(0, -9, 25, 165, 6 + now * 4, t, 1, 0, 1);
+        W("→ " + (now == 0 ? X("Kindheit", "Childhood") : now == 1 ? X("Jugend", "Youth") : X("Erwachsenenalter", "Adulthood")), 0, 34 - 7 * Ramp(v, 0, .7f), 14, Aqua, a);
+    }
+
+    void KnotOfPoints(float t)
+    {
+        // Pulled together more and more, and loose again as soon as something good happens.
+        float p = Frac(t / 9), tight = Ramp(p, .08f, .5f) * (1 - Ramp(p, .68f, .84f)), good = Span(p, .64f, .9f, .06f);
+        Bubble(0, 0, 34, 250, 0, t, 1, 0, 1);
+        G(9, -6, 26, H(250, .55f, 1), .75f * tight);
+        for (int k = 0; k < 13; k++)
+        {
+            float turn = N(k, 9) * 6.283f + t * (.5f + .8f * N(k, 10)) * (k % 2 == 0 ? 1 : -1), far = 7 + 20 * N(k, 11);
+            float x = Mid(Cos(turn) * far, 9 + Cos(turn) * 4.5f, tight), y = Mid(Sin(turn) * far, -6 + Sin(turn) * 4.5f, tight);
+            G(x, y, 5, H(250, .5f, 1), .4f); D(x, y, 1.5f, Ivory, .95f);
+        }
+        G(0, 0, 60, Good, .4f * good); W("+", 46, 8 - 26 * Ramp(p, .64f, .9f), 18, Good, good);
+        for (int k = 0; k < 3; k++) W("−", 46, 8 - 26 * Ramp(p, .08f + k * .13f, .3f + k * .13f), 18, Bad, Span(p, .08f + k * .13f, .3f + k * .13f, .06f));
+    }
+
+    void Kin(float t)
+    {
+        // The same thing happens to both, then light runs from both sides to the middle of the arc.
+        float p = Frac(t / 7), a = Span(p, .26f, .92f, .1f), run = Ramp(p, .3f, .75f), met = Span(p, .02f, .5f, .08f);
+        Bubble(-48, 14, 21, 200, 7, t, 1, 0, 1); Bubble(48, 14, 21, 130, 7, t + 3, 1, 0, 1);
+        Symbol("umbrella", -48, 14, 1.25f, 1.2f, Ivory, met, 1, 0, 3); Symbol("umbrella", 48, 14, 1.25f, 1.2f, Ivory, Span(p, .1f, .56f, .08f), 1, 0, 3);
+        Color c = H(165, .3f, 1);
+        Way(-44, -8, 44, -8, 25, 1.1f, c, .35f * a);
+        for (int side = -1; side <= 1; side += 2)
+            for (int k = 0; k < 6; k++)
+            {
+                float w = .5f * Max(0, run - k * .05f), x = side * (44 - 88 * w), y = -8 - 100 * w * (1 - w);
+                G(x, y, 8 - k, c, .55f * a * (1 - k / 6f)); if (k == 0) D(x, y, 1.7f, Ivory, a);
+            }
+    }
+
+    void Senses(float t)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            float p = Frac(t / 5 + k * .5f), v = Ramp(p, .05f, .75f), a = Span(p, 0, .95f, .12f), y0 = k == 0 ? -22 : 22, ox = 0, oy = 0;
+            Color c = k == 0 ? H(335, .28f, 1) : H(39, .4f, 1);
+            for (int j = 0; j <= 30; j++)
+            {
+                float w = j / 30f, near = Max(0, 1 - Abs(w - v) * 4), x = Mid(-42, 42, w), y = y0 + 6 * Sin(w * 9 - t * 2.4f) * Sin(w * 3.1416f);
+                if (j > 0) L(ox, oy, x, y, 1 + near, c, (.2f + .75f * near) * a);
+                ox = x; oy = y;
+            }
+            G(52, y0, 27, c, .7f * Span(p, .6f, 1, .15f));
+            Bubble(-54, y0, 14, k == 0 ? 200 : 40, 5, t, 1, 0, 1); Bubble(54, y0, 14, k == 0 ? 280 : 120, 5, t + 2, 1, 0, 1);
+        }
+    }
+
+    void Rebirth(float t)
+    {
+        float p = Frac(t / 9), grow = Ramp(p, .22f, .6f), a = 1 - Ramp(p, .94f, 1), glow = Span(p, .12f, .55f, .12f), x = Mid(-42, 34, grow), r = 5 + 23 * grow;
+        G(-42, 0, 60, H(280, .5f, 1), .75f * glow);
+        // The light of the old life arrives.
+        Mote(-76, -44, -42, 0, 0, Ramp(p, 0, .13f), 2.4f, H(280, .4f, 1), 1);
+        Way(-42, 0, x, 0, 6 * grow, 1, H(200, .4f, 1), .4f * grow * a);
+        Core(-42, 0, 13, t, 1);
+        Bubble(x, 0, r, 200, 7, t, a * Ramp(p, .2f, .26f), 0, 1); R(x, 0, r + 5, 1.2f, Blue, .8f * a * grow);
+        Symbol("heart", x, 0, 1.7f, 1.4f, Ivory, Span(p, .56f, .86f, .08f), 1, 0, 3);
     }
 
     void Night(float t)
@@ -892,6 +1026,18 @@ sealed partial class HelpArt
         float x1 = turn == 0 ? 74 : 52, y1 = turn == 0 ? 36 : -8;
         Way(-54, 10, Mid(-54, x1, v), Mid(10, y1, v), 9 * v, 1.2f, Aqua, .55f * (1 - Ramp(p - turn, .6f, .8f)));
         Mote(-54, 10, x1, y1, 9, v, 2.4f, Aqua, 1);
+    }
+
+    void Duet(float t)
+    {
+        float p = Frac(t / 9), beat = .5f - .5f * Cos(Max(0, p - .3f) * 9 * 3.1416f), a = Span(p, .3f, .97f, .05f), pulse = beat * beat * a;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            G(side * 40, 0, 40, Aqua, .85f * pulse); R(side * 40, 0, 15 + 9 * pulse, 1.4f, Aqua, .7f * pulse);
+            Far(side * 40, 0, 7 + 1.5f * pulse, side < 0 ? 205 : 320, 1);
+        }
+        Way(-32, 0, 32, 0, 16, 1, H(205, .5f, 1), .3f * Span(p, .02f, .36f, .06f));
+        Mote(-32, 0, 32, 0, 16, Ramp(p, .02f, .3f), 2.2f, H(205, .5f, 1), 1);
     }
 
     void Infinity(float t)

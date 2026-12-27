@@ -23,24 +23,33 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
           case "birth": Birth(t); return true;
           case "mind": TheMind(t); return true;
           case "reality": OneReality(t); return true;
+          case "mine": Mine(t); return true;
           case "thread": Thread(t); return true;
           case "ring": LifeRing(t); return true;
           case "seed": Seed(t); return true;
           case "glow": Shell(t); return true;
           case "places": Places(t); return true;
+          case "places2": MorePlaces(t); return true;
           case "alien": Alien(t); return true;
           case "rare": Rare(t); return true;
+          case "eclipse": Eclipse(t); return true;
+          case "unison": Unison(t); return true;
           case "sparks": Sparks(t); return true;
           case "ages": Ages(t); return true;
           case "figure": Figure(t); return true;
           case "echo": Echo(t); return true;
           case "thought": Thought(t); return true;
+          case "kin": Kin(t); return true;
+          case "senses": Senses(t); return true;
+          case "phase": Phase(t); return true;
+          case "knot": KnotOfPoints(t); return true;
           case "night": Night(t); return true;
           case "feedback": Feedback(t); return true;
           case "sleep": Sleep(t); return true;
           case "dream": Dream(t); return true;
           case "decision": Decision(t); return true;
           case "result": Result(t); return true;
+          case "rebirth": Rebirth(t); return true;
           case "bluescreen": Bluescreen(t); return true;
           case "star": NewStar(t); return true;
           case "dots": LogDots(t); return true;
@@ -52,6 +61,7 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
           case "minds": Minds(t); return true;
           case "shapes": Shapes(t); return true;
           case "play": Play(t); return true;
+          case "duet": Duet(t); return true;
           case "infinity": Infinity(t); return true;
           case "spiral": Spiral(t); return true;
           case "expanse": Expanse(t); return true;
@@ -555,6 +565,57 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
       }
   }
 
+  function Mine(t)
+  {
+      let p = Frac(t / 8), chosen = Span(p, .42, .95, .06), press = Ramp(p, .4, .5);
+      Bubble(-34, 0, 23, 200, 8, t, 1, 0, 1);
+      Oval(-34, 0, 33, 11, 14 + 8 * Sin(t * .4), 1.6, Blue, 1);
+      Bubble(42, 0, 19, 30, 7, t, 1, 0, 1);
+      Oval(42, 0, 30, 10, 0, 1.5, White, chosen);
+      Pointer(Mid(72, 47, Ramp(p, .15, .36)), Mid(38, 6, Ramp(p, .15, .36)), press, Span(p, .08, .72, .08));
+  }
+
+  function MorePlaces(t)
+  {
+      Bubble(-51, 0, 21, 300, 4, t, 1, 0, .8);
+      let ox = -51, oy = 0;
+      for (let k = 1; k <= 30; k++)
+      {
+          let u = k / 30, w = u * 9 - t * 2.4, x = -51 + Cos(w) * u * 17, y = Sin(w) * u * 17;
+          L(ox, oy, x, y, 1.2, H(300 + u * 120, .6, 1), .8); ox = x; oy = y;
+      }
+      Bubble(0, 0, 21, 215, 6, t, 1, 0, .8);
+      let at = t * 1.3, lx = Cos(at) * 21, ly = -7 + Sin(at) * 6;
+      let c = Frac(t * 1.25) < .5 ? Bad : H(218, .65, 1);
+      G(lx, ly, 13, c, 1); D(lx, ly, 2, c, 1);
+      Bubble(51, 0, 21, 235, 5, t * .4, 1, 0, .8);
+      D(51, 0, 13 + .8 * Sin(t * .7), Ivory, .2); G(51, 0, 24, Ivory, .4); Oval(51, 0, 14, 5, t * 6, 1, Ivory, .6);
+  }
+
+  function Eclipse(t)
+  {
+      let p = Frac(t / 9), x = Mid(-92, 92, p), near = Max(0, 1 - Abs(x) / 46), dark = Ramp(near, .1, .8);
+      Core(0, 0, 24, t, 1);
+      G(x, 3, 44, Good, .9 * dark);
+      D(x, 3, 19, Night0, .93 * dark); Bubble(x, 3, 19, 215, 7, t, 1 - .55 * dark, 0, 1 - .4 * dark);
+      R(x, 3, 19.5, 1.8, Gold, dark);
+  }
+
+  function Unison(t)
+  {
+      // First light runs along all threads, then everything breathes together.
+      let p = Frac(t / 12), all = Span(p, .36, 1, .1), beat = all * (.5 - .5 * Cos((p - .36) * 12 * 2.2));
+      G(0, 0, 70, Warm, .5 * beat);
+      for (let k = 0; k < 5; k++)
+      {
+          let turn = k * 1.2566 + .5, x = Cos(turn) * 56, y = Sin(turn) * 31, run = Ramp(p, .02 + k * .03, .26 + k * .03);
+          L(0, 0, x, y, 1, H(k * 72, .4, 1), .25 + .5 * beat);
+          Mote(0, 0, x, y, 0, run, 1.7, H(k * 72, .4, 1), 1);
+          Bubble(x, y, 10.5 * (1 + .13 * beat), k * 72, 4, t, 1, 0, 1);
+      }
+      Core(0, 0, 11 * (1 + .16 * beat), t, 1);
+  }
+
   function Rare(t)
   {
       Sky(14, 72, t, .7);
@@ -631,17 +692,90 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
 
   function Thought(t)
   {
-      let p = Frac(t / 7), true0 = Ramp(p, .68, .74), gone = Ramp(p, .74, .95), at = t * 1.9;
-      Bubble(0, 0, 25, 320, 8, t, 1, 0, 1);
-      for (let half = 0; half < 9; half++)
+      // The lying eight circles at the edge; when the premonition comes true it opens into a ring and flashes.
+      let p = Frac(t / 8), true0 = Ramp(p, .66, .72), gone = Ramp(p, .7, .9), at = -2.6 + Min(p, .7) * 9, a = Ramp(p, 0, .06) * (1 - gone), open = 26 * gone;
+      Bubble(0, 0, 31, 320, 9, t, 1, 0, 1);
+      let x = Cos(at) * 28, y = Sin(at) * 28, ox = 0, oy = 0;
+      G(x, y, 26, Wave, .75 * a);
+      for (let k = 0; k <= 32; k++)
       {
-          let b = at - half * .14;
-          D(Cos(b) * 40, Sin(b) * 15, 2.6 - half * .22, Wave, (1 - true0) * (1 - half / 9) * Ramp(p, 0, .08));
+          let w = k * .19635, nx = x + 11 * Sin(w) + open * Cos(w), ny = y - 6.4 * Sin(2 * w) - open * Sin(w);
+          if (k > 0) L(ox, oy, nx, ny, 1.5, Wave, a);
+          ox = nx; oy = ny;
       }
-      G(Cos(at) * 40, Sin(at) * 15, 11, Wave, .8 * (1 - true0) * Ramp(p, 0, .08));
       let flash = true0 * (1 - gone);
-      G(0, 0, 62, Wave, .8 * flash); Star4(0, 0, 34 * flash, White, .85 * flash);
-      R(0, 0, 25 + 38 * gone, 1.6, Wave, flash);
+      G(Mid(x, 0, gone), Mid(y, 0, gone), 48, Ivory, .9 * flash); R(0, 0, 31 + 24 * gone, 1.6, Wave, .9 * flash);
+  }
+
+  function Phase(t)
+  {
+      let p = Frac(t / 9) * 3;
+      let now = Floor(p);
+      let v = p - now, flash = Span(v, 0, .45, .06), a = Span(v, .02, .72, .1);
+      G(0, -9, 56, Aqua, .6 * flash); R(0, -9, 26 + 18 * Ramp(v, 0, .45), 1.5, Aqua, .7 * flash);
+      Bubble(0, -9, 25, 165, 6 + now * 4, t, 1, 0, 1);
+      W("→ " + (now === 0 ? X("Kindheit", "Childhood") : now === 1 ? X("Jugend", "Youth") : X("Erwachsenenalter", "Adulthood")), 0, 34 - 7 * Ramp(v, 0, .7), 14, Aqua, a);
+  }
+
+  function KnotOfPoints(t)
+  {
+      // Pulled together more and more, and loose again as soon as something good happens.
+      let p = Frac(t / 9), tight = Ramp(p, .08, .5) * (1 - Ramp(p, .68, .84)), good = Span(p, .64, .9, .06);
+      Bubble(0, 0, 34, 250, 0, t, 1, 0, 1);
+      G(9, -6, 26, H(250, .55, 1), .75 * tight);
+      for (let k = 0; k < 13; k++)
+      {
+          let turn = N(k, 9) * 6.283 + t * (.5 + .8 * N(k, 10)) * (k % 2 === 0 ? 1 : -1), far = 7 + 20 * N(k, 11);
+          let x = Mid(Cos(turn) * far, 9 + Cos(turn) * 4.5, tight), y = Mid(Sin(turn) * far, -6 + Sin(turn) * 4.5, tight);
+          G(x, y, 5, H(250, .5, 1), .4); D(x, y, 1.5, Ivory, .95);
+      }
+      G(0, 0, 60, Good, .4 * good); W("+", 46, 8 - 26 * Ramp(p, .64, .9), 18, Good, good);
+      for (let k = 0; k < 3; k++) W("−", 46, 8 - 26 * Ramp(p, .08 + k * .13, .3 + k * .13), 18, Bad, Span(p, .08 + k * .13, .3 + k * .13, .06));
+  }
+
+  function Kin(t)
+  {
+      // The same thing happens to both, then light runs from both sides to the middle of the arc.
+      let p = Frac(t / 7), a = Span(p, .26, .92, .1), run = Ramp(p, .3, .75), met = Span(p, .02, .5, .08);
+      Bubble(-48, 14, 21, 200, 7, t, 1, 0, 1); Bubble(48, 14, 21, 130, 7, t + 3, 1, 0, 1);
+      Symbol("umbrella", -48, 14, 1.25, 1.2, Ivory, met, 1, 0, 3); Symbol("umbrella", 48, 14, 1.25, 1.2, Ivory, Span(p, .1, .56, .08), 1, 0, 3);
+      let c = H(165, .3, 1);
+      Way(-44, -8, 44, -8, 25, 1.1, c, .35 * a);
+      for (let side = -1; side <= 1; side += 2)
+          for (let k = 0; k < 6; k++)
+          {
+              let w = .5 * Max(0, run - k * .05), x = side * (44 - 88 * w), y = -8 - 100 * w * (1 - w);
+              G(x, y, 8 - k, c, .55 * a * (1 - k / 6)); if (k === 0) D(x, y, 1.7, Ivory, a);
+          }
+  }
+
+  function Senses(t)
+  {
+      for (let k = 0; k < 2; k++)
+      {
+          let p = Frac(t / 5 + k * .5), v = Ramp(p, .05, .75), a = Span(p, 0, .95, .12), y0 = k === 0 ? -22 : 22, ox = 0, oy = 0;
+          let c = k === 0 ? H(335, .28, 1) : H(39, .4, 1);
+          for (let j = 0; j <= 30; j++)
+          {
+              let w = j / 30, near = Max(0, 1 - Abs(w - v) * 4), x = Mid(-42, 42, w), y = y0 + 6 * Sin(w * 9 - t * 2.4) * Sin(w * 3.1416);
+              if (j > 0) L(ox, oy, x, y, 1 + near, c, (.2 + .75 * near) * a);
+              ox = x; oy = y;
+          }
+          G(52, y0, 27, c, .7 * Span(p, .6, 1, .15));
+          Bubble(-54, y0, 14, k === 0 ? 200 : 40, 5, t, 1, 0, 1); Bubble(54, y0, 14, k === 0 ? 280 : 120, 5, t + 2, 1, 0, 1);
+      }
+  }
+
+  function Rebirth(t)
+  {
+      let p = Frac(t / 9), grow = Ramp(p, .22, .6), a = 1 - Ramp(p, .94, 1), glow = Span(p, .12, .55, .12), x = Mid(-42, 34, grow), r = 5 + 23 * grow;
+      G(-42, 0, 60, H(280, .5, 1), .75 * glow);
+      // The light of the old life arrives.
+      Mote(-76, -44, -42, 0, 0, Ramp(p, 0, .13), 2.4, H(280, .4, 1), 1);
+      Way(-42, 0, x, 0, 6 * grow, 1, H(200, .4, 1), .4 * grow * a);
+      Core(-42, 0, 13, t, 1);
+      Bubble(x, 0, r, 200, 7, t, a * Ramp(p, .2, .26), 0, 1); R(x, 0, r + 5, 1.2, Blue, .8 * a * grow);
+      Symbol("heart", x, 0, 1.7, 1.4, Ivory, Span(p, .56, .86, .08), 1, 0, 3);
   }
 
   function Night(t)
@@ -885,6 +1019,18 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
       let x1 = turn === 0 ? 74 : 52, y1 = turn === 0 ? 36 : -8;
       Way(-54, 10, Mid(-54, x1, v), Mid(10, y1, v), 9 * v, 1.2, Aqua, .55 * (1 - Ramp(p - turn, .6, .8)));
       Mote(-54, 10, x1, y1, 9, v, 2.4, Aqua, 1);
+  }
+
+  function Duet(t)
+  {
+      let p = Frac(t / 9), beat = .5 - .5 * Cos(Max(0, p - .3) * 9 * 3.1416), a = Span(p, .3, .97, .05), pulse = beat * beat * a;
+      for (let side = -1; side <= 1; side += 2)
+      {
+          G(side * 40, 0, 40, Aqua, .85 * pulse); R(side * 40, 0, 15 + 9 * pulse, 1.4, Aqua, .7 * pulse);
+          Far(side * 40, 0, 7 + 1.5 * pulse, side < 0 ? 205 : 320, 1);
+      }
+      Way(-32, 0, 32, 0, 16, 1, H(205, .5, 1), .3 * Span(p, .02, .36, .06));
+      Mote(-32, 0, 32, 0, 16, Ramp(p, .02, .3), 2.2, H(205, .5, 1), 1);
   }
 
   function Infinity(t)
