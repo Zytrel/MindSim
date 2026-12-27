@@ -127,7 +127,7 @@ export function updateFigure(b, dt) {
 const point = new THREE.Vector3(), target = new THREE.Vector3();
 export function drawParticles(scene, b) {
   const i = b.reality, P = b.position, age = b.figureAge;
-  const dot = i.hasPhases && i.phase === 0 ? .09 : .12;
+  const dot = i.agePhase === 0 ? .09 : .12;
   const active = age < 4.4 && b.figureFade > 0;
   // Briefly reprise the departing life’s silhouette as the new orbit clears the Mind.
   const inherited = !b.returning && b.heirloom && b.rebirth > 4 && !reduced.matches;

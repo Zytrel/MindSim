@@ -114,8 +114,15 @@ partial class Reality
     /// </summary>
     public bool Freed { get; internal set; }
 
-    /// <summary>How much of its span this life has lived (0 to 1). A reality without phases counts as grown.</summary>
-    double Lived => Alien || !HasPhases || Physics.Lifespan <= 0 ? 1 : Math.Clamp((double)LivedTime / Physics.Lifespan, 0, 1);
+    /// <summary>
+    /// The phase of life that fits its age, for what it lives through, says and draws. Your own reality has an age
+    /// too, although its path is not laid out: it begins as a baby like every other. Only a single moment has none (-1).
+    /// </summary>
+    public int AgePhase => HasPhases ? Phase : IsThis ? AgePhaseAt(SubjectiveTime) : -1;
+    internal int AgePhaseAt(int time) => !HasPhases && !IsThis ? -1
+        : LifeCourse.PhaseAt(Rarity == Rarity.Backwards ? Physics.Lifespan - time : time, Physics.Lifespan);
+    /// <summary>How much of its span this life has lived (0 to 1). A single moment counts as grown.</summary>
+    double Lived => Alien || Rarity == Rarity.Moment || Physics.Lifespan <= 0 ? 1 : Math.Clamp((double)LivedTime / Physics.Lifespan, 0, 1);
     /// <summary>How this life can speak at its age: 0 first sounds, 1 babble, 2 first words, 3 simple sentences, 4 fluent (see Ages.cs).</summary>
     public int SpeechStage => Ages.Stage(Lived);
     /// <summary>How sure its hand is at its age, from a scribble to the symbol as it is (see Ages.cs).</summary>
@@ -403,7 +410,7 @@ partial class Reality
             else
             {
                 // … and an event the model has no text for yet waits until it has one (see LocalAi.cs).
-                int phase = HasPhases ? Phase : -1;
+                int phase = AgePhase;
                 group ??= stories.Group(Setting,phase,r);
                 if (stories.Event(Setting,phase,group,good,r,seen,again) is { } drawn) scene = drawn;
                 else { owed = (good,strength,group); return false; }

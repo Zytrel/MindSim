@@ -82,8 +82,13 @@ export class Reality {
     this.mindset = clamp(this.mindset + attitude - this.attitude, -1, 1);
     this.attitude = attitude;
   }
-  /** How much of its span this life has lived (0 to 1). A reality without phases counts as grown. */
-  get lived() { return this.alien || !this.hasPhases || this.physics.lifespan <= 0 ? 1 : clamp(rare.livedTime(this) / this.physics.lifespan, 0, 1); }
+  // The phase of life that fits its age, for what it lives through, says and draws. Your own reality has an age
+  // too, although its path is not laid out: it begins as a baby like every other. Only a single moment has none (-1).
+  get agePhase() {
+    return this.hasPhases ? this.phase : this.isThis ? LifeCourse.phaseAt(rare.livedTime(this), this.physics.lifespan) : -1;
+  }
+  /** How much of its span this life has lived (0 to 1). A single moment counts as grown. */
+  get lived() { return this.alien || this.rare === 'moment' || this.physics.lifespan <= 0 ? 1 : clamp(rare.livedTime(this) / this.physics.lifespan, 0, 1); }
   /** How this life can speak at its age: 0 first sounds, 1 babble, 2 first words, 3 simple sentences, 4 fluent (see ages.js). */
   get speechStage() { return ages.stage(this.lived); }
   /** How sure its hand is at its age, from a scribble to the symbol as it is (see ages.js). */
@@ -240,7 +245,7 @@ export class Reality {
         storyStart = this.sequel.start;
         this.sequel = null;
       } else {
-        scene = this.stories.event(this.setting,this.hasPhases ? this.phase : -1,good,rnd,this.seen);
+        scene = this.stories.event(this.setting,this.agePhase,good,rnd,this.seen);
       }
       text = scene.text;
       // Each arc starts at the preceding part, even in a four-part story.

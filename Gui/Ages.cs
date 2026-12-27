@@ -174,6 +174,29 @@ static class Ages
                     Console.WriteLine($"        {scene.Text.De,-58} {said.De,-34} {said.En}");
                 }
         Expect(empty == 0 && same < lines / 4, $"every line of the catalogue a child can meet becomes first words ({lines} lines, {same} stay whole because they are that short)");
+        // Your own reality has no laid-out path, but it has an age: it begins as a baby too, and again when it starts anew.
+        var mind = new Mind(41) { RareChance = 0 }; mind.Awaken();
+        var own = new List<MemoryStar>();
+        for (int k = 0; k < 2_000_000 && own.Count < 2; k++)
+        {
+            mind.Compute(.5); mind.Spawn(.5);
+            own = mind.Archive.Where(a => a.IsThis).ToList();
+        }
+        // (A premonition that came true, a story handed on or a figure of a new kind are not counted: only what it says on its own.)
+        bool Fits(MemoryStar life)
+        {
+            int span = life.Life.SubjectiveTime, babies = 0, grown = 0;
+            foreach (var m in life.Events)
+            {
+                double lived = (double)m.Time / span;
+                if (lived < limits[0] && m.Text.Early != Babble) return false;
+                if (lived < limits[0]) babies++;
+                if (lived >= limits[2]) { if (m.Text.Early != 0) return false; grown++; }
+            }
+            return babies > 0 && grown > 0;
+        }
+        Expect(own.Count == 2 && own.All(Fits) && mind.Active.Single(i => i.IsThis) is { HasPhases: false } now && now.AgePhase == LifeCourse.PhaseAt(now.SubjectiveTime, now.Physics.Lifespan),
+            $"your own reality babbles as a baby, speaks in whole lines once grown, and begins as a baby again when it starts anew: \"{own.LastOrDefault()?.Events.FirstOrDefault()?.Text.De}\"");
         // Windows only: the collection of the local AI gives every age the lines it can say.
         LocalAi.AgesTest(Expect);
         Console.WriteLine(failures == 0 ? "the ages work" : $"{failures} checks failed");

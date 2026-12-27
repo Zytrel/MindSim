@@ -176,10 +176,10 @@ partial class Reality
             if (where == Setting.Belief && Freed) where = Setting.Settled;
             foreach (var (group, part) in Stories.Groups(where, phase)) Expect(lines, group, events * part, good);
         }
-        if (midCycle) Add(HasPhases ? Phase : -1, todo);
+        if (midCycle) Add(AgePhase, todo);
         int last = Rarity == Rarity.Moment ? 1 : Physics.Lifespan;
         for (int t = SubjectiveTime + 1; t <= last; t++)
-            Add(HasPhases ? LifeCourse.PhaseAt(Rarity == Rarity.Backwards ? Physics.Lifespan - t : t, Physics.Lifespan) : -1, Physics.EventDensity);
+            Add(AgePhaseAt(t), Physics.EventDensity);
     }
 
     /// <summary>The same for a life that has not begun: an ordinary one of average length.</summary>

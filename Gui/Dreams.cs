@@ -256,7 +256,7 @@ partial class View
     // Blend only the displayed positions. Gravity, collisions and velocities continue underneath.
     void DrawParticles(Bubble b, Vector3 front, Vector3 right, Vector3 up)
     {
-        float dot = b.Reality.HasPhases && b.Reality.Phase == 0 ? .045f : .06f;
+        float dot = b.Reality.AgePhase == 0 ? .045f : .06f;
         float age = b.FigureAge;
         bool active = age < 4.4f && b.FigureFade > 0;
         // The same points that closed the previous life briefly gather
