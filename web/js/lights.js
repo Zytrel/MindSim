@@ -11,7 +11,7 @@ import { symbolOf } from './dreams.js';
 /** A story has to run through so many phases of a life for "the long way home". */
 export const HOME_PHASES = 4;
 /** So many lives must have ended since its echo before a premonition that comes true is "what remains". */
-export const REMAINS_AFTER = 5;
+export const REMAINS_AFTER = 6;
 /** So many realities at least must be there for "the sound of silence" and awake for "a good day". */
 export const SILENCE_OF = 5, GOOD_DAY_OF = 9;
 /** So many lives no life must have left with a symbol for it to be "the forgotten language". */

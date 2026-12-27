@@ -156,6 +156,8 @@ partial class Reality
     // The life stands still until it has one, in the middle of its cycle ("todo" events are still to come).
     (bool Good, double Strength, string Group)? owed;
     bool midCycle;
+    /// <summary>Something of this cycle is still to come.</summary>
+    internal bool MidCycle => midCycle;
     int todo;
     /// <summary>Stands still: the local AI has not written the text of the next event yet.</summary>
     public bool Waiting => owed != null && !TextReady;
@@ -217,7 +219,7 @@ partial class Reality
 
     /// <summary>
     /// The mind gives this reality one computation step. Returns true if the reality actually
-    /// moved on (subjective time passed), otherwise false.
+    /// moved on (something happened in it, or a cycle passed), otherwise false.
     /// </summary>
     public bool Step(Random r)
     {
@@ -257,21 +259,28 @@ partial class Reality
             // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
             // (A rare reality that lives backwards begins in the evening of its life and ends as a newborn.)
             int phase = LifeCourse.PhaseAt(LivedTime, Physics.Lifespan);
+            bool told = false;
             if (HasPhases && phase != Phase)
             {
+                told = true;
                 Phase = phase;
                 Mindset = Math.Clamp(Mindset * 0.5 + Course.Mood[phase] * 0.5, -1, 1);
                 Report(Kind.System, Rarity == Rarity.Backwards ? Younger(phase) : Course.Transition(phase, Ending));
             }
             FindColours();
-            Flutter();
+            told |= Flutter();
 
             todo = (int)Physics.EventDensity + (r.NextDouble() < Physics.EventDensity % 1 ? 1 : 0);
             if (Rarity == Rarity.Moment) todo = 1;
             midCycle = true;
+            // A new phase of life or a decision stands by itself; what happens in this cycle comes after it.
+            if (told) return Passed(r);
         }
+        // One experience at a time: however much a cycle holds, there is a step's quiet between any two of them.
+        if (LateEffect()) return Passed(r);
         // An event that has to wait for its text holds the whole cycle: no subjective time passes meanwhile.
-        for (; todo > 0; todo--)
+        if (todo > 0)
+        {
             if (!Happening(r))
             {
                 // Its day takes its course all the same, at almost the usual pace: after a while the reality
@@ -279,6 +288,8 @@ partial class Reality
                 if (awakeSinceSleep + ++waitedSinceSleep * 3 / 4 >= 6 && r.NextDouble() < 0.3) EndDay(r);
                 return false;
             }
+            if (--todo > 0) return Passed(r);
+        }
         midCycle = false;
 
         // "The light control goes straight into night mode when I cling to something for too long."
@@ -306,6 +317,12 @@ partial class Reality
             return true;
         }
 
+        return Passed(r);
+    }
+
+    /// <summary>One step of its day has passed: after a while the reality falls asleep, if need be in the middle of a cycle.</summary>
+    bool Passed(Random r)
+    {
         if (++awakeSinceSleep >= 6 && r.NextDouble() < 0.3) EndDay(r);
         return true;
     }
@@ -689,8 +706,12 @@ partial class Mind
                 if (moved)
                 {
                     Computed?.Invoke(i);
-                    if (i.State == State.Awake && r.NextDouble() < 0.04) SendEcho(i);
-                    PerhapsFeel(i);
+                    // Once per cycle, however many steps it takes: perhaps an echo, perhaps the mood of another reality.
+                    if (!i.MidCycle)
+                    {
+                        if (i.State == State.Awake && r.NextDouble() < 0.04) SendEcho(i);
+                        PerhapsFeel(i);
+                    }
                 }
                 if (before == State.Awake && i.State == State.Reporting && i.LastFeedback is { } rm)
                 {

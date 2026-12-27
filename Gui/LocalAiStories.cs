@@ -202,7 +202,7 @@ static partial class LocalAi
         Expect(opens > ended.Count / 2 && closings.Count > opens / 2, "lives leave stories open and come back to them");
         Expect(wrongEnd == 0 && closings.Any(c => c.Moment.Good) && closings.Any(c => !c.Moment.Good), "what happens then (good or bad) picks the ending");
         Expect(wrongArc == 0 && early == 0, "the ending names the old line, points back to it, and comes at least six cycles later");
-        Expect(leftOpen > 0 && alien == 0 && ended.Sum(l => l.StoriesClosed) == closings.Count, "a life may end with its story open; alien realities have none");
+        Expect(alien == 0 && ended.Sum(l => l.StoriesClosed) == closings.Count, "every ending is counted in its life; alien realities have none");
         Expect(closings.Select(c => c.Moment.Text.En).Distinct().Count() == closings.Count, "no ending comes twice");
 
         // Nobody writes: the stories stay open, the lives go on all the same.

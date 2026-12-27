@@ -65,30 +65,38 @@ export const wings = {
   /** A life that can be read and follows the usual rules has its one small decision. Rare realities live by rules of their own. */
   chooses: (i) => !i.alien && !i.rare,
 
-  /** Once per cycle: a decision comes up, an open one is made by the reality itself, a late effect arrives. */
+  /** Once per cycle: a decision comes up, or an open one is made by the reality itself. True if one of them did. */
   flutter(i) {
     const field = i.stories.wings;
-    if (!field || !wings.chooses(i)) return;
+    if (!field || !wings.chooses(i)) return false;
     if (!i.forkAt) {
       const at = Math.max(2, Math.floor(i.physics.lifespan * (WINGS.from + Math.random() * (WINGS.to - WINGS.from))));
       i.forkAt = Math.random() < field.share && i.subjectiveTime <= at ? at : -1;
     }
-    if (i.fork) { if (i.subjectiveTime >= i.fork.until) wings.decide(i, Math.floor(Math.random() * 2), false); }
-    else if (!i.turn && i.forkAt > 0 && i.subjectiveTime >= i.forkAt && i.subjectiveTime < i.physics.lifespan - 1) {
-      const choice = field.next();
-      i.fork = { choice, until: i.subjectiveTime + WINGS.patience };
-      i.signal(choice.text);
-    }
+    if (i.fork) return i.subjectiveTime >= i.fork.until && wings.decide(i, Math.floor(Math.random() * 2), false);
+    if (i.turn || i.forkAt <= 0 || i.subjectiveTime < i.forkAt || i.subjectiveTime >= i.physics.lifespan - 1) return false;
+    const choice = field.next();
+    i.fork = { choice, until: i.subjectiveTime + WINGS.patience };
+    i.signal(choice.text);
+    return true;
+  },
+
+  /** A late effect whose time has come arrives, one at a time. True if one did. */
+  lateEffect(i) {
+    if (!i.stories.wings || !wings.chooses(i)) return false;
     if (i.afterDue > 0 && i.subjectiveTime >= i.afterDue && i.turn) {
       i.afterDue = -1;
       arrive(i, choiceOf(i.turn.choice), i.turn, null);
+      return true;
     }
     for (let k = i.ripples.length - 1; k >= 0; k--) {
       const ripple = i.ripples[k];
       if (i.subjectiveTime < ripple.due) continue;
       i.ripples.splice(k, 1);
       arrive(i, choiceOf(ripple.choice), ripple, { lifeId: ripple.life, cycle: ripple.cycle });
+      return true;
     }
+    return false;
   },
 
   /** The open decision is made: by the hand of whoever watches, or by the reality itself. False: there is none (any more). */

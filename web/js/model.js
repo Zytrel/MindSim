@@ -60,6 +60,7 @@ export class Reality {
     this.coreExperience = txt('noch keine', 'none yet'); this.strongest = 0;
     this.moments = []; this.peak = 0;
     this.sleepRest = 0; this.awakeSinceSleep = 0; this.feedbackRest = 0;
+    this.midCycle = false; this.todo = 0;   // in the middle of a cycle so many events are still to come
     this.goodSinceSleep = 0; this.badSinceSleep = 0; this.insightSinceSleep = 0;
     this.lastFeedback = null;
     // A rare reality follows rules of its own (see rare.js): 'dreamer', 'backwards', 'colourless', 'music', 'returner', 'moment'. Most are none.
@@ -134,34 +135,47 @@ export class Reality {
       return false;
     }
 
-    // A rare reality made of a single moment: once that moment is there, nothing more happens inside.
-    if (this.rare === 'moment' && this.subjectiveTime >= 1) {
-      if (++this.held >= this.physics.lifespan) {
-        this.state = State.Completed;
-        this.say(Kind.System, txt('hat ihr Ergebnis gefunden und ist abgeschlossen', 'has found its result and is complete'));
+    if (!this.midCycle) {
+      // A rare reality made of a single moment: once that moment is there, nothing more happens inside.
+      if (this.rare === 'moment' && this.subjectiveTime >= 1) {
+        if (++this.held >= this.physics.lifespan) {
+          this.state = State.Completed;
+          this.say(Kind.System, txt('hat ihr Ergebnis gefunden und ist abgeschlossen', 'has found its result and is complete'));
+        }
+        return true;
       }
-      return true;
-    }
-    this.subjectiveTime++;
-    if (this.nightMode > 0) this.nightMode--;
-    // Your own mindset finds its way back to the basic attitude you set.
-    if (this.isThis) this.mindset += (this.attitude - this.mindset) * HOMING;
+      this.subjectiveTime++;
+      if (this.nightMode > 0) this.nightMode--;
+      // Your own mindset finds its way back to the basic attitude you set.
+      if (this.isThis) this.mindset += (this.attitude - this.mindset) * HOMING;
 
-    // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
-    // (A rare reality that lives backwards begins in the evening of its life and ends as a newborn.)
-    const phase = LifeCourse.phaseAt(rare.livedTime(this), this.physics.lifespan);
-    if (this.hasPhases && phase !== this.phase) {
-      this.phase = phase;
-      this.mindset = clamp(this.mindset * 0.5 + this.course.mood[phase] * 0.5, -1, 1);
-      this.say(Kind.System, this.rare === 'backwards' ? rare.younger(this, phase) : this.course.transition(phase, this.ending));
-    }
-    const colour = rare.findColour(this);
-    if (colour) this.say(Kind.Signal, colour);
-    wings.flutter(this);
+      // The life path develops in stages, from baby to retirement. Each stage recolors the mindset.
+      // (A rare reality that lives backwards begins in the evening of its life and ends as a newborn.)
+      const phase = LifeCourse.phaseAt(rare.livedTime(this), this.physics.lifespan);
+      let told = false;
+      if (this.hasPhases && phase !== this.phase) {
+        told = true;
+        this.phase = phase;
+        this.mindset = clamp(this.mindset * 0.5 + this.course.mood[phase] * 0.5, -1, 1);
+        this.say(Kind.System, this.rare === 'backwards' ? rare.younger(this, phase) : this.course.transition(phase, this.ending));
+      }
+      const colour = rare.findColour(this);
+      if (colour) this.say(Kind.Signal, colour);
+      if (wings.flutter(this)) told = true;
 
-    const ed = this.physics.eventDensity;
-    const count = this.rare === 'moment' ? 1 : Math.floor(ed) + (rnd() < ed % 1 ? 1 : 0);
-    for (let i = 0; i < count; i++) this.happening();
+      const ed = this.physics.eventDensity;
+      this.todo = this.rare === 'moment' ? 1 : Math.floor(ed) + (rnd() < ed % 1 ? 1 : 0);
+      this.midCycle = true;
+      // A new phase of life or a decision stands by itself; what happens in this cycle comes after it.
+      if (told) return this.passed();
+    }
+    // One experience at a time: however much a cycle holds, there is a step's quiet between any two of them.
+    if (wings.lateEffect(this)) return this.passed();
+    if (this.todo > 0) {
+      this.happening();
+      if (--this.todo > 0) return this.passed();
+    }
+    this.midCycle = false;
 
     // "The light control goes straight into night mode when I cling to something for too long."
     if (this.fixation >= 1 && this.nightMode === 0) {
@@ -183,6 +197,11 @@ export class Reality {
       return true;
     }
 
+    return this.passed();
+  }
+
+  /** One step of its day has passed: after a while the reality falls asleep, if need be in the middle of a cycle. */
+  passed() {
     // (A reality that only dreams never wakes, and a single moment has no days.)
     if (++this.awakeSinceSleep >= 6 && rnd() < 0.3 && this.rare !== 'dreamer' && this.rare !== 'moment') {
       // Before falling asleep, it tells the mind what it has experienced since its last sleep.
@@ -388,8 +407,11 @@ export class Mind {
         // Only an awake reality is computed further and can send out quantum echoes.
         if (i.step()) {
           this.onComputed?.(i);
-          if (i.state === State.Awake && rnd() < 0.04) this.sendEcho(i);
-          abilities.perhapsFeel(this, i);
+          // Once per cycle, however many steps it takes: perhaps an echo, perhaps the mood of another reality.
+          if (!i.midCycle) {
+            if (i.state === State.Awake && rnd() < 0.04) this.sendEcho(i);
+            abilities.perhapsFeel(this, i);
+          }
         }
         // After waking it lies there quietly for a while (longer or shorter) before anything happens to it.
         if (before === State.Sleeping && i.state === State.Awake) this.account.set(i, -(0.3 + 0.9 * rnd()));

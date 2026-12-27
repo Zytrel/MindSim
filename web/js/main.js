@@ -296,6 +296,19 @@ export class View {
   // ---------------------------------------------------------------- state helpers used by the interface
 
   get rate() { return this.paused ? 0 : this.speed; }
+  // Where a speed lies on its slider (0 to 1) and which speed lies there: 1× is exactly in the middle, and in each
+  // half every equal distance multiplies the speed.
+  speedPlace(speed) {
+    return speed < this.SPEED_DEFAULT
+      ? .5 * Math.log(speed / this.SPEED_MIN) / Math.log(this.SPEED_DEFAULT / this.SPEED_MIN)
+      : .5 + .5 * Math.log(speed / this.SPEED_DEFAULT) / Math.log(this.SPEED_MAX / this.SPEED_DEFAULT);
+  }
+  speedAt(place) {
+    return place < .5
+      ? this.SPEED_MIN * Math.pow(this.SPEED_DEFAULT / this.SPEED_MIN, 2 * place)
+      : this.SPEED_DEFAULT * Math.pow(this.SPEED_MAX / this.SPEED_DEFAULT, 2 * place - 1);
+  }
+
   get speedText() { return this.paused ? (lang.english ? 'Paused' : 'Pause') : `${(this.speed / this.SPEED_DEFAULT).toFixed(2).replace(/0$/, '').replace(/\.$/, '')}×`; }
   get touring() { return this.tourTime > 0 || !!this.far; }
   /** How far out the view is, for all that only shows in the infinity: the camera's distance from what it looks at,

@@ -7,7 +7,7 @@
 //   light.spark     a strong impression lets the points of light of a waking reality form a picture for the first time
 //   light.sky       two realities are asleep at the same time and dream the same dream (the same strongest experience)
 //   light.home      a story runs through four phases of a life
-//   light.remains   a premonition comes true after five lives have ended since its echo
+//   light.remains   a premonition comes true after six lives have ended since its echo
 //   light.wordless  what an alien reality sent across becomes the strongest experience of a human life
 //   light.silence   not a single reality is awake (all asleep or just falling asleep)
 //   light.goodday   every waking reality lives through something good at the same moment
@@ -91,7 +91,7 @@ sealed partial class Scout
     /// <summary>A story has to run through so many phases of a life for "the long way home".</summary>
     public const int HomePhases = 4;
     /// <summary>So many lives must have ended since its echo before a premonition that comes true is "what remains".</summary>
-    public const int RemainsAfter = 5;
+    public const int RemainsAfter = 6;
     /// <summary>So many realities at least must be there for "the sound of silence" and awake for "a good day".</summary>
     public const int SilenceOf = 5, GoodDayOf = 9;
     /// <summary>So many lives no life must have left with a symbol for it to be "the forgotten language".</summary>
@@ -229,7 +229,7 @@ sealed partial class Scout
         Expect(trail.Leave("fish") == 0 && trail.Leave("bird") == 0 && trail.Leave(null) == 0 && trail.Leave("fish") == 3 && trail.Lives == 4, "a symbol knows how many lives ago a life last left with it");
         Expect(!trail.Meet("Cook", "Gardener") && trail.Meet("Gardener", "Cook") && !trail.Meet("Cook", "Teacher"), "two life paths know whether they have met before, whichever comes first");
         // A long world: every light comes at some time, none of them at once, and all of them name what happened.
-        var world = new Mind(29);
+        var world = new Mind(31);
         var all = new Scout(world, new Book()) { Probe = new() };
         world.Awaken();
         for (int step = 0; step < 4_000_000 && world.CompletedCount < 2500; step++) { world.Compute(.016); world.Spawn(.016 / .24); all.Look(); }

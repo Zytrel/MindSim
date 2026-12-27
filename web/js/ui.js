@@ -92,8 +92,8 @@ export class UI {
     const v = this.view, on = (id, f) => { $(id).onclick = f; };
     on('bPause', () => { v.paused = !v.paused; });
     on('speedValue', () => { v.speed = v.SPEED_DEFAULT; v.paused = false; });
-    const slider = $('speedSlider'), span = Math.log(v.SPEED_MAX / v.SPEED_MIN);
-    slider.oninput = () => { v.speed = v.SPEED_MIN * Math.exp((slider.value / 1000) * span); v.paused = false; };
+    const slider = $('speedSlider');
+    slider.oninput = () => { v.speed = v.speedAt(slider.value / 1000); v.paused = false; };
     on('bMine', () => v.toggleMine());
     on('bMemory', () => v.openMemory());
     on('bOverview', () => v.overview());
@@ -250,7 +250,7 @@ export class UI {
         slider.style.opacity = muted ? '.45' : '1';
       }
     });
-    const speedPos = Math.round((Math.log(v.speed / v.SPEED_MIN) / Math.log(v.SPEED_MAX / v.SPEED_MIN)) * 1000);
+    const speedPos = Math.round(v.speedPlace(v.speed) * 1000);
     put('speed', speedPos, () => { $('speedSlider').value = speedPos; $('speedSlider').style.setProperty('--fill', speedPos / 10 + '%'); });
     this.tick += dt;
     if (this.tick < 0.12) return;   // the texts are refreshed about eight times a second

@@ -111,35 +111,44 @@ partial class Reality
     /// <summary>A life that can be read and follows the usual rules has its one small decision. Rare realities live by rules of their own.</summary>
     internal bool Chooses => !Alien && Rarity == Rarity.None;
 
-    /// <summary>Once per cycle: a decision comes up, an open one is made by the reality itself, a late effect arrives.</summary>
-    void Flutter()
+    /// <summary>Once per cycle: a decision comes up, or an open one is made by the reality itself. True if one of them did.</summary>
+    bool Flutter()
     {
-        if (stories.WingDice is not { } dice || !Chooses) return;
+        if (stories.WingDice is not { } dice || !Chooses) return false;
         if (forkAt == 0)
         {
             // A life that was already past that time when decisions came into the world has none.
             int at = Math.Max(2, (int)(Physics.Lifespan * (Wings.From + dice.NextDouble() * (Wings.To - Wings.From))));
             forkAt = dice.NextDouble() < stories.WingShare && SubjectiveTime <= at ? at : -1;
         }
-        if (Fork is { } open) { if (SubjectiveTime >= open.Until) Decide(dice.Next(2), false); }
-        else if (Turn == null && forkAt > 0 && SubjectiveTime >= forkAt && SubjectiveTime < Physics.Lifespan - 1)
-        {
-            var choice = stories.NextChoice(dice);
-            Fork = new(choice, SubjectiveTime + Wings.Patience);
-            Report(Kind.Signal, choice.Text);
-        }
+        if (Fork is { } open) return SubjectiveTime >= open.Until && Decide(dice.Next(2), false);
+        if (Turn != null || forkAt <= 0 || SubjectiveTime < forkAt || SubjectiveTime >= Physics.Lifespan - 1) return false;
+        var choice = stories.NextChoice(dice);
+        Fork = new(choice, SubjectiveTime + Wings.Patience);
+        Report(Kind.Signal, choice.Text);
+        return true;
+    }
+
+    /// <summary>A late effect whose time has come arrives, one at a time. True if one did.</summary>
+    bool LateEffect()
+    {
+        if (stories.WingDice is not { } dice || !Chooses) return false;
         if (afterDue > 0 && SubjectiveTime >= afterDue && Turn is { } turn && Wings.Of(turn.Choice) is { } own)
         {
             afterDue = -1;
             Arrive(own, turn, null, dice);
+            return true;
         }
         for (int k = ripples.Count - 1; k >= 0; k--)
         {
             var ripple = ripples[k];
             if (SubjectiveTime < ripple.Due) continue;
             ripples.RemoveAt(k);
-            if (Wings.Of(ripple.Choice) is { } from) Arrive(from, new(ripple.Choice, ripple.Option, ripple.ByHand, false), new EchoOrigin(ripple.Life, ripple.Cycle), dice);
+            if (Wings.Of(ripple.Choice) is not { } from) continue;
+            Arrive(from, new(ripple.Choice, ripple.Option, ripple.ByHand, false), new EchoOrigin(ripple.Life, ripple.Cycle), dice);
+            return true;
         }
+        return false;
     }
 
     /// <summary>

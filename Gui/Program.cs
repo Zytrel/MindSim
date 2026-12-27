@@ -1955,30 +1955,38 @@ namespace MindSim
             return clicked;
         }
 
-        /// <summary>Continuous slider for the speed, exponential: every equal distance doubles (or multiplies) the speed.</summary>
+        // Where a speed lies on its slider (0 to 1) and which speed lies there: 1× is exactly in the middle, and in each
+        // half every equal distance multiplies the speed.
+        static double SpeedPlace(double speed) => speed < SpeedDefault
+            ? .5 * Math.Log(speed / SpeedMin) / Math.Log(SpeedDefault / SpeedMin)
+            : .5 + .5 * Math.Log(speed / SpeedDefault) / Math.Log(SpeedMax / SpeedDefault);
+        static double SpeedAt(double place) => place < .5
+            ? SpeedMin * Math.Pow(SpeedDefault / SpeedMin, 2 * place)
+            : SpeedDefault * Math.Pow(SpeedMax / SpeedDefault, 2 * place - 1);
+
+        /// <summary>Continuous slider for the speed (see SpeedPlace).</summary>
         void SpeedSlider(float x, float y, float w)
         {
             var f = new Rectangle(x - 8, y - 10, w + 16, 28);
             uiAreasNew.Add(f);
             bool hovered = Raylib.CheckCollisionPointRec(Mouse, f);
             if (hovered) pointerHand = true;
-            double span = Math.Log(SpeedMax / SpeedMin);
             if (UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, f))
             {
                 double fraction = Math.Clamp((Mouse.X - x) / w, 0, 1);
-                speed = SpeedMin * Math.Exp(fraction * span);
+                speed = SpeedAt(fraction);
                 paused = false;
                 pointerHand = true;
             }
-            float a = (float)(Math.Log(speed / SpeedMin) / span);
+            float a = (float)SpeedPlace(speed);
             var color = paused ? new Color(110, 115, 140, 255) : Aqua;
             Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w, 4), Frame);
             // Up to the knob goes what is wished for, bright only as far as time really runs.
-            float real = HeldBack ? Math.Clamp((float)(Math.Log(speed * mind.Pace / SpeedMin) / span), 0, a) : a;
+            float real = HeldBack ? Math.Clamp((float)SpeedPlace(speed * mind.Pace), 0, a) : a;
             Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w * a, 4), HeldBack ? Alpha(color, .3f) : color);
             if (HeldBack) Raylib.DrawRectangleRec(new Rectangle(x, y + 2, w * real, 4), Gold);
             // marker at the 1× default
-            float s = x + w * (float)(Math.Log(SpeedDefault / SpeedMin) / span);
+            float s = x + w * .5f;
             Raylib.DrawRectangleRec(new Rectangle(s - 1, y - 3, 2, 14), new Color(200, 205, 230, 255));
             Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), hovered ? 9 : 8, Color.White);
             Raylib.DrawCircleV(new Vector2(x + w * a, y + 4), hovered ? 6 : 5, color);

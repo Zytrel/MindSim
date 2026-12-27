@@ -77,6 +77,8 @@ export class Details {
     m.onComputed = (i) => {
       prev.k(i);
       const b = v.bubbles.get(i); if (!b) return;
+      // (Several steps can belong to one cycle: the last one counts.)
+      if (b.trail.at(-1)?.[0] === i.subjectiveTime) b.trail.pop();
       b.trail.push([i.subjectiveTime, i.mindset]);
       if (b.trail.length > 140) b.trail.shift();
     };

@@ -87,6 +87,8 @@ namespace MindSim
             mind.Computed += i =>
             {
                 if (!bubbles.TryGetValue(i, out var b)) return;
+                // (Several steps can belong to one cycle: the last one counts.)
+                if (b.Trail.Count > 0 && b.Trail[^1].Item1 == i.SubjectiveTime) b.Trail.RemoveAt(b.Trail.Count - 1);
                 b.Trail.Add((i.SubjectiveTime, (float)i.Mindset));
                 if (b.Trail.Count > 140) b.Trail.RemoveAt(0);
             };

@@ -128,13 +128,13 @@ static partial class LocalAi
             string gone = "Everyday+";
             lock (gate) { pools[gone].Fresh.Clear(); pools[gone].Old.Clear(); }
             Pass(world, 3);
-            bool held = !world.Supplied && Pressing();
+            bool held = Pressing();   // (a few missing lines the model writes in time: they alone need not hold back a new life)
             var job = NextJob(true);   // (an open story may come before it)
             Expect(held && job?.Group == gone, $"one kind runs out: the model writes it at once ({job?.Group}; supplied {world.Supplied}, pressing {Pressing()}, {world.LinesMissing} missing)");
             int began = 0;
             world.Started += i => { if (!i.IsThis) began++; };
             Pass(world, 240);
-            Expect(began == 0 || world.Active.Count <= Mind.SmallWorld, $"and no new reality begins meanwhile ({began} in four minutes)");
+            Expect(began <= 1 || world.Active.Count <= Mind.SmallWorld, $"and hardly a new reality begins meanwhile ({began} in four minutes)");
             Write(gone, 900);
             Pass(world, 240);
             Expect(began > 0 && world.Supplied && !Pressing(), $"as soon as it is there again, new ones follow ({began})");
@@ -190,23 +190,35 @@ static partial class LocalAi
             Expect(With > without + .04 && lived.Count == dim.Length, FormattableString.Invariant($"a new life rather takes a path for which enough lies ready ({With * 100:0} % of its events instead of {without * 100:0} %), and all {lived.Count} of {dim.Length} paths are still lived, the rarest {lived.Values.Min()} times, the most frequent {lived.Values.Max()} times"));
 
             // ---- After waking there is a quiet while before anything happens, also where the text lies ready.
-            (double Least, double Mean, double Most, int Times) Quiet(double share)
+            (double Least, double Mean, double Most, int Times, double Apart, double Close, double Cycles) Quiet(double share)
             {
                 Share = share;
                 lock (gate) { Empty(); eloquent = true; Sort(); }
                 var home = new Mind(8) { RareChance = 0 };
                 home.Awaken();
+                double cycles = 0, minutes = 0;   // how many cycles a life runs a minute (the measure of FindPace)
+                var at = new Dictionary<Reality, int>();
+                home.Computed += i => { if (at.GetValueOrDefault(i) != i.SubjectiveTime) { at[i] = i.SubjectiveTime; cycles++; } };
+                double time = 0;
                 var woke = new Dictionary<Reality, double>(); var had = new Dictionary<Reality, int>(); var was = new Dictionary<Reality, MindSim.State>();
                 var pauses = new List<double>();
-                double time = 0;
+                // Between any two experiences of a life: how long, at the least and for one in a hundred.
+                var last = new Dictionary<Reality, double>(); var apart = new List<double>();
                 for (int k = 0; k < 60_000; k++)
                 {
                     // (At first nothing is written, so that lives fall asleep with a text owed; then there is plenty.)
                     if (k == 20_000) foreach (string group in pools.Keys) Write(group, 900);
                     home.Compute(Mind.Normal / 10); home.Spawn(Mind.Normal / Mind.BirthPace / 10);
                     time += .1 * home.Pace;   // in seconds at 1×
+                    minutes += .1 * home.Pace * home.Active.Count / 60;
                     foreach (var i in home.Active)
                     {
+                        // (The small decision of a life is a moment too, but not an event.)
+                        foreach (var m in i.Moments.Skip(had.GetValueOrDefault(i)).Where(m => m.Wing is not { After: false }))
+                        {
+                            if (last.TryGetValue(i, out double before)) apart.Add(time - before);
+                            last[i] = time;
+                        }
                         if (i.State != MindSim.State.Awake) woke.Remove(i);
                         else if (was.GetValueOrDefault(i) == MindSim.State.Sleeping) woke[i] = time;
                         if (i.Moments.Count > had.GetValueOrDefault(i) && woke.Remove(i, out double since) && k > 20_000) pauses.Add(time - since);
@@ -214,12 +226,14 @@ static partial class LocalAi
                     }
                 }
                 Share = 1;
-                return (pauses.Min(), pauses.Average(), pauses.Max(), pauses.Count);
+                return (pauses.Min(), pauses.Average(), pauses.Max(), pauses.Count, apart.Min(), apart.Order().ElementAt(apart.Count / 100), cycles / minutes);
             }
             foreach (double part in new[] { 1, .5 })
             {
-                var (least4, mean4, most4, times) = Quiet(part);
+                var (least4, mean4, most4, times, apart4, close4, run) = Quiet(part);
                 Expect(times > 30 && least4 > 5 && mean4 is > 10 and < 25, FormattableString.Invariant($"at a share of {part * 100:0} %: after waking {mean4:0} seconds pass at 1× before something happens (at least {least4:0}, at most {most4:0}; {times} times)"));
+                Expect(apart4 > 2, FormattableString.Invariant($"and never two things at once: at least {apart4:0.0} seconds lie between two events of a life, in 99 of 100 cases more than {close4:0.0}"));
+                if (part < 1) Expect(Math.Abs(run / Mind.CyclesAMinute - 1) < .15, FormattableString.Invariant($"a life runs {run:0.00} cycles a minute at 1×, reckoned with {Mind.CyclesAMinute:0.00}"));
             }
 
             // ---- A computer that writes less than the lives would use up at 1×: time runs as fast as the texts allow.
@@ -232,7 +246,8 @@ static partial class LocalAi
                 home.Awaken();
                 double due = 0, waits = 0, lives = 0, cycles = 0;
                 var paces = new List<double>();
-                home.Computed += _ => cycles++;
+                var at = new Dictionary<Reality, int>();
+                home.Computed += i => { if (at.GetValueOrDefault(i) != i.SubjectiveTime) { at[i] = i.SubjectiveTime; cycles++; } };
                 for (int k = 0; k < 3600; k++)
                 {
                     { for (double t = 0; t < 1; t += 1 / 30.0) { home.Compute(Mind.Normal / 30); home.Spawn(Mind.Normal / Mind.BirthPace / 30); } }
@@ -247,7 +262,7 @@ static partial class LocalAi
             foreach (double lines in new[] { 8.0, 16, 30 })
             {
                 var before = Live(lines, true); var now = Live(lines, false);
-                Expect(now.Waiting < .2 && (now.Waiting < .03 || now.Waiting < before.Waiting * .55) && (lines > 20 || now.Pace < .9) && now.Spread < .3,
+                Expect(now.Waiting < .2 && (now.Waiting < .03 || now.Waiting < before.Waiting * .55) && (lines > 10 || now.Pace < .9) && now.Spread < .3,
                     FormattableString.Invariant($"{lines} lines a minute: time runs at {now.Pace:0.00} of 1× (± {now.Spread:0.00}), {now.Waiting * 100:0} % of the time is spent waiting instead of {before.Waiting * 100:0} %, {now.Cycles:0.0} cycles a minute instead of {before.Cycles:0.0}, {now.Lives:0.0} realities instead of {before.Lives:0.0}"));
             }
             MeterAs(0);

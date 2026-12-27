@@ -130,7 +130,7 @@ static partial class LocalAi
 partial class Mind
 {
     /// <summary>The next stretch of a life the pace looks at, in cycles, and how many cycles a life of average rhythm runs a minute at 1× (with its nights).</summary>
-    const double Stretch = 12, CyclesAMinute = 42 * Normal, Average = 1.1;
+    internal const double Stretch = 12, CyclesAMinute = 27.5 * Normal, Average = 1.1;
     /// <summary>Slower than this time never runs: a life that lacks a text then stands still for a moment after all.</summary>
     const double Slowest = .04;
 
