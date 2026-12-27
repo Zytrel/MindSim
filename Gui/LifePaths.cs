@@ -255,17 +255,25 @@ record LifeCourse(Txt Name, PathKind Kind, Txt[] Stages, LifeEnding[] Endings, d
     /// A life path of the given kind. Null only in the Windows version, with the local AI at a share of 100 %:
     /// the model has not written the path yet, and the new reality waits for it (only if it may: "mayWait").
     /// </summary>
-    public static LifeCourse? Pick(PathKind kind, Random r, Stories stories, bool mayWait = false)
+    /// <param name="provided">Local AI at a share of 100 %: how much of the events of a path lies ready (0 to 1).</param>
+    public static LifeCourse? Pick(PathKind kind, Random r, Stories stories, bool mayWait = false, Func<LifeCourse, double>? provided = null)
     {
         var pool = Catalogue(kind);
         // Windows only: the local AI contributes life paths of its own (see LocalAiPaths.cs).
-        var (written, wait) = LocalAi.LifePath(kind, pool.Length, r, mayWait);
+        var (written, wait) = LocalAi.LifePath(kind, pool.Length, r, mayWait, provided);
         if (written != null) return written;
         if (wait) return null;
         // The wish the Mind carries (see Wishes.cs) tilts the chances: now and then a bright life takes a path that fits it.
         if (kind == PathKind.Light && stories.Wish is { Paths.Count: > 0 } wish && r.NextDouble() < Wishes.PathLean
             && stories.DrawWhere(pool, c => wish.Paths.Contains(c.Name.En)) is { } fitting)
             return fitting;
+        // Mostly one of the best provided third of the catalogue; now and then any, so that every path is lived.
+        if (provided != null && kind != PathKind.Alien && r.NextDouble() < .8)
+        {
+            var share = pool.ToDictionary(c => c, provided, ReferenceEqualityComparer.Instance as IEqualityComparer<LifeCourse>);
+            double third = share.Values.OrderDescending().ElementAt(pool.Length / 3);
+            if (stories.DrawWhere(pool, c => share[c] >= third) is { } ready) return ready;
+        }
         return stories.Draw(pool,r);
     }
 

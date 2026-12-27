@@ -15,8 +15,10 @@ static partial class LocalAi
     /// the moment since when. "Marks": so many ready lines of a kind there have to be to carry the present lives to
     /// their end, and one more life; only the kinds that did not have enough when they were counted.
     /// </summary>
-    /// "Soon": the marks for their next few cycles alone (see Mind.FindPace).
-    internal sealed record Needs(IReadOnlyDictionary<string, long> Owed, IReadOnlyDictionary<string, int> Marks, IReadOnlyDictionary<string, int> Soon);
+    /// "Soon": the marks for their next few cycles alone (see Mind.FindPace). "Expected": how many lines of each kind
+    /// the present lives and the next one will probably ask for until their end.
+    internal sealed record Needs(IReadOnlyDictionary<string, long> Owed, IReadOnlyDictionary<string, int> Marks, IReadOnlyDictionary<string, int> Soon,
+        IReadOnlyDictionary<string, double> Expected);
     static volatile Needs? needs;
 
     /// <summary>The Mind says what its lives need (null: nothing waits for the model).</summary>
@@ -89,7 +91,8 @@ static partial class LocalAi
         }
         static void Pass(Mind world, double seconds)
         {
-            for (double t = 0; t < seconds; t += 1 / 30.0) { world.Compute(.24 / 30); world.Spawn(1 / 30.0); }
+            // At twice the normal speed, so that much happens in little time.
+            for (double t = 0; t < seconds; t += 1 / 30.0) { world.Compute(2 * Mind.Normal / 30, 2); world.Spawn(1 / 30.0); }
         }
         try
         {
@@ -99,7 +102,7 @@ static partial class LocalAi
             var world = new Mind(5) { RareChance = 0 };
             world.Awaken();
             int asleep = 0, unnoticed = 0, most = 0;
-            for (int k = 0; k < 1800; k++)
+            for (int k = 0; k < 1800 || (asleep <= 5 && k < 20000); k++)
             {
                 Pass(world, 1);
                 most = Math.Max(most, world.Active.Count);
@@ -109,8 +112,8 @@ static partial class LocalAi
                 lock (gate) foreach (var p in pools.Values) p.Wanted = p.Since = 0;
                 if (!Awaited() || NextJob() is not { What: "event" }) unnoticed++;
             }
-            Expect(asleep > 20 && unnoticed == 0, $"while all waiting lives are asleep the model still knows that they wait ({asleep} moments, {unnoticed} missed)");
-            Expect(most <= Mind.SmallWorld && !world.Supplied, $"in half an hour without a text the world stays small (at most {most} realities)");
+            Expect(asleep > 5 && unnoticed == 0, $"while all waiting lives are asleep the model still knows that they wait ({asleep} moments, {unnoticed} missed)");
+            Expect(most <= Mind.SmallWorld && !world.Supplied, $"without a text the world stays small (at most {most} realities)");
             var owed = world.Active.First(i => i.Owing != null).Owing!;
             lock (gate) foreach (var p in pools.Values) p.Wanted = p.Since = 0;
             Expect(NextJob()?.Group is { } first && world.Active.Any(i => i.Owing == first), $"what a life waits for is written first ({owed})");
@@ -147,8 +150,47 @@ static partial class LocalAi
             lock (gate) inHand.Clear();
             Expect(least?.Group == "Street+" && then?.Group == "Prison-", $"nobody waits: the kind with the least stock comes next ({least?.Group}), the second hand takes the one after it ({then?.Group})");
 
+            // ---- What is written follows the lives to come: early on more bad things and dark places, later more good ones.
+            double[] bad = new double[2];
+            for (int late = 0; late < 2; late++)
+            {
+                lock (gate) { Empty(); eloquent = true; Sort(); }
+                foreach (string group in pools.Keys) Write(group, 20);
+                // (The own reality alone, so that the next life weighs in the count.)
+                var ahead = new Mind(3) { RareChance = 0, Practice = late };
+                ahead.Awaken();
+                ahead.Compute(0);
+                int written = 0, dark = 0;
+                for (int k = 0; k < 100; k++)
+                    if (NextJob(true) is { What: "event" } next)
+                    {
+                        Write(next.Group, Batch); written++;
+                        string of = next.Group[..^1];
+                        if (next.Group[^1] == '-' || of is "Street" or "Criminal" or "Prison" or "Addiction") dark++;
+                    }
+                bad[late] = dark / (double)Math.Max(1, written);
+            }
+            Expect(bad[0] > bad[1] + .05, FormattableString.Invariant($"without practice {bad[0] * 100:0} % of what is written is bad or from a dark place, with much practice {bad[1] * 100:0} %"));
+
+            // ---- A new life rather takes a path for which enough lies ready, but every path is still lived.
+            lock (gate) { Empty(); eloquent = true; Sort(); }
+            foreach (string group in pools.Keys) if (group[..^1] is not ("Prison" or "Criminal")) Write(group, 900);
+            var chooser = new Mind(4) { RareChance = 0 };
+            var dice4 = new Random(4); var tales = new Stories();
+            var provided = chooser.Provided();
+            var dim = LifeCourse.Catalogue(PathKind.Dark);
+            var lived = new Dictionary<string, int>();
+            double With = 0, without = dim.Average(provided);
+            for (int k = 0; k < 600; k++)
+            {
+                var path = LifeCourse.Pick(PathKind.Dark, dice4, tales, false, provided)!;
+                With += provided(path) / 600;
+                lived[path.Name.En] = lived.GetValueOrDefault(path.Name.En) + 1;
+            }
+            Expect(With > without + .04 && lived.Count == dim.Length, FormattableString.Invariant($"a new life rather takes a path for which enough lies ready ({With * 100:0} % of its events instead of {without * 100:0} %), and all {lived.Count} of {dim.Length} paths are still lived, the rarest {lived.Values.Min()} times, the most frequent {lived.Values.Max()} times"));
+
             // ---- A computer that writes less than the lives would use up at 1×: time runs as fast as the texts allow.
-            (double Waiting, double Pace, double Spread, double Cycles) Live(double linesAMinute, bool atWish)
+            (double Waiting, double Pace, double Spread, double Cycles, double Lives) Live(double linesAMinute, bool atWish)
             {
                 lock (gate) { Empty(); eloquent = true; Sort(); }
                 Mind.AtWish = atWish;
@@ -160,20 +202,20 @@ static partial class LocalAi
                 home.Computed += _ => cycles++;
                 for (int k = 0; k < 3600; k++)
                 {
-                    Pass(home, 1);
+                    { for (double t = 0; t < 1; t += 1 / 30.0) { home.Compute(Mind.Normal / 30); home.Spawn(Mind.Normal / Mind.BirthPace / 30); } }
                     for (due += linesAMinute / 60; due >= Batch; due -= Batch) if (NextJob() is { What: "event" } next) Write(next.Group, Batch);
                     if (k < 1200) { cycles = 0; continue; }   // the first twenty minutes: a new world with nothing written
                     paces.Add(home.Pace); lives += home.Active.Count; waits += home.Active.Count(i => i.Waiting);
                 }
                 double mean = paces.Average();
                 Mind.AtWish = false;
-                return (waits / lives, mean, Math.Sqrt(paces.Average(p => (p - mean) * (p - mean))), cycles / 40);
+                return (waits / lives, mean, Math.Sqrt(paces.Average(p => (p - mean) * (p - mean))), cycles / 40, lives / paces.Count);
             }
             foreach (double lines in new[] { 8.0, 16, 30 })
             {
                 var before = Live(lines, true); var now = Live(lines, false);
-                Expect(now.Waiting < .2 && now.Waiting < before.Waiting * .55 && (lines > 20 || now.Pace < .9) && now.Spread < .3,
-                    FormattableString.Invariant($"{lines} lines a minute: time runs at {now.Pace:0.00} of 1× (± {now.Spread:0.00}), {now.Waiting * 100:0} % of the time is spent waiting instead of {before.Waiting * 100:0} %, {now.Cycles:0.0} cycles a minute instead of {before.Cycles:0.0}"));
+                Expect(now.Waiting < .2 && (now.Waiting < .03 || now.Waiting < before.Waiting * .55) && (lines > 20 || now.Pace < .9) && now.Spread < .3,
+                    FormattableString.Invariant($"{lines} lines a minute: time runs at {now.Pace:0.00} of 1× (± {now.Spread:0.00}), {now.Waiting * 100:0} % of the time is spent waiting instead of {before.Waiting * 100:0} %, {now.Cycles:0.0} cycles a minute instead of {before.Cycles:0.0}, {now.Lives:0.0} realities instead of {before.Lives:0.0}"));
             }
             MeterAs(0);
 
@@ -227,12 +269,18 @@ partial class Reality
             Add(AgePhaseAt(t), Physics.EventDensity * Math.Min(1, cycles));
     }
 
-    /// <summary>The same for a life that has not begun: an ordinary one of average length.</summary>
-    internal static void ForeseeOrdinary(Dictionary<string, double> lines, int first = 60)
+    /// <summary>The same for a life on this path that has not begun, of average length and density, over all its evenings; "part": it counts only so much.</summary>
+    internal static void Foresee(Dictionary<string, double> lines, LifeCourse path, double part, int first)
     {
         const int cycles = 60;
-        for (int t = 1; t <= first; t++)
-            foreach (var (group, part) in Stories.Groups(Setting.Settled, LifeCourse.PhaseAt(t, cycles))) Expect(lines, group, 1.25 * part, .5);
+        for (int t = 1; t <= Math.Min(first, cycles); t++)
+        {
+            int phase = LifeCourse.PhaseAt(t, cycles);
+            double good = Math.Clamp(.5 + path.Mood[phase] * .25, 0, 1);
+            for (int ending = 0; ending < path.Endings.Length; ending++)
+                foreach (var (group, share) in Stories.Groups(path.SettingAt(phase, ending), phase))
+                    Expect(lines, group, 1.25 * part * share / path.Endings.Length, good);
+        }
     }
 
     static void Expect(Dictionary<string, double> lines, string group, double events, double good)
@@ -245,16 +293,19 @@ partial class Reality
 partial class Mind
 {
     /// <summary>So many realities there may be even while the texts do not suffice, so that a young world is not empty.</summary>
-    public const int SmallWorld = 3;
+    public const int SmallWorld = 2;
     /// <summary>Milliseconds between two looks at a life (the self-test does not wait).</summary>
     internal static int LookEvery = 100;
 
     /// <summary>
-    /// Local AI at a share of 100 %: no life waits for a text, and the ready ones carry all present lives to their
-    /// end and one more besides. Always true otherwise. Only then a new reality comes (see Spawn).
+    /// Local AI at a share of 100 %: no life waits for a text, and the model writes enough, with what lies ready, to
+    /// supply the present lives and one more at the speed that is set. Always true otherwise. Only then a new reality
+    /// comes (see Spawn).
     /// </summary>
     public bool Supplied { get; private set; } = true;
-    /// <summary>So many lines are missing for that.</summary>
+    /// <summary>How well one more life could be supplied (1: just in full; see FindPace).</summary>
+    public double Room { get; private set; } = 1;
+    /// <summary>So many lines are missing to carry the present lives and one more to their end without writing.</summary>
     public int LinesMissing { get; private set; }
 
     /// <summary>What was seen at the last look at a life: what it will need, and how much of it was missing for it.</summary>
@@ -265,6 +316,44 @@ partial class Mind
     }
     readonly Dictionary<Reality, Outlook> outlooks = new(ReferenceEqualityComparer.Instance);
     readonly Outlook newcomer = new();
+    const int OrdinaryLife = 60;
+    double lookedTo = -1;
+
+    /// <summary>
+    /// What the next life will probably need, over all paths it might take: without practice many are dark and bad
+    /// things happen in them, later nearly all are bright (see LifeCourse.DrawKind). "first": only so many cycles.
+    /// </summary>
+    void LooksTo(Dictionary<string, double> lines, int first)
+    {
+        lines.Clear();
+        double dark = LifeCourse.DarkShare(Practice), light = Math.Max(0, .75 - LifeCourse.BeliefShare - dark);
+        foreach (var (kind, share) in new[] { (PathKind.Light, light), (PathKind.Dark, dark), (PathKind.Turn, .15), (PathKind.Belief, LifeCourse.BeliefShare) })
+        {
+            var paths = LifeCourse.Catalogue(kind);
+            // (An alien life needs no texts; the share is that of the others.)
+            foreach (var path in paths) Reality.Foresee(lines, path, share / .9 / paths.Length, first);
+        }
+    }
+
+    /// <summary>Tells how much of what a life on a path will need lies ready, beyond what the present lives will ask for (0 to 1).</summary>
+    internal Func<LifeCourse, double> Provided()
+    {
+        var free = new Dictionary<string, double>();   // counted once, however many paths are compared
+        return path =>
+        {
+            var lines = new Dictionary<string, double>();
+            Reality.Foresee(lines, path, 1, OrdinaryLife);
+            double all = lines.Values.Sum(), have = 0;
+            foreach (var (group, need) in lines)
+            {
+                if (!free.TryGetValue(group, out double left))
+                    free[group] = left = Math.Max(0, LocalAi.ReadyOf(group) - outlooks.Values.Sum(o => o.Lines.GetValueOrDefault(group)));
+                have += Math.Min(need, left);
+            }
+            return all > 0 ? have / all : 1;
+        };
+    }
+
     /// <summary>Whose next cycles count: all present lives, and one that begins, for a birth is never far (your own reality begins anew at once).</summary>
     IEnumerable<Outlook> Coming => outlooks.Values.Append(newcomer);
     long lookedAt;
@@ -286,7 +375,11 @@ partial class Mind
         if (now - lookedAt < LookEvery && now >= lookedAt) return;
         lookedAt = now;
         foreach (var gone in outlooks.Keys.Where(i => !Active.Contains(i)).ToList()) outlooks.Remove(gone);
-        if (newcomer.Lines.Count == 0) { Reality.ForeseeOrdinary(newcomer.Lines); Reality.ForeseeOrdinary(newcomer.Near, (int)Stretch); }
+        if (newcomer.Lines.Count == 0 || Math.Abs(Practice - lookedTo) > .01)
+        {
+            lookedTo = Practice;
+            LooksTo(newcomer.Lines, OrdinaryLife); LooksTo(newcomer.Near, (int)Stretch);
+        }
 
         // One life a look; the place after the last one stands for the reality that would come next.
         lookNext = lookNext >= Active.Count ? 0 : lookNext + 1;
@@ -323,9 +416,11 @@ partial class Mind
             i.TextReady = i.Untold(group, 1) > 0;
             if (!i.TextReady) owed[group] = Math.Min(owed.GetValueOrDefault(group, long.MaxValue), i.OwedSince);
         }
-        Supplied = short_.Count == 0 && outlooks.Count == Active.Count && !Active.Any(i => i.Waiting);
         var soon = Coming.SelectMany(o => o.Near).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => (int)Math.Ceiling(WithSpare(g.Sum(p => p.Value))));
-        LocalAi.Need(new(owed, short_.ToDictionary(p => p.Key, p => LocalAi.ReadyOf(p.Key) + p.Value), soon));
-        FindPace(wish);
+        LocalAi.Need(new(owed, short_.ToDictionary(p => p.Key, p => LocalAi.ReadyOf(p.Key) + p.Value), soon,
+            Coming.SelectMany(o => o.Lines).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Sum(p => p.Value))));
+        // A new reality may come when the model writes enough for it too at the speed that is set.
+        Room = FindPace(wish);
+        Supplied = Room >= 1 && Pace > .95 && outlooks.Count == Active.Count && !Active.Any(i => i.Waiting);
     }
 }

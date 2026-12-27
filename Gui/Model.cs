@@ -610,7 +610,8 @@ partial class Mind
     public bool StartRandom(bool mayWait = false)
     {
         var kind = owedKind ?? LifeCourse.DrawKind(r, Practice);
-        var course = LifeCourse.Pick(kind, r, stories, mayWait);
+        // Windows only, local AI at a share of 100 %: rather a path for which enough events lie ready (see LocalAiNeeds.cs).
+        var course = LifeCourse.Pick(kind, r, stories, mayWait, LocalAi.SoleEvents ? Provided() : null);
         owedKind = course == null ? kind : null;
         if (course == null) return false;
         int n = ++number;
@@ -644,6 +645,11 @@ partial class Mind
     /// the mind only hands out computation steps, each reality at its own fluctuating rhythm.
     /// "rate" only determines how fast we watch as observers.
     /// </summary>
+    /// <summary>The normal speed (1×): so many steps a second for a life of average rhythm.</summary>
+    public const double Normal = .12;
+    /// <summary>At this speed new realities follow each other in the seconds written in Spawn. (At 1× it takes twice as long, as everything does.)</summary>
+    public const double BirthPace = .24;
+
     double flowDone, flowOffered;
     /// <summary>The share of steps in which a life really moved on, lately (1: nobody has to wait).</summary>
     public double Flow => flowOffered > .5 ? Math.Clamp(flowDone / flowOffered, 0, 1) : 1;
@@ -660,7 +666,7 @@ partial class Mind
         double flow = Flow;
         LookAhead(wish);   // what the lives need from the model (see LocalAiNeeds.cs)
         // Time glides to the pace the texts allow, within about ten seconds at 1×: nobody is to see it jump.
-        Pace += (paceGoal - Pace) * (1 - Math.Exp(-rate / Math.Max(.01, wish) / 2.4));
+        Pace += (paceGoal - Pace) * (1 - Math.Exp(-rate / Math.Max(.01, wish) / (10 * Normal)));
         rate *= Pace;
         foreach (var i in Active.ToList())
         {
@@ -722,11 +728,11 @@ partial class Mind
     {
         if (!Awake) return;
         // Windows only, local AI at a share of 100 %: the world grows with its collection. A new reality takes the
-        // longer to come, the less is written yet and the more the lives have to wait for their texts: where
-        // they wait most of the time, hardly any new one comes. And beyond the first few none comes at all until
-        // the ready texts carry the lives there are and one more (see LocalAiNeeds.cs).
+        // longer to come, the less a collection can say yet and the more the lives have to wait for their texts.
+        // And beyond the first two none comes at all until the model writes enough for the lives there are and one
+        // more at the speed that is set, the ready texts counted in (see LocalAiNeeds.cs).
         if (!Supplied && Active.Count >= SmallWorld) return;
-        if (LocalAi.Sole && owedKind == null) seconds *= LocalAi.Growth * Flow * Flow;
+        if (LocalAi.Sole && owedKind == null) seconds *= LocalAi.Growth * (Supplied ? 1 : Flow * Flow);
         NewRealityIn -= seconds;
         if (NewRealityIn > 0) return;
         int n = Active.Count;

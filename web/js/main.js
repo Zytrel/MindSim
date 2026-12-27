@@ -85,7 +85,7 @@ export class View {
   }
 
   constructor(atmosphere, chapters) {
-    this.SPEED_DEFAULT = 0.24; this.SPEED_MIN = 0.02; this.SPEED_MAX = 4; this.SPEED_STEP = 1.25;
+    this.SPEED_DEFAULT = 0.12; this.SPEED_MIN = 0.01; this.SPEED_MAX = 4; this.SPEED_STEP = 1.25;
     // Intro: the supernova.
     this.GLIMMER_AT = 0.8; this.IGNITE_AT = 2.6; this.AWAKEN_AT = 6; this.INTRO_END = 6.6;
     this.introTime = 0; this.viewTime = 0; this.heartbeat = this.unison = this.nextKinship = 0;
@@ -549,8 +549,8 @@ export class View {
     // The world runs on under every view that lies over it (the theses, the proof, the book).
     this.mind.compute(this.rate * dt); this.scout.look();
     this.tendSky();
-    // New realities appear at the pace of the speed, until about ten are there.
-    if (!this.paused) this.mind.spawn((dt * this.speed) / this.SPEED_DEFAULT);
+    // New realities appear at the pace of the speed, until about ten are there. (0.24: the speed the seconds in spawn are meant for.)
+    if (!this.paused) this.mind.spawn((dt * this.speed) / 0.24);
     this.mindPulse = Math.max(0, this.mindPulse - dt);
     this.updateLightBalls(dt);
 

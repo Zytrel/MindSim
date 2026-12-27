@@ -46,7 +46,7 @@ static partial class LocalAi
     /// A life path of the model for a new reality, or none: then the catalogue is asked. At a share of 100 % a new
     /// reality waits for its path ("Wait"), unless it may not ("mayWait" false: somebody asked for it by hand).
     /// </summary>
-    public static (LifeCourse? Course, bool Wait) LifePath(PathKind kind, int catalogue, Random random, bool mayWait)
+    public static (LifeCourse? Course, bool Wait) LifePath(PathKind kind, int catalogue, Random random, bool mayWait, Func<LifeCourse, double>? provided = null)
     {
         double share = Share;
         if (!Enabled || !Paths || share <= 0 || !pathPools.TryGetValue(kind, out var pool)) return (null, false);
@@ -56,6 +56,19 @@ static partial class LocalAi
             long now = Environment.TickCount64;
             double clock = Clock();
             pool.Ask();
+            // Several could be lived: rather one for which enough events lie ready, but every one has its chance.
+            if (sole && provided != null)
+            {
+                var could = pool.Fresh.Concat(pool.Old.Where(p => pool.Rested(p, clock, Memory))).ToArray();
+                if (could.Length > 1)
+                {
+                    double[] weight = could.Select(p => .1 + Math.Pow(provided(p), 2)).ToArray();
+                    double at = random.NextDouble() * weight.Sum();
+                    int k = 0;
+                    while (k < could.Length - 1 && (at -= weight[k]) > 0) k++;
+                    return (pool.Take(could[k], clock), false);
+                }
+            }
             if (pool.Fresh.Count > 0) return (random.NextDouble() < share ? pool.Take(clock) : null, false);
             // A path that was lived before only comes again after a long while.
             if ((sole || random.NextDouble() < share) && pool.Again(clock, Memory) is { } old) return (old, false);

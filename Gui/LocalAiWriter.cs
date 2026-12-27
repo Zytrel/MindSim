@@ -37,6 +37,21 @@ static partial class LocalAi
             return line;
         }
 
+        /// <summary>This very line is shown now, whether new or kept.</summary>
+        public T Take(T line, double now)
+        {
+            if (Fresh.Contains(line))
+            {
+                var others = Fresh.Where(l => l != line).ToList();
+                Fresh.Clear();
+                foreach (var l in others) Fresh.Enqueue(l);
+                Old.Add(line);
+            }
+            Shown[line] = now;
+            Wanted = Since = 0;
+            return line;
+        }
+
         /// <summary>
         /// A kept line that may come up again: one that was not shown for a long while ("memory" seconds), the one
         /// shown longest ago first. Nobody is to meet the same line twice in a day. Null if there is none.
@@ -261,6 +276,7 @@ static partial class LocalAi
     /// <summary>Lives ask the model for this kind of event. (The quiet moments only ever stand in for a line of the catalogue.)</summary>
     static bool Lived(string group) => !group.StartsWith("Quiet", StringComparison.Ordinal);
 
+    const int Whole = 3;       // a stock is whole with so many times the catalogue ready: half an hour of a grown world at 1×
     const int Target = 6;      // so many unseen lines of each kind are kept ready
     internal const int Batch = 5;       // lines per question
     const int Keep = 3000;     // at most so many lines of each kind stay on this computer (the catalogue has 14 to 69)
@@ -361,7 +377,7 @@ static partial class LocalAi
     }
 
     /// <summary>
-    /// How much the collection has ready right now (0 to 1): 1 means that every kind of event has about six times
+    /// How much the collection has ready right now (0 to 1): 1 means that every kind of event has about three times
     /// its catalogue of lines that were not shown for twelve hours, enough for half an hour at the pace of the catalogue.
     /// </summary>
     public static double Maturity()
@@ -374,7 +390,7 @@ static partial class LocalAi
             {
                 if (!Lived(group)) continue;
                 kinds++;
-                sum += Math.Min(1, pool.Ready(now, Memory) / (6.0 * Math.Max(1, Stories.Catalogue[group].Length)));
+                sum += Math.Min(1, pool.Ready(now, Memory) / (Whole * Math.Max(1.0, Stories.Catalogue[group].Length)));
             }
             return kinds > 0 ? sum / kinds : 0;
         }
@@ -392,9 +408,10 @@ static partial class LocalAi
     }
 
     /// <summary>
-    /// How fast new realities come into being (0.04 to 1). At a share of 100 % a young collection has little to
-    /// give, so its world grows slowly; the more texts are ready, the more quickly realities follow each other,
-    /// up to the usual rhythm. Below 100 % nothing waits for the model, and nothing changes here.
+    /// How fast new realities come into being (0.04 to 1). At a share of 100 % a collection that is still learning to
+    /// speak has little to give, so its world grows slowly; the more texts are ready, the more quickly realities
+    /// follow each other. Once it speaks fluently they come in the usual rhythm, as soon as the model can supply them
+    /// (see Mind.Supplied). Below 100 % nothing waits for the model, and nothing changes here.
     /// </summary>
     public static double Growth
     {
@@ -402,7 +419,7 @@ static partial class LocalAi
         {
             if (!Sole) return 1;
             long now = Environment.TickCount64;
-            if (now - growthRead > 500 || now < growthRead) { growth = .04 + .96 * Maturity(); growthRead = now; }
+            if (now - growthRead > 500 || now < growthRead) { growth = Speech() >= 1 ? 1 : .04 + .96 * Maturity(); growthRead = now; }
             return growth;
         }
     }
@@ -467,10 +484,12 @@ static partial class LocalAi
                 if (!wanted && lacking == 0) return;
                 double need = (pool.Asked + 1.0) / (ready + 1) * (.8 + .4 * dice.NextDouble());
                 // Nobody waits: the kind with the least stock comes first. Before all others those the
-                // lives need within their next few cycles, the one that runs out soonest first; then simply the kind
-                // with the fewest ready lines. (The dice only decide between equals.)
+                // lives need within their next few cycles, the one that runs out soonest first; then the kind with
+                // the fewest ready lines for what the present lives and the next one will probably ask for (early on
+                // more bad things happen and more dark paths are lived, later more good ones, see Mind.LooksTo).
+                // (The dice only decide between equals.)
                 if (what == "event" && !echo)
-                    need = Soon(group, pool) is > 0 and var soon ? 600 + 300.0 * soon / (soon + ready) + dice.NextDouble() : 100 + 300.0 / (1 + ready) * (1 + .001 * dice.NextDouble());
+                    need = Soon(group, pool) is > 0 and var soon ? 600 + 300.0 * soon / (soon + ready) + dice.NextDouble() : 100 + 400 * Fewest(group, ready) * (1 + .001 * dice.NextDouble());
                 if (awaited) need = 1000 + (now - (owed > 0 ? owed : pool.Since)) / 1000.0;
                 if (need > most) { most = need; best = new(group, echo, group.EndsWith('+'), what); }
                 if ((echo || what != "event") && need > mostOther) { mostOther = need; other = new(group, echo, group.EndsWith('+'), what); }
@@ -480,7 +499,7 @@ static partial class LocalAi
             if (Events)
                 foreach (var (group, pool) in pools)
                     if (Lived(group))
-                        Look(pool, group, false, whole: grown ? 6 * Stories.Catalogue[group].Length : 0, owed: OwedSince(group, pool.Fresh.Count), lacking: Lacking(group, pool));
+                        Look(pool, group, false, whole: grown ? Whole * Stories.Catalogue[group].Length : 0, owed: OwedSince(group, pool.Fresh.Count), lacking: Lacking(group, pool));
             if (second) return best;
             if (Echoes && speaks) { Look(echoPools[0], "Echo-", true); Look(echoPools[1], "Echo+", true); }
             if (Paths)
@@ -1605,8 +1624,8 @@ static partial class LocalAi
             {
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.5, now - lastLook);
                 lastLook = now;
-                mind.Spawn(dt);
-                mind.Compute(.24 * dt);
+                mind.Spawn(dt * Mind.Normal / Mind.BirthPace);
+                mind.Compute(Mind.Normal * dt);
                 // The log of a mind only keeps its last 200 lines: go on after the last one seen.
                 int from = lastEntry == null ? 0 : mind.Log.LastIndexOf(lastEntry) + 1;
                 for (logged = from; logged < mind.Log.Count; logged++)

@@ -115,6 +115,13 @@ static partial class LocalAi
     /// <summary>For the self-test: a computer that writes so many lines a minute.</summary>
     static void MeterAs(double lines) { lock (meter) { measured = lines; workMinutes = workLines = 0; } }
 
+    /// <summary>How short a kind of event is (0 to 1): few ready lines, and many that will be asked for. (Under "gate".)</summary>
+    static double Fewest(string group, int ready)
+    {
+        double asked = needs is { } n ? n.Expected.GetValueOrDefault(group) : 1;
+        return (asked + .01) / (asked + .01 + ready + 1);
+    }
+
     /// <summary>What the present lives are going to need within the next cycles and nothing is ready for. (Under "gate".)</summary>
     static int Soon<T>(string group, Pool<T> pool) where T : class =>
         needs is { } n && n.Soon.TryGetValue(group, out int mark) ? Math.Max(0, mark - pool.Ready(Clock(), Memory)) : 0;
@@ -123,7 +130,7 @@ static partial class LocalAi
 partial class Mind
 {
     /// <summary>The next stretch of a life the pace looks at, in cycles, and how many cycles a life of average rhythm runs a minute at 1× (with its nights).</summary>
-    const double Stretch = 12, CyclesAMinute = 10.6, Average = 1.1;
+    const double Stretch = 12, CyclesAMinute = 44.2 * Normal, Average = 1.1;
     /// <summary>Slower than this time never runs: a life that lacks a text then stands still for a moment after all.</summary>
     const double Slowest = .04;
 
@@ -142,12 +149,17 @@ partial class Mind
     /// long until the missing texts are written? The slower answer counts: the first keeps a life from running into a
     /// gap, the second spreads a stock over the lives instead of using it up in a rush.
     /// </summary>
-    void FindPace(double wish)
+    /// <returns>How well one more life could be supplied besides, by the same measure (1 or more: in full).</returns>
+    double FindPace(double wish)
     {
         double lines = LocalAi.LinesAMinute, perMinute = CyclesAMinute * Math.Max(.01, wish);
-        double near = Lack(Coming, o => o.Near, true), whole = Lack(outlooks.Values, o => o.Lines, false);
-        double goal = 1;
+        // Time only allows for one more life where one is about to begin: your own reality anew, or one that keeps
+        // the world from growing empty. Any other comes when there is enough for it anyway.
+        bool birth = Active.Count <= SmallWorld || Active.Any(i => i.IsThis && i.Physics.Lifespan - i.SubjectiveTime <= Stretch);
+        double near = Lack(birth ? Coming : outlooks.Values, o => o.Near, true), first = birth ? near : Lack(Coming, o => o.Near, true), whole = Lack(outlooks.Values, o => o.Lines, false), more = Lack(Coming, o => o.Lines, false);
+        double goal = 1, room = 10;
         if (near > 0) goal = Math.Min(goal, Stretch / perMinute * lines / near);
+        if (first > 0) room = Math.Min(room, Stretch / perMinute * lines / first);
         if (whole > 0)
         {
             // How long the present lives still last, those with many lines to come counting most.
@@ -159,7 +171,22 @@ partial class Mind
             }
             if (all > 0) goal = Math.Min(goal, cycles / all / perMinute * lines / whole);
         }
+        // With one more: the lives go on for as long as before, or for one whole life if there is hardly another.
+        if (more > 0)
+        {
+            double all = 0, cycles = 0;
+            foreach (var (life, o) in outlooks)
+            {
+                double need = o.Lines.Values.Sum();
+                all += need; cycles += need * Math.Max(1, life.Physics.Lifespan - life.SubjectiveTime) * Average / clock.GetValueOrDefault(life, Average);
+            }
+            double next = newcomer.Lines.Values.Sum();
+            all += next; cycles += next * OrdinaryLife;
+            room = Math.Min(room, cycles / all / perMinute * lines / more);
+        }
         paceGoal = AtWish ? 1 : Math.Clamp(goal, Slowest, 1);
+
+        return room;
 
         double Lack(IEnumerable<Outlook> of, Func<Outlook, Dictionary<string, double>> part, bool spare)
         {

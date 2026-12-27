@@ -157,7 +157,7 @@ namespace MindSim
         Bubble? selected;
         Vector2 clickStart;
         // Speed: continuous and exponential. 1× is the default (two steps slower than the former "Normal").
-        const double SpeedDefault = 0.24, SpeedMin = 0.02, SpeedMax = 4, SpeedStep = 1.25;
+        const double SpeedDefault = Mind.Normal, SpeedMin = 0.01, SpeedMax = 4, SpeedStep = 1.25;
         double speed = SpeedDefault;
         bool paused;
         double Rate => paused ? 0 : speed;
@@ -1048,7 +1048,7 @@ namespace MindSim
             // The world runs on under every view that lies over it (the theses, the proof, the book).
             mind.Compute(Rate * dt, speed / SpeedDefault); scout?.Look();
             // New realities appear at the pace of the speed, until an equilibrium of about ten is reached.
-            if (!paused) mind.Spawn(dt * speed / SpeedDefault);
+            if (!paused) mind.Spawn(dt * speed / Mind.BirthPace);
             mindPulse = MathF.Max(0, mindPulse - dt);
 
             UpdateLightBalls(dt);
