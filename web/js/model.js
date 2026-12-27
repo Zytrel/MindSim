@@ -391,6 +391,8 @@ export class Mind {
           if (i.state === State.Awake && rnd() < 0.04) this.sendEcho(i);
           abilities.perhapsFeel(this, i);
         }
+        // After waking it lies there quietly for a while (longer or shorter) before anything happens to it.
+        if (before === State.Sleeping && i.state === State.Awake) this.account.set(i, -(0.3 + 0.9 * rnd()));
         if (before === State.Awake && i.state === State.Reporting && i.lastFeedback) {
           this.feedbackCount++;
           this.onReportedBack?.(i.lastFeedback);

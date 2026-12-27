@@ -189,6 +189,39 @@ static partial class LocalAi
             }
             Expect(With > without + .04 && lived.Count == dim.Length, FormattableString.Invariant($"a new life rather takes a path for which enough lies ready ({With * 100:0} % of its events instead of {without * 100:0} %), and all {lived.Count} of {dim.Length} paths are still lived, the rarest {lived.Values.Min()} times, the most frequent {lived.Values.Max()} times"));
 
+            // ---- After waking there is a quiet while before anything happens, also where the text lies ready.
+            (double Least, double Mean, double Most, int Times) Quiet(double share)
+            {
+                Share = share;
+                lock (gate) { Empty(); eloquent = true; Sort(); }
+                var home = new Mind(8) { RareChance = 0 };
+                home.Awaken();
+                var woke = new Dictionary<Reality, double>(); var had = new Dictionary<Reality, int>(); var was = new Dictionary<Reality, MindSim.State>();
+                var pauses = new List<double>();
+                double time = 0;
+                for (int k = 0; k < 60_000; k++)
+                {
+                    // (At first nothing is written, so that lives fall asleep with a text owed; then there is plenty.)
+                    if (k == 20_000) foreach (string group in pools.Keys) Write(group, 900);
+                    home.Compute(Mind.Normal / 10); home.Spawn(Mind.Normal / Mind.BirthPace / 10);
+                    time += .1 * home.Pace;   // in seconds at 1×
+                    foreach (var i in home.Active)
+                    {
+                        if (i.State != MindSim.State.Awake) woke.Remove(i);
+                        else if (was.GetValueOrDefault(i) == MindSim.State.Sleeping) woke[i] = time;
+                        if (i.Moments.Count > had.GetValueOrDefault(i) && woke.Remove(i, out double since) && k > 20_000) pauses.Add(time - since);
+                        had[i] = i.Moments.Count; was[i] = i.State;
+                    }
+                }
+                Share = 1;
+                return (pauses.Min(), pauses.Average(), pauses.Max(), pauses.Count);
+            }
+            foreach (double part in new[] { 1, .5 })
+            {
+                var (least4, mean4, most4, times) = Quiet(part);
+                Expect(times > 30 && least4 > 5 && mean4 is > 10 and < 25, FormattableString.Invariant($"at a share of {part * 100:0} %: after waking {mean4:0} seconds pass at 1× before something happens (at least {least4:0}, at most {most4:0}; {times} times)"));
+            }
+
             // ---- A computer that writes less than the lives would use up at 1×: time runs as fast as the texts allow.
             (double Waiting, double Pace, double Spread, double Cycles, double Lives) Live(double linesAMinute, bool atWish)
             {

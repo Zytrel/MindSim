@@ -159,6 +159,8 @@ partial class Reality
     int todo;
     /// <summary>Stands still: the local AI has not written the text of the next event yet.</summary>
     public bool Waiting => owed != null && !TextReady;
+    /// <summary>It has just woken up and nothing has happened to it since: a quiet while (see Mind.Compute).</summary>
+    internal bool JustWoke { get; private set; }
 
     Txt coreExperience = new("noch keine", "none yet");
     double strongest;
@@ -225,7 +227,7 @@ partial class Reality
         // interacts with nothing: no events, no quantum echoes, no mindset that shifts. It rests.
         if (State == State.Sleeping)
         {
-            if (--sleepRest <= 0) { State = State.Awake; Rest("Wake", r); }
+            if (--sleepRest <= 0) { State = State.Awake; JustWoke = true; Rest("Wake", r); }
             return false;
         }
 
@@ -242,6 +244,7 @@ partial class Reality
             return false;
         }
 
+        JustWoke = false;
         if (!midCycle)
         {
             // A rare reality made of a single moment: once that moment is there, nothing more happens inside.
@@ -671,8 +674,8 @@ partial class Mind
         foreach (var i in Active.ToList())
         {
             account[i] += rate * clock[i] * (0.3 + r.NextDouble() * 1.4) * (sole && i.OwnLines ? flow : 1);
-            // Its text has come: it goes on at once, however slowly time runs (see FindPace).
-            if (i.Owing != null && i.TextReady && i.State == State.Awake) account[i] = Math.Max(1, account[i]);
+            // Its text has come: it goes on at once, however slowly time runs (see FindPace). Only not straight after waking.
+            if (i.Owing != null && i.TextReady && !i.JustWoke && i.State == State.Awake) account[i] = Math.Max(1, account[i]);
             while (account[i] >= 1 && i.State is not (State.Completed or State.Aborted))
             {
                 account[i] -= 1;
@@ -680,6 +683,8 @@ partial class Mind
                 bool counts = sole && !i.OwnLines && before == State.Awake;
                 // Only an awake reality is computed further and can send out quantum echoes.
                 bool moved = i.Step(r);
+                // After waking it lies there quietly for a while (longer or shorter) before anything happens to it.
+                if (before == State.Sleeping && i.State == State.Awake) account[i] = -(.3 + .9 * r.NextDouble());
                 if (counts) { flowOffered++; if (moved) flowDone++; }
                 if (moved)
                 {
