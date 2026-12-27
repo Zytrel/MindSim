@@ -188,7 +188,7 @@ if ($Step -eq 'pace') {
         & robocopy $Real $mine /E /XD models engine /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { Write-Output "STOP: copying the collection failed ($LASTEXITCODE)"; exit 7 }
         $more = @{ MINDSIM_AI_MODEL = $model; MINDSIM_AI_ENGINE = $engine.FullName; MINDSIM_AI_ENGINE_LOG = '1' }
-        # "hands=1" among them: only one text at a time
+        # "hands=2" among them: two texts at a time
         if ($words -match 'hands=(\d)') { $more['MINDSIM_AI_HANDS'] = $Matches[1]; $words = ($words -replace 'hands=\d', '').Trim() }
         if ($words) { $more['MINDSIM_AI_ENGINE_ARGS'] = $words }
         if (-not (Run "$name ($words)" $mine @('--frame-log', "$Seconds", 'ai', 'gpu') $more ([int]($Seconds / 60) + 3) "pace-$name")) { exit 3 }

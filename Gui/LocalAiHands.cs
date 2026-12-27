@@ -1,7 +1,9 @@
 // How much the local AI writes, and how fast the lives may run on it (Windows version only).
 //
-// Two hands: while the lives lack texts, the model writes two kinds of event at once. The engine works on both
-// answers in the same breath, which takes a graphics card much less than twice the time of one.
+// Two hands (only for trying out, MINDSIM_AI_HANDS=2): while the lives lack texts, the model writes two kinds of event
+// at once. Measured on a GTX 970 with Gemma 4 E4B it gains nothing: 41 lines of events in three minutes, one after the
+// other 44, and every single text takes about twice as long, because one answer stands still while the other request
+// is being read. On a card that holds a whole model with room to spare it may be otherwise.
 //
 // The pace: at a share of 100 % every event needs a text of the model, and how many it writes a minute depends on the
 // computer. So the writing is measured, and time runs as fast as the texts allow: what the lives need next is set
@@ -13,8 +15,8 @@ static partial class LocalAi
 {
     // ---------------------------------------------------------------- Two hands
 
-    /// <summary>So many requests the engine works on at once (for trying things out: MINDSIM_AI_HANDS=1).</summary>
-    static readonly int Hands = int.TryParse(Environment.GetEnvironmentVariable("MINDSIM_AI_HANDS"), out int n) ? Math.Clamp(n, 1, 2) : 2;
+    /// <summary>So many requests the engine works on at once (for trying things out: MINDSIM_AI_HANDS=2).</summary>
+    static readonly int Hands = int.TryParse(Environment.GetEnvironmentVariable("MINDSIM_AI_HANDS"), out int n) ? Math.Clamp(n, 1, 2) : 1;
 
     /// <summary>The kinds of event that are being written right now. (Under "gate".)</summary>
     static readonly HashSet<string> inHand = new();
