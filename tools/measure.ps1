@@ -54,7 +54,7 @@ function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$m
     $watch = $null
     $csv = Join-Path $out "gpu-$tag.csv"
     if ($tag -ne '' -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
-        $watch = Start-Process -FilePath 'nvidia-smi' -ArgumentList @('--query-gpu=timestamp,pstate,utilization.gpu,clocks.current.graphics,power.draw,temperature.gpu', '--format=csv,noheader', '-l', '2') -RedirectStandardOutput $csv -WindowStyle Hidden -PassThru
+        $watch = Start-Process -FilePath 'nvidia-smi' -ArgumentList @('--query-gpu=timestamp,pstate,utilization.gpu,clocks.current.graphics,power.draw,temperature.gpu,memory.used', '--format=csv,noheader', '-l', '2') -RedirectStandardOutput $csv -WindowStyle Hidden -PassThru
     }
     $env:MINDSIM_AI_HOME = $folder
     foreach ($k in $more.Keys) { Set-Item -Path "env:$k" -Value $more[$k] }
@@ -82,7 +82,7 @@ function Run([string]$name, [string]$folder, [string[]]$arguments, [hashtable]$m
         $states = ($rows | ForEach-Object { ($_ -split ',')[1].Trim() } | Group-Object | ForEach-Object { $_.Name + ' x' + $_.Count }) -join ', '
         $use = @($rows | ForEach-Object { [int](($_ -split ',')[2] -replace '[^0-9]', '') } | Sort-Object)
         if ($use.Count -gt 0) { Write-Host ("card while it ran: $states; in use {0} to {1} %, half of the time up to {2} %" -f $use[0], $use[-1], $use[[int]($use.Count / 2)]) }
-        Write-Host "card every 20 s (time, state, in use, clock, power, heat):"
+        Write-Host "card every 20 s (time, state, in use, clock, power, heat, memory):"
         for ($i = 0; $i -lt $rows.Count; $i += 10) { Write-Host ("  " + $rows[$i]) }
     }
     return $true
