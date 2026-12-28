@@ -5,6 +5,7 @@
 //
 // Mirrors Gui/Book.cs; the catalogue of what can be discovered (book.json) is shared with the Windows version.
 // The book is kept in the browser (localStorage), so it is still there the next time the page is opened.
+import { HelpBook } from './helpseen.js';
 import catalogue from '../book.json' with { type: 'json' };
 import { pair } from './lang.js';
 import { plain } from './gift.js';
@@ -84,6 +85,7 @@ export class Book {
     this.rare = new RareArchive(this);      // the rare realities that came home, with their whole lives (see rare.js)
     this.universe = new UniverseBook(this);   // the life paths gone, for the light of the personal universe (see universe.js)
     this.abilities = new AbilityBook(this);   // the experiences gathered for the abilities of the Mind (see abilities.js)
+    this.help = new HelpBook(this);         // what has happened that the help has a card for (see helpseen.js)
     this.symphony = new Symphony(this);     // the tones the lives left, grown into a piece of music (see symphony.js)
   }
 
@@ -206,6 +208,7 @@ export class Book {
     const universe = this.universe.toJSON();
     if (universe) more.universe = universe;
     if (rare) more.rare = rare;
+    more.help = this.help.toJSON();
     return more;
   }
   /** Reads such a part. False: this version does not know it, so it is kept as it is. */
@@ -219,6 +222,7 @@ export class Book {
     if (name === 'abilities') { this.abilities.read(value); return true; }
     if (name === 'universe') { this.universe.read(value); return true; }
     if (name === 'rare') { this.rare.read(value); return true; }
+    if (name === 'help') { this.help.read(value); return true; }
     if (name === 'looked') {
       const number = (n) => (Number.isInteger(n) ? Math.max(0, n) : 0);
       if (value && typeof value === 'object') { this.looked = { gallery: number(value.gallery), wishes: number(value.wishes), universe: number(value.universe) }; this.lookedRead = true;
@@ -269,6 +273,7 @@ export class Book {
       book.adopt = true;   // the Windows version does the same for the things of the local AI
     }
     book.looked.wishes = Math.min(book.looked.wishes, book.wishes.granted.length);
+    book.help.settle();
     return book;
   }
 

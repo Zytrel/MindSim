@@ -183,10 +183,11 @@ sealed partial class Book
         WriteAbilities(w);
         WriteUniverse(w);
         WriteLooked(w);
+        WriteHelp(w);
     }
 
     /// <summary>Reads such a part. False: this version does not know it, so it is kept as it is.</summary>
-    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "universe" => ReadUniverse(value), "looked" => ReadLooked(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
+    bool ReadMore(string name, JsonElement value) => name switch { "abilities" => ReadAbilities(value), "universe" => ReadUniverse(value), "looked" => ReadLooked(value), "help" => ReadHelp(value), "trail" => ReadTrail(value), "gallery" => ReadGallery(value), "wishes" => ReadWishes(value), "asterisms" => ReadAsterisms(value), "rare" => ReadRare(value), "symphony" => ReadSymphony(value), "expanses" => ReadExpanses(value), "heirlooms" => ReadHeirlooms(value), _ => false };
 
     /// <summary>
     /// Reads a book. An entry that cannot be read is skipped. Whatever a newer version wrote that this one does not
@@ -217,6 +218,7 @@ sealed partial class Book
             if (part.Name is not ("version" or "seen" or "found") && !book.ReadMore(part.Name, part.Value) && book.beside.Count < 64)
                 book.beside.Add((part.Name, part.Value.GetRawText()));
         book.SettleLooked();
+        book.SettleHelp();
         return book;
     }
 
@@ -301,6 +303,8 @@ sealed partial class Book
         else Expect(true, "the wishes: one at a time, it leans the chances, comes true after a while, is kept with the book");
         if (NewsTest(book) is { Length: > 0 } stale) { foreach (string w in stale) Expect(false, w); }
         else Expect(true, "the news of the book's parts: a new symbol, a wish come true, kept with the book until looked at");
+        if (HelpTest(book) is { Length: > 0 } dumb) { foreach (string w in dumb) Expect(false, w); }
+        else Expect(true, "the help explains only what has happened, and an old book counts as having seen it all");
         Expect(book.Unseen == book.Found.Count, "all of it is new until the book is opened");
         book.Look();
         Expect(book.Unseen == 0 && !book.Discover("life.first") && !book.Discover("no.such.star"), "looked at, nothing is new; a known or unknown star is not found again");

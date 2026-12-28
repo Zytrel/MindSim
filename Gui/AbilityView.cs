@@ -33,10 +33,12 @@ partial class View
     {
         mind.Felt += (sensing, other) =>
         {
+            book.Meet("feel");
             if (bubbles.TryGetValue(other, out var a) && bubbles.TryGetValue(sensing, out var b)) quantum.Add(new(a, b, 0) { Tint = FeelTint });
         };
         mind.PassedOn += (from, to) =>
         {
+            book.Meet("handed");
             if (bubbles.TryGetValue(from, out var a) && bubbles.TryGetValue(to, out var b)) quantum.Add(new(a, b, 0) { Tint = StoryTint });
         };
     }
