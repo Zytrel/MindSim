@@ -79,8 +79,12 @@ partial class View
         var track = music.Track;
         audio.Track = track;
         // Without a sound device (and for preview pictures) the song runs on the clock of the picture.
-        if (!audio.Ready && track is { Paused: false })
-            track.At = Math.Min(track.Frames, track.At + dt * track.Rate);
+        if (!audio.Ready && track != null)
+        {
+            double seek = Interlocked.Exchange(ref track.Seek, -1);
+            if (seek >= 0) track.At = seek;
+            if (!track.Paused) track.At = Math.Min(track.Frames, track.At + dt * track.Rate);
+        }
         bool playing = track != null && !track.Paused;
         musicOn = Math.Clamp(musicOn + dt * (playing ? 1.2f : -1.2f), 0, 1);
         float strength = Smooth(musicOn) * musicStrength;
@@ -105,21 +109,22 @@ partial class View
                     float since = (float)t - a.Beats[beat];
                     float next = beat + 1 < a.Beats.Length ? a.Beats[beat + 1] - a.Beats[beat] : .5f;
                     mFrac = Math.Clamp(since / MathF.Max(.2f, next), 0, 1);
-                    // A quick swelling and a soft fading, never a hard flash.
-                    kick = a.Strength[beat] * (since < .06f ? Smooth(since / .06f) : MathF.Exp(-(since - .06f) / .17f));
+                    kick = a.Pulse(beat, since);
                     if (beat != mBeat && since < .15f && strength > .1f && (dance > .25f || beat % 4 == 0) && a.Strength[beat] > .2f)
-                        musicRings.Add((0, (beat * 47) % 360, a.Strength[beat] * (.35f + .65f * dance)));
+                        musicRings.Add((0, (beat * 47) % 360, a.Strength[beat] * strength * (.35f + .65f * dance)));
                 }
                 mBeat = beat >= 0 && beat < a.Beats.Length && mFrac < 1 ? beat : -1;
             }
         }
         static float Follow(float v, float goal, float dt) => v + (goal - v) * (1 - MathF.Exp(-dt / (goal > v ? .05f : .2f)));
-        mKick = kick * strength;
+        mKick = playing ? kick * strength : mKick * MathF.Exp(-dt / .12f);
         mBass = Follow(mBass, bass * strength, dt);
         mHigh = Follow(mHigh, high * strength, dt);
         mLoud = Follow(mLoud, loud * strength, dt * .5f);
-        mDance = Follow(mDance, dance * strength, dt * .12f);
-        if (mKick < .001f && !playing && musicOn <= 0) { mBass = mHigh = mLoud = mDance = 0; }
+        // Let sustained quiet and pauses settle sooner than a change of musical energy.
+        bool quiet = !playing || mLoud <= .04f * strength;
+        mDance = Follow(mDance, quiet ? 0 : dance * strength, quiet ? dt : dt * .12f);
+        if (!playing && musicOn <= 0) { mKick = mBass = mHigh = mLoud = mDance = 0; }
         for (int k = musicRings.Count - 1; k >= 0; k--)
         {
             var ring = musicRings[k];

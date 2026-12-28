@@ -225,18 +225,25 @@ export class Music {
       if (beat >= 0) {
         const since = t - beats[beat], next = beat + 1 < beats.length ? beats[beat + 1] - beats[beat] : .5;
         this.frac = clamp(since / Math.max(.2, next), 0, 1);
-        // A quick swelling and a soft fading, never a hard flash.
-        kick = a.strength[beat] * (since < .06 ? smooth(since / .06) : Math.exp(-(since - .06) / .17));
+        // Carry the previous pulse through the attack instead of dropping to zero on every beat.
+        if (since >= .06) kick = a.strength[beat] * Math.exp(-(since - .06) / .17);
+        else {
+          const tail = beat === 0 ? 0 : a.strength[beat - 1] * Math.exp(-(t - beats[beat - 1] - .06) / .17);
+          kick = tail + (a.strength[beat] - tail) * smooth(since / .06);
+        }
         if (beat !== this.beat && since < .15 && strength > .1 && (dance > .25 || beat % 4 === 0) && a.strength[beat] > .2)
-          this.rings.push({ t: 0, hue: (beat * 47) % 360, strength: a.strength[beat] * (.35 + .65 * dance) });
+          this.rings.push({ t: 0, hue: (beat * 47) % 360, strength: a.strength[beat] * strength * (.35 + .65 * dance) });
       }
       this.beat = beat >= 0 && this.frac < 1 ? beat : -1;
     }
     const follow = (v, goal, step) => v + (goal - v) * (1 - Math.exp(-step / (goal > v ? .05 : .2)));
-    this.kick = kick * strength;
+    this.kick = this.source ? kick * strength : this.kick * Math.exp(-dt / .12);
     this.bass = follow(this.bass, bass * strength, dt); this.high = follow(this.high, high * strength, dt);
-    this.loud = follow(this.loud, loud * strength, dt * .5); this.dance = follow(this.dance, dance * strength, dt * .12);
-    if (!playing && this.on <= 0) this.bass = this.high = this.loud = this.dance = 0;
+    this.loud = follow(this.loud, loud * strength, dt * .5);
+    // Let sustained quiet and pauses settle sooner than a change of musical energy.
+    const quiet = !this.source || this.loud <= .04 * strength;
+    this.dance = follow(this.dance, quiet ? 0 : dance * strength, quiet ? dt : dt * .12);
+    if (!this.source && this.on <= 0) this.kick = this.bass = this.high = this.loud = this.dance = 0;
     for (const ring of this.rings) ring.t += dt / 1.8;
     if (this.rings.length) this.rings = this.rings.filter((ring) => ring.t < 1);
     // The minds in the distance only rock softly, once in four beats, each a little after the other.
