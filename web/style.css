@@ -145,6 +145,7 @@ body.ui-hidden:not(.ui-awake), body.ui-hidden:not(.ui-awake) * { cursor: none !i
 #helpClose:hover { background: #27435d; }
 #helpClose svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 #helpTabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+#helpTabs .btn.off { display: none; }
 #helpTabs .btn { flex: none; height: 28px; padding: 0 13px; font-size: 15px; }
 #helpLines { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-content: start; padding-right: 6px; scrollbar-width: thin; scrollbar-color: #5f6eaf #282a40; }
 #helpLines.turned { animation: help-turned .35s ease; }
@@ -550,11 +551,11 @@ button.wish-sign { cursor: pointer; }
    on "Overview" while something has arisen far out that you have not watched yet (see expanseview.js), on "Afterglow"
    while a memory you gave has been passed on or a rare reality has come home (see heirlooms.js, rare.js). Brighter for
    a moment just after the new thing came (glow). */
-#bBook, #bOverview, #bMemory, #bookTabs .btn, .wish-sign.came { position: relative; }
-#bBook::after, #bOverview::after, #bMemory::after, #bookTabs .btn::after, .gal-tile::before, .wish-sign.came::after {
+#bBook, #bOverview, #bMemory, #bHelp, #bookTabs .btn, #helpTabs .btn, #helpLines article, .wish-sign.came { position: relative; }
+#bBook::after, #bOverview::after, #bMemory::after, #bHelp::after, #bookTabs .btn::after, #helpTabs .btn::after, #helpLines article::after, .gal-tile::before, .wish-sign.came::after {
   content: ""; position: absolute; right: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); pointer-events: none;
   box-shadow: 0 0 8px 2px #ffe1be59; opacity: 0; transform: scale(.6); transition: opacity .6s ease, transform .6s ease, box-shadow 1.5s ease; }
-#bBook.fresh::after, #bOverview.fresh::after, #bMemory.fresh::after, #bookTabs .btn.news::after, .gal-tile.news::before, .wish-sign.came.news::after {
+#bBook.fresh::after, #bOverview.fresh::after, #bMemory.fresh::after, #bHelp.fresh::after, #bookTabs .btn.news::after, #helpTabs .btn.news::after, #helpLines article.news::after, .gal-tile.news::before, .wish-sign.came.news::after {
   opacity: 1; transform: scale(1); animation: bookStar 3.9s ease-in-out infinite; }
 #bBook.fresh.glow::after, #bOverview.fresh.glow::after { box-shadow: 0 0 14px 5px #ffe1be8c; }
 @keyframes bookStar { 50% { opacity: .72; } }

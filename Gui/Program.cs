@@ -15,7 +15,7 @@ for (int i = 0; i < args.Length - 1; i++)
     {
         screenshot = args[i + 1];
         warmup = args.Length > i + 2 && double.TryParse(args[i + 2], out var v) ? v : 40;
-        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help" ("help0" to "help6": its chapters, "help3-de" in German), "proof", "expanses", "expanse", "expanse-new", "expanse-flight", "expanse-tour", "afterglow", "afterglow-gift", "afterglow-tune", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
+        focus = args.Length > i + 3 ? args[i + 3] : null;   // "feedback", "sleep", "figure", "farewell", "alien", "dark", "evening", "bluescreen", "help" ("help0" to "help6": its chapters, "help3-de" in German, "help3-now" with only what has happened so far), "proof", "expanses", "expanse", "expanse-new", "expanse-flight", "expanse-tour", "afterglow", "afterglow-gift", "afterglow-tune", "afterglow-info", "afterglow-childhood", "afterglow-far", "afterglow-near", "afterglow-old", "infinity", "theses", "theses-de", "intro", "card", "ai", "ai-live", "ai-only", "ai-log", "ai-book", "book", "book-card", "book-light", "book-empty", "light", "gallery", "gallery-first", "gallery-mid", "gallery-ai", "wish", "wishes", "wishes-carried", "memories", "memories-new", "asterism" or "german" for preview images
     }
 
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs), "--ai-needs" what the lives need of it (see LocalAiNeeds.cs).
@@ -331,11 +331,11 @@ namespace MindSim
             if (screenshot != null)
             {
                 // For preview images: compute ahead for a while, then save an image.
-                Lang.English = focus is not ("german" or "theses-de") && !(focus?.StartsWith("help") == true && focus.EndsWith("-de"));
-                if (focus != null && focus.EndsWith("-de"))   // "afterglow-de", "thesis7-de" …: the same picture in German
+                Lang.English = focus is not ("german" or "theses-de") && !(focus?.StartsWith("help") == true && focus.Contains("-de"));
+                if (focus != null && focus.Contains("-de"))   // "afterglow-de", "thesis7-de" …: the same picture in German
                 {
                     Lang.English = false;
-                    focus = focus[..^3];
+                    focus = focus.Replace("-de", "");
                 }
                 if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-kin" or "afterglow-words" or "afterglow-words-late" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing") || focus == "afterglow-story")) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
@@ -502,7 +502,8 @@ namespace MindSim
                     selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                     keepsWorld = false;
                 }
-                help = focus?.StartsWith("help") == true;   // "help3": the fourth chapter
+                help = focus?.StartsWith("help") == true;   // "help3": the fourth chapter; with "-now" only what has happened so far
+                if (help && !focus!.Contains("-now")) book.ExplainsAll = true;
                 if (help && focus!.Length > 4 && char.IsDigit(focus[4])) { ShowHelpChapter(focus[4] - '0'); helpTurned -= 3.4f; }
                 debug = focus == "debug";
                 // Only for the preview image: the sign on the button of the local AI in a given state ("ai-state-Writing").
@@ -2413,7 +2414,8 @@ namespace MindSim
             if (DockButton("bLang", x + 14, y + 110, 96, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
             if (DockButton("bFontMinus", x + 117, y + 110, 96, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
             if (DockButton("bFontPlus", x + 220, y + 110, 96, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; helpPress = false; ai = false; }
+            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; helpPress = false; ai = false; helpBook = null; }
+            HelpMark(x + 323 + 95 - 9, y + 110 + 7);
 
             // What the local AI is doing, in words (see Dock.cs).
             AiLine(x + 14, y + 144, ButtonWidth - 28);

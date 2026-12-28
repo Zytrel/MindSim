@@ -19,6 +19,7 @@ import { emitSparks } from './sparks.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
 import { Sfx } from './audio.js';
+import { watchForHelp } from './helpseen.js';
 import { Journal, Witness, giftOf } from './gift.js';
 import { Book, Scout, STARS } from './book.js';
 import { BookView } from './bookview.js';
@@ -226,8 +227,8 @@ export class View {
     };
     // Abilities of the Mind (see abilities.js): a soft rose thread where a reality senses another one's mood, a warm
     // one where a story is passed on. Like the quantum threads, in a light of their own, calmer, and without a tone.
-    m.onFelt = (sensing, other) => { const a = this.bubbles.get(other), b = this.bubbles.get(sensing); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0, tint: [1, .73, .84] }); };
-    m.onPassedOn = (from, to) => { const a = this.bubbles.get(from), b = this.bubbles.get(to); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0, tint: [1, .88, .66] }); };
+    m.onFelt = (sensing, other) => { this.book.help.meet('feel'); const a = this.bubbles.get(other), b = this.bubbles.get(sensing); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0, tint: [1, .73, .84] }); };
+    m.onPassedOn = (from, to) => { this.book.help.meet('handed'); const a = this.bubbles.get(from), b = this.bubbles.get(to); if (a && b) this.quantum.push({ sender: a, target: b, t: 0, reply: 0, tint: [1, .88, .66] }); };
     // Before falling asleep: the first light point of the feedback stream starts immediately.
     m.onReportedBack = (rm) => { const b = this.bubbles.get(rm.sender); if (b) { b.streamTimer = 1; b.streamRest = 0.8; b.noteStep = 0; } };
     this.details.hook(m);
@@ -324,7 +325,7 @@ export class View {
   closeProof() { if (this.proofView?.open) this.proofView.close(); }
   setHelp(v) {
     this.help = v;
-    if (v) { this.aiNote = false; document.body.classList.remove('list-open', 'ui-hidden'); }
+    if (v) { this.panels?.help.show(null); this.aiNote = false; document.body.classList.remove('list-open', 'ui-hidden'); }
   }
   /** The note that the local AI belongs to the desktop version. */
   setAiNote(v) {
@@ -1125,6 +1126,7 @@ export class View {
       if (present.length > 1 && this.community.averageSkill >= .5) this.scout.note('mind.practised');
       if (this.unison > .5) this.scout.note('bond.unison');
     }
+    watchForHelp(this);
     this.book.keep();
   }
 

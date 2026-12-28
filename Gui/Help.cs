@@ -1,6 +1,7 @@
 // The help: a window with chapters, and in every chapter one card for each thing that can be seen, with a small
 // moving picture beside its words. The words are in web/help.json, shared with the web version; the pictures are in
-// HelpPictures.cs. Only the cards inside the window are drawn. A click beside the window or on the cross closes it.
+// HelpPictures.cs. Only the cards inside the window are drawn. A card is there once what it explains has happened in this
+// world (see HelpSeen.cs); how to use the app is explained from the start. A click beside the window or on the cross closes it.
 using System.Numerics;
 using System.Text.Json;
 using Raylib_cs;
@@ -9,8 +10,9 @@ namespace MindSim;
 
 partial class View
 {
-    sealed record HelpCard(string Id, Txt Title, Txt Text);
-    static readonly (Txt Title, HelpCard[] Cards)[] helpChapters = LoadHelp();
+    /// <param name="After">What has to have happened first (see Book.Explains); null: the card is always there.</param>
+    internal sealed record HelpCard(string Id, Txt Title, Txt Text, string? After);
+    internal static readonly (Txt Title, HelpCard[] Cards)[] helpChapters = LoadHelp();
     static (Txt, HelpCard[])[] LoadHelp()
     {
         static Txt Both(JsonElement e) { var parts = e.GetString()!.Split('~', 2); return new Txt(parts[0], parts[^1]); }
@@ -18,14 +20,14 @@ partial class View
         using var json = JsonDocument.Parse(stream);
         return json.RootElement.GetProperty("chapters").EnumerateArray().Select(c => (Both(c.GetProperty("title")),
             c.GetProperty("cards").EnumerateArray().Select(k => new HelpCard(k.GetProperty("id").GetString()!,
-                Both(k.GetProperty("title")), Both(k.GetProperty("text")))).ToArray())).ToArray();
+                Both(k.GetProperty("title")), Both(k.GetProperty("text")), k.TryGetProperty("after", out var after) ? after.GetString() : null)).ToArray())).ToArray();
     }
 
     int helpChapter;
     float helpScroll, helpGoal, helpGrab, helpTurned;
     bool helpDragging, helpPress;
     HelpArt? helpArt;
-    (int Chapter, bool English, float Ui, float Width) helpKey;
+    (HelpCard[]? Cards, bool English, float Ui, float Width) helpKey;
     (List<string> Title, List<string> Lines)[]? helpWords;
 
     void ShowHelpChapter(int k)
@@ -33,12 +35,14 @@ partial class View
         helpChapter = Math.Clamp(k, 0, helpChapters.Length - 1);
         helpScroll = helpGoal = 0;
         helpTurned = viewTime;
+        GatherHelp();
     }
 
     void DrawHelp(int viewWidth)
     {
         const float PictureWidth = HelpArt.Width, PictureHeight = HelpArt.Height, Pad = 22, Gap2 = 14, Inside = 9;
         helpArt ??= new HelpArt(this);
+        if (helpBook != book) GatherHelp();   // opened, or another world has come
         float w = MathF.Min(1080, viewWidth - 2 * Margin), h = MathF.Min(740, LogicalHeight - 2 * Margin);
         float hx = (viewWidth - w) / 2, hy = (LogicalHeight - h) / 2;
         var window = new Rectangle(hx, hy, w, h);
@@ -54,27 +58,29 @@ partial class View
         float tx = hx + Pad, ty = hy + 54;
         for (int k = 0; k < helpChapters.Length; k++)
         {
+            if (k != helpChapter && !helpChapters[k].Cards.Any(book.Explains)) continue;   // nothing of it has happened yet
             string name = helpChapters[k].Title;
             float bw = TextWidth(name, 15) + 26;
             if (tx + bw > hx + w - Pad && tx > hx + Pad) { tx = hx + Pad; ty += 36; }
             if (Button(tx, ty, bw, 28, name, k == helpChapter) && k != helpChapter) ShowHelpChapter(k);
+            if (k != helpChapter && helpChapters[k].Cards.Any(book.HelpNew)) NewMark(tx + bw - 8, ty + 7);
             tx += bw + 8;
         }
 
         string? note = fontPath != null && GlyphSet.Error != null ? L($"Hinweis: Scharfe Schrift nicht verfügbar, {GlyphSet.Error}", $"Note: sharp font not available, {GlyphSet.Error}") : null;
         float top = ty + 42, bottom = hy + h - (note != null ? 60 : 38), visible = bottom - top;
-        Text(L("Ein Klick neben das Fenster schließt die Hilfe.", "Click beside the window to close the help."), hx + Pad, hy + h - 28, 14, Blue);
+        Text(L("Ein Klick neben das Fenster schließt die Hilfe.", "Click beside the window to close the help.") + (helpMore ? L(" Mehr erscheint hier, sobald es vorgekommen ist.", " More will appear here once it has happened.") : ""), hx + Pad, hy + h - 28, 14, Blue);
         if (note != null) Text(note, hx + Pad, hy + h - 50, 14, Gray);
 
         // The cards of the chapter in columns; the cards of a row are equally high.
-        var cards = helpChapters[helpChapter].Cards;
+        var cards = helpShown;
         float room = w - 2 * Pad - 12;
         int columns = room >= 2 * 420 + Gap2 ? 2 : 1;
         float cardWidth = (room - (columns - 1) * Gap2) / columns;
         bool beside = cardWidth >= PictureWidth + 180;   // in a very narrow window the words stand below the picture
         float textWidth = cardWidth - 2 * Inside - (beside ? PictureWidth + 14 : 0);
         // The words are only broken into lines again when something about them has changed.
-        var key = (helpChapter, Lang.English, ui, textWidth);
+        var key = ((HelpCard[]?)cards, Lang.English, ui, textWidth);
         if (helpWords == null || helpKey != key)
         {
             helpKey = key;
@@ -114,6 +120,7 @@ partial class View
                     float lx = cx + Inside + (beside ? PictureWidth + 14 : 0);
                     float ly = beside ? cy + MathF.Max(Inside, (high - Tall(k)) / 2) : py + PictureHeight + 8;
                     foreach (var line in words[k].Title) { Text(line, lx, ly, 15, Aqua); ly += 20; }
+                    if (helpFresh.Contains(cards[k].Id)) NewMark(cx + cardWidth - 12, cy + 12);
                     ly += 3;
                     foreach (var line in words[k].Lines) { Text(line, lx, ly, 14, Ivory); ly += 18; }
                     Raylib.EndScissorMode();

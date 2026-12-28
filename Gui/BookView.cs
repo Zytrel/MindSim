@@ -106,6 +106,7 @@ partial class View
             else if (bookPart == 4) book.LookAtUniverse();
         }
         DiscoverAround();
+        WatchForHelp();
         if (!keepsWorld) return;   // a picture for checking keeps nothing
         int home = WorldKept ? LocalAi.Collection : 0;
         if (home != bookHome || mind != bookMind)

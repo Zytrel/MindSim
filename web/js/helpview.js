@@ -1,11 +1,11 @@
 // The help: a window with chapters, and in every chapter one card for each thing that can be seen, with a small moving
 // picture beside its words. The words are in help.json, shared with the Windows version (Gui/Help.cs); the pictures are
-// in helppictures.js. Only the pictures inside the window are drawn. A click beside the window or on the cross closes it.
-import content from '../help.json' with { type: 'json' };
+// in helppictures.js. A card is there once what it explains has happened (see helpseen.js). Only the pictures inside the window are drawn. A click beside the window or on the cross closes it.
 import motifs from '../dreams.json' with { type: 'json' };
 import { L, lang } from './lang.js';
 import { clamp, hsv } from './gfx.js';
 import { thash } from './details.js';
+import { chapters } from './helpseen.js';
 import { pictures } from './helppictures.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,8 +13,6 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const both = (s) => L(...s.split('~'));
 const FONT = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "DejaVu Sans", sans-serif';
 const WIDTH = 156, HEIGHT = 92, RAD = Math.PI / 180;
-/** What belongs to the Windows version only (the local AI) is left out here. */
-const chapters = content.chapters.filter((c) => !c.windows);
 /** No mouse: the cards about pointing and dragging say it for a finger. */
 const noPointer = matchMedia('(hover: none)');
 
@@ -85,30 +83,40 @@ export class HelpView {
   /** The words in the language of the moment. */
   relabel() {
     $('helpTitle').textContent = L("So geht's", 'How it works');
-    $('helpHide').textContent = noPointer.matches ? L('Tippe neben das Fenster, um die Hilfe zu schließen.', 'Tap beside the window to close the help.')
-      : L('Ein Klick neben das Fenster schließt die Hilfe.', 'Click beside the window to close the help.');
     $('helpClose').title = L('Schließen', 'Close'); $('helpClose').setAttribute('aria-label', L('Schließen', 'Close'));
+    this.state = null;
     this.tabs.replaceChildren(...chapters.map((ch, k) => {
-      const b = el('button', 'btn', both(ch.title));
+      const b = el('button', 'btn off', both(ch.title));
       b.onclick = () => this.show(k);
       return b;
     }));
     this.fill();
   }
 
+  /** Turns to a chapter; without one the help has just been opened where it was. */
   show(k) {
-    this.chapter = clamp(k, 0, chapters.length - 1); this.time = 0;
+    this.chapter = clamp(k ?? this.chapter, 0, chapters.length - 1); this.time = 0;
     this.fill();
+    if (k == null) return;
     this.list.scrollTop = 0;
     // The new chapter fades in.
     this.list.classList.remove('turned'); void this.list.offsetWidth; this.list.classList.add('turned');
   }
 
+  /** The cards that can be there now. They stay as they are until the chapter is opened again: nothing moves while you read. */
   fill() {
+    const known = this.view.book.help, has = (ch) => ch.cards.some((card) => known.explains(card));
+    if (!has(chapters[this.chapter])) this.chapter = 0;
+    const shown = chapters[this.chapter].cards.filter((card) => known.explains(card)), fresh = new Set(shown.filter((card) => known.isNew(card)));
+    if (this.view.help) known.look(shown);
+    const more = chapters.some((ch) => !ch.cards.every((card) => known.explains(card)));
+    $('helpHide').textContent = (noPointer.matches ? L('Tippe neben das Fenster, um die Hilfe zu schließen.', 'Tap beside the window to close the help.')
+      : L('Ein Klick neben das Fenster schließt die Hilfe.', 'Click beside the window to close the help.'))
+      + (more ? L(' Mehr erscheint hier, sobald es vorgekommen ist.', ' More will appear here once it has happened.') : '');
     [...this.tabs.children].forEach((b, k) => { b.classList.toggle('active', k === this.chapter); b.setAttribute('aria-pressed', String(k === this.chapter)); });
     this.watch.disconnect();
-    this.cards = chapters[this.chapter].cards.filter((card) => !(card.mouse && noPointer.matches)).map((card) => {
-      const root = el('article'), canvas = el('canvas'), words = el('div');
+    this.cards = shown.filter((card) => !(card.mouse && noPointer.matches)).map((card) => {
+      const root = el('article', fresh.has(card) ? 'news' : ''), canvas = el('canvas'), words = el('div');
       canvas.setAttribute('aria-hidden', 'true');
       words.append(el('h4', '', both(card.title)), el('p', '', both(noPointer.matches && card.touch ? card.touch : card.text)));
       root.append(canvas, words);
@@ -121,6 +129,15 @@ export class HelpView {
   update(dt) {
     if (!this.view.help) return;
     this.time += dt;
+    // A chapter comes as soon as something in it has happened, with the small star while it holds something new.
+    const known = this.view.book.help, state = `${known.book.found.length} ${known.met.size} ${known.looked.size} ${this.chapter}`;
+    if (state !== this.state) {
+      this.state = state;
+      [...this.tabs.children].forEach((b, k) => {
+        b.classList.toggle('off', k !== this.chapter && !chapters[k].cards.some((card) => known.explains(card)));
+        b.classList.toggle('news', k !== this.chapter && chapters[k].cards.some((card) => known.isNew(card)));
+      });
+    }
     // As sharp as the screen, whatever the size of the interface.
     const scale = Math.min(devicePixelRatio || 1, 2) * this.view.ui, w = Math.round(WIDTH * scale), h = Math.round(HEIGHT * scale);
     this.cards.forEach((card, k) => { if (card.visible) this.paint(card, w, h, this.time + .25 * k); });
