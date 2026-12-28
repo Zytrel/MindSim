@@ -123,6 +123,24 @@ sealed class MusicAnalysis
             double value = (Alike(lag) + .5 * Alike(2 * lag)) * Math.Exp(-.5 * octaves * octaves / (.9 * .9));
             if (value > best) { best = value; period = lag; }
         }
+        // A beat between two slices can line up better every second time. Count the
+        // intervening hits only if both their timing and their loudness agree.
+        if (period >= Math.Round(120 / 190.0 / Step))
+        {
+            int shorter = period / 2;
+            if (period % 2 != 0 && Alike(shorter + 1) > Alike(shorter)) shorter++;
+            if (Alike(shorter) > Math.Max(.5 * zero, .85 * Alike(period)))
+            {
+                double difference = 0, energy = 0;
+                for (int i = shorter; i < n; i++)
+                {
+                    double x = Loud[i], y = Loud[i - shorter];
+                    difference += (x - y) * (x - y);
+                    energy += x * x + y * y;
+                }
+                if (difference < .08 * energy) period = shorter;
+            }
+        }
         double clear = period > 0 ? Math.Clamp((Alike(period) / zero - .08) / .17, 0, 1) * Math.Clamp((scale - 1.5) / 2.5, 0, 1) : 0;   // soft pads and hiss have no beat
 
         // Lively music: fast beats or many onsets, and loud enough. Judged over about six seconds.
@@ -203,6 +221,16 @@ sealed class MusicAnalysis
                 }
             }
         }
+    }
+
+    /// <summary>Carry the previous pulse through the attack instead of dropping to zero on every beat.</summary>
+    public float Pulse(int beat, float since)
+    {
+        const float attack = .06f, decay = .17f;
+        if (since >= attack) return Strength[beat] * MathF.Exp(-(since - attack) / decay);
+        float tail = beat == 0 ? 0 : Strength[beat - 1] * MathF.Exp(-(Beats[beat] - Beats[beat - 1] + since - attack) / decay);
+        float t = since / attack;
+        return float.Lerp(tail, Strength[beat], t * t * (3 - 2 * t));
     }
 
     /// <summary>A value between the slices at this second.</summary>

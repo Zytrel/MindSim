@@ -348,10 +348,51 @@ sealed class Music
         list.Clear(); place = 0; Track = null; reading = null; searching = null; Paused = Nothing = false; Failed = failed;
     }
 
-    /// <summary>"--music-test file …": reads and listens through songs without a window.</summary>
+    // No files or sound device needed. A muted song still drives the picture, a paused one stays put.
+    static bool SyncTest()
+    {
+        var a = new MusicAnalysis { Beats = new[] { 0f, .33f }, Strength = new[] { 1f, .6f } };
+        bool smooth = MathF.Abs(a.Pulse(0, .33f) - a.Pulse(1, 0)) < .0001f
+            && a.Pulse(0, 0) == 0 && a.Pulse(1, .06f) == .6f;
+
+        var song = new MusicTrack { Data = new short[2 * Synth.Rate], Rate = Synth.Rate, Analysis = a };
+        Array.Fill(song.Data, (short)1000);
+        var mixer = new StereoMixer { Ocean = new float[2 * Synth.Rate], Track = song, MusicLevel = 0 };
+        var block = new float[882];
+        mixer.Render(block);
+        bool muted = song.At == block.Length / 2 && block.All(s => s == 0);
+        song.Paused = true;
+        song.Seek = 100;
+        mixer.Render(block);
+        bool paused = song.At == 100;
+        song.Paused = false;
+        song.Seek = song.Frames - 20;
+        mixer.Render(block);
+        Console.WriteLine($"sync: continuous pulse {smooth}, muted playback {muted}, paused seek {paused}, reached end {song.Ended}");
+        // 160 bpm falls halfway between analysis slices at 48 kHz. A quiet offbeat at
+        // 80 bpm should not trigger the same correction as two equally strong beats.
+        static bool CheckBeat(int rate, bool even)
+        {
+            var samples = new short[2 * 10 * rate];
+            for (int i = 0; i < samples.Length / 2; i++)
+            {
+                double t = i / (double)rate, phase = t % .375;
+                double level = even || t % .75 < .375 ? 17500 : 1750;
+                samples[2 * i] = samples[2 * i + 1] = (short)(level * Math.Sin(Math.Tau * 80 * phase) * Math.Exp(-20 * phase));
+            }
+            var analysis = MusicAnalysis.Of(samples, rate);
+            int expected = even ? 160 : 80;
+            Console.WriteLine($"sync: {expected} bpm at {rate} Hz, detected {analysis.Tempo:0.0} ({analysis.Beats.Length} beats)");
+            return Math.Abs(analysis.Tempo - expected) < 6 && Math.Abs(analysis.Beats.Length - expected / 6.0) < 2;
+        }
+        return smooth && muted && paused && song.Ended && CheckBeat(44100, true) && CheckBeat(48000, true) && CheckBeat(48000, false);
+    }
+
+    /// <summary>"--music-test [file …]": checks sync and optionally reads songs without a window.</summary>
     public static int SelfTest(string[] files)
     {
-        int bad = 0;
+        int bad = SyncTest() ? 0 : 1;
+        if (files.Length == 0) return bad;
         foreach (var file in files)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();

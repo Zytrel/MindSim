@@ -124,6 +124,21 @@ async function findBeats(a, flux, rest) {
     if (value > best) { best = value; period = lag; }
     if ((wait = rest())) await wait;
   }
+  // A beat between two slices can line up better every second time. Count the
+  // intervening hits only if both their timing and their loudness agree.
+  if (period >= Math.round(120 / 190 / step)) {
+    const half = Math.floor(period / 2);
+    const shorter = period % 2 && alike(half + 1) > alike(half) ? half + 1 : half;
+    if (alike(shorter) > Math.max(.5 * zero, .85 * alike(period))) {
+      let difference = 0, energy = 0;
+      for (let i = shorter; i < n; i++) {
+        const x = a.loud[i], y = a.loud[i - shorter];
+        difference += (x - y) ** 2;
+        energy += x * x + y * y;
+      }
+      if (difference < .08 * energy) period = shorter;
+    }
+  }
   const clear = period > 0 ? clamp((alike(period) / zero - .08) / .17, 0, 1) * clamp((scale - 1.5) / 2.5, 0, 1) : 0;   // soft pads and hiss have no beat
 
   // Lively music: fast beats or many onsets, and loud enough. Judged over about six seconds.

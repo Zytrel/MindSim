@@ -360,8 +360,15 @@ sealed class StereoMixer
     {
         double seek = Interlocked.Exchange(ref t.Seek, -1);
         if (seek >= 0) { t.At = seek; musicGain = 0; }
-        float goal = t.Paused ? 0 : MusicLevel;
-        if (goal == 0 && musicGain < .001f) return;
+        // Only pause stops the playhead. While muted the equalizer and the picture
+        // still follow the same samples, including seeks and the end of the song.
+        bool paused = t.Paused;
+        float goal = paused ? 0 : MusicLevel;
+        if (goal == 0 && musicGain < .001f)
+        {
+            musicGain = 0;
+            if (paused) return;
+        }
         double at = t.At, rate = t.Rate / (double)Synth.Rate;
         var data = t.Data;
         int last = t.Frames - 1;
