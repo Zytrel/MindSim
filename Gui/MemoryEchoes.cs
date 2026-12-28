@@ -25,7 +25,7 @@ partial class View
     }
 
     bool allEchoes = LoadNetworkChoice();
-    static string NetworkPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindSim", "afterglow-network.txt");
+    static string NetworkPath => Path.Combine(Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } trial ? trial : OwnFolder.Real, "afterglow-network.txt");
 
     static bool LoadNetworkChoice()
     {

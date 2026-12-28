@@ -6,6 +6,9 @@ using System.Numerics;
 using Raylib_cs;
 using MindSim;
 
+// Tests and previews never touch what the user has collected (see OwnFolder.cs). First of all, before anything asks for a path.
+if (!OwnFolder.Settle(args)) return 2;
+
 string? screenshot = null, focus = null; double warmup = 0;
 for (int i = 0; i < args.Length - 1; i++)
     if (args[i] == "--screenshot")
