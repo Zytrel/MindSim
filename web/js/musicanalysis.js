@@ -125,8 +125,9 @@ async function findBeats(a, flux, rest) {
     if ((wait = rest())) await wait;
   }
   // A beat between two slices can line up better every second time. Count the
-  // intervening hits only if both their timing and their loudness agree.
-  if (period >= Math.round(120 / 190 / step)) {
+  // intervening hits only if both their timing and their loudness agree. Only for hits as hard as drums:
+  // an evenly picked guitar looks the same but is calm, and at twice the tempo the world would dance wildly to it.
+  if (scale > 6 && period >= Math.round(120 / 190 / step)) {
     const half = Math.floor(period / 2);
     const shorter = period % 2 && alike(half + 1) > alike(half) ? half + 1 : half;
     if (alike(shorter) > Math.max(.5 * zero, .85 * alike(period))) {

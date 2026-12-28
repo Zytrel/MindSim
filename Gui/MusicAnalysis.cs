@@ -124,8 +124,9 @@ sealed class MusicAnalysis
             if (value > best) { best = value; period = lag; }
         }
         // A beat between two slices can line up better every second time. Count the
-        // intervening hits only if both their timing and their loudness agree.
-        if (period >= Math.Round(120 / 190.0 / Step))
+        // intervening hits only if both their timing and their loudness agree. Only for hits as hard as drums:
+        // an evenly picked guitar looks the same but is calm, and at twice the tempo the world would dance wildly to it.
+        if (scale > 6 && period >= Math.Round(120 / 190.0 / Step))
         {
             int shorter = period / 2;
             if (period % 2 != 0 && Alike(shorter + 1) > Alike(shorter)) shorter++;

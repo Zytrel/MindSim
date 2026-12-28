@@ -371,6 +371,20 @@ sealed class Music
         Console.WriteLine($"sync: continuous pulse {smooth}, muted playback {muted}, paused seek {paused}, reached end {song.Ended}");
         // 160 bpm falls halfway between analysis slices at 48 kHz. A quiet offbeat at
         // 80 bpm should not trigger the same correction as two equally strong beats.
+        // Evenly picked strings at 88 bpm are calm music, however even they are.
+        static bool CheckPicking(int rate)
+        {
+            var samples = new short[2 * 16 * rate];
+            for (int i = 0; i < samples.Length / 2; i++)
+            {
+                double t = i / (double)rate, eighth = 60 / 88.0 / 2, phase = t % eighth, sound = 0;
+                for (int k = 1; k < 8; k++) sound += (Math.Sin(Math.Tau * 110 * k * phase) + Math.Sin(Math.Tau * 165 * k * phase)) / Math.Pow(k, 1.3);
+                samples[2 * i] = samples[2 * i + 1] = (short)((t % (2 * eighth) < eighth ? 6000 : 5000) * sound * Math.Min(1, phase / .004) * Math.Exp(-phase / .25));
+            }
+            var analysis = MusicAnalysis.Of(samples, rate);
+            Console.WriteLine($"sync: picking at 88 bpm and {rate} Hz, detected {analysis.Tempo:0.0}");
+            return Math.Abs(analysis.Tempo - 88) < 4;
+        }
         static bool CheckBeat(int rate, bool even)
         {
             var samples = new short[2 * 10 * rate];
@@ -385,7 +399,7 @@ sealed class Music
             Console.WriteLine($"sync: {expected} bpm at {rate} Hz, detected {analysis.Tempo:0.0} ({analysis.Beats.Length} beats)");
             return Math.Abs(analysis.Tempo - expected) < 6 && Math.Abs(analysis.Beats.Length - expected / 6.0) < 2;
         }
-        return smooth && muted && paused && song.Ended && CheckBeat(44100, true) && CheckBeat(48000, true) && CheckBeat(48000, false);
+        return smooth && muted && paused && song.Ended && CheckBeat(44100, true) && CheckBeat(48000, true) && CheckBeat(48000, false) && CheckPicking(44100) && CheckPicking(48000);
     }
 
     /// <summary>"--music-test [file …]": checks sync and optionally reads songs without a window.</summary>
