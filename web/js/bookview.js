@@ -127,7 +127,12 @@ export class BookView {
     if (this.open) {
       // What a part of the book holds is looked at once that part is shown, not before.
       this.time += dt;
-      if (this.part === 0) book.look(); else book.lookAt(this.part);
+      if (this.part === 0) book.look();
+      else {
+        // A drawing that arrives while the gallery is open keeps its mark until the gallery is left.
+        if (this.part === 1) for (const symbol of book.newDrawings()) this.gallery.fresh?.add(symbol);
+        book.lookAt(this.part);
+      }
     }
     // A part that holds something new carries the small star of the book's button until it is opened.
     const news = [book.unseen > 0, book.galleryNews, book.wishNews, book.memoryNews, book.universeNews];

@@ -26,6 +26,9 @@ partial class View
     int universeSave;            // a key of the book was pressed: 1 the picture, 2 the moving background (done before the next frame is drawn)
     string? universeSaved;       // where the last one was saved, or why not
     bool universeFailed;
+    RenderTexture2D skyBookPicture;   // the whole sky at full strength, for the part of the book
+    Universe? skyBookShows;
+    bool universeLarge;               // the picture of the book fills the window
     double universeSavedAt = -99;
 
     /// <summary>
@@ -45,14 +48,14 @@ partial class View
             {
                 (skyBook, skyLives, skyFound) = (book, book.Lives, book.Found.Count);
                 universe = book.OwnSky();
-                if (atOnce) { PaintSky(sky, universe); (skyRow, skyTurn) = (-1, 0); }
+                if (atOnce) { PaintSky(sky, universe, strength: UniverseLook.Behind); (skyRow, skyTurn) = (-1, 0); }
                 else skyRow = 0;
             }
         }
         if (skyRow >= 0)
         {
             int to = Math.Min(sky.Texture.Height, skyRow + sky.Texture.Height / SkyStrips);
-            PaintSky(skyNext, universe, skyRow, to);
+            PaintSky(skyNext, universe, skyRow, to, UniverseLook.Behind);
             skyRow = to < sky.Texture.Height ? to : -1;
             if (skyRow < 0) skyTurn = 1e-4f;
         }
@@ -61,6 +64,7 @@ partial class View
             (sky, skyNext) = (skyNext, sky);
             skyTurn = 0;
         }
+        if (bookOpen && bookPart == 4 && !ReferenceEquals(skyBookShows, universe) && skyRow < 0 && skyTurn <= 0) PaintBookSky();
         if (universeSave != 0)
         {
             int what = universeSave;
@@ -75,7 +79,7 @@ partial class View
     }
 
     /// <summary>Paints a sky into a picture of any size: the nebula by the shared shader, then the stars of the discoveries.</summary>
-    void PaintSky(RenderTexture2D target, Universe u, int fromRow = 0, int toRow = -1)
+    void PaintSky(RenderTexture2D target, Universe u, int fromRow = 0, int toRow = -1, float strength = 1)
     {
         int w = target.Texture.Width, h = target.Texture.Height;
         if (toRow < 0) toRow = h;
@@ -109,11 +113,42 @@ partial class View
         Raylib.DrawTexturePro(skyQuad, new Rectangle(0, 2f * fromRow / h, 2, 2f * (toRow - fromRow) / h), new Rectangle(0, fromRow, w, toRow - fromRow), Vector2.Zero, 0, Color.White);
         Raylib.EndShaderMode();
         if (toRow < h) { Raylib.EndTextureMode(); return; }
+        DrawSkyThings(u, w, h, strength);
+        Raylib.EndTextureMode();
+    }
+
+    /// <summary>The picture of the book: the sky behind the world with everything in it brought to full strength.</summary>
+    void PaintBookSky()
+    {
+        if (skyBookPicture.Id == 0)
+        {
+            skyBookPicture = Raylib.LoadRenderTexture(sky.Texture.Width, sky.Texture.Height);
+            Raylib.SetTextureFilter(skyBookPicture.Texture, TextureFilter.Bilinear);
+        }
+        if (skyBookPicture.Id == 0) return;
+        int w = skyBookPicture.Texture.Width, h = skyBookPicture.Texture.Height;
+        Raylib.BeginTextureMode(skyBookPicture);
+        Raylib.ClearBackground(Color.Black);
+        Raylib.DrawTexturePro(sky.Texture, new Rectangle(0, 0, sky.Texture.Width, -sky.Texture.Height), new Rectangle(0, 0, w, h), Vector2.Zero, 0, Color.White);
+        DrawSkyThings(universe, w, h, 1 - UniverseLook.Behind, stars: false);
+        Raylib.EndTextureMode();
+        skyBookShows = universe;
+    }
+
+    /// <summary>What the history has put into the sky (UniverseDetails.cs), and the constellations of the discoveries.</summary>
+    void DrawSkyThings(Universe u, int w, int h, float strength, bool stars = true)
+    {
 
         // The constellations of the discoveries: quiet stars among the others, joined by lines one hardly sees.
         float k1 = w / 1920f;
         static Color Lit(Vector3 c, float a) => new((int)(c.X * 255), (int)(c.Y * 255), (int)(c.Z * 255), (int)(Math.Clamp(a, 0, 1) * 255));
+        var dot = new Rectangle(0, 0, softDot.Width, softDot.Height);
         Raylib.BeginBlendMode(BlendMode.Additive);
+        foreach (var t in u.Threads)
+            Raylib.DrawLineEx(new Vector2(t.X1 * w, t.Y1 * h), new Vector2(t.X2 * w, t.Y2 * h), MathF.Max(1, 1.5f * k1), Lit(t.Tint, t.A * strength));
+        foreach (var d in u.Dots)
+            Raylib.DrawTexturePro(softDot, dot, new Rectangle(d.X * w - d.R * k1, d.Y * h - d.R * k1, d.R * k1 * 2, d.R * k1 * 2), Vector2.Zero, 0, Lit(d.Tint, d.A * strength));
+        if (!stars) { Raylib.EndBlendMode(); return; }
         foreach (var (from, to) in u.Lines)
         {
             Vector2 a = u.Stars[from].At * new Vector2(w, h), b = u.Stars[to].At * new Vector2(w, h);
@@ -129,7 +164,6 @@ partial class View
             Raylib.DrawTexturePro(softDot, new Rectangle(0, 0, softDot.Width, softDot.Height), new Rectangle(p.X - core, p.Y - core, core * 2, core * 2), Vector2.Zero, 0, Lit(Vector3.Lerp(s.Tint, Vector3.One, .5f), UniverseLook.CoreLight * u.Shine));
         }
         Raylib.EndBlendMode();
-        Raylib.EndTextureMode();
     }
 
     /// <summary>Where the pictures of the universe are saved: the user's pictures, in a folder of MindSim.</summary>
@@ -201,15 +235,29 @@ partial class View
             ? L($"Das Licht: Am stärksten leuchtet der Lebensweg „{u.Clouds[0].Path.De}“, dessen Leben auffallend {(u.Clouds[0].Bright ? "hell" : "schwer")} nach Hause kamen. Helle Wege leuchten warm, schwere tiefblau.",
                 $"The light: the life path “{u.Clouds[0].Path.En}” shines strongest, its lives came home markedly {(u.Clouds[0].Bright ? "bright" : "hard")}. Bright paths shine warm, hard ones deep blue.")
             : L("Das Licht: Es folgt den Lebenswegen, sobald Leben nach Hause kommen.", "The light: it follows the life paths as soon as lives come home."));
+        foreach (string line in UniverseLook.Things(u.Lived, u.Figures, u.Far, u.Worlds, u.Comets)) lines.Add(Txt.Pair(line).ToString()!);
 
-        float size = w < 1100 ? 13 : 15, row = size * 1.5f;
+        var whole = skyBookShows != null ? skyBookPicture.Texture : sky.Texture;
+        var source = new Rectangle(0, 0, whole.Width, -whole.Height);
+        if (universeLarge && sky.Id != 0)
+        {
+            // The whole window for the sky; a click brings the page back.
+            float fit = MathF.Min(w / (float)whole.Width, (h - 98) / (float)whole.Height);
+            var all = new Rectangle((w - whole.Width * fit) / 2, 90, whole.Width * fit, whole.Height * fit);
+            Raylib.DrawTexturePro(whole, source, all, Vector2.Zero, 0, Faded(Color.White));
+            if (Clicked(all)) universeLarge = false;
+            return;
+        }
+
+        float size = w < 1100 ? 13 : 15, row = size * 1.45f;
         float below = lines.Count * row + 14 + 34 + 26;
         float high = MathF.Max(120, h - Top - 22 - below), wide = MathF.Min(w - 80, high * 16 / 9);
         high = wide * 9 / 16;
         var frame = new Rectangle((w - wide) / 2, Top, wide, high);
         if (sky.Id != 0)
         {
-            Raylib.DrawTexturePro(sky.Texture, new Rectangle(0, 0, sky.Texture.Width, -sky.Texture.Height), frame, Vector2.Zero, 0, Faded(Color.White));
+            Raylib.DrawTexturePro(whole, source, frame, Vector2.Zero, 0, Faded(Color.White));
+            if (Clicked(frame)) universeLarge = true;
             Raylib.DrawRectangleLinesEx(new Rectangle(frame.X - 1, frame.Y - 1, frame.Width + 2, frame.Height + 2), 1, Faded(Alpha(Frame, .8f)));
         }
         float y = frame.Y + frame.Height + 14;
@@ -252,12 +300,31 @@ partial class View
         if (focus != "universe") return;
         ToggleBook();
         bookPart = 4;
+        PaintBookSky();
+        universeLarge = Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_LARGE") == "1";
     }
 }
 
 /// <summary>How the stars of the discoveries are drawn into the sky, and the page of the moving background (the same in the web version).</summary>
 static class UniverseLook
 {
+    /// <summary>How strong what the history puts into the sky stands behind the world, so that the realities stay in front.</summary>
+    public const float Behind = .42f;
+
+    /// <summary>What the picture shows beside its colours, clouds and constellations: only what there already is.</summary>
+    public static IEnumerable<string> Things(int lived, int figures, int far, int worlds, int comets)
+    {
+        if (lived > 0) yield return "Die Galaxie: Jedes Leben, das nach Hause kam, ist ein Stern darin."
+            + (figures > 0 ? " Die Figuren sind die Zeichnungen des Geistes, so sicher wie seine Hand heute ist." : "")
+            + "~The galaxy: every life that came home is a star in it." + (figures > 0 ? " The figures are the Mind’s drawings, as sure as its hand is today." : "");
+        var de = new List<string>();
+        var en = new List<string>();
+        if (far > 0) { de.Add("ferne Galaxien für die entdeckten Weiten"); en.Add("far galaxies for the expanses that have arisen"); }
+        if (worlds > 0) { de.Add("Ringwelten für seltene Realitäten"); en.Add("ringed worlds for rare realities"); }
+        if (comets > 0) { de.Add("Kometen für erfüllte Wünsche"); en.Add("comets for wishes that came true"); }
+        if (de.Count > 0) yield return "Dazu " + string.Join(", ", de) + ".~And " + string.Join(", ", en) + ".";
+    }
+
     public const float Line = .11f, Glow = 6.5f, GlowLight = .34f, Core = 2.1f, CoreLight = .95f;
 
     /// <summary>How the six kinds of experience are named in the sentence about the colours.</summary>

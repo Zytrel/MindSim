@@ -14,10 +14,13 @@ export class UniverseView {
     this.shown = -1; this.note = null; this.noteAt = -99;
     $('uniSave').onclick = () => this.savePicture();
     $('uniMove').onclick = () => this.saveBackground();
+    // A click on the picture gives the sky the whole page, the next one brings the page back.
+    this.canvas.onclick = () => { this.root.classList.toggle('large'); this.shown = -1; this.wide = null; };
   }
   show(on) {
     this.root.classList.toggle('off', !on);
     if (on) { this.shown = -1; this.key = null; }
+    this.root.classList.remove('large');
   }
 
   /** What the sky says about itself above the picture: how far it has become the Mind's own, in words. */
@@ -39,14 +42,15 @@ export class UniverseView {
     // The picture: the sky behind the world as it is now, drawn again whenever it has been painted anew.
     if (sky?.targets && this.shown !== sky.painted) {
       this.shown = sky.painted;
-      const picture = sky.picture();
-      this.canvas.width = picture.width / 2; this.canvas.height = picture.height / 2;
+      const picture = sky.picture(u, 1920, 1080);
+      const width = this.root.classList.contains('large') ? picture.width : picture.width / 2;
+      this.canvas.width = width; this.canvas.height = width * 9 / 16;
       const ctx = this.canvas.getContext('2d');
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(picture, 0, 0, this.canvas.width, this.canvas.height);
       $('bookSub').textContent = this.about();
     }
-    const key = `${lang.english}|${u.leading.map((g) => g.id)}|${u.stars.length > 0}|${u.clouds[0]?.path.en}|${u.clouds[0]?.bright}`;
+    const key = `${lang.english}|${u.lived > 0}|${u.figures > 0}|${u.far > 0}|${u.worlds > 0}|${u.comets > 0}|${u.leading.map((g) => g.id)}|${u.stars.length > 0}|${u.clouds[0]?.path.en}|${u.clouds[0]?.bright}`;
     if (key !== this.key) {
       this.key = key;
       const lines = [];
@@ -62,10 +66,17 @@ export class UniverseView {
       lines.push(c ? L(`Das Licht: Am stärksten leuchtet der Lebensweg „${c.path.de}“, dessen Leben auffallend ${c.bright ? 'hell' : 'schwer'} nach Hause kamen. Helle Wege leuchten warm, schwere tiefblau.`,
           `The light: the life path “${c.path.en}” shines strongest, its lives came home markedly ${c.bright ? 'bright' : 'hard'}. Bright paths shine warm, hard ones deep blue.`)
         : L('Das Licht: Es folgt den Lebenswegen, sobald Leben nach Hause kommen.', 'The light: it follows the life paths as soon as lives come home.'));
+      const things = [];
+      if (u.lived > 0) things.push(L('Die Galaxie: Jedes Leben, das nach Hause kam, ist ein Stern darin.', 'The galaxy: every life that came home is a star in it.')
+        + (u.figures > 0 ? L(' Die Figuren sind die Zeichnungen des Geistes, so sicher wie seine Hand heute ist.', ' The figures are the Mind’s drawings, as sure as its hand is today.') : ''));
+      const also = [[u.far, 'ferne Galaxien für die entdeckten Weiten', 'far galaxies for the expanses that have arisen'],
+        [u.worlds, 'Ringwelten für seltene Realitäten', 'ringed worlds for rare realities'], [u.comets, 'Kometen für erfüllte Wünsche', 'comets for wishes that came true']].filter(([n]) => n > 0);
+      if (also.length) things.push(L('Dazu ' + also.map((a) => a[1]).join(', ') + '.', 'And ' + also.map((a) => a[2]).join(', ') + '.'));
+      lines.push(...things);
       $('uniLines').replaceChildren(...lines.map((line) => Object.assign(document.createElement('p'), { textContent: line })));
     }
     // The picture takes the room the lines and the keys leave, sixteen to nine.
-    const room = this.root.clientHeight - $('uniBelow').offsetHeight - 14, wide = Math.max(160, Math.min(this.root.clientWidth, room * 16 / 9));
+    const room = this.root.clientHeight - (this.root.classList.contains('large') ? 0 : $('uniBelow').offsetHeight + 14), wide = Math.max(160, Math.min(this.root.clientWidth, room * 16 / 9));
     if (wide !== this.wide) { this.wide = wide; this.canvas.style.width = wide + 'px'; this.canvas.style.height = wide * 9 / 16 + 'px'; }
     const left = 9 - (performance.now() / 1000 - this.noteAt);
     $('uniNote').textContent = left > 0 && this.note ? this.note : '';

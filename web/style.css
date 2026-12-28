@@ -478,6 +478,10 @@ input.volume[type=range] { flex: 0 1 98px; max-width: 98px; cursor: pointer; }
 #universe.off { display: none; }
 #bookView.gallery:has(#universe:not(.off)) #bookFoot { display: none; }
 #uniPicture { position: static; flex: none; width: 320px; height: 180px; border: 1px solid #71a6da55; background: #04050e; }
+#uniPicture { pointer-events: auto; cursor: zoom-in; }
+#universe.large { justify-content: center; }
+#universe.large #uniPicture { cursor: zoom-out; }
+#universe.large #uniBelow { display: none; }
 #uniBelow { flex: none; width: 100%; padding-top: 14px; text-align: center; }
 #uniLines p { margin: 0 0 6px; font-size: 15px; color: var(--gray); }
 #uniKeys { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px 12px; margin-top: 12px; }

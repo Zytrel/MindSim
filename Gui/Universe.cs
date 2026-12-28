@@ -17,7 +17,7 @@ namespace MindSim;
 /// This is only what the sky is made of. It is baked into the picture by the shared shader (web/atmosphere.glsl,
 /// Atmosphere.cs, UniverseView.cs); the web version computes the same in web/js/universe.js.
 /// </summary>
-sealed record Universe(float Depth, Vector3 TintA, Vector3 TintB, Vector3 TintC, float Tilt, float Width, float Warm,
+sealed partial record Universe(float Depth, Vector3 TintA, Vector3 TintB, Vector3 TintC, float Tilt, float Width, float Warm,
     Universe.Cloud[] Clouds, Universe.Star[] Stars, (int From, int To)[] Lines)
 {
     /// <summary>A cloud of light of a life path: where it lies in the sky (−1…1), how far it reaches, how bright it is.</summary>
@@ -100,6 +100,10 @@ sealed record Universe(float Depth, Vector3 TintA, Vector3 TintB, Vector3 TintC,
         s.AppendJoin(',', Stars.Select(c => $"[{N(c.At.X)},{N(c.At.Y)},{N(c.Size)},{N(c.Tint.X)},{N(c.Tint.Y)},{N(c.Tint.Z)}]"));
         s.Append("],\"lines\":[");
         s.AppendJoin(',', Lines.Select(l => $"[{l.From},{l.To}]"));
+        s.Append("],\"dots\":[");
+        s.AppendJoin(',', Dots.Select(d => $"[{N(d.X)},{N(d.Y)},{N(d.R)},{N(d.Tint.X)},{N(d.Tint.Y)},{N(d.Tint.Z)},{N(d.A)}]"));
+        s.Append("],\"threads\":[");
+        s.AppendJoin(',', Threads.Select(t => $"[{N(t.X1)},{N(t.Y1)},{N(t.X2)},{N(t.Y2)},{N(t.Tint.X)},{N(t.Tint.Y)},{N(t.Tint.Z)},{N(t.A)}]"));
         return s.Append("]}").ToString();
     }
 }
@@ -241,7 +245,7 @@ sealed partial class Book
         }
         var lines = Lines().Where(l => index.ContainsKey(l.From) && index.ContainsKey(l.To)).Select(l => (index[l.From], index[l.To])).ToArray();
 
-        return new Universe(depth, a, b, c, tilt, width, warm, clouds, stars.ToArray(), lines) { Leading = leading };
+        return SkyDetails(new Universe(depth, a, b, c, tilt, width, warm, clouds, stars.ToArray(), lines) { Leading = leading });
     }
 }
 
@@ -298,7 +302,7 @@ sealed partial class Book
 
         // An empty book has the sky every Mind begins with.
         var plain = new Book().OwnSky();
-        Expect(plain.Json() == "{\"depth\":0,\"tintA\":[0.24,0.12,0.43],\"tintB\":[0.035,0.38,0.53],\"tintC\":[0.21,0.33,0.51],\"tilt\":0,\"width\":0,\"warm\":0.5,\"shine\":0.3,\"clouds\":[],\"stars\":[],\"lines\":[]}"
+        Expect(plain.Json() == "{\"depth\":0,\"tintA\":[0.24,0.12,0.43],\"tintB\":[0.035,0.38,0.53],\"tintC\":[0.21,0.33,0.51],\"tilt\":0,\"width\":0,\"warm\":0.5,\"shine\":0.3,\"clouds\":[],\"stars\":[],\"lines\":[],\"dots\":[],\"threads\":[]}"
             && plain.Json() == Universe.Plain.Json(), "an empty book has the plain sky: " + plain.Json());
 
         // A book from before this part (discoveries only) keeps its plain colours and shows its discoveries as stars.
@@ -318,7 +322,7 @@ sealed partial class Book
         {
             book.Leave(null);
             if (k is 100 or 300 or 2000 or 20000) { float d = book.OwnSky().Depth; grows &= d > before && d < 1; before = d; }
-            if (k == 300) Expect(book.OwnSky() is { Depth: < .12f, Shine: < .5f }, "after a few hours the sky is still plain");
+            if (k == 100) Expect(book.OwnSky() is { Depth: < .12f, Shine: < .5f }, "in the first hour the sky is still plain");
         }
         Expect(grows && before > .8f, $"the sky becomes its own with the lives that come home ({before:0.00} after 20000)");
 

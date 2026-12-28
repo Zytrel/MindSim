@@ -10,7 +10,7 @@ import { pair } from './lang.js';
 import { plain } from './gift.js';
 import { symbolOf } from './dreams.js';
 import { Lights } from './lights.js';
-import { Gallery } from './gallery.js';
+import { Gallery, keeps, SHAPED } from './gallery.js';
 import { WishBook, WishWatch } from './wishes.js';
 import { Memories, MemoryWatch, useChance } from './asterisms.js';
 import { Farness, FarWatch } from './expanses.js';
@@ -54,11 +54,15 @@ const stamp = (t) => { const p = (n) => String(n).padStart(2, '0'); return `${t.
 const saved = (t) => (t ? [t.de, t.en] : undefined);
 const text = (a) => (Array.isArray(a) && a.length >= 2 ? { de: String(a[0] ?? ''), en: String(a[1] ?? '') } : null);
 
+/** How often a symbol has visibly grown: the sheets that stay, up to the one in which it is found (News.cs, Grown). */
+const grown = (count) => { let n = 0; for (let g = 1; g <= Math.min(count, SHAPED); g++) if (keeps(g)) n++; return n; };
+
 export class Book {
   constructor() {
     this.found = [];          // the discoveries in the order they were made: { id, at (Date), cycle, who, path, line }
     this.byId = new Map();
     this.seen = 0;            // so many of them you have looked at already: the ones after that are new to you
+    this.seenDrawings = new Map();
     this.looked = { gallery: 0, wishes: 0, universe: 0 };   // so much of the gallery (symbols), the wishes (come true) and the universe (step) you have looked at
     this.changes = 0;         // counts up with every change, so whoever keeps the book knows when to write it down
     // What another version of MindSim wrote into this book and this one does not know: stars of a newer catalogue
@@ -108,10 +112,14 @@ export class Book {
 
   // ---- What is new in the parts of the book since you last looked (mirrors Gui/News.cs, the part "looked"): the
   // small star on the button of the book marks every place that holds something new, and goes out once it is looked at.
-  get symbolsDrawn() { let n = 0; for (const [, l] of this.gallery.drawn) if (l.kept.length) n++; return n; }
-  /** The symbols that were drawn for the first time since you last looked at the gallery. */
-  newSymbols() { return [...this.gallery.drawn].filter(([, l]) => l.kept.length).map(([symbol]) => symbol).slice(this.looked.gallery); }
-  get galleryNews() { return this.symbolsDrawn > this.looked.gallery; }
+  /**
+   * The symbols drawn anew so that one can see it, since you last looked at the gallery. Every sheet that stays is
+   * such a step, up to the one in which the symbol is found. (this.seenDrawings keeps what you have looked at; the
+   * things of the local AI, which only the Windows version draws, are carried along untouched.)
+   */
+  newDrawings() { return this.drawings().filter(([key, v]) => v > (this.seenDrawings.get(key) ?? -1)).map(([key]) => key); }
+  drawings() { return [...this.gallery.drawn].filter(([, l]) => l.kept.length).map(([symbol, l]) => [symbol, grown(l.count)]); }
+  get galleryNews() { return this.newDrawings().length > 0; }
   get wishesSeen() { return Math.min(this.looked.wishes, this.wishes.granted.length); }
   get wishNews() { return this.wishes.granted.length > this.looked.wishes; }
   /** How far the sky has become the Mind's own, in the four steps the book names (0: still plain). */
@@ -122,9 +130,13 @@ export class Book {
   get news() { return this.unseen > 0 || this.memoryNews || this.galleryNews || this.wishNews || this.universeNews; }
   /** You look at a part of the book: 1 the gallery, 2 the wishes, 4 the universe. */
   lookAt(part) {
-    const key = part === 1 ? 'gallery' : part === 2 ? 'wishes' : part === 4 ? 'universe' : null;
+    if (part === 1) {
+      for (const [key, v] of this.drawings()) if (v > (this.seenDrawings.get(key) ?? -1)) { this.seenDrawings.set(key, v); this.changes++; }
+      return;
+    }
+    const key = part === 2 ? 'wishes' : part === 4 ? 'universe' : null;
     if (!key) return;
-    const now = part === 1 ? this.symbolsDrawn : part === 2 ? this.wishes.granted.length : Math.max(this.looked.universe, this.stage);
+    const now = part === 2 ? this.wishes.granted.length : Math.max(this.looked.universe, this.stage);
     if (this.looked[key] === now) return;
     this.looked[key] = now; this.changes++;
   }
@@ -176,7 +188,8 @@ export class Book {
     });
     for (const l of this.later) if (l.before >= this.found.length) found.push(l.raw);
     const seen = this.seen + this.later.filter((l) => l.before < this.seen || (l.before === this.seen && l.seen)).length;
-    return { version: 1, seen, found, ...this.more(), looked: { ...this.looked }, ...this.beside };
+    return { version: 1, seen, found, ...this.more(), looked: { gallery: [...this.seenDrawings.keys()].filter((k) => !k.startsWith('thing:')).length, wishes: this.looked.wishes, universe: this.looked.universe,
+      drawings: Object.fromEntries([...this.seenDrawings].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), adopt: this.adopt || undefined }, ...this.beside };
   }
   /** The parts of the book beside the discoveries: the trail of the lights, the gallery, the wishes and the memories. */
   more() {
@@ -208,7 +221,13 @@ export class Book {
     if (name === 'rare') { this.rare.read(value); return true; }
     if (name === 'looked') {
       const number = (n) => (Number.isInteger(n) ? Math.max(0, n) : 0);
-      if (value && typeof value === 'object') { this.looked = { gallery: number(value.gallery), wishes: number(value.wishes), universe: number(value.universe) }; this.lookedRead = true; }
+      if (value && typeof value === 'object') { this.looked = { gallery: number(value.gallery), wishes: number(value.wishes), universe: number(value.universe) }; this.lookedRead = true;
+        if (value.drawings && typeof value.drawings === 'object') {
+          this.drawingsRead = true;
+          for (const [key, v] of Object.entries(value.drawings)) if (Number.isInteger(v)) this.seenDrawings.set(key, v);
+        }
+        this.adopt = value.adopt === true;
+      }
       return true;
     }
     if (name !== 'trail') return false;
@@ -244,8 +263,12 @@ export class Book {
     for (const [name, value] of Object.entries(data))
       if (!['version', 'seen', 'found'].includes(name) && !book.readMore(name, value) && Object.keys(book.beside).length < 64) book.beside[name] = value;
     // A book from before the part "looked" holds no such news, and no count is beyond what is there.
-    if (!book.lookedRead) book.looked = { gallery: book.symbolsDrawn, wishes: book.wishes.granted.length, universe: book.stage };
-    book.looked.gallery = Math.min(book.looked.gallery, book.symbolsDrawn); book.looked.wishes = Math.min(book.looked.wishes, book.wishes.granted.length);
+    if (!book.lookedRead) book.looked = { gallery: 0, wishes: book.wishes.granted.length, universe: book.stage };
+    if (!book.drawingsRead) {
+      for (const [symbol, v] of book.drawings().slice(0, book.lookedRead ? book.looked.gallery : undefined)) book.seenDrawings.set(symbol, v);
+      book.adopt = true;   // the Windows version does the same for the things of the local AI
+    }
+    book.looked.wishes = Math.min(book.looked.wishes, book.wishes.granted.length);
     return book;
   }
 

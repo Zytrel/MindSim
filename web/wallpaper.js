@@ -42,6 +42,36 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride * 4, offset * 4);
   };
 
+  // What the history has put into the sky: soft dots [x, y, reach, r, g, b, strength] and thin threads [x1, y1, x2, y2, r, g, b, strength].
+  const soft = build(`attribute vec2 at; attribute vec2 corner; attribute vec4 tint; varying vec2 d; varying vec4 light;
+    void main(){ d=corner; light=tint; gl_Position=vec4(at,0.,1.); }`,
+    `precision mediump float; varying vec2 d; varying vec4 light;
+    void main(){ float r=length(d), edge=clamp((r-.85)/.15,0.,1.); gl_FragColor=vec4(light.rgb*light.a*exp(-r*r*3.5)*(1.-edge*edge*(3.-2.*edge)),1.); }`);
+  const CORNERS = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]];
+  /** Adds them to the picture that is being painted. */
+  function things() {
+    const k = wide / 1920, data = [];
+    for (const [x1, y1, x2, y2, r, g, b, a] of U.threads ?? []) {
+      const dx = (x2 - x1) * wide, dy = (y2 - y1) * high, long = Math.hypot(dx, dy);
+      if (long < .01) continue;
+      const thick = Math.max(1, 1.5 * k), nx = -dy / long * thick / wide, ny = -dx / long * thick / high;
+      const p = [x1 * 2 - 1, 1 - y1 * 2], q = [x2 * 2 - 1, 1 - y2 * 2];
+      // A thread is painted as the middle of a dot: a corner at (0, 0) has full strength.
+      for (const [from, side] of [[p, 1], [q, 1], [p, -1], [p, -1], [q, 1], [q, -1]]) data.push(from[0] + nx * side, from[1] + ny * side, 0, 0, r, g, b, a);
+    }
+    for (const [x, y, reach, r, g, b, a] of U.dots ?? [])
+      for (const [cx, cy] of CORNERS) data.push(x * 2 - 1 + cx * reach * k * 2 / wide, 1 - y * 2 + cy * reach * k * 2 / high, cx, cy, r, g, b, a);
+    if (!data.length) return;
+    const all = buffer(data);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(soft);
+    point(soft, 'at', all, 2, 8, 0); point(soft, 'corner', all, 2, 8, 2); point(soft, 'tint', all, 4, 8, 4);
+    gl.drawArrays(gl.TRIANGLES, 0, data.length / 8);
+    gl.disable(gl.BLEND);
+    gl.deleteBuffer(all);
+    for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+  }
+
   const picture = gl.createTexture(), frame = gl.createFramebuffer();
   let wide = 0, high = 0;
   /** Paints the sky into the picture, at the size of the screen. */
@@ -68,6 +98,7 @@
     set('cloudTint', (loc) => gl.uniform3fv(loc, tint));
     point(paint, 'at', quad, 2, 2, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    things();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 

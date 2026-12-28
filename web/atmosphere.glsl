@@ -64,6 +64,14 @@ vec3 sky(vec2 p) {
         float spike = exp(-min(abs(d.x),abs(d.y)) * 65.0 - length(d) * 8.0);
         col += vec3(.41,.64,1.) * (spike + .25 * exp(-length(d) * 7.0));
     }
+    // Finer detail: dark lanes of dust through the band, glowing knots beside them, and a second, far finer star field.
+    float lane = clouds(5.5 * p + 3.0 * m + 21.7);
+    col *= 1.0 - .48 * band * smoothstep(.52,.74,lane);
+    col += mix(mix(vec3(.52,.2,.42), tintC * 1.5, depth), mix(vec3(.1,.5,.62), tintB * 1.4, depth), smoothstep(.3,.7,n))
+         * pow(max(0.0, 1.0 - lane - .36) * 3.0, 2.0) * band * smoothstep(.35,.6,m) * .5;
+    vec2 fine = p * 213.0 + 37.0, at = floor(fine);
+    vec2 off = fract(fine) - .15 - .7 * vec2(hash21(at + 3.0), hash21(at + 11.0));
+    col += mix(vec3(.6,.75,1.), vec3(1.,.88,.72), hash21(at - 5.0)) * exp(-dot(off,off) * 60.0) * pow(hash21(at + 29.0), 22.0) * (.3 + .8 * band);
     return col * (1.0 - .34 * smoothstep(.7,2.,length(p))) + .009 * hash21(gl_FragCoord.xy);
 }
 

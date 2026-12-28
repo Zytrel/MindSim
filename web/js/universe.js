@@ -10,6 +10,7 @@
 import catalogue from '../universe.json' with { type: 'json' };
 import { hsv } from './gfx.js';
 import { pair } from './lang.js';
+import { skyDetails } from './universedetails.js';
 
 const MOST = 999999;
 export const PLAIN_A = [.24, .12, .43], PLAIN_B = [.035, .38, .53], PLAIN_C = [.21, .33, .51];
@@ -28,7 +29,7 @@ export const shineOf = (depth) => .3 + .7 * Math.min(1, depth / .45);
 export const stageOf = (lives) => { const depth = lives / (lives + catalogue.grow); return depth < .12 ? 0 : depth < .5 ? 1 : depth < .8 ? 2 : 3; };
 
 /** The sky every Mind begins with. */
-export const plain = () => ({ depth: 0, tintA: PLAIN_A, tintB: PLAIN_B, tintC: PLAIN_C, tilt: 0, width: 0, warm: .5, clouds: [], stars: [], lines: [], leading: [] });
+export const plain = () => ({ depth: 0, tintA: PLAIN_A, tintB: PLAIN_B, tintC: PLAIN_C, tilt: 0, width: 0, warm: .5, clouds: [], stars: [], lines: [], leading: [], dots: [], threads: [], lived: 0, figures: 0, far: 0, worlds: 0, comets: 0 });
 
 /**
  * The life paths the lives have gone: "Deutsch~English" → [how often, of which kind the path is, how many of these
@@ -135,7 +136,7 @@ export function universeOf(book, { STARS, SKY, chance }) {
   }
   const lines = book.lines().filter(([a, b]) => index.has(a) && index.has(b)).map(([a, b]) => [index.get(a), index.get(b)]);
 
-  return { depth, tintA, tintB, tintC, tilt, width, warm, clouds, stars, lines, leading };
+  return skyDetails(book, { depth, tintA, tintB, tintC, tilt, width, warm, clouds, stars, lines, leading }, { STARS, chance, starTint });
 }
 
 /** The whole sky as text (JSON): what the moving background is made from, and what the self-tests of both versions compare. */
@@ -144,7 +145,9 @@ export function universeJson(u) {
   return `{"depth":${n(u.depth)},"tintA":${list(u.tintA)},"tintB":${list(u.tintB)},"tintC":${list(u.tintC)},"tilt":${n(u.tilt)},"width":${n(u.width)},"warm":${n(u.warm)},"shine":${n(shineOf(u.depth))},"clouds":[`
     + u.clouds.map((c) => list([...c.at, c.radius, c.strength, ...c.tint])).join(',') + '],"stars":['
     + u.stars.map((s) => list([...s.at, s.size, ...s.tint])).join(',') + '],"lines":['
-    + u.lines.map(([a, b]) => `[${a},${b}]`).join(',') + ']}';
+    + u.lines.map(([a, b]) => `[${a},${b}]`).join(',') + '],"dots":['
+    + u.dots.map(list).join(',') + '],"threads":['
+    + u.threads.map(list).join(',') + ']}';
 }
 
 /** The file of the moving background: the shader of the sky, this sky's values and the small script that paints and moves it. */

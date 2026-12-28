@@ -13,7 +13,9 @@ partial class View
     bool bookOpen;
     float bookFade, bookTime, bookGlow, bookCardFade;
     int bookNewFrom;                 // the discoveries from this one on were new when the book was opened
-    readonly HashSet<string> galleryNew = new(StringComparer.Ordinal);   // the symbols that were new when the gallery was opened
+    readonly HashSet<string> galleryNew = new(StringComparer.Ordinal);   // the drawings that are new while the gallery is shown
+    readonly HashSet<string> galleryFront = new(StringComparer.Ordinal); // those that were new when it was opened: they hang in front
+    (int, Book?) sketchesSeen;
     int wishNewFrom;                 // the wishes that came true from this one on were new when the wishes were opened
     Discovery? bookCard;             // the star whose card is shown (it keeps it while it fades out)
     double bookSoundAt = -100;
@@ -101,7 +103,7 @@ partial class View
             // What a part of the book holds is looked at once that part is shown, not before.
             bookTime += dt;
             if (bookPart == 0) book.Look();
-            else if (bookPart == 1) book.LookAtGallery();
+            else if (bookPart == 1) { galleryNew.UnionWith(book.NewDrawings); book.LookAtGallery(); }
             else if (bookPart == 2) book.LookAtWishes();
             else if (bookPart == 4) book.LookAtUniverse();
         }
@@ -117,6 +119,11 @@ partial class View
             else bookWritten = -1;
             (bookHome, bookMind) = (home, mind);
             if (scout != null) scout.Book = book;
+        }
+        if (WorldKept && (LocalAi.SketchesMade, book) != sketchesSeen)
+        {
+            sketchesSeen = (LocalAi.SketchesMade, book);
+            book.Sketched(LocalAi.SketchMarks());
         }
         // A discovery is written down at once, the trail of the lights (which grows with every life) once a minute.
         if (book.Changes != bookWritten || (book.TrailChanges != trailWritten && Raylib.GetTime() - bookWrittenAt > 60)) WriteBook();
@@ -150,8 +157,9 @@ partial class View
     void TurnBook(int part)
     {
         bookPart = part;
+        universeLarge = false;
         if (part == 0) bookNewFrom = book.Seen;
-        if (part == 1) { galleryPick = null; galleryNew.Clear(); galleryNew.UnionWith(book.NewSymbols); }   // the gallery begins with what was drawn last, and plays its story once
+        if (part == 1) { galleryPick = null; galleryNew.Clear(); galleryNew.UnionWith(book.NewDrawings); galleryFront.Clear(); galleryFront.UnionWith(galleryNew); }   // the gallery begins with what was drawn last, and plays its story once
         if (part == 2) { wishPick = null; wishPage = 0; wishNewFrom = book.WishesSeen; }
         if (part == 3) { bookTime = 0; memoryNewFrom = book.RememberedSeen; memoryCard = null; memoryCardFade = 0; }
     }

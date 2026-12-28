@@ -37,7 +37,7 @@ export class GalleryView {
   show(on) {
     this.root.classList.toggle('off', !on);
     // A symbol that was drawn for the first time since the last look carries the small star while the gallery is shown.
-    if (on) { this.pick = null; this.key = this.textKey = null; this.grid.scrollTop = 0; this.fresh = new Set(this.view.book.newSymbols()); }
+    if (on) { this.pick = null; this.key = this.textKey = null; this.grid.scrollTop = 0; this.fresh = new Set(this.view.book.newDrawings()); this.front = new Set(this.fresh); }
   }
   relabel() {
     $('galEmpty').textContent = L('Noch hat der Geist nichts gezeichnet. Wenn ein Leben mit einem Symbol als seiner stärksten Erfahrung zurückkehrt, zeichnet er es hier zum ersten Mal.',
@@ -92,7 +92,7 @@ export class GalleryView {
   }
 
   update(dt, w, h) {
-    const g = this.gallery, leaves = g.leaves(), fixed = this.view.fixed === 'book';
+    const g = this.gallery, front = (l) => (this.front?.has(l.symbol) ? 0 : 1), leaves = g.leaves().sort((a, b) => front(a) - front(b)), fixed = this.view.fixed === 'book';
     $('galEmpty').classList.toggle('off', leaves.length > 0);
     $('galDetail').classList.toggle('off', !leaves.length);
     const foot = leaves.length + '|' + g.kept + L('', ' ');

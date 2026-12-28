@@ -215,6 +215,16 @@ static partial class LocalAi
                 .Select(s => (s.Key, s.Value.Versions.ToArray())).ToArray();
     }
 
+    /// <summary>How many drawings the hand has made: it changes whenever the sketchbook does.</summary>
+    internal static int SketchesMade => Volatile.Read(ref drawn);
+
+    /// <summary>Every thing that was drawn with how well its best kept drawing came out (for the sign on what is new, News.cs).</summary>
+    internal static (string Thing, int Mark)[] SketchMarks()
+    {
+        lock (gate)
+            return sketches.Where(s => s.Value.Versions.Count > 0).Select(s => (s.Key, s.Value.Versions.Max(MarkOf))).ToArray();
+    }
+
     /// <summary>
     /// For the look back (see MorningGift.cs): of the things drawn since the hand had made "since" drawings, the one
     /// whose latest drawing has the most to show. No drawing is judged by what it means, only by what can be seen:

@@ -45,7 +45,8 @@ partial class View
             }
             if (versions.Count > 0) all.Add(new Hanging("thing:" + thing, thing, new Color(155, 205, 255, 255), null, versions));
         }
-        return all;
+        // What is new hangs in front, so that it is seen on the first page.
+        return all.OrderBy(h => galleryFront.Contains(h.Key) ? 0 : 1).ToList();
     }
 
     static bool Same(int[][] a, int[][] b) => a.Length == b.Length && a.Zip(b).All(p => p.First.AsSpan().SequenceEqual(p.Second));
@@ -248,7 +249,7 @@ partial class View
                 DrawStrokes(Strokes((fav ?? e.Versions[^1]).Paths), c, small, 1.4f, Mix(has ? Mix(e.Tint, Gold, .5f) : e.Tint, Color.White, .3f + .3f * lit));
             }
             if (has) DrawKept(new Vector2(box.X + box.Width - 11, box.Y + 11), 3.2f);
-            if (e.Sheets != null && galleryNew.Contains(e.Key)) NewMark(box.X + box.Width - (has ? 25 : 11), box.Y + 11);   // drawn for the first time since you last looked
+            if (galleryNew.Contains(e.Key)) NewMark(box.X + box.Width - (has ? 25 : 11), box.Y + 11);   // new or better since you last looked
             string name = Shorten(e.Title, 11.5f, box.Width - 8);
             Text(name, box.X + (box.Width - TextWidth(name, 11.5f)) / 2, box.Y + box.Height - 19, 11.5f, chosen ? Ivory : Mix(Gray, Ivory, lit));
             if (Clicked(box)) { ChooseHanging(e.Key); audio.Play(Sfx.Click); }

@@ -1,5 +1,6 @@
 import { THREE, clamp, smooth } from './gfx.js';
 import { LOOK, shineOf } from './universe.js';
+import { BEHIND } from './universedetails.js';
 
 // The same textures as the desktop renderer. Only the baking pass needs noise.
 export class Atmosphere {
@@ -67,6 +68,48 @@ export class Atmosphere {
     const add = (object) => { object.frustumCulled = false; scene.add(object); made.push(object.geometry, object.material); };
     const basis = { depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending };
     const at = (s) => [s.at[0] * 2 - 1, 1 - s.at[1] * 2, 0];
+
+    // What the history has put into the sky (universedetails.js): fainter behind the world, in full in a picture.
+    const strength = target === this.targets.sky ? BEHIND : 1;
+    if (u.dots.length) {
+      const place = new Float32Array(u.dots.length * 18), corner = new Float32Array(u.dots.length * 12), tint = new Float32Array(u.dots.length * 24);
+      u.dots.forEach(([x, y, r, red, green, blue, a], i) => {
+        [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1].forEach((v, j) => {
+          corner[i * 12 + j] = v;
+          if (j & 1) return;
+          const n = i * 6 + j / 2, next = [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1];
+          place.set([x * 2 - 1 + next[j] * r * k * 2 / width, 1 - y * 2 + next[j + 1] * r * k * 2 / height, 0], n * 3);
+          tint.set([red, green, blue, a * strength], n * 4);
+        });
+      });
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(place, 3));
+      geometry.setAttribute('corner', new THREE.BufferAttribute(corner, 2));
+      geometry.setAttribute('tint', new THREE.BufferAttribute(tint, 4));
+      add(new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...basis, side: THREE.DoubleSide,
+        vertexShader: 'attribute vec2 corner; attribute vec4 tint; varying vec2 d; varying vec4 light; void main(){d=corner; light=tint; gl_Position=vec4(position.xy,0.,1.);}',
+        fragmentShader: `varying vec2 d; varying vec4 light; void main(){ float r=length(d), edge=clamp((r-.85)/.15,0.,1.);
+          gl_FragColor=vec4(light.rgb,light.a*exp(-r*r*3.5)*(1.-edge*edge*(3.-2.*edge))); }` })));
+    }
+    if (u.threads.length) {
+      const place = [], tint = [], wide = Math.max(1, 1.5 * k);
+      for (const [x1, y1, x2, y2, r, g, b, a] of u.threads) {
+        const dx = (x2 - x1) * width, dy = (y2 - y1) * height, long = Math.hypot(dx, dy);
+        if (long < .01) continue;
+        const nx = -dy / long * wide / width, ny = -dx / long * wide / height;
+        const p = [x1 * 2 - 1, 1 - y1 * 2], q = [x2 * 2 - 1, 1 - y2 * 2];
+        for (const [from, side] of [[p, 1], [q, 1], [p, -1], [p, -1], [q, 1], [q, -1]]) {
+          place.push(from[0] + nx * side, from[1] + ny * side, 0);
+          tint.push(r, g, b, a * strength);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(place, 3));
+      geometry.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 4));
+      add(new THREE.Mesh(geometry, new THREE.ShaderMaterial({ ...basis, side: THREE.DoubleSide,
+        vertexShader: 'attribute vec4 tint; varying vec4 light; void main(){light=tint; gl_Position=vec4(position.xy,0.,1.);}',
+        fragmentShader: 'varying vec4 light; void main(){gl_FragColor=light;}' })));
+    }
     const line = [], lineTint = [];
     for (const [from, to] of u.lines) {
       const a = u.stars[from], b = u.stars[to];

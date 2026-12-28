@@ -129,6 +129,7 @@ partial class View
         Raylib.UnloadTexture(skyQuad);
         Raylib.UnloadRenderTexture(sky);
         Raylib.UnloadRenderTexture(skyNext);
+        if (skyBookPicture.Id != 0) { Raylib.UnloadRenderTexture(skyBookPicture); skyBookPicture = default; skyBookShows = null; }
         Raylib.UnloadRenderTexture(corona);
         Raylib.UnloadRenderTexture(glass);
         Raylib.UnloadRenderTexture(pearl);
