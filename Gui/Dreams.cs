@@ -98,7 +98,10 @@ partial class View
         // and in its own manner. A young life shows no more of the kept drawings than its age lets it.
         if (!alien && LocalAi.Sketched(e.Text))
             return LocalAi.SketchFor(e.Text.En, signs, hand) is { } drawing ? Aged(Written(Sketched(drawing), signs), hand, life) : blank;
-        return Aged(Symbol(alien, e) ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"], alien ? 1 : hand, life);
+        // The model draws nothing for an alien life, whose events nobody can read. While all the others show only what the
+        // open collection has learned to draw, its signs are no clearer than that hand either.
+        if (alien && LocalAi.DrawsAll) hand = Math.Min(hand, LocalAi.Hand());
+        return Aged(Symbol(alien, e) ?? motifs[alien ? "alien" : e.Good ? "bloom" : "moon"], hand, life);
     }
 
     /// <summary>

@@ -89,7 +89,7 @@ function aged(shape, hand, life) {
  */
 export function picture(reality, event) {
   const shape = symbol(reality, event) ?? (reality.alien ? motifs.alien : event.good ? motifs.bloom : motifs.moon);
-  const hand = reality.alien ? 1 : reality.drawingHand ?? 1;
+  const hand = reality.drawingHand ?? 1;
   return hand < 1 ? aged(shape, hand, reality.lifeId ?? 0) : shape;
 }
 

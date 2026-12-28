@@ -7,6 +7,7 @@ import {Constellation} from './constellation.js';
 import {picture} from './dreams.js';
 import {hueStep, thash} from './details.js';
 import {AFTERGLOW_LIVES, CHILDHOOD_LIVES} from './model.js';
+import {FIRST_WORDS} from './ages.js';
 import {day} from './bookview.js';
 import {isStation} from './heirlooms.js';
 import {DARK, pitchOf, tonesOf, moodOf} from './symphony.js';
@@ -183,7 +184,9 @@ function playMemories(on,parts=null){
 function advance(dt){
  if(!playing || $('guide').open || document.hidden)return;
  elapsed+=dt;
- if(elapsed<clamp(str(archive[selected].events[eventIndex].text).length*.068,4.8,9))return;
+ const told=archive[selected].events[eventIndex].text,whole=grown(told);
+ // First the child's words, then the line they become.
+ if(elapsed<clamp(str(whole??told).length*.068,4.8,9)+(whole?GROWN_AT:0))return;
  const last=playbackStory ? playbackStory.at(-1) : archive[selected].events.length-1;
  if(eventIndex<last){
    const next=playbackStory ? playbackStory[playbackStory.indexOf(eventIndex)+1] : eventIndex+1;
@@ -240,6 +243,17 @@ function beginChange(star,j){
 // The quote builds up like the lettering of the theses: every letter comes out of a
 // scattered place with two faint ghosts (superposition) and settles. Driven from frame().
 let quoteText='', quoteClock=0;
+// A child had only a few words for it: while the memory is looked at, they become the whole line. So many seconds they stand alone.
+const GROWN_AT=2.6;
+const grown=told=>told.early===FIRST_WORDS?told.whole??null:null;
+let growing=null;
+function growQuote(){
+  if(!growing || quoteClock<growing.at)return;
+  const words=$('words');
+  if(!growing.fading){growing.fading=true;growing.at+=reduced?0:.45;if(!reduced)words.firstElementChild?.classList.add('fading');return}
+  const text=growing.text;growing=null;
+  words.classList.toggle('long',isLong(text));writeQuote(words,text);
+}
 const runs=[];
 const isLong=text=>text.length>(w<680?44:68);
 function writeQuote(words,text) {
@@ -302,8 +316,9 @@ function fitQuotes(){
   const line=document.createElement('span');line.className='q';
   measure.replaceChildren(line);words.offsetParent.append(measure);
   const seen=new Set();let tallest=0;
-  for(const life of archive)for(const e of life.events){
-    const text=L('„','“')+str(e.text)+L('“','”');
+  for(const life of archive)for(const e of life.events)for(const said of [e.text,grown(e.text)]){
+    if(!said)continue;
+    const text=L('„','“')+str(said)+L('“','”');
     if(seen.has(text))continue;
     seen.add(text);
     measure.classList.toggle('long',isLong(text));
@@ -396,7 +411,11 @@ function moment(j,animate=true,switching=false){
  const event=life.events[j],text=str(event.text);
  const words=$('words');
  const quote=L('„','“')+text+L('“','”');
- if(newQuote){words.classList.toggle('long',isLong(quote));writeQuote(words,quote);}
+ if(newQuote){
+  words.classList.toggle('long',isLong(quote));writeQuote(words,quote);
+  const whole=grown(event.text);
+  growing=whole?{at:quoteClock+GROWN_AT,text:L('„','“')+str(whole)+L('“','”')}:null;
+ }
  $('cycle').textContent=L('Zyklus ','Cycle ')+event.time+L(' von ',' of ')+life.subjectiveTime;
  elapsed=0;
  $('strongest').classList.toggle('current',j===life.peak);
@@ -1094,6 +1113,7 @@ function drawThread(star,index,clock,weight){
 function frame(now){
  const dt=clamp((now-last)/1000,0,.09);last=now;
  quoteClock+=dt;
+ growQuote();
  stepTune(dt);
  for(let i=runs.length-1;i>=0;i--)if(shapeLetters(runs[i]) || !runs[i].letters[0]?.isConnected)runs.splice(i,1);
  glideMark(dt);

@@ -42,13 +42,19 @@ partial class View
         playingMemories=start;
     }
 
+    // So many seconds the first words of a child stand alone before they become the line they stood for.
+    const float GrownAt = 2.6f;
+    static Txt? Grown(Txt told) => told.Early == Ages.FirstWords ? told.Whole : null;
+
     // Reading the timeline and rotating the sky have independent pause controls.
     void AdvanceMemories(float dt)
     {
         if (!playingMemories || !inMemory || guideOpen || guideFade > 0 || scrubbing || Tracks.Count == 0) return;
         var life = Tracks[starIndex];
         memoryElapsed += dt;
-        float duration = Math.Clamp(life.Events[momentIndex].Text.ToString().Length * .068f, 4.8f, 9);
+        var told = life.Events[momentIndex].Text;
+        float duration = Math.Clamp((Grown(told) ?? told).ToString().Length * .068f, 4.8f, 9);
+        if (Grown(told) != null) duration += GrownAt;   // first the child's words, then the line they become
         if (memoryElapsed < duration) return;
         if (playbackStory is { } parts)
         {
@@ -330,6 +336,20 @@ partial class View
         starIndex = (index + Tracks.Count) % Tracks.Count;
         SeekMemory(moment ?? Tracks[starIndex].Peak);
         audio.Signature(Tracks[starIndex].Voice,0,true);
+    }
+
+    /// <summary>For a preview picture: a memory in the first words of a child, or when they have become the whole line.</summary>
+    void PreviewWords(bool late)
+    {
+        for (int i = 0; i < Tracks.Count; i++)
+        {
+            int k = Tracks[i].Events.ToList().FindIndex(e => Grown(e.Text) != null);
+            if (k < 0) continue;
+            SelectStar(i, k);
+            StepSelection(0);
+            echoAge = quoteAge = late ? GrownAt + 1.6f : 1.6f;
+            return;
+        }
     }
 
     void Recall()
@@ -834,7 +854,8 @@ partial class View
         // From near a star is drawn as it always was. From the middle distance, where hundreds are in the picture,
         // its light comes from one soft texture, and from afar it is a glow and a dot.
         bool whole = size >= .62f, fine = size >= .9f;
-        int hover=NearStar();
+        int hover=kinPreview>=0 ? kinPreview : NearStar();
+        FollowKin(hover,frame);
         starsInView.Clear();
         for (int i=0; i<Tracks.Count; i++)
         {
@@ -870,6 +891,7 @@ partial class View
             }
             else Halo(p,8*size,Gold,.7f);
         }
+        DrawKin(StarRadius,Seen,Halo);
         haloBatch.Draw();
         EndAdditive();
         frameWatch.Lap("Afterglow: light of the stars");
@@ -993,7 +1015,7 @@ partial class View
         if (age >= 4.8f) return;
         var life = Tracks[index];
         var e = life.Events[moment];
-        var shape = Picture(life.Alien,e,life.Signs);
+        var shape = Picture(life.Alien,e,life.Signs,1,life.LifeId);
         var star = starPoints[index];
         float scale = Math.Clamp(unit*.078f,2.1f,4.4f);
         float side = star.Y < center.Y ? -1 : 1;
@@ -1240,9 +1262,6 @@ partial class View
         {
             var track=Tracks[index];
             var e=track.Events[moment];
-            string quote=L($"„{e.Text}“",$"“{e.Text}”");
-            int size=TextWidth(quote,26)>TrackWidth ? 19 : 26;
-            var lines=Wrap(quote,size,TrackWidth,3);
             if (title>0)
                 Centered((track.Childhood ? ChildhoodMemory+"   ·   " : "")+$"{track.Life.Reality}   ·   {track.Life.LifePath}",mid,y-116-lift,16,Alpha(track.IsThis ? Gold : Mix(starTints[index],Ivory,.48f),title));
             if (title>0 && track.Rarity != Rarity.None)
@@ -1263,12 +1282,25 @@ partial class View
                                          : L("Setzt eine Geschichte fort, die in einer anderen Realität begann", "Goes on with a story that began in another reality");
                 Centered(told,mid,y-140-lift,13,Alpha(StoryTint,.92f*count));
             }
-            int glyph=0;
-            for(int j=0;j<lines.Count;j++)
+            void Quote(Txt text,float shown,float since)
             {
-                float row=y-60-lift+(j-lines.Count*.5f)*(size+4);
-                MemoryQuote(lines[j],mid,row,size,weight,ref glyph,age);
+                if (shown<=0) return;
+                string quote=L($"„{text}“",$"“{text}”");
+                int size=TextWidth(quote,26)>TrackWidth ? 19 : 26, glyph=0;
+                var lines=Wrap(quote,size,TrackWidth,3);
+                for(int j=0;j<lines.Count;j++)
+                {
+                    float row=y-60-lift+(j-lines.Count*.5f)*(size+4);
+                    MemoryQuote(lines[j],mid,row,size,shown,ref glyph,since);
+                }
             }
+            // A child had only a few words for it: while the memory is looked at, they become the whole line.
+            if (Grown(e.Text) is { } whole)
+            {
+                Quote(e.Text,weight*(1-Smooth(Math.Clamp((age-GrownAt)/.8f,0,1))),age);
+                Quote(whole,weight*Smooth(Math.Clamp((age-GrownAt-.35f)/.6f,0,1)),age-GrownAt-.35f);
+            }
+            else Quote(e.Text,weight,age);
             string cycle=L($"Zyklus {e.Time} von {track.Life.SubjectiveTime}",$"Cycle {e.Time} of {track.Life.SubjectiveTime}");
             if (count>0) Centered(cycle,mid-151,y+32,15,Alpha(Gray,count));
         }
@@ -1285,7 +1317,7 @@ partial class View
         if (hoverTrack)
         {
             pointerHand=true;
-            previewShape=Picture(life.Alien,life.Events[previewMoment],life.Signs);
+            previewShape=Picture(life.Alien,life.Events[previewMoment],life.Signs,1,life.LifeId);
             previewX=X(previewMoment);
             previewTint=Mix(color,Ivory,.43f);
         }

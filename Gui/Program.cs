@@ -337,7 +337,7 @@ namespace MindSim
                     Lang.English = false;
                     focus = focus[..^3];
                 }
-                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing") || focus == "afterglow-story")) speed = SpeedMax;
+                if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-kin" or "afterglow-words" or "afterglow-words-late" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing") || focus == "afterglow-story")) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock" or "manner") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock" or "manner"));   // the kept lines count as just written
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
@@ -424,6 +424,8 @@ namespace MindSim
                 if (focus is { } wingFocus && wingFocus.StartsWith("afterglow-wing")) { PreviewWing(wingFocus.EndsWith("late"), wingFocus.EndsWith("far")); echoAge = 1.15f; }   // a decision a hand made, its late effect, or the one in another reality
                 if (focus == "afterglow-tune") PreviewSymphony();   // the symphony of the Mind is sounding
                 if (focus == "afterglow-gift") { PreviewHeirloom(); echoAge = 1.15f; }   // a memory the Mind passed on through three lives (made up)
+                if (focus is "afterglow-words" or "afterglow-words-late") PreviewWords(focus.EndsWith("late"));   // a memory of a child: its few words, or the whole line they become
+                if (focus == "afterglow-kin") PreviewKin();   // the family of a handwriting shines up (made up)
                 if (focus == "afterglow-near") SkyView(2.2f);    // close to the chosen star
                 if (focus is "afterglow-old" or "afterglow-childhood") SkyView(1);
                 if (float.TryParse(Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_ZOOM"), System.Globalization.CultureInfo.InvariantCulture, out float near)) SkyView(near);

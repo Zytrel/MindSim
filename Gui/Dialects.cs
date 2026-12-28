@@ -49,6 +49,9 @@ sealed partial class Signs
     /// <summary>The manner has at least one clear trait: a handwriting others can know it by.</summary>
     public bool Distinct => Manner is var (soft, slant, sparse) && (Math.Abs(soft) == 2 || Math.Abs(slant) == 2 || sparse == 2);
 
+    /// <summary>Both have a handwriting others can know them by, and it is the same one.</summary>
+    public bool Kin(Signs other) => Distinct && other.Distinct && Manner == other.Manner;
+
     /// <summary>The manner in words ("round and soft, slightly to the right"), or null while nothing of it can be seen.</summary>
     public Txt? MannerName()
     {

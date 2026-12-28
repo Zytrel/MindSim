@@ -89,9 +89,9 @@ export class Reality {
     return this.hasPhases ? this.phase : this.isThis ? LifeCourse.phaseAt(rare.livedTime(this), this.physics.lifespan) : -1;
   }
   /** How much of its span this life has lived (0 to 1). A single moment counts as grown. */
-  get lived() { return this.alien || this.rare === 'moment' || this.physics.lifespan <= 0 ? 1 : clamp(rare.livedTime(this) / this.physics.lifespan, 0, 1); }
+  get lived() { return this.rare === 'moment' || this.physics.lifespan <= 0 ? 1 : clamp(rare.livedTime(this) / this.physics.lifespan, 0, 1); }
   /** How this life can speak at its age: 0 first sounds, 1 babble, 2 first words, 3 simple sentences, 4 fluent (see ages.js). */
-  get speechStage() { return ages.stage(this.lived); }
+  get speechStage() { return this.alien ? ages.FLUENT : ages.stage(this.lived); }   // nobody can read an alien's script, so nobody can say how well it speaks
   /** How sure its hand is at its age, from a scribble to the symbol as it is (see ages.js). */
   get drawingHand() { return ages.hand(this.lived); }
   /** A line as this life can say it at its age: a baby only babbles, a child speaks its first words. */
@@ -237,7 +237,7 @@ export class Reality {
         text = both((en) => (en ? `${pm.outcome.en} (the premonition was: "${pm.thought.en}")` : `${pm.outcome.de} (Vorahnung war: "${pm.thought.de}")`));
         text.motif = pm.outcome.motif;
       }
-      if (pm.outcome.early) text.early = pm.outcome.early;
+      if (pm.outcome.early) { text.early = pm.outcome.early; text.whole = pm.outcome.whole; }
       this.premonition = null;
     // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see rare.js).
     } else if (this.rare && (own = rare.event(this, good))) {

@@ -122,9 +122,9 @@ partial class Reality
     internal int AgePhaseAt(int time) => !HasPhases && !IsThis ? -1
         : LifeCourse.PhaseAt(Rarity == Rarity.Backwards ? Physics.Lifespan - time : time, Physics.Lifespan);
     /// <summary>How much of its span this life has lived (0 to 1). A single moment counts as grown.</summary>
-    double Lived => Alien || Rarity == Rarity.Moment || Physics.Lifespan <= 0 ? 1 : Math.Clamp((double)LivedTime / Physics.Lifespan, 0, 1);
+    double Lived => Rarity == Rarity.Moment || Physics.Lifespan <= 0 ? 1 : Math.Clamp((double)LivedTime / Physics.Lifespan, 0, 1);
     /// <summary>How this life can speak at its age: 0 first sounds, 1 babble, 2 first words, 3 simple sentences, 4 fluent (see Ages.cs).</summary>
-    public int SpeechStage => Ages.Stage(Lived);
+    public int SpeechStage => Alien ? Ages.Fluent : Ages.Stage(Lived);   // nobody can read an alien's script, so nobody can say how well it speaks
     /// <summary>How sure its hand is at its age, from a scribble to the symbol as it is (see Ages.cs).</summary>
     public double DrawingHand => Ages.Hand(Lived);
     /// <summary>A line as this life can say it at its age: a baby only babbles, a child speaks its first words.</summary>
@@ -395,7 +395,7 @@ partial class Reality
             origin = p.Origin;
             // Foresight: what was foreseen long ago weighs more when it comes (see Abilities.cs).
             if (p.Due > 0) strength = Math.Max(strength, .8);
-            text = p.Due > 0 ? Foreseen(p) : Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated, Early = p.Outcome.Early };
+            text = p.Due > 0 ? Foreseen(p) : Txt.Both(en => en ? $"{p.Outcome.En} (the premonition was: \"{p.Thought.En}\")" : $"{p.Outcome.De} (Vorahnung war: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated, Early = p.Outcome.Early, Whole = p.Outcome.Whole };
             Premonition = null;
         }
         // A rare reality dreams it, hears it as music, or remembers it from an earlier life (see Rare.cs).

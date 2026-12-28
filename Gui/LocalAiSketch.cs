@@ -175,6 +175,9 @@ static partial class LocalAi
     /// </summary>
     internal static bool Sketched(Txt text) => Sketching && (text.Generated || Share >= 1);
 
+    /// <summary>With a share of 100 % every line shows what the AI drew, none the symbols drawn by hand.</summary>
+    internal static bool DrawsAll => Sketching && Share >= 1;
+
     /// <summary>How practised the hand of the open collection is, from 0 to 1.</summary>
     public static double Hand() => Math.Min(1, Volatile.Read(ref drawn) / (double)practised);
 
@@ -488,7 +491,7 @@ static partial class LocalAi
         {
             int worst = 1;
             for (int k = 2; k < sketch.Versions.Count - 1; k++)
-                if (Tenth(sketch.Versions[k]) < Tenth(sketch.Versions[worst])) worst = k;
+                if (MarkOf(sketch.Versions[k]) < MarkOf(sketch.Versions[worst])) worst = k;
             sketch.Versions.RemoveAt(worst);
         }
         latest[thing] = drawing;
@@ -775,6 +778,24 @@ static partial class LocalAi
         }
         Expect(Quality(true1) > .95 && Quality(nearer) > Quality(slipped) + .2 && Quality(true1) > Quality(nearer) && Quality(scribble) < .45 && Quality(slipped) < .45,
             $"a drawing is judged by what came out: the true copy {Quality(true1) * 100:0}, a close look {Quality(nearer) * 100:0}, a hand that slipped {Quality(slipped) * 100:0}, a scribble {Quality(scribble) * 100:0}");
+        // Eyes are a few points only, but a cat without them is no cat.
+        double worstCopy = 1, bestBlind = 0; int withMarks = 0, displaced = 0; string blindest = "";
+        foreach (var (name, symbol) in templates)
+        {
+            var copy = new Drawing(symbol, 1, true, Closest);
+            double full = QualityOf(copy, symbol);
+            worstCopy = Math.Min(worstCopy, full);
+            if (MarksMet(symbol, symbol).Count == 0) continue;
+            var rest = symbol.Where(p => !(Enumerable.Range(0, p.Length / 2).Max(k => p[2 * k]) - Enumerable.Range(0, p.Length / 2).Min(k => p[2 * k]) <= 2
+                                           && Enumerable.Range(0, p.Length / 2).Max(k => p[2 * k + 1]) - Enumerable.Range(0, p.Length / 2).Min(k => p[2 * k + 1]) <= 2)).ToArray();
+            if (rest.Length == 0) continue;
+            withMarks++;
+            double blind = QualityOf(new Drawing(rest, 1, true, Closest), symbol);
+            if (blind > bestBlind) { bestBlind = blind; blindest = name; }
+            if (Math.Round(blind * 100) >= Math.Round(full * 100)) displaced++;
+        }
+        Expect(worstCopy > .995 && withMarks > 5 && bestBlind < .9 && displaced == 0,
+            $"a true copy is rated {worstCopy * 10:0.0} or better, and one that leaves out the eyes and other small marks never gets past it: at most {bestBlind * 10:0.0} ({blindest}; {withMarks} symbols have such marks)");
         Expect(SketchOf("door", new Signs(sureId)) == true1 && SketchOf("door") == slipped && SketchOf("door", new Signs(clumsyId)) is { } least && least != true1 && least != nearer,
             "a sure reality shows the best drawing of a thing, not the latest; a clumsy one the least");
         lock (gate)
@@ -876,6 +897,10 @@ static partial class LocalAi
         Expect(trades > 0 && trades <= echoes && things <= trades * 2 * Passed, "in a running world drawings pass along the quantum echoes");
         var lives = grown.Archive.Where(star => !star.Alien).Select(star => star.Signs).Concat(grown.Active.Where(a => !a.Alien).Select(a => a.Signs)).ToArray();
         int seen = lives.Count(l => l.MannerName() != null), distinct = lives.Count(l => l.Distinct), heirs = lives.Count(l => l.Like != null);
+        var penned = lives.Where(s => s.Distinct).ToArray();
+        int families = penned.Count(s => penned.Any(o => o != s && s.Kin(o)));
+        Expect(penned.All(s => lives.All(o => s.Kin(o) == o.Kin(s) && (!s.Kin(o) || o.Manner == s.Manner))) && lives.Where(s => !s.Distinct).All(s => !lives.Any(s.Kin)),
+            $"the family of a handwriting are all who draw in it and nobody else: {families} of {penned.Length} with a handwriting have relatives");
         say($"     of {lives.Length} lives {seen} draw in a manner that can be seen, {distinct} of them in a handwriting of their own, {heirs} have that of a life long gone: "
             + string.Join(" · ", lives.Where(l => l.Distinct).Select(l => l.MannerName()!.En).GroupBy(n => n).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Count()}× {g.Key}")));
         Expect(distinct > 0 && distinct < lives.Length / 2 && seen < lives.Length * 4 / 5 && heirs > 0 && lives.Where(l => l.Like != null).All(l => l.Distinct),

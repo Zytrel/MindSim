@@ -15,10 +15,11 @@ static partial class LocalAi
 
     /// <summary>
     /// How a drawing is rated, each part from 0 to 1. With a symbol drawn by hand for its thing ("Template"): how
-    /// close it comes to it, how calm its lines are (none crossing without need) and how much of the sheet it uses.
+    /// close it comes to it, whether its small marks are there ("Marks": eyes, a keyhole; null where the symbol has none),
+    /// how calm its lines are (none crossing without need) and how much of the sheet it uses.
     /// Without one, what can be seen: the sheet used, calm lines, enough line, and the practice of the hand.
     /// </summary>
-    internal sealed record Rating(double Total, bool Template, double Likeness, double Calm, double Sheet, double Line, double Practice)
+    internal sealed record Rating(double Total, bool Template, double Likeness, double Calm, double Sheet, double Line, double Practice, double? Marks = null)
     {
         /// <summary>The rating as it is shown: from 0 to 10 with one decimal ("7,6" in German).</summary>
         public string Mark(bool german) => (Total * 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', german ? ',' : '.');
@@ -28,8 +29,8 @@ static partial class LocalAi
         {
             static string P(double share) => $"{share * 100:0} %";
             return Template
-                ? new Txt($"Bewertung {Mark(true)} von 10 · Nähe zur Vorlage {P(Likeness)} · ruhige Linien {P(Calm)} · Blatt genutzt {P(Sheet)}",
-                          $"Rating {Mark(false)} of 10 · close to the template {P(Likeness)} · calm lines {P(Calm)} · sheet used {P(Sheet)}")
+                ? new Txt($"Bewertung {Mark(true)} von 10 · Nähe zur Vorlage {P(Likeness)}{(Marks is { } m ? $" · Augen und Punkte {P(m)}" : "")} · ruhige Linien {P(Calm)} · Blatt genutzt {P(Sheet)}",
+                          $"Rating {Mark(false)} of 10 · close to the template {P(Likeness)}{(Marks is { } n ? $" · eyes and dots {P(n)}" : "")} · calm lines {P(Calm)} · sheet used {P(Sheet)}")
                 : new Txt($"Bewertung {Mark(true)} von 10 · Blatt genutzt {P(Sheet)} · ruhige Linien {P(Calm)} · genug Linie {P(Line)} · Übung der Hand {P(Practice)}",
                           $"Rating {Mark(false)} of 10 · sheet used {P(Sheet)} · calm lines {P(Calm)} · enough line {P(Line)} · practice of the hand {P(Practice)}");
         }
@@ -66,19 +67,20 @@ static partial class LocalAi
     internal static int[] Lights(Drawing drawing) => crafts.TryGetValue(drawing, out var craft) ? craft.Lights : CornerLights(drawing.Paths);
 
     /// <summary>
-    /// The kept drawings of a thing from the least to the best. What differs by less than a tenth counts as equally
-    /// good, and then the later one is the better: a drawing need not be flawless to keep its place.
+    /// The kept drawings of a thing from the least to the best. What has the same rating as it is shown (from 0
+    /// to 10, with one decimal) counts as equally good, and then the later one is the better.
     /// </summary>
     static Drawing[] Ranked(IReadOnlyList<Drawing> versions) =>
-        Enumerable.Range(0, versions.Count).OrderBy(k => Tenth(versions[k])).ThenBy(k => k).Select(k => versions[k]).ToArray();
+        Enumerable.Range(0, versions.Count).OrderBy(k => MarkOf(versions[k])).ThenBy(k => k).Select(k => versions[k]).ToArray();
 
-    static int Tenth(Drawing drawing) => (int)Math.Round(Quality(drawing) * 10);
+    static int MarkOf(Drawing drawing) => (int)Math.Round(Quality(drawing) * 100);
 
     // ---------------------------------------------------------------- How well it came out
 
     /// <summary>
     /// With a symbol drawn by hand for the thing: above all how close the strokes are to it and it to the strokes
-    /// (so proportions, missing parts and parts too many all count), then lines that cross without need, then how
+    /// (so proportions, missing parts and parts too many all count) and whether its small marks are there, which hardly
+    /// count along the strokes although a cat without eyes is no cat, then lines that cross without need, then how
     /// much of the sheet is used. Without one only what can be seen: the sheet used, few crossings, enough line,
     /// and the practice of the hand that made it.
     /// </summary>
@@ -105,10 +107,43 @@ static partial class LocalAi
             double apart = (Apart(paths, symbol) + Apart(symbol, paths)) / 2;
             double likeness = 1 - Math.Min(1, apart / 3.5);
             double calm = 1 - Math.Min(1, Math.Max(0, crossings - Crossings(symbol)) / 4.0);
-            return new Rating(.75 * likeness + .15 * calm + .1 * spread, true, likeness, calm, spread, Math.Min(1, length / 40), drawing.Hand);
+            // The sheet counts as far as the symbol itself uses it.
+            var all = symbol.SelectMany(p => Enumerable.Range(0, p.Length / 2).Select(k => (X: p[2 * k], Y: p[2 * k + 1]))).ToArray();
+            spread = Math.Min(1, spread / Math.Clamp((all.Max(p => p.X) - all.Min(p => p.X) + all.Max(p => p.Y) - all.Min(p => p.Y)) / 28.0, .1, 1));
+            var (marks, count) = MarksMet(paths, symbol);
+            double weight = count == 0 ? 0 : Math.Min(.4, .1 + .1 * count), like = (1 - weight) * likeness + weight * marks;
+            return new Rating(.75 * like + .15 * calm + .1 * spread, true, likeness, calm, spread, Math.Min(1, length / 40), drawing.Hand, count == 0 ? null : marks);
         }
         double quiet = 1 - Math.Min(1, crossings / Math.Max(3.0, segments * .5));
         return new Rating(.3 * spread + .3 * quiet + .2 * Math.Min(1, length / 40) + .2 * drawing.Hand, false, 0, quiet, spread, Math.Min(1, length / 40), drawing.Hand);
+    }
+
+    /// <summary>
+    /// How many of the small marks of a symbol (single points and strokes no longer than two steps: eyes, a keyhole)
+    /// a drawing has in their places, from 0 to 1, and how many there are. Each mark of the drawing counts once.
+    /// </summary>
+    static (double Met, int Count) MarksMet(int[][] paths, int[][] symbol)
+    {
+        static List<(double X, double Y)> Marks(int[][] of)
+        {
+            var found = new List<(double, double)>();
+            foreach (var p in of)
+            {
+                var xs = p.Where((_, k) => k % 2 == 0).ToArray(); var ys = p.Where((_, k) => k % 2 == 1).ToArray();
+                if (xs.Length > 0 && ys.Length > 0 && xs.Max() - xs.Min() <= 2 && ys.Max() - ys.Min() <= 2) found.Add(((xs.Max() + xs.Min()) / 2.0, (ys.Max() + ys.Min()) / 2.0));
+            }
+            return found;
+        }
+        var wanted = Marks(symbol); var there = Marks(paths);
+        int count = wanted.Count;
+        double met = 0;
+        while (wanted.Count > 0 && there.Count > 0)
+        {
+            var (a, b, away) = wanted.SelectMany(w => there.Select(t => (w, t, Math.Sqrt(Math.Pow(w.X - t.X, 2) + Math.Pow(w.Y - t.Y, 2))))).MinBy(m => m.Item3);
+            met += 1 - Math.Min(1, away / 3);
+            wanted.Remove(a); there.Remove(b);
+        }
+        return (count == 0 ? 1 : met / count, count);
     }
 
     /// <summary>How far the strokes of one drawing are from those of another, on average along the strokes.</summary>

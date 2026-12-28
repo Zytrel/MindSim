@@ -52,12 +52,14 @@ static class Ages
     {
         if (stage >= Sentences || line.Early > 0) return line;
         string? motif = line.Motif is { Length: > 0 } ? line.Motif : line.Generated ? null : View.SymbolName(line);
+        var whole = new Txt(Bare(line.De), Bare(line.En));
         if (stage <= Babble)
         {
             string sounds = Babbled(key, stage == 0);
-            return new Txt(sounds, sounds) { Motif = motif, Generated = line.Generated, Early = Babble };
+            return new Txt(sounds, sounds) { Motif = motif, Generated = line.Generated, Early = Babble, Whole = whole };
         }
-        return new Txt(Words(line.De, false, key), Words(line.En, true, key)) { Motif = motif, Generated = line.Generated, Early = FirstWords };
+        var said = children.TryGetValue(whole.De, out var child) ? child : new Txt(Words(whole.De, false), Words(whole.En, true));
+        return said with { Motif = motif, Generated = line.Generated, Early = FirstWords, Whole = whole };
     }
 
     const string Vowels = "aeiou", Starts = "bdgmnptlwj";
@@ -89,42 +91,85 @@ static class Ages
         return sounds.ToString();
     }
 
+    /// <summary>
+    /// The first words for the lines of the catalogue a child can meet (web/firstwords.json, by the German line): written
+    /// by hand, because leaving words out easily turns a line round ("Everyone else is invited" is no "Invited").
+    /// </summary>
+    static readonly Dictionary<string, Txt> children = Read();
+
+    static Dictionary<string, Txt> Read()
+    {
+        using var stream = typeof(Ages).Assembly.GetManifestResourceStream("firstwords.json")!;
+        using var json = System.Text.Json.JsonDocument.Parse(stream);
+        return json.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => new Txt(p.Value[0].GetString()!, p.Value[1].GetString()!));
+    }
+
+    /// <summary>An event that proved a premonition right carries the thought behind it in brackets: only what happened counts.</summary>
+    static string Bare(string line) => line.IndexOf(" (", StringComparison.Ordinal) is > 0 and int end ? line[..end] : line;
+
     // Words that carry nothing by themselves: a child leaves them out.
     static readonly HashSet<string> smallDe = new((
-        "der die das den dem des ein eine einen einem einer eines und oder aber in im an am auf aus bei beim mit nach von vom vor zu zum zur " +
-        "für über unter um durch gegen ohne bis ins ans aufs ist sind war wird werden wurde hat haben sich es er sie man nicht kein keine keinen " +
+        "der die das den dem des ein eine einen einem einer eines und oder aber in im an am auf aus ab bei beim mit nach von vom vor zu zum zur " +
+        "für über unter um durch gegen bis ins ans aufs ist sind war wird werden wurde hat haben sich es er sie man " +
         "noch schon nur auch so wie als dass doch mal sehr ganz mehr wieder endlich plötzlich sein seine seinen seinem seiner ihr ihre ihren " +
-        "ihrem ihrer dieser diese dieses jemand jemanden jemandem etwas nichts alles alle allen was wer wo da dann wenn weil zwischen soll sollen muss müssen darf dürfen kann können will wollen").Split(' '));
+        "ihrem ihrer dieser diese dieses jemand jemanden jemandem etwas was wer wo da dann wenn weil zwischen soll sollen muss müssen darf dürfen kann können will wollen").Split(' '));
     static readonly HashSet<string> smallEn = new((
         "the a an and or but in on at to of for from with by into onto over under out up down off is are was were be been being has have had " +
-        "gets get it its he she they them his her their this that these those not no still already only also so as than then very again " +
-        "finally suddenly someone somebody something nothing everything all what who where when there here just too much more between").Split(' '));
+        "gets get it its he she they them his her their this that these those still already only also so as than then very again " +
+        "finally suddenly someone somebody something what who where when while there here just too much more longer between should would can will does do did").Split(' '));
+    // Words that turn the meaning round: they are never left out.
+    static readonly HashSet<string> turnsDe = new("nicht kein keine keinen keinem keiner nie niemals niemand niemanden niemandem nichts nirgends ohne kaum fast beinahe statt".Split(' '));
+    static readonly HashSet<string> turnsEn = new("not no never nobody none nothing nowhere without neither nor cannot hardly almost nearly instead".Split(' '));
 
-    /// <summary>The first words of a child: two or three words of the line that carry something, above all its things.</summary>
-    internal static string Words(string line, bool english, string key)
+    static bool Turns(string word, HashSet<string> turns) => turns.Contains(word.ToLowerInvariant()) || word.EndsWith("n’t", StringComparison.Ordinal) || word.EndsWith("n't", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The first words of a child for any other line: two or three words that carry it, above all its things and what
+    /// happens to them. Where a word turns the meaning round, it stays, with what it belongs to.
+    /// </summary>
+    internal static string Words(string line, bool english)
     {
-        // An event that proved a premonition right carries the thought behind it in brackets: only what happened is said.
-        int end = line.IndexOf(" (", StringComparison.Ordinal);
-        if (end > 0) line = line[..end];
         var small = english ? smallEn : smallDe;
-        var all = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim(',', '.', ':', ';', '!', '?', '"', '„', '“', '”', '‚', '‘', '’', '\'', '…')).Where(w => w.Length > 0).ToList();
-        var carrying = all.Where(w => !small.Contains(w.ToLowerInvariant())).ToList();
-        if (carrying.Count == 0) carrying = all;
-        if (carrying.Count == 0) return line;
-        string said;
-        // German writes its nouns with a capital letter, and a child's first words are above all the things: the
-        // first and the last thing of the line, or the one thing and the last other word that carries something.
-        var things = english ? new List<string>() : all.Skip(1).Where(w => char.IsUpper(w[0]) && !small.Contains(w.ToLowerInvariant())).ToList();
-        if (things.Count >= 2) said = things[0] + " " + things[^1];
-        else if (things.Count == 1 && carrying.FindLast(w => w != things[0]) is { } other)
-            said = all.IndexOf(other) < all.IndexOf(things[0]) ? other + " " + things[0] : things[0] + " " + other;
-        else
+        var turns = english ? turnsEn : turnsDe;
+        var all = Bare(line).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim(',', '.', ':', ';', '!', '?', '"', '„', '“', '”', '‚', '‘', '’', '\'', '…')).Where(w => w.Length > 0).ToList();
+        if (all.Count == 0) return line;
+        bool Carries(int k) => k >= 0 && k < all.Count && !small.Contains(all[k].ToLowerInvariant()) && !Turns(all[k], turns);
+        var carrying = Enumerable.Range(0, all.Count).Where(Carries).ToList();
+        // German: a word right before a thing only says what the thing is like.
+        bool Describes(int k) => !english && k > 0 && k + 1 < all.Count && char.IsUpper(all[k + 1][0]) && !char.IsUpper(all[k][0]) && all[k][^1] is ('e' or 'n' or 'r' or 's' or 'm');
+        var said = new SortedSet<int>();
+        int turn = all.FindIndex(w => Turns(w, turns));
+        if (turn >= 0)
         {
-            // Otherwise (and in English, where a thing stands at the end of its words) the last two or three.
-            int keep = carrying.Count >= 4 ? 2 + (Book.Chance(key, 950) < .5f ? 0 : 1) : Math.Min(carrying.Count, 2);
-            said = string.Join(' ', carrying.Skip(Math.Max(0, carrying.Count - keep)));
+            said.Add(turn);
+            int next = turn + 1;
+            if (next < all.Count && all[next].ToLowerInvariant() is "mehr" or "longer" or "more" or "one") said.Add(next++);
+            // What it belongs to: up to two words right behind it, or the next one, and the word or two before it.
+            var behind = carrying.Where(k => k >= next && (k == next || !Describes(k))).ToList();
+            foreach (int k in behind.Take(behind.Count > 1 && behind[1] == behind[0] + 1 ? 2 : 1)) said.Add(k);
+            var before = carrying.Where(k => k < turn).ToList();
+            foreach (int k in before.Skip(before.Count - (behind.Count == 0 ? 2 : 1))) said.Add(k);
+            if (before.Count == 0) said.UnionWith(behind.Take(english ? 3 : 2));
         }
-        return char.ToUpper(said[0]) + said[1..];
+        else if (carrying.Count == 0) said.UnionWith(Enumerable.Range(0, Math.Min(3, all.Count)));
+        else if (!english && carrying.Where(k => k > 0 && char.IsUpper(all[k][0])).ToList() is { Count: > 0 } things)
+        {
+            // German writes its nouns with a capital letter: the first and the last thing, and what happens.
+            said.Add(things[0]); said.Add(things[^1]);
+            int happens = carrying.FindLastIndex(k => !things.Contains(k) && k > 0 && !Describes(k));
+            if (happens < 0) happens = carrying.FindLastIndex(k => !things.Contains(k));
+            if (happens >= 0) said.Add(carrying[happens]);
+        }
+        else { said.Add(carrying[0]); foreach (int k in carrying.Skip(Math.Max(0, carrying.Count - 2))) said.Add(k); }
+        string words = string.Join(' ', said.Select(k => all[k]));
+        return char.ToUpper(words[0]) + words[1..];
+    }
+
+    static string Written(Txt text)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new System.Text.Json.Utf8JsonWriter(stream)) Saved.Text(w, null, text);
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>The self-test "--ages-test": what the ages say and how sure their hands are.</summary>
@@ -148,9 +193,25 @@ static class Ages
         var many = Enumerable.Range(0, 400).Select(k => Babbled("life#" + k, k % 3 == 0)).ToArray();
         Expect(many.Distinct().Count() > 250 && many.All(s => s.Length >= 2 && char.IsUpper(s[0])), $"babble differs from moment to moment ({many.Distinct().Count()} of 400 differ): {string.Join(", ", many.Take(8))}");
         var words = Say(line, FirstWords, "7#3");
-        Expect(words.Early == FirstWords && words.De == "Besten Freund" && words.En == "Best friend", $"a child keeps the words that carry the line: \"{words.De}\" / \"{words.En}\"");
-        var school = Say(new Txt("Wird in der Schule gehänselt", "Is teased at school"), FirstWords, "7#4");
-        Expect(school.De == "Schule gehänselt" && school.En == "Teased school", $"small words are left out: \"{school.De}\" / \"{school.En}\"");
+        Expect(words.Early == FirstWords && words.De == "Bester Freund gefunden" && words.En == "Found best friend", $"a child keeps the words that carry the line: \"{words.De}\" / \"{words.En}\"");
+        Expect(words.Whole is { } whole && whole.De == line.De && whole.En == line.En && Saved.Text(System.Text.Json.JsonDocument.Parse(Written(words)).RootElement) == words
+               && Saved.Text(System.Text.Json.JsonDocument.Parse("[\"Hund weg\",\"Dog gone\",null,false,2]").RootElement) is { Early: FirstWords, Whole: null },
+            "the whole line stays with the memory, also when it is written down; an older memory has none and is read all the same");
+        // Lines nobody has written a child's words for: what turns the meaning round stays.
+        foreach (var (de, en, childDe, childEn) in new[]
+                 {
+                     ("Beim Schwimmen friert der Zeh nicht mehr", "The toe no longer freezes while swimming", "Friert Zeh nicht mehr", "Toe no longer freezes"),
+                     ("Ein Winter, der nie enden soll", "A winter that should never end", "Winter nie enden", "Winter never end"),
+                     ("Niemand findet den roten Ball", "Nobody finds the red ball", "Niemand findet Ball", "Nobody finds red ball"),
+                     ("Läuft ohne Schuhe über die Wiese", "Runs across the meadow without shoes", "Läuft ohne Schuhe", "Meadow without shoes"),
+                     ("Die Angst vor dem Hund verschwindet", "The fear of the dog disappears", "Angst Hund verschwindet", "Fear dog disappears"),
+                 })
+        {
+            var made = Say(new Txt(de, en), FirstWords, "7#9");
+            Expect(made.De == childDe && made.En == childEn, $"what turns the meaning round stays: \"{made.De}\" / \"{made.En}\"");
+        }
+        var school = Say(new Txt("Wird im Garten gerufen", "Is called in the garden"), FirstWords, "7#4");
+        Expect(school.De == "Garten gerufen" && school.En == "Called garden", $"small words are left out: \"{school.De}\" / \"{school.En}\"");
         var proved = Say(new Txt("Der Zug ist schon fort (Vorahnung war: \"Die Uhr geht doch nach\")", "The train is already gone (the premonition was: \"That clock must be slow\")") { Motif = "clock" }, FirstWords, "7#5");
         Expect(!proved.De.Contains('(') && !proved.En.Contains('(') && proved.Motif == "clock", $"of a premonition that came true only what happened is said, and its symbol stays: \"{proved.De}\"");
         Expect(ReferenceEquals(Say(line, Sentences, "7#3"), line) && ReferenceEquals(Say(line, Fluent, "7#3"), line) && ReferenceEquals(Say(babble, FirstWords, "7#3"), babble),
@@ -159,6 +220,12 @@ static class Ages
             "the symbol a line pointed to stays with the babble");
         // The catalogue: every line of a child still says something, in both languages.
         int lines = 0, empty = 0, same = 0;
+        int without = 0;
+        foreach (string group in new[] { "Child+", "Child-" })
+            foreach (var first in Stories.Catalogue[group])
+                for (var scene = first; scene != null; scene = scene.Later) if (!children.ContainsKey(scene.Text.De)) without++;
+        without += Stories.Echoes.Count(e => !children.ContainsKey(e.Thought.De) || !children.ContainsKey(e.Outcome.De));
+        Expect(without == 0, $"every line of the catalogue a child can meet has a child's own words ({children.Count}; {without} without)");
         foreach (string group in new[] { "Child+", "Child-", "Quiet+", "Quiet-" })
             foreach (var scene in Stories.Catalogue[group])
             {

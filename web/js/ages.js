@@ -3,6 +3,7 @@
 // adulthood on a life speaks fluently and shows every symbol as it is. This holds however far the world around
 // it has come: what a reality has reached is the upper limit, the age decides how much of it can already be
 // heard and seen. The same in the Windows version (Gui/Ages.cs).
+import own from '../firstwords.json' with { type: 'json' };
 import { txt } from './lang.js';
 import { LIMITS } from './lifepaths.js';
 
@@ -50,9 +51,18 @@ export function hand(lived) {
 export function say(line, at, key, symbolOf = null) {
   if (at >= SENTENCES || line.early > 0) return line;
   const motif = line.motif || symbolOf?.(line) || undefined;
+  // The whole line stays with the memory: the Afterglow lets a child's words become it.
+  const whole = txt(bare(line.de), bare(line.en));
   let said;
   if (at <= BABBLE) { const sounds = babbled(key, at === 0); said = txt(sounds, sounds); said.early = BABBLE; }
-  else { said = txt(words(line.de, false, key), words(line.en, true, key)); said.early = FIRST_WORDS; }
+  else {
+    // The first words for the lines of the catalogue a child can meet are written by hand (by the German line), because
+    // leaving words out easily turns a line round ("Everyone else is invited" is no "Invited").
+    const child = Object.hasOwn(own, whole.de) ? own[whole.de] : null;
+    said = child ? txt(child[0], child[1]) : txt(words(whole.de, false), words(whole.en, true));
+    said.early = FIRST_WORDS;
+  }
+  said.whole = whole;
   if (motif) said.motif = motif;
   return said;
 }
@@ -79,39 +89,56 @@ export function babbled(key, first) {
   return sounds[0].toUpperCase() + sounds.slice(1);
 }
 
+/** An event that proved a premonition right carries the thought behind it in brackets: only what happened counts. */
+const bare = (line) => { const end = line.indexOf(' ('); return end > 0 ? line.slice(0, end) : line; };
+
 // Words that carry nothing by themselves: a child leaves them out.
 const SMALL_DE = new Set((
-  'der die das den dem des ein eine einen einem einer eines und oder aber in im an am auf aus bei beim mit nach von vom vor zu zum zur ' +
-  'für über unter um durch gegen ohne bis ins ans aufs ist sind war wird werden wurde hat haben sich es er sie man nicht kein keine keinen ' +
+  'der die das den dem des ein eine einen einem einer eines und oder aber in im an am auf aus ab bei beim mit nach von vom vor zu zum zur ' +
+  'für über unter um durch gegen bis ins ans aufs ist sind war wird werden wurde hat haben sich es er sie man ' +
   'noch schon nur auch so wie als dass doch mal sehr ganz mehr wieder endlich plötzlich sein seine seinen seinem seiner ihr ihre ihren ' +
-  'ihrem ihrer dieser diese dieses jemand jemanden jemandem etwas nichts alles alle allen was wer wo da dann wenn weil zwischen soll sollen muss müssen darf dürfen kann können will wollen').split(' '));
+  'ihrem ihrer dieser diese dieses jemand jemanden jemandem etwas was wer wo da dann wenn weil zwischen soll sollen muss müssen darf dürfen kann können will wollen').split(' '));
 const SMALL_EN = new Set((
   'the a an and or but in on at to of for from with by into onto over under out up down off is are was were be been being has have had ' +
-  'gets get it its he she they them his her their this that these those not no still already only also so as than then very again ' +
-  'finally suddenly someone somebody something nothing everything all what who where when there here just too much more between').split(' '));
+  'gets get it its he she they them his her their this that these those still already only also so as than then very again ' +
+  'finally suddenly someone somebody something what who where when while there here just too much more longer between should would can will does do did').split(' '));
+// Words that turn the meaning round: they are never left out.
+const TURNS_DE = new Set('nicht kein keine keinen keinem keiner nie niemals niemand niemanden niemandem nichts nirgends ohne kaum fast beinahe statt'.split(' '));
+const TURNS_EN = new Set('not no never nobody none nothing nowhere without neither nor cannot hardly almost nearly instead'.split(' '));
 const EDGES = /^[,.:;!?"„“”‚‘’'…]+|[,.:;!?"„“”‚‘’'…]+$/g;
 
-/** The first words of a child: two or three words of the line that carry something, above all its things. */
-export function words(line, english, key) {
-  // An event that proved a premonition right carries the thought behind it in brackets: only what happened is said.
-  const end = line.indexOf(' (');
-  if (end > 0) line = line.slice(0, end);
-  const small = english ? SMALL_EN : SMALL_DE;
-  const all = line.split(' ').map((w) => w.replace(EDGES, '')).filter((w) => w.length > 0);
-  let carrying = all.filter((w) => !small.has(w.toLowerCase()));
-  if (carrying.length === 0) carrying = all;
-  if (carrying.length === 0) return line;
-  let said;
-  // German writes its nouns with a capital letter, and a child's first words are above all the things: the
-  // first and the last thing of the line, or the one thing and the last other word that carries something.
-  const things = english ? [] : all.slice(1).filter((w) => w[0] !== w[0].toLowerCase() && !small.has(w.toLowerCase()));
-  const other = things.length === 1 ? carrying.findLast((w) => w !== things[0]) : undefined;
-  if (things.length >= 2) said = things[0] + ' ' + things[things.length - 1];
-  else if (other !== undefined) said = all.indexOf(other) < all.indexOf(things[0]) ? other + ' ' + things[0] : things[0] + ' ' + other;
-  else {
-    // Otherwise (and in English, where a thing stands at the end of its words) the last two or three.
-    const keep = carrying.length >= 4 ? 2 + (chance(key, 950) < .5 ? 0 : 1) : Math.min(carrying.length, 2);
-    said = carrying.slice(Math.max(0, carrying.length - keep)).join(' ');
-  }
-  return said[0].toUpperCase() + said.slice(1);
+/**
+ * The first words of a child for any other line: two or three words that carry it, above all its things and what
+ * happens to them. Where a word turns the meaning round, it stays, with what it belongs to.
+ */
+export function words(line, english) {
+  const small = english ? SMALL_EN : SMALL_DE, turning = english ? TURNS_EN : TURNS_DE;
+  const all = bare(line).split(' ').map((w) => w.replace(EDGES, '')).filter((w) => w.length > 0);
+  if (all.length === 0) return line;
+  const turns = (w) => turning.has(w.toLowerCase()) || w.endsWith('n’t') || w.endsWith("n't");
+  const carrying = [...all.keys()].filter((k) => !small.has(all[k].toLowerCase()) && !turns(all[k]));
+  // German: a word right before a thing only says what the thing is like.
+  const upper = (w) => w[0] !== w[0].toLowerCase();
+  const describes = (k) => !english && k > 0 && k + 1 < all.length && upper(all[k + 1]) && !upper(all[k]) && 'enrsm'.includes(all[k].at(-1));
+  const said = new Set();
+  const turn = all.findIndex(turns);
+  const things = english ? [] : carrying.filter((k) => k > 0 && upper(all[k]));
+  if (turn >= 0) {
+    said.add(turn);
+    let next = turn + 1;
+    if (next < all.length && ['mehr', 'longer', 'more', 'one'].includes(all[next].toLowerCase())) said.add(next++);
+    // What it belongs to: up to two words right behind it, or the next one, and the word or two before it.
+    const behind = carrying.filter((k) => k >= next && (k === next || !describes(k))), before = carrying.filter((k) => k < turn);
+    for (const k of behind.slice(0, behind.length > 1 && behind[1] === behind[0] + 1 ? 2 : 1)) said.add(k);
+    for (const k of before.slice(-(behind.length === 0 ? 2 : 1))) said.add(k);
+    if (before.length === 0) for (const k of behind.slice(0, english ? 3 : 2)) said.add(k);
+  } else if (carrying.length === 0) for (let k = 0; k < Math.min(3, all.length); k++) said.add(k);
+  else if (things.length > 0) {
+    // German writes its nouns with a capital letter: the first and the last thing, and what happens.
+    said.add(things[0]); said.add(things.at(-1));
+    const happens = carrying.findLast((k) => !things.includes(k) && k > 0 && !describes(k)) ?? carrying.findLast((k) => !things.includes(k));
+    if (happens !== undefined) said.add(happens);
+  } else { said.add(carrying[0]); for (const k of carrying.slice(-2)) said.add(k); }
+  const text = [...said].sort((a, b) => a - b).map((k) => all[k]).join(' ');
+  return text[0].toUpperCase() + text.slice(1);
 }

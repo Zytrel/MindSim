@@ -170,7 +170,7 @@ partial class Reality
     /// <summary>Foresight: what a far-sighted premonition says when it comes true, many cycles later.</summary>
     Txt Foreseen(Premonition p)
     {
-        return Txt.Both(en => en ? $"{p.Outcome.En} (foreseen long ago, in cycle {p.Since}: \"{p.Thought.En}\")" : $"{p.Outcome.De} (lange vorher geahnt, in Zyklus {p.Since}: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated, Early = p.Outcome.Early };
+        return Txt.Both(en => en ? $"{p.Outcome.En} (foreseen long ago, in cycle {p.Since}: \"{p.Thought.En}\")" : $"{p.Outcome.De} (lange vorher geahnt, in Zyklus {p.Since}: \"{p.Thought.De}\")") with { Motif = p.Outcome.Motif, Generated = p.Outcome.Generated, Early = p.Outcome.Early, Whole = p.Outcome.Whole };
     }
 
     /// <summary>Imagination: now and then the symbol of a good moment joins with one this life has seen before.</summary>

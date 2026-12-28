@@ -25,6 +25,11 @@ record Txt(string De, string En)
     /// at its age (see Ages.cs), or what the local AI wrote while its collection was learning to speak.
     /// </summary>
     public int Early { get; init; }
+    /// <summary>
+    /// What babble or first words stand for: the whole line, where there was one (never in what the local AI wrote as
+    /// babble, nor in lives kept by an earlier version). The Afterglow lets a child's words become it.
+    /// </summary>
+    public Txt? Whole { get; init; }
     public override string ToString() => Lang.English ? En : De;
 
     public static implicit operator string(Txt t) => t.ToString();
