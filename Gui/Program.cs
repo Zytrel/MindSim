@@ -699,6 +699,7 @@ namespace MindSim
                 }
             }
             KeepPlace();
+            KeepMusicPlace(0, closing: true);
             if (WorldKept) SaveWorld();
             CloseBook();
             LocalAi.Close();

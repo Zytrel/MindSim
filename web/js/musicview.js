@@ -23,7 +23,7 @@ export class MusicView {
       m.openFolder(chosen);
     };
     for (const input of [files, folder]) input.onchange = () => { if (input.files.length) m.open(input.files); input.value = ''; };
-    $('musicShuffle').onclick = () => { m.shuffle = !m.shuffle; };
+    $('musicShuffle').onclick = () => { m.shuffle = !m.shuffle; m.keep(); };
     $('musicBack').onclick = () => m.skip(-1);
     $('musicNext').onclick = () => m.skip(1);
     $('musicPlay').onclick = () => { if (m.active) m.togglePause(); else if (!m.searching) m.openLast(); };
@@ -32,19 +32,20 @@ export class MusicView {
     place.oninput = () => { this.pulling = true; this.fill(place, place.value / 1000); };
     place.onchange = () => { this.pulling = false; m.seek(place.value / 1000); };
     const strength = $('musicStrength');
-    strength.oninput = () => { m.strength = strength.value / 100; this.fill(strength, strength.value / 150); };
-    this.fill(strength, 2 / 3); this.fill(place, 0);
+    strength.oninput = () => { m.strength = strength.value / 100; this.fill(strength, strength.value / 150); m.keep(); };
+    strength.value = Math.round(m.strength * 100);
+    this.fill(strength, m.strength / 1.5); this.fill(place, 0);
     this.tones = BANDS.map((_, k) => {
       const box = document.createElement('label'), bar = document.createElement('input'), name = document.createElement('small');
-      Object.assign(bar, { type: 'range', min: -MOST, max: MOST, step: 1, value: 0 });
+      Object.assign(bar, { type: 'range', min: -MOST, max: MOST, step: 1, value: m.tone[k] });
       bar.setAttribute('aria-label', LONG[k]); name.textContent = NAMES[k];
       const say = () => { const db = m.tone[k]; $('musicTouched').textContent = `${LONG[k]}: ${db > 0 ? '+' : ''}${db} dB`; };
-      bar.oninput = () => { m.setTone(k, +bar.value); say(); };
+      bar.oninput = () => { m.setTone(k, +bar.value); m.keep(); say(); };
       bar.onpointerenter = say; bar.onpointerleave = bar.onchange = () => { $('musicTouched').textContent = ''; };
       box.append(bar, name); $('musicTones').append(box);
       return bar;
     });
-    $('musicFlat').onclick = () => this.tones.forEach((bar, k) => { bar.value = 0; m.setTone(k, 0); });
+    $('musicFlat').onclick = () => { this.tones.forEach((bar, k) => { bar.value = 0; m.setTone(k, 0); }); m.keep(); };
     // Songs and folders can also be dropped anywhere on the page.
     addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     addEventListener('drop', async (e) => {

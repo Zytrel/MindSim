@@ -23,8 +23,53 @@ partial class View
     readonly List<(float T, float Hue, float Strength)> musicRings = new();
     (Vector3 Place, float Phase)[]? glints;
 
+    bool musicRecalled, musicChanged;
+
+    /// <summary>Takes up the settings of last time once, and keeps them whenever a control has been let go of.</summary>
+    void KeepMusicSettings()
+    {
+        if (!musicRecalled)
+        {
+            musicRecalled = true;
+            var kept = MusicSettings.Read();
+            music.Shuffle = kept.Shuffle; musicStrength = kept.Movement;
+            for (int k = 0; k < Equalizer.Bands; k++) audio.Tone[k] = kept.Tone[k];
+        }
+        if (!musicChanged || Raylib.IsMouseButtonDown(MouseButton.Left)) return;
+        musicChanged = false;
+        var now = new MusicSettings { Shuffle = music.Shuffle, Movement = musicStrength };
+        for (int k = 0; k < Equalizer.Bands; k++) now.Tone[k] = audio.Tone[k];
+        now.Write();
+    }
+
+    bool placeRecalled;
+    float placeKept;
+    (bool, bool, int) placeSeen;
+
+    /// <summary>
+    /// The first time it goes on with the music of last time; then it keeps the place whenever the song changes or
+    /// stops, and every few seconds, so that it is there even if the computer goes off. Not in previews and measuring runs.
+    /// </summary>
+    void KeepMusicPlace(float dt, bool closing = false)
+    {
+        if (!keepsPlace) return;
+        if (!placeRecalled)
+        {
+            placeRecalled = true;
+            if (MusicPlace.Read() is { } last) music.Resume(last);
+        }
+        placeKept += dt;
+        var seen = (music.Active, music.Paused, music.Index);
+        if (!closing && seen == placeSeen && (placeKept < 5 || !music.Active || music.Paused)) return;
+        if (music.Now is not { } now) return;
+        placeSeen = seen; placeKept = 0;
+        now.Write();
+    }
+
     void UpdateMusic(float dt)
     {
+        KeepMusicSettings();
+        KeepMusicPlace(dt);
         if (choosing is { IsCompleted: true })
         {
             if (choosing.Result.Length > 0) music.Open(choosing.Result);
@@ -222,7 +267,7 @@ partial class View
         if (MusicBar(x + 16, y + 144, w - 32, (float)place, Aqua) is { } there && track != null) music.Seek(there);
 
         float row = y + 158;
-        if (Button(x + 16, row + 4, 96, 28, L("Zufällig", "Shuffle"), music.Shuffle)) music.Shuffle = !music.Shuffle;
+        if (Button(x + 16, row + 4, 96, 28, L("Zufällig", "Shuffle"), music.Shuffle)) { music.Shuffle = !music.Shuffle; musicChanged = true; }
         float middle = x + w / 2;
         if (RoundButton(middle - 46, row + 18, Glyph.Previous, L("Zurück", "Back"), false, 34)) music.Skip(-1);
         if (RoundButton(middle, row + 18, music.Paused || !music.Active ? Glyph.Play : Glyph.Pause, music.Paused ? L("Weiter", "Play") : "Pause", false, 40))
@@ -234,7 +279,7 @@ partial class View
 
         Text(L("Bewegung", "Movement"), x + 16, y + 214, 13, Ivory);
         float sx = x + 110, sw = w - 110 - 70;
-        if (MusicBar(sx, y + 220, sw, musicStrength / 1.5f, Gold) is { } moved) musicStrength = MathF.Round((float)moved * 30) / 20;
+        if (MusicBar(sx, y + 220, sw, musicStrength / MusicSettings.MostMovement, Gold) is { } moved) { musicStrength = MathF.Round((float)moved * 30) / 20; musicChanged = true; }
         string percent = (musicStrength * 100).ToString("0", CultureInfo.InvariantCulture) + " %";
         Text(percent, x + w - 16 - TextWidth(percent, 13), y + 214, 13, Gray);
         DrawTone(x, y + 240, w);
@@ -246,7 +291,7 @@ partial class View
         const float Travel = 64;
         var tone = audio.Tone;
         Text(L("Klang", "Tone"), x + 16, y + 4, 13, Ivory);
-        if (Button(x + w - 16 - 70, y, 70, 24, L("Neutral", "Flat"))) tone.Flat();
+        if (Button(x + w - 16 - 70, y, 70, 24, L("Neutral", "Flat"))) { tone.Flat(); musicChanged = true; }
         float left = x + 32, step = (w - 64) / (Equalizer.Bands - 1), top = y + 42;
         for (int k = 0; k < Equalizer.Bands; k++)
         {
@@ -260,6 +305,7 @@ partial class View
             {
                 float db = (.5f - Math.Clamp((Mouse.Y - top) / Travel, 0, 1)) * 2 * Equalizer.Most;
                 tone[k] = MathF.Abs(db) < 1.2f ? 0 : MathF.Round(db);   // the middle catches
+                musicChanged = true;
             }
             float knob = top + Travel * (.5f - tone[k] / (2 * Equalizer.Most)), middle = top + Travel / 2;
             Raylib.DrawRectangleRounded(new Rectangle(cx - 2, top, 4, Travel), 1, 4, Faded(Frame));

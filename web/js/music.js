@@ -9,14 +9,19 @@ export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], MOS
 export class Music {
   constructor(view) {
     this.view = view; this.audio = view.audio;
-    this.list = []; this.order = []; this.place = 0; this.random = false;
+    this.list = []; this.order = []; this.place = 0;
     this.paused = false; this.loading = false; this.failed = false; this.failures = 0; this.direction = 1; this.turn = 0;
     this.track = null;                           // { buffer, analysis }
     this.offset = 0; this.startedAt = 0; this.source = null;
-    this.tone = BANDS.map(() => 0);
     this.folder = null; this.searching = 0; this.searches = 0; this.nothing = this.refused = false;
-    recall().then((folder) => { this.folder ??= folder; });
-    this.strength = 1;                           // how strongly the world moves along: 0 to 1.5
+    this.from = 0; this.fromFolder = false; this.kept = 0; this.seen = '';
+    this.back = lastPlace();
+    recall().then((folder) => { this.folder ??= folder; if (this.back?.playing) this.awaitClick(); });
+    addEventListener('pagehide', () => this.keepPlace());
+    // How the person likes to listen, kept beyond a restart.
+    const kept = settings();
+    this.random = kept.shuffle; this.tone = kept.tone;
+    this.strength = kept.movement;               // how strongly the world moves along: 0 to 1.5
     // What the world follows at this moment; all of it is 0 without music.
     this.on = this.kick = this.bass = this.high = this.loud = this.dance = this.frac = 0;
     this.beat = -1; this.clock = 0; this.rings = []; this.glints = null;
@@ -45,19 +50,22 @@ export class Music {
     this.place = 0;
   }
 
-  open(files) {
+  /** back: where the last visit ended, { song, at, quiet }; if that song is gone, quiet means that nothing plays. */
+  open(files, back = null) {
+    this.fromFolder = false; this.back = null;
     const path = (f) => f.webkitRelativePath || f.name;
     const found = [...files].filter((f) => KINDS.test(f.name)).slice(0, 3000).sort((a, b) => path(a).localeCompare(path(b), undefined, { numeric: true }));
-    this.searching = 0; this.refused = false; this.nothing = !found.length;
-    if (!found.length) return;
+    const first = back ? found.findIndex((f) => path(f) === back.song) : -1;
+    this.searching = 0; this.refused = false; this.nothing = !found.length && !back?.quiet;
+    if (!found.length || back?.quiet && first < 0) return;
     this.audio.start();
     this.list = found; this.failures = 0; this.direction = 1; this.paused = false; this.failed = false;
-    this.arrange(-1);
-    this.load();
+    this.arrange(first);
+    this.load(first >= 0 ? back.at : 0);
   }
 
   /** A folder the browser lets the page come back to (only Chrome, Edge and their kin): remembered beyond a restart. */
-  async openFolder(folder) {
+  async openFolder(folder, back = null) {
     const search = this.searching = ++this.searches;   // a later choice overtakes an earlier one
     this.nothing = this.refused = this.failed = false;
     this.audio.start();
@@ -65,21 +73,45 @@ export class Music {
       // After a restart the browser may want to ask the person again; the click that brought us here allows it to.
       const read = { mode: 'read' };
       if (await folder.queryPermission(read) !== 'granted' && await folder.requestPermission(read) !== 'granted') {
-        if (search === this.searching) { this.searching = 0; this.refused = true; }
+        if (search === this.searching) { this.searching = 0; this.refused = true; this.back = back; }
         return;
       }
       const songs = await songsIn(folder);
       if (search !== this.searching) return;
-      this.open(songs);
+      this.open(songs, back);
+      this.fromFolder = this.active;
       if (songs.length) { this.folder = folder; remember(folder); }
     } catch (e) {
       console.warn('music: the folder could not be read', e);
       if (search === this.searching) { this.searching = 0; this.nothing = true; }
     }
   }
-  openLast() { if (this.folder) this.openFolder(this.folder); }
+  /** The folder of last time, at the place where the last visit left it. */
+  openLast(quiet = false) {
+    if (this.folder) this.openFolder(this.folder, this.back && { ...this.back, quiet });
+  }
 
-  async load() {
+  /** Keeps the place for the next visit. Only songs of a folder can be found again; a page may not reopen single files. */
+  keepPlace() {
+    if (this.back && !this.active || this.searching) return;   // not taken up yet: it stays as it was kept
+    try {
+      if (!this.active || !this.fromFolder) localStorage.removeItem('mindsim-music-place');
+      else localStorage.setItem('mindsim-music-place', JSON.stringify({ song: this.list[this.order[this.place]].webkitRelativePath, at: this.track ? this.position : this.from, playing: !this.paused }));
+    } catch (e) { /* storage may be blocked */ }
+  }
+  /** Browsers allow no sound before the first click: the first one goes on with the music, if it was playing. */
+  awaitClick() {
+    const go = (e) => {
+      if (this.active || this.searching || !this.back) { removeEventListener('click', go, true); return; }
+      if (!this.folder || e.target.closest?.('#music')) return;   // (a click in the music window means something of its own)
+      removeEventListener('click', go, true);
+      this.openLast(true);
+    };
+    addEventListener('click', go, true);
+  }
+
+  async load(at = 0) {
+    this.from = at;
     const turn = ++this.turn;   // a later choice overtakes an earlier one
     this.silence(); this.track = null; this.offset = 0; this.loading = true;
     let track = null;
@@ -96,7 +128,7 @@ export class Music {
       if (++this.failures >= this.list.length) this.stop(true); else this.move(this.direction);
       return;
     }
-    this.failures = 0; this.track = track; this.clock = 0; this.beat = -1;
+    this.failures = 0; this.track = track; this.clock = this.offset = Math.min(at, track.buffer.duration * .999); this.beat = -1;
     if (!this.paused) this.play();
   }
 
@@ -112,6 +144,10 @@ export class Music {
     for (let k = 1; k < this.filters.length; k++) this.filters[k - 1].connect(this.filters[k]);
     this.head = ctx.createGain(); this.head.gain.value = this.headroom; this.out = ctx.createGain(); this.out.gain.value = 0;
     this.filters.at(-1).connect(this.head); this.head.connect(this.out); this.out.connect(ctx.destination);
+  }
+  keep() {
+    try { localStorage.setItem('mindsim-music', JSON.stringify({ shuffle: this.random, movement: this.strength, tone: this.tone })); }
+    catch (e) { /* storage may be blocked: then they last as long as the page */ }
   }
   /** Every band also lifts its neighbours (as in Gui/Equalizer.cs). */
   get headroom() { return 10 ** (-Math.max(0, ...this.tone.map((db, k, all) => db + .27 * ((all[k - 1] ?? 0) + (all[k + 1] ?? 0)))) * .6 / 20); }
@@ -165,6 +201,10 @@ export class Music {
   update(dt) {
     const playing = !!this.source, audio = this.audio;
     audio.stepBack(playing);
+    // The place is kept whenever the song changes or stops, and every few seconds.
+    const seen = `${this.active} ${this.paused} ${this.order[this.place]}`;
+    this.kept += dt;
+    if (seen !== this.seen || playing && this.kept > 5) { this.seen = seen; this.kept = 0; this.keepPlace(); }
     if (this.out) this.out.gain.setTargetAtTime(audio.muted ? 0 : Math.min(1, 1.5 * audio.level), audio.ctx.currentTime, .03);
     if (playing && this.position >= this.duration) {
       if (this.place + 1 < this.list.length) { this.direction = 1; this.place++; this.load(); } else this.stop();
@@ -245,6 +285,23 @@ export class Music {
       if (a > .03) scene.additiveDots.add(g.x, g.y, g.z, .28 + .3 * bright, .78, .89, 1, a);
     }
   }
+}
+
+/** What was kept of the person's settings; whatever is missing or cannot be understood stays as at the first start. */
+function settings() {
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem('mindsim-music')); } catch (e) { /* as at the first start */ }
+  const number = (v, least, most, usual) => (Number.isFinite(v) ? clamp(v, least, most) : usual);
+  const tone = Array.isArray(kept?.tone) && kept.tone.length === BANDS.length ? kept.tone : [];
+  return { shuffle: kept?.shuffle === true, movement: number(kept?.movement, 0, 1.5, 1), tone: BANDS.map((_, k) => number(tone[k], -MOST, MOST, 0)) };
+}
+
+/** Where the last visit left the music. */
+function lastPlace() {
+  try {
+    const last = JSON.parse(localStorage.getItem('mindsim-music-place'));
+    return typeof last?.song === 'string' ? { song: last.song, at: Number.isFinite(last.at) ? Math.max(0, last.at) : 0, playing: last.playing === true } : null;
+  } catch (e) { return null; }
 }
 
 // The folder of last time lies in the browser's own store, as a key to it and not as a copy. Browsers without such

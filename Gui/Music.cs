@@ -19,6 +19,97 @@ sealed class MusicTrack
     public bool Ended => Volatile.Read(ref At) >= Frames - 1 && Volatile.Read(ref Seek) < 0;
 }
 
+/// <summary>How the person likes to listen: random order, how strongly the world moves along, the tone. Kept beyond a restart.</summary>
+sealed class MusicSettings
+{
+    public const float MostMovement = 1.5f;
+    public bool Shuffle;
+    public float Movement = 1;
+    public readonly float[] Tone = new float[Equalizer.Bands];
+
+    static string Place => Path.Combine(Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } trial ? trial : OwnFolder.Real, "music-settings.txt");
+
+    /// <summary>What was kept; whatever is missing or cannot be understood stays as at the first start.</summary>
+    public static MusicSettings Read()
+    {
+        var kept = new MusicSettings();
+        try
+        {
+            if (!File.Exists(Place)) return kept;
+            foreach (var line in File.ReadAllLines(Place))
+            {
+                var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length < 2) continue;
+                if (words[0] == "shuffle") kept.Shuffle = words[1] == "on";
+                else if (words[0] == "movement" && Number(words[1]) is { } much) kept.Movement = Math.Clamp(much, 0, MostMovement);
+                else if (words[0] == "tone" && words.Length == Equalizer.Bands + 1)
+                    for (int k = 0; k < Equalizer.Bands; k++) kept.Tone[k] = Math.Clamp(Number(words[k + 1]) ?? 0, -Equalizer.Most, Equalizer.Most);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return kept;
+
+        static float? Number(string s) => float.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out float v) && float.IsFinite(v) ? v : null;
+    }
+
+    public void Write()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Place)!);
+            File.WriteAllText(Place, FormattableString.Invariant($"shuffle {(Shuffle ? "on" : "off")}\nmovement {Movement}\ntone ")
+                + string.Join(" ", Tone.Select(db => db.ToString(System.Globalization.CultureInfo.InvariantCulture))) + "\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* then they last until the app closes */ }
+    }
+
+    /// <summary>Written and read again they are the same; a damaged file is no harm.</summary>
+    public static bool Test()
+    {
+        var one = new MusicSettings { Shuffle = true, Movement = 1.25f };
+        one.Tone[0] = 7; one.Tone[9] = -12;
+        one.Write();
+        var two = Read();
+        bool same = two.Shuffle && two.Movement == 1.25f && two.Tone.SequenceEqual(one.Tone);
+        File.WriteAllText(Place, "shuffle\nmovement NaN\ntone 1 2\nnonsense");
+        var three = Read();
+        File.Delete(Place);
+        return same && !three.Shuffle && three.Movement == 1 && three.Tone.All(db => db == 0);
+    }
+}
+
+/// <summary>Where the music was when the app closed.</summary>
+/// <param name="Song">Empty: nothing was on.</param>
+/// <param name="Sources">The files and folders the list was made from.</param>
+sealed record MusicPlace(bool Playing, double Seconds, string Song, string[] Sources)
+{
+    static string Place => Path.Combine(Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } trial ? trial : OwnFolder.Real, "music-place.txt");
+
+    public static MusicPlace? Read()
+    {
+        try
+        {
+            if (!File.Exists(Place)) return null;
+            var lines = File.ReadAllLines(Place);
+            if (lines.Length < 4 || lines[0] is not ("playing" or "paused")) return null;
+            bool number = double.TryParse(lines[1], System.Globalization.CultureInfo.InvariantCulture, out double at) && double.IsFinite(at) && at > 0;
+            return new MusicPlace(lines[0] == "playing", number ? at : 0, lines[2], lines.Skip(3).Where(l => l.Length > 0).ToArray());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void Write()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Place)!);
+            File.WriteAllLines(Place, Song.Length == 0 ? new[] { "stopped" }
+                : new[] { Playing ? "playing" : "paused", Seconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Song }.Concat(Sources));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* then the next start is a silent one */ }
+    }
+}
+
 sealed class Music
 {
     static readonly string[] Kinds = { ".mp3", ".flac", ".wav", ".ogg" };
@@ -37,6 +128,9 @@ sealed class Music
     }
     Task<MusicTrack?>? reading;
     Task<(List<string> Songs, string Folder)>? searching;
+    string[] sources = Array.Empty<string>();   // the files and folders the list was made from
+    MusicPlace? resuming;                       // set while the songs of last time are looked for
+    double from;                                // where the song that is being read begins, in seconds
     /// <summary>The folder the last songs came from, also after a restart; empty: none yet.</summary>
     public string Folder { get; private set; } = RecallFolder();
     public MusicTrack? Track { get; private set; }
@@ -107,28 +201,51 @@ sealed class Music
         paths.FirstOrDefault(Directory.Exists) ?? (paths.Length > 0 ? Path.GetDirectoryName(paths[0]) : null) ?? "";
 
     /// <summary>Looks for the songs on a quiet thread (a disk may have to wake up first); what plays goes on until they are found.</summary>
-    public void Open(IEnumerable<string> paths)
+    public void Open(IEnumerable<string> paths) => Look(paths.ToArray(), null);
+
+    void Look(string[] given, MusicPlace? place)
     {
-        var given = paths.ToArray();
+        resuming = place;
         Nothing = Failed = false;
         searching = Task.Run(() => (Gather(given), FolderOf(given)));
+        seeking = given;
     }
+    string[] seeking = Array.Empty<string>();
+
+    /// <summary>
+    /// Goes on where the last run ended: the same song at the same place, playing or paused as it was. If the song is
+    /// not there any more it stays silent, without a word.
+    /// </summary>
+    public void Resume(MusicPlace place)
+    {
+        if (place.Song.Length > 0 && place.Sources.Length > 0) Look(place.Sources, place);
+    }
+
+    /// <summary>Where the music is, for the next start. Null while that is not settled (what was kept before stays).</summary>
+    public MusicPlace? Now => searching != null ? null
+        : !Active ? new MusicPlace(false, 0, "", Array.Empty<string>())
+        : new MusicPlace(!Paused, Track?.Position ?? from, list[order[place]], sources);
 
     /// <summary>The folder of last time again.</summary>
     public void OpenLast() { if (Folder.Length > 0) Open(new[] { Folder }); }
 
     void Begin(List<string> found, string folder)
     {
+        var back = resuming;
+        resuming = null;
+        int first = back == null ? -1 : found.FindIndex(path => path.Equals(back.Song, StringComparison.OrdinalIgnoreCase));
+        if (back != null && first < 0) return;
         if (found.Count == 0) { Nothing = true; return; }
+        sources = seeking;
         KeepFolder(folder);
         list.Clear(); list.AddRange(found);
-        Arrange(-1); step = 1; failures = 0; Paused = false; Failed = false;
-        Load();
+        Arrange(first); step = 1; failures = 0; Paused = back is { Playing: false }; Failed = false;
+        Load(back?.Seconds ?? 0);
     }
 
-    void Load()
+    void Load(double at = 0)
     {
-        Track = null;
+        Track = null; from = at;
         string path = list[order[place]];
         reading = Task.Run(() => Read(path));
     }
@@ -173,7 +290,7 @@ sealed class Music
         if (searching is { IsCompleted: true } search)
         {
             searching = null;
-            if (search.IsCompletedSuccessfully) Begin(search.Result.Songs, search.Result.Folder); else Nothing = true;
+            if (search.IsCompletedSuccessfully) Begin(search.Result.Songs, search.Result.Folder); else { resuming = null; Nothing = true; }
         }
         if (reading is { IsCompleted: true })
         {
@@ -188,6 +305,7 @@ sealed class Music
             }
             failures = 0;
             track.Paused = Paused;
+            if (from > 0) track.At = Math.Min(from * track.Rate, track.Frames * .999);
             Track = track;
         }
         if (Track is { Ended: true })
@@ -306,6 +424,38 @@ sealed class Music
             if (!known || !plays || !stays) bad++;
             Console.WriteLine($"folder: known {known}, plays {plays} ({next.Count} songs), stays {stays}");
         }
+        // Closed in the middle of a song: the next start goes on there, playing or paused as it was; stopped stays stopped;
+        // a song that is gone stays silent.
+        if (songs.Length > 0)
+        {
+            static Music Again()
+            {
+                var m = new Music();
+                if (MusicPlace.Read() is { } place) m.Resume(place);
+                for (int k = 0; k < 4000 && m.Loading; k++) { m.Update(); Thread.Sleep(5); }
+                return m;
+            }
+            var before = new Music { Shuffle = true };
+            before.Open(songs);
+            while (before.Loading) { before.Update(); Thread.Sleep(5); }
+            before.Skip(1);
+            while (before.Loading) { before.Update(); Thread.Sleep(5); }
+            before.Track!.At = 12.5 * before.Track.Rate;
+            before.Now!.Write();
+            var after = Again();
+            bool goes = after.Title == before.Title && after.Count == songs.Length && !after.Paused && Math.Abs(after.Track!.Position - 12.5) < .02;
+            before.TogglePause(); before.Now!.Write(); after = Again();
+            bool rests = after.Title == before.Title && after.Paused && after.Track!.Paused && Math.Abs(after.Track.Position - 12.5) < .02;
+            (before.Now! with { Song = songs[0] + ".gone.mp3" }).Write(); after = Again();
+            bool quiet = !after.Active && !after.Nothing && !after.Failed;
+            before.Stop(); before.Now!.Write(); after = Again();
+            bool stopped = !after.Active;
+            if (!goes || !rests || !quiet || !stopped) bad++;
+            Console.WriteLine($"next start: goes on {goes}, stays paused {rests}, song gone and silent {quiet}, stopped {stopped}");
+        }
+        bool settings = MusicSettings.Test();
+        if (!settings) bad++;
+        Console.WriteLine($"settings: {(settings ? "ok" : "WRONG")}");
         return bad == 0 ? 0 : 1;
 
         static int Whole(string[] songs) => songs.Length + 1;
