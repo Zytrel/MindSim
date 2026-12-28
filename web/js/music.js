@@ -4,7 +4,7 @@ import { analyse, valueAt } from './musicanalysis.js';
 import { hsv, smooth, clamp } from './gfx.js';
 
 const KINDS = /\.(mp3|flac|wav|ogg)$/i;
-export const BANDS = [60, 230, 910, 3600, 12000], MOST = 12;
+export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], MOST = 12;
 
 export class Music {
   constructor(view) {
@@ -13,7 +13,9 @@ export class Music {
     this.paused = false; this.loading = false; this.failed = false; this.failures = 0; this.direction = 1; this.turn = 0;
     this.track = null;                           // { buffer, analysis }
     this.offset = 0; this.startedAt = 0; this.source = null;
-    this.tone = [0, 0, 0, 0, 0];
+    this.tone = BANDS.map(() => 0);
+    this.folder = null; this.searching = 0; this.searches = 0; this.nothing = this.refused = false;
+    recall().then((folder) => { this.folder ??= folder; });
     this.strength = 1;                           // how strongly the world moves along: 0 to 1.5
     // What the world follows at this moment; all of it is 0 without music.
     this.on = this.kick = this.bass = this.high = this.loud = this.dance = this.frac = 0;
@@ -46,12 +48,36 @@ export class Music {
   open(files) {
     const path = (f) => f.webkitRelativePath || f.name;
     const found = [...files].filter((f) => KINDS.test(f.name)).slice(0, 3000).sort((a, b) => path(a).localeCompare(path(b), undefined, { numeric: true }));
-    if (!found.length) { this.failed = true; return; }
+    this.searching = 0; this.refused = false; this.nothing = !found.length;
+    if (!found.length) return;
     this.audio.start();
     this.list = found; this.failures = 0; this.direction = 1; this.paused = false; this.failed = false;
     this.arrange(-1);
     this.load();
   }
+
+  /** A folder the browser lets the page come back to (only Chrome, Edge and their kin): remembered beyond a restart. */
+  async openFolder(folder) {
+    const search = this.searching = ++this.searches;   // a later choice overtakes an earlier one
+    this.nothing = this.refused = this.failed = false;
+    this.audio.start();
+    try {
+      // After a restart the browser may want to ask the person again; the click that brought us here allows it to.
+      const read = { mode: 'read' };
+      if (await folder.queryPermission(read) !== 'granted' && await folder.requestPermission(read) !== 'granted') {
+        if (search === this.searching) { this.searching = 0; this.refused = true; }
+        return;
+      }
+      const songs = await songsIn(folder);
+      if (search !== this.searching) return;
+      this.open(songs);
+      if (songs.length) { this.folder = folder; remember(folder); }
+    } catch (e) {
+      console.warn('music: the folder could not be read', e);
+      if (search === this.searching) { this.searching = 0; this.nothing = true; }
+    }
+  }
+  openLast() { if (this.folder) this.openFolder(this.folder); }
 
   async load() {
     const turn = ++this.turn;   // a later choice overtakes an earlier one
@@ -74,20 +100,21 @@ export class Music {
     if (!this.paused) this.play();
   }
 
-  /** The way of the music: five tone controls, a little headroom, its volume. The app's own sounds do not pass here. */
+  /** The way of the music: ten tone controls, a little headroom, its volume. The app's own sounds do not pass here. */
   wire() {
     const ctx = this.audio.ctx;
     this.filters = BANDS.map((hz, k) => {
       const f = ctx.createBiquadFilter();
-      f.type = k === 0 ? 'lowshelf' : k === BANDS.length - 1 ? 'highshelf' : 'peaking';
-      f.frequency.value = hz; f.Q.value = 1; f.gain.value = this.tone[k];
+      f.type = 'peaking';
+      f.frequency.value = hz; f.Q.value = 1.2; f.gain.value = this.tone[k];
       return f;
     });
     for (let k = 1; k < this.filters.length; k++) this.filters[k - 1].connect(this.filters[k]);
     this.head = ctx.createGain(); this.head.gain.value = this.headroom; this.out = ctx.createGain(); this.out.gain.value = 0;
     this.filters.at(-1).connect(this.head); this.head.connect(this.out); this.out.connect(ctx.destination);
   }
-  get headroom() { return 10 ** (-Math.max(0, ...this.tone) * .6 / 20); }
+  /** Every band also lifts its neighbours (as in Gui/Equalizer.cs). */
+  get headroom() { return 10 ** (-Math.max(0, ...this.tone.map((db, k, all) => db + .27 * ((all[k - 1] ?? 0) + (all[k + 1] ?? 0)))) * .6 / 20); }
   setTone(k, db) {
     this.tone[k] = clamp(db, -MOST, MOST);
     if (!this.filters) return;
@@ -126,11 +153,11 @@ export class Music {
   skip(by) {
     if (!this.active) return;
     if (by < 0 && this.track && (this.position > 3 || this.list.length === 1)) { this.seek(0); return; }
-    this.failed = false; this.failures = 0;
+    this.failed = this.nothing = this.refused = false; this.failures = 0;
     this.move(by);
   }
   stop(failed = false) {
-    this.turn++; this.silence();
+    this.turn++; this.searching = 0; this.nothing = this.refused = false; this.silence();
     this.list = []; this.order = []; this.place = 0; this.track = null; this.offset = 0; this.loading = false; this.paused = false; this.failed = failed;
   }
 
@@ -172,10 +199,10 @@ export class Music {
     if (!playing && this.on <= 0) this.bass = this.high = this.loud = this.dance = 0;
     for (const ring of this.rings) ring.t += dt / 1.8;
     if (this.rings.length) this.rings = this.rings.filter((ring) => ring.t < 1);
-    // The minds in the distance bob along, every other one on the other beat.
+    // The minds in the distance only rock softly, once in four beats, each a little after the other.
     for (let i = 1; i < this.balls.length; i++) {
-      const goal = this.beat >= 0 && ((this.beat + i) & 1) === 0 ? Math.sin(Math.PI * Math.min(1, this.frac * 1.2)) * (this.dance * 3 + this.loud * .3) : 0;
-      this.balls[i] += (goal - this.balls[i]) * (1 - Math.exp(-20 * dt));
+      const goal = this.beat >= 0 ? Math.sin(Math.PI / 2 * (this.beat + this.frac) + i * 1.7) * (this.dance * .9 + this.loud * .12) : 0;
+      this.balls[i] += (goal - this.balls[i]) * (1 - Math.exp(-6 * dt));
     }
   }
 
@@ -220,10 +247,45 @@ export class Music {
   }
 }
 
-/** The songs in what was dropped: files, and folders with everything below them. */
+// The folder of last time lies in the browser's own store, as a key to it and not as a copy. Browsers without such
+// keys (Firefox, Safari) forget it with the page.
+const store = (mode, ask) => new Promise((take, fail) => {
+  const opening = indexedDB.open('mindsim-music', 1);
+  opening.onupgradeneeded = () => opening.result.createObjectStore('kept');
+  opening.onerror = () => fail(opening.error);
+  opening.onsuccess = () => {
+    const act = opening.result.transaction('kept', mode), request = ask(act.objectStore('kept'));
+    act.oncomplete = () => { opening.result.close(); take(request.result); };
+    act.onerror = act.onabort = () => { opening.result.close(); fail(act.error); };
+  };
+});
+async function recall() { try { const kept = await store('readonly', (s) => s.get('folder')); return kept?.requestPermission ? kept : null; } catch (e) { return null; } }
+async function remember(folder) { try { await store('readwrite', (s) => s.put(folder, 'folder')); } catch (e) { /* then it is known until the page closes */ } }
+
+/** The songs below a folder; each is only opened when its turn comes. */
+async function songsIn(folder) {
+  const songs = [];
+  const walk = async (dir, path, depth) => {
+    for await (const entry of dir.values()) {
+      if (songs.length >= 3000) return;
+      const name = entry.name, where = path + '/' + name;
+      if (entry.kind === 'directory') { if (depth < 6) await walk(entry, where, depth + 1).catch(() => {}); }
+      else if (KINDS.test(name)) songs.push({ name, webkitRelativePath: where, arrayBuffer: async () => (await entry.getFile()).arrayBuffer() });
+    }
+  };
+  await walk(folder, folder.name, 0);
+  return songs;
+}
+
+/** What was dropped: a folder the page may come back to, or the songs in the files and folders. */
 export async function dropped(transfer) {
+  const items = [...transfer.items].filter((item) => item.kind === 'file');
+  const keys = items[0]?.getAsFileSystemHandle ? items.map((item) => item.getAsFileSystemHandle().catch(() => null)) : [];   // (has to be asked for at once)
   const entries = [...transfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean), plain = [...transfer.files];
-  if (!entries.some((e) => e.isDirectory)) return plain;
+  const folders = (await Promise.all(keys)).filter((key) => key?.kind === 'directory');
+  if (folders.length === 1 && items.length === 1) return { folder: folders[0] };
+  if (folders.length) return { files: [...plain, ...(await Promise.all(folders.map((f) => songsIn(f).catch(() => [])))).flat()] };
+  if (!entries.some((e) => e.isDirectory)) return { files: plain };
   const files = [];
   const walk = async (entry, depth) => {
     if (files.length >= 3000) return;
@@ -233,9 +295,9 @@ export async function dropped(transfer) {
     for (;;) {
       const some = await new Promise((take, fail) => reader.readEntries(take, fail));
       if (!some.length) break;
-      for (const e of some) await walk(e, depth + 1);
+      for (const e of some) await walk(e, depth + 1).catch(() => {});   // (one unreadable file does not end the folder)
     }
   };
   for (const e of entries) await walk(e, 0).catch(() => {});
-  return files;
+  return { files };
 }

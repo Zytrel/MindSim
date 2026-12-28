@@ -36,11 +36,16 @@ sealed class Music
         set { if (random == value) return; random = value; if (list.Count > 0) Arrange(order[place]); }
     }
     Task<MusicTrack?>? reading;
+    Task<(List<string> Songs, string Folder)>? searching;
+    /// <summary>The folder the last songs came from, also after a restart; empty: none yet.</summary>
+    public string Folder { get; private set; } = RecallFolder();
     public MusicTrack? Track { get; private set; }
     public bool Active => list.Count > 0;
-    public bool Loading => reading != null;
+    public bool Loading => reading != null || searching != null;
     public bool Paused { get; private set; }
     public bool Failed { get; private set; }
+    /// <summary>The last choice held no songs (or its folder is not there now).</summary>
+    public bool Nothing { get; private set; }
     public int Count => list.Count;
     public int Index => list.Count > 0 ? order[place] : 0;
     /// <summary>How many songs have had their turn, the present one included.</summary>
@@ -77,10 +82,45 @@ sealed class Music
         return found;
     }
 
+    static string FolderFile => Path.Combine(Environment.GetEnvironmentVariable("MINDSIM_AI_HOME") is { Length: > 0 } trial ? trial : OwnFolder.Real, "music-folder.txt");
+
+    static string RecallFolder()
+    {
+        try { return File.Exists(FolderFile) ? File.ReadAllText(FolderFile).Trim() : ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    void KeepFolder(string folder)
+    {
+        if (folder.Length == 0 || folder == Folder) return;
+        Folder = folder;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FolderFile)!);
+            File.WriteAllText(FolderFile, folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* then it is known until the app closes */ }
+    }
+
+    /// <summary>The folder these paths stand for: the first folder among them, or the one the first song lies in.</summary>
+    static string FolderOf(string[] paths) =>
+        paths.FirstOrDefault(Directory.Exists) ?? (paths.Length > 0 ? Path.GetDirectoryName(paths[0]) : null) ?? "";
+
+    /// <summary>Looks for the songs on a quiet thread (a disk may have to wake up first); what plays goes on until they are found.</summary>
     public void Open(IEnumerable<string> paths)
     {
-        var found = Gather(paths);
-        if (found.Count == 0) { Failed = true; return; }
+        var given = paths.ToArray();
+        Nothing = Failed = false;
+        searching = Task.Run(() => (Gather(given), FolderOf(given)));
+    }
+
+    /// <summary>The folder of last time again.</summary>
+    public void OpenLast() { if (Folder.Length > 0) Open(new[] { Folder }); }
+
+    void Begin(List<string> found, string folder)
+    {
+        if (found.Count == 0) { Nothing = true; return; }
+        KeepFolder(folder);
         list.Clear(); list.AddRange(found);
         Arrange(-1); step = 1; failures = 0; Paused = false; Failed = false;
         Load();
@@ -130,6 +170,11 @@ sealed class Music
 
     public void Update()
     {
+        if (searching is { IsCompleted: true } search)
+        {
+            searching = null;
+            if (search.IsCompletedSuccessfully) Begin(search.Result.Songs, search.Result.Folder); else Nothing = true;
+        }
         if (reading is { IsCompleted: true })
         {
             var track = reading.Result;
@@ -164,7 +209,7 @@ sealed class Music
     {
         if (!Active) return;
         if (by < 0 && Track is { } t && (t.Position > 3 || list.Count == 1)) { Seek(0); return; }
-        Failed = false; failures = 0;
+        Failed = Nothing = false; failures = 0;
         Move(by);
     }
 
@@ -182,7 +227,7 @@ sealed class Music
 
     public void Stop(bool failed = false)
     {
-        list.Clear(); place = 0; Track = null; reading = null; Paused = false; Failed = failed;
+        list.Clear(); place = 0; Track = null; reading = null; searching = null; Paused = Nothing = false; Failed = failed;
     }
 
     /// <summary>"--music-test file …": reads and listens through songs without a window.</summary>
@@ -226,7 +271,7 @@ sealed class Music
             var music = new Music { Shuffle = random };
             music.Open(songs.Append(files[0] + ".missing.mp3").Concat(songs.Take(1)));
             var heard = new List<int>();
-            for (int k = 0; k < 4000 && music.Active; k++)
+            for (int k = 0; k < 4000 && (music.Active || music.Loading); k++)
             {
                 music.Update();
                 if (music.Track is { } t && (heard.Count == 0 || heard[^1] != music.Index))
@@ -245,6 +290,21 @@ sealed class Music
             bool whole = heard.Distinct().Count() == Whole(songs) && !music.Active;
             if (!whole) bad++;
             Console.WriteLine($"list {(random ? "shuffled" : "in order")}: {string.Join(" ", heard)} {(whole ? "ok" : "WRONG")}");
+        }
+        // The folder of the songs is known again after a restart and plays as a whole; one without songs changes nothing.
+        if (songs.Length > 0)
+        {
+            static void Wait(Music m) { for (int k = 0; k < 4000 && m.searching != null; k++) { m.Update(); Thread.Sleep(5); } }
+            string folder = Path.GetDirectoryName(songs[0])!, empty = Directory.CreateTempSubdirectory("mindsim-empty-").FullName;
+            var next = new Music();
+            bool known = next.Folder == folder;
+            next.OpenLast(); Wait(next);
+            bool plays = next.Count == Gather(new[] { folder }).Count && next.Count > 0;
+            next.Open(new[] { empty }); Wait(next);
+            bool stays = next.Nothing && next.Active && new Music().Folder == folder;
+            Directory.Delete(empty);
+            if (!known || !plays || !stays) bad++;
+            Console.WriteLine($"folder: known {known}, plays {plays} ({next.Count} songs), stays {stays}");
         }
         return bad == 0 ? 0 : 1;
 

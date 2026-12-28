@@ -167,8 +167,8 @@ export class UI {
     $('bOverview').title = L('Erneut klicken für Unendlichkeit', 'Click again for infinity');
     $('bOverview').textContent = v.zoomTarget === 95 ? L('Unendlichkeit','Infinity') : L('Übersicht','Overview');
     $('bLang').textContent = lang.english ? 'Deutsch' : 'English';
-    $('bFontMinus').textContent = L('Schrift −', 'Font −');
-    $('bFontPlus').textContent = L('Schrift +', 'Font +');
+    $('bFontMinus').title = L('Schrift kleiner', 'Smaller text'); $('bFontMinus').setAttribute('aria-label', $('bFontMinus').title);
+    $('bFontPlus').title = L('Schrift größer', 'Larger text'); $('bFontPlus').setAttribute('aria-label', $('bFontPlus').title);
     this.view.musicView?.relabel();
     $('bHelp').textContent = L('Hilfe', 'Help');
     $('bTheses').textContent = L('Die Thesen', 'The theses');

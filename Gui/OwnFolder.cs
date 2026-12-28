@@ -12,7 +12,7 @@ static class OwnFolder
     static readonly string[] tests =
     {
         "--ai-filters", "--ai-collections", "--ai-world", "--ai-belief", "--ai-stories", "--ai-memory", "--ai-rest", "--ai-needs", "--ai-sketch",
-        "--gift-test", "--ages-test", "--book-test", "--batch-test", "--window-test",
+        "--gift-test", "--ages-test", "--book-test", "--batch-test", "--window-test", "--music-test",
     };
 
     /// <summary>The folder of everything the user has collected.</summary>

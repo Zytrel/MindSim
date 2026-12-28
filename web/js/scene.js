@@ -427,7 +427,7 @@ export class Scene {
       const flash = v.ballFlash[i], size = 0.35 + 0.65 * smooth(arrived), seen = clamp((v.introTime - v.ballArrivalAt[i]) / 1.5, 0, 1);
       if (arrived < 1) this.drawArrivalTrail(i, color, seen);
       const phase = t * .68 + i * 2.4, spin = phase * Math.PI / 180;
-      const radius = (1.5 + flash * .4) * size * (1 + .035 * Math.sin(phase)) * (1 + v.music.kick * (.1 + .1 * v.music.dance));
+      const radius = (1.5 + flash * .4) * size * (1 + .035 * Math.sin(phase)) * (1 + v.music.kick * (.03 + .03 * v.music.dance));
       const light = mix(color, WHITE, .78), sky = this.atmosphere;
       this.solid.add(pos.x, pos.y, pos.z, radius * .32, light, seen);
       sky.glow(sky.pearl, pos, radius * 6.4, color, seen, spin * 14);

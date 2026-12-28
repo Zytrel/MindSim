@@ -81,11 +81,11 @@ partial class View
             ring.T += dt / 1.8f;
             if (ring.T >= 1) musicRings.RemoveAt(k); else musicRings[k] = ring;
         }
-        // The minds in the distance bob along, every other one on the other beat.
+        // The minds in the distance only rock softly, once in four beats, each a little after the other.
         for (int i = 1; i < ballDance.Length && i < ballPlace.Length; i++)
         {
-            float goal = mBeat >= 0 && ((mBeat + i) & 1) == 0 ? MathF.Sin(MathF.PI * MathF.Min(1, mFrac * 1.2f)) * (mDance * 3 + mLoud * .3f) : 0;
-            ballDance[i] += (goal - ballDance[i]) * (1 - MathF.Exp(-20 * dt));
+            float goal = mBeat >= 0 ? MathF.Sin(MathF.PI / 2 * (mBeat + mFrac) + i * 1.7f) * (mDance * .9f + mLoud * .12f) : 0;
+            ballDance[i] += (goal - ballDance[i]) * (1 - MathF.Exp(-6 * dt));
         }
         camera.FovY = 45 * (1 - .016f * mKick * mDance);
     }
@@ -163,7 +163,7 @@ partial class View
         musicOpen = true; help = false; ai = false;
     }
 
-    const float MusicHeight = 372;
+    const float MusicHeight = 386;
     Rectangle MusicFrame => new(LogicalWidth - Margin - ButtonWidth, LogicalHeight - Margin - ButtonHeight - Gap - MusicHeight, ButtonWidth, MusicHeight);
 
     /// <summary>The title in the letters the app has: others lose their accents, or become a question mark.</summary>
@@ -180,6 +180,8 @@ partial class View
         return text.ToString();
     }
 
+    static string FolderName(string path) => Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } name ? name : path;
+
     static string Clock(double seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
     void DrawMusic()
@@ -192,18 +194,21 @@ partial class View
 
         float half = (w - 32 - 8) / 2;
         if (Button(x + 16, y + 46, half, 28, L("Lieder wählen …", "Choose songs …")) && FileDialog.Possible && choosing == null)
-            choosing = FileDialog.Files(WindowHandle(), L("Lieder wählen", "Choose songs"), L("Musik", "Music"));
+            choosing = FileDialog.Files(WindowHandle(), L("Lieder wählen", "Choose songs"), L("Musik", "Music"), music.Folder);
         if (Button(x + 24 + half, y + 46, half, 28, L("Ordner wählen …", "Choose a folder …")) && FileDialog.Possible && choosing == null)
-            choosing = FileDialog.Folder(WindowHandle(), L("Ordner mit Musik wählen", "Choose a folder with music"));
+            choosing = FileDialog.Folder(WindowHandle(), L("Ordner mit Musik wählen", "Choose a folder with music"), music.Folder);
         Text(L("oder zieh Lieder und Ordner in das Fenster", "or drag songs and folders into the window"), x + 16, y + 80, 12.5f, Gray);
 
         var track = music.Track;
-        string title = music.Active ? Legible(music.Title) : L("Noch kein Lied", "No song yet");
-        Text(Shorten(title, 15, w - 32), x + 16, y + 102, 15, music.Active ? Aqua : Dim);
+        bool last = !music.Active && music.Folder.Length > 0;   // the folder of last time is a click away
+        string title = music.Active ? Legible(music.Title) : last ? L("Zuletzt: ", "Last time: ") + Legible(FolderName(music.Folder)) : L("Noch kein Lied", "No song yet");
+        Text(Shorten(title, 15, w - 32), x + 16, y + 102, 15, music.Active ? Aqua : last ? Ivory : Dim);
         string state = choosing != null ? L("Im Auswahlfenster …", "In the file window …")
             : music.Loading ? L("wird gelesen und angehört …", "being read and listened to …")
+            : music.Nothing ? L("Dort sind gerade keine Lieder zu finden", "No songs to be found there just now")
             : music.Failed ? L("Eine Datei ließ sich nicht lesen", "One file could not be read")
             : music.Active && music.Count > 1 ? L($"Lied {(music.Shuffle ? music.Turn : music.Index + 1)} von {music.Count}", $"Song {(music.Shuffle ? music.Turn : music.Index + 1)} of {music.Count}")
+            : last ? L("Die Wiedergabetaste spielt den Ordner wieder", "The play key plays this folder again")
             : "";
         Text(state, x + 16, y + 122, 12.5f, Gray);
         if (track != null)
@@ -220,7 +225,10 @@ partial class View
         if (Button(x + 16, row + 4, 96, 28, L("Zufällig", "Shuffle"), music.Shuffle)) music.Shuffle = !music.Shuffle;
         float middle = x + w / 2;
         if (RoundButton(middle - 46, row + 18, Glyph.Previous, L("Zurück", "Back"), false, 34)) music.Skip(-1);
-        if (RoundButton(middle, row + 18, music.Paused || !music.Active ? Glyph.Play : Glyph.Pause, music.Paused ? L("Weiter", "Play") : "Pause", false, 40) && music.Active) music.TogglePause();
+        if (RoundButton(middle, row + 18, music.Paused || !music.Active ? Glyph.Play : Glyph.Pause, music.Paused ? L("Weiter", "Play") : "Pause", false, 40))
+        {
+            if (music.Active) music.TogglePause(); else if (!music.Loading) music.OpenLast();
+        }
         if (RoundButton(middle + 46, row + 18, Glyph.Next, L("Nächstes Lied", "Next song"), false, 34)) music.Skip(1);
         if (Button(x + w - 112, row + 4, 96, 28, L("Beenden", "Stop"))) music.Stop();
 
@@ -232,19 +240,18 @@ partial class View
         DrawTone(x, y + 240, w);
     }
 
-    /// <summary>The five tone controls, each pulled up or down.</summary>
+    /// <summary>The ten tone controls, each pulled up or down.</summary>
     void DrawTone(float x, float y, float w)
     {
         const float Travel = 64;
         var tone = audio.Tone;
         Text(L("Klang", "Tone"), x + 16, y + 4, 13, Ivory);
-        if (Button(x + 16, y + 30, 62, 24, L("Neutral", "Flat"))) tone.Flat();
-        string[] names = { "60", "230", "900", "3.6k", "12k" };
-        float left = x + 108, step = (w - 108 - 30) / (Equalizer.Bands - 1), top = y + 22;
+        if (Button(x + w - 16 - 70, y, 70, 24, L("Neutral", "Flat"))) tone.Flat();
+        float left = x + 32, step = (w - 64) / (Equalizer.Bands - 1), top = y + 42;
         for (int k = 0; k < Equalizer.Bands; k++)
         {
             float cx = left + k * step;
-            var hit = new Rectangle(cx - 14, top - 9, 28, Travel + 18);
+            var hit = new Rectangle(cx - 15, top - 9, 30, Travel + 18);
             uiAreasNew.Add(hit);
             bool over = Raylib.CheckCollisionPointRec(Mouse, hit);
             bool held = UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, hit);
@@ -259,7 +266,9 @@ partial class View
             Raylib.DrawRectangleRec(new Rectangle(cx - 7, middle - .5f, 14, 1), Faded(Frame));
             Raylib.DrawRectangleRec(new Rectangle(cx - 2, MathF.Min(knob, middle), 4, MathF.Abs(knob - middle)), Faded(Aqua));
             Raylib.DrawCircleV(new Vector2(cx, knob), over || held ? 7 : 5.5f, Faded(Color.White));
-            string label = held || over ? (tone[k] > 0 ? "+" : "") + tone[k].ToString("0", CultureInfo.InvariantCulture) + " dB" : names[k];
+            bool kilo = Equalizer.Hz[k] >= 1000;
+            string number = (Equalizer.Hz[k] / (kilo ? 1000 : 1)).ToString("0", CultureInfo.InvariantCulture), label = number + (kilo ? "k" : "");
+            if (held || over) Text($"{number} {(kilo ? "kHz" : "Hz")}: {(tone[k] > 0 ? "+" : "")}{tone[k].ToString("0", CultureInfo.InvariantCulture)} dB", x + 76, y + 4, 13, Gray);
             Text(label, cx - TextWidth(label, 11) / 2, top + Travel + 12, 11, held || over ? Ivory : Gray);
         }
     }

@@ -5,7 +5,7 @@ import { BANDS, MOST, dropped } from './music.js';
 const L = (de, en) => (lang.english ? en : de);
 const $ = (id) => document.getElementById(id);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
-const NAMES = ['60', '230', '900', '3.6k', '12k'];
+const NAMES = BANDS.map((hz) => (hz < 1000 ? `${hz}` : `${hz / 1000}k`)), LONG = BANDS.map((hz) => (hz < 1000 ? `${hz} Hz` : `${hz / 1000} kHz`));
 const PLAY = 'M8 5 19 12 8 19Z', PAUSE = 'M8 5V19M16 5V19';
 
 export class MusicView {
@@ -15,12 +15,18 @@ export class MusicView {
     $('bMusic').onclick = () => this.set(!this.open);
     $('musicClose').onclick = () => this.set(false);
     $('musicChoose').onclick = () => files.click();
-    $('musicFolder').onclick = () => folder.click();
+    $('musicFolder').onclick = async () => {
+      if (!window.showDirectoryPicker) { folder.click(); return; }
+      let chosen;
+      try { chosen = await showDirectoryPicker({ id: 'mindsim-music', mode: 'read', startIn: m.folder ?? 'music' }); }
+      catch (e) { if (e.name !== 'AbortError') folder.click(); return; }
+      m.openFolder(chosen);
+    };
     for (const input of [files, folder]) input.onchange = () => { if (input.files.length) m.open(input.files); input.value = ''; };
     $('musicShuffle').onclick = () => { m.shuffle = !m.shuffle; };
     $('musicBack').onclick = () => m.skip(-1);
     $('musicNext').onclick = () => m.skip(1);
-    $('musicPlay').onclick = () => { if (m.active) m.togglePause(); };
+    $('musicPlay').onclick = () => { if (m.active) m.togglePause(); else if (!m.searching) m.openLast(); };
     $('musicStop').onclick = () => m.stop();
     const place = $('musicPlace');
     place.oninput = () => { this.pulling = true; this.fill(place, place.value / 1000); };
@@ -31,10 +37,10 @@ export class MusicView {
     this.tones = BANDS.map((_, k) => {
       const box = document.createElement('label'), bar = document.createElement('input'), name = document.createElement('small');
       Object.assign(bar, { type: 'range', min: -MOST, max: MOST, step: 1, value: 0 });
-      bar.setAttribute('aria-label', NAMES[k] + ' Hz'); name.textContent = NAMES[k];
-      const say = () => { const db = m.tone[k]; name.textContent = `${db > 0 ? '+' : ''}${db} dB`; };
+      bar.setAttribute('aria-label', LONG[k]); name.textContent = NAMES[k];
+      const say = () => { const db = m.tone[k]; $('musicTouched').textContent = `${LONG[k]}: ${db > 0 ? '+' : ''}${db} dB`; };
       bar.oninput = () => { m.setTone(k, +bar.value); say(); };
-      bar.onpointerenter = say; bar.onpointerleave = bar.onchange = () => { name.textContent = NAMES[k]; };
+      bar.onpointerenter = say; bar.onpointerleave = bar.onchange = () => { $('musicTouched').textContent = ''; };
       box.append(bar, name); $('musicTones').append(box);
       return bar;
     });
@@ -45,7 +51,8 @@ export class MusicView {
       if (!e.dataTransfer?.types.includes('Files')) return;
       e.preventDefault();
       const found = await dropped(e.dataTransfer);
-      this.set(true); m.open(found);
+      this.set(true);
+      if (found.folder) m.openFolder(found.folder); else m.open(found.files);
     });
     this.relabel();
   }
@@ -80,10 +87,16 @@ export class MusicView {
     if (!this.open) return;
     const m = this.music;
     const put = (id, value, apply) => { if (this.shown[id] !== value) { this.shown[id] = value; apply(value); } };
-    put('song', m.active ? m.title : L('Noch kein Lied', 'No song yet'), (s) => { $('musicSong').textContent = s; $('musicSong').classList.toggle('none', !m.active); });
-    put('state', m.loading ? L('wird gelesen und angehört …', 'being read and listened to …')
+    const last = !m.active && m.folder;   // the folder of last time is a click away
+    put('song', m.active ? m.title : last ? L('Zuletzt: ', 'Last time: ') + m.folder.name : L('Noch kein Lied', 'No song yet'), (s) => {
+      $('musicSong').textContent = s; $('musicSong').classList.toggle('none', !m.active && !last); $('musicSong').classList.toggle('last', !!last);
+    });
+    put('state', m.loading || m.searching ? L('wird gelesen und angehört …', 'being read and listened to …')
+      : m.refused ? L('Der Browser hat den Ordner nicht freigegeben', 'The browser did not allow the folder')
+      : m.nothing ? L('Dort sind gerade keine Lieder zu finden', 'No songs to be found there just now')
       : m.failed ? L('Eine Datei ließ sich nicht lesen', 'One file could not be read')
-      : m.list.length > 1 ? L(`Lied ${m.number} von ${m.list.length}`, `Song ${m.number} of ${m.list.length}`) : '', (s) => { $('musicState').textContent = s; });
+      : m.list.length > 1 ? L(`Lied ${m.number} von ${m.list.length}`, `Song ${m.number} of ${m.list.length}`)
+      : last ? L('Die Wiedergabetaste spielt den Ordner wieder', 'The play key plays this folder again') : '', (s) => { $('musicState').textContent = s; });
     put('time', m.track ? `${clock(m.position)} / ${clock(m.duration)}` : '', (s) => { $('musicTime').textContent = s; });
     put('play', m.paused || !m.active, (still) => {
       $('musicPlay').title = still ? L('Weiter', 'Play') : 'Pause';

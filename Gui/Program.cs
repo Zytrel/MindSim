@@ -1711,7 +1711,7 @@ namespace MindSim
                 float flash = ballFlash[i], size = 0.35f + 0.65f * Smooth(arrived), seen = Math.Clamp((introTime - ballArrivalAt[i]) / 1.5f, 0, 1);
                 if (arrived < 1) DrawArrivalTrail(i, color, seen);
                 float phase = viewTime * .68f + i * 2.4f;
-                float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase)) * (1 + mKick * (.1f + .1f * mDance));
+                float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase)) * (1 + mKick * (.03f + .03f * mDance));   // quietly: the dancing is for the realities
                 var light = Mix(color, Color.White, .78f);
                 Ball(pos, radius * (pearl.Id == 0 ? 1 : .32f), 20, 24, Alpha(light, seen));
                 Rlgl.DrawRenderBatchActive();   // the ball writes depth before the mask goes off (see DrawMind)
@@ -2436,14 +2436,16 @@ namespace MindSim
             if (DockButton("bBook", x + 323, y + 74, 95, bookLabel, false, placeFont)) ToggleBook();
             BookMark(x + 323 + 95 - 9, y + 74 + 7);
 
-            // The language button names the language you switch to. Beside it the text size, the person's own music and the help.
-            string music_ = L("Musik", "Music");
-            if (DockButton("bLang", x + 14, y + 110, 90, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (DockButton("bFontMinus", x + 109, y + 110, 77, L("Schrift −", "Font −"), false, 13)) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (DockButton("bFontPlus", x + 191, y + 110, 77, L("Schrift +", "Font +"), false, 13)) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bMusic", x + 273, y + 110, 74, music_, musicOpen, 13)) ToggleMusic();
-            if (DockButton("bHelp", x + 352, y + 110, 66, L("Hilfe", "Help"), help, 13)) { help = !help; helpPress = false; ai = false; helpBook = null; }
-            HelpMark(x + 352 + 66 - 9, y + 110 + 7);
+            // The language button names the language you switch to. Beside it the text size (signs only, the words are in
+            // their hints), the person's own music and the help. The three with words share the room that is left.
+            const float SizeKey = 44;
+            float word = (ButtonWidth - 28 - 4 * 7 - 2 * SizeKey) / 3, third = x + 14 + word + 7;
+            if (DockButton("bLang", x + 14, y + 110, word, Lang.English ? "Deutsch" : "English", false, placeFont)) Lang.English = !Lang.English;
+            if (DockButton("bFontMinus", third, y + 110, SizeKey, "", hint: L("Schrift kleiner", "Smaller text"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (DockButton("bFontPlus", third + SizeKey + 7, y + 110, SizeKey, "", hint: L("Schrift größer", "Larger text"))) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (DockButton("bMusic", x + ButtonWidth - 14 - 2 * word - 7, y + 110, word, L("Musik", "Music"), musicOpen, placeFont)) ToggleMusic();
+            if (DockButton("bHelp", x + ButtonWidth - 14 - word, y + 110, word, L("Hilfe", "Help"), help, placeFont)) { help = !help; helpPress = false; ai = false; helpBook = null; }
+            HelpMark(x + ButtonWidth - 14 - 9, y + 110 + 7);
 
             // What the local AI is doing, in words (see Dock.cs).
             AiLine(x + 14, y + 144, ButtonWidth - 28);

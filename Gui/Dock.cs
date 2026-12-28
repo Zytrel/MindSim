@@ -18,7 +18,8 @@ partial class View
     }
 
     /// <param name="font">A size for the label that the whole row shares (otherwise the button picks the largest that fits).</param>
-    bool DockButton(string id, float x, float y, float width, string label, bool active = false, float font = 0)
+    /// <param name="hint">Shown on pointing, for a button that has only its sign (an empty label).</param>
+    bool DockButton(string id, float x, float y, float width, string label, bool active = false, float font = 0, string hint = "")
     {
         var box = new Rectangle(x, y, width, 28);
         uiAreasNew.Add(box);
@@ -26,7 +27,7 @@ partial class View
         if (over) pointerHand = true;
         bool down = over && UiPress && Raylib.IsMouseButtonDown(MouseButton.Left) && Raylib.CheckCollisionPointRec(pressStart, box);
         float hover = Hover(id, over);
-        bool setting = id is "bHelp" or "bLang" or "bFontMinus" or "bFontPlus";
+        bool setting = id is "bHelp" or "bLang" or "bFontMinus" or "bFontPlus" or "bMusic";
         bool primary = id is "bMine" or "bOverview";
         bool sign = id == "bAi";   // the local AI shows its state in place of an icon, whatever the room
         var accent = primary ? Aqua : id == "bMemory" ? Gold : new Color(166,192,233,255);
@@ -40,7 +41,7 @@ partial class View
         float size = font > 0 ? font : primary ? 14.5f : 14;
         dockIcons.TryGetValue(id,out var paths);
         if (paths != null && TextWidth(label,size)+26 > width) size = 13;
-        float gap = sign || (paths != null && TextWidth(label,size)+24 <= width) ? 19 : 0;
+        float gap = sign || (paths != null && TextWidth(label,size)+24 <= width) ? label.Length > 0 ? 19 : 14 : 0;
         float left = x + (width - TextWidth(label,size) - gap)/2, mid = y + 14 + (down ? 1 : 0);
         if (sign) AiSign(x, y, width, left, mid, hover);
         else if (gap > 0)
@@ -53,6 +54,7 @@ partial class View
             }
         }
         Text(label,left+gap,mid-size*.625f,size,active ? Aqua : Mix(setting ? new Color(190,205,228,255) : Ivory,Color.White,hover));
+        if (hint.Length > 0 && hover > 0) Hint(x + width / 2, y, hint, hover);
         if (sign && hover > 0) Hint(x + width / 2, y, AiStateText(), hover);
         if (!Clicked(box)) return false;
         audio.Play(Sfx.Click);

@@ -99,7 +99,8 @@
         <button id="musicStop" class="btn"></button>
       </div>
       <div class="music-row"><label id="musicMove" for="musicStrength"></label><input id="musicStrength" type="range" min="0" max="150" step="5" value="100"><span id="musicPercent"></span></div>
-      <div class="music-row tone"><div><span id="musicTone"></span><button id="musicFlat" class="btn"></button></div><div id="musicTones"></div></div>
+      <div class="music-row tone"><span id="musicTone"></span><span id="musicTouched"></span><button id="musicFlat" class="btn"></button></div>
+      <div id="musicTones"></div>
       <input id="musicFiles" type="file" multiple accept="audio/*,.mp3,.flac,.wav,.ogg" hidden>
       <input id="musicFolderInput" type="file" webkitdirectory hidden>
     </section>
@@ -126,8 +127,8 @@
       </div>
       <div class="row settings">
         <button id="bLang" class="btn">Deutsch</button>
-        <button id="bFontMinus" class="btn">Font −</button>
-        <button id="bFontPlus" class="btn">Font +</button>
+        <button id="bFontMinus" class="btn"></button>
+        <button id="bFontPlus" class="btn"></button>
         <button id="bMusic" class="btn">Music</button>
         <button id="bHelp" class="btn">Help</button>
       </div>

@@ -1,15 +1,16 @@
 namespace MindSim;
 
 /// <summary>
-/// Five simple tone controls for the person's own music (not for the app's sounds), the same as the web version's
+/// Ten tone controls, an octave apart, for the person's own music (not for the app's sounds), the same as the web version's
 /// filters. The beat is listened for before them, so turning the bass down does not stop the dancing.
 /// The filters are those of the "Audio EQ Cookbook" by Robert Bristow-Johnson.
 /// </summary>
 sealed class Equalizer
 {
-    public const int Bands = 5;
+    public const int Bands = 10;
     public const float Most = 12;   // dB up or down
-    public static readonly float[] Hz = { 60, 230, 910, 3600, 12000 };
+    public static readonly float[] Hz = { 31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
+    const double Width = 1.2;       // the Q of every band: neighbours pulled up together make an even hill
     readonly float[] gains = new float[Bands], set = new float[Bands];
     readonly double[,] c = new double[Bands, 5], z = new double[Bands, 4];
 
@@ -21,24 +22,8 @@ sealed class Equalizer
     {
         set[k] = db;
         double a = Math.Pow(10, db / 40), w = Math.Tau * Hz[k] / Synth.Rate, cos = Math.Cos(w), sin = Math.Sin(w);
-        double b0, b1, b2, a0, a1, a2;
-        if (k == 0 || k == Bands - 1)
-        {
-            // Shelves at both ends, with the slope the web's filters have (S = 1).
-            double alpha = sin / 2 * Math.Sqrt(2), root = 2 * Math.Sqrt(a) * alpha, side = k == 0 ? 1 : -1;
-            b0 = a * (a + 1 - side * (a - 1) * cos + root);
-            b1 = side * 2 * a * (a - 1 - side * (a + 1) * cos);
-            b2 = a * (a + 1 - side * (a - 1) * cos - root);
-            a0 = a + 1 + side * (a - 1) * cos + root;
-            a1 = side * -2 * (a - 1 + side * (a + 1) * cos);
-            a2 = a + 1 + side * (a - 1) * cos - root;
-        }
-        else
-        {
-            double alpha = sin / 2;   // Q = 1
-            b0 = 1 + alpha * a; b1 = -2 * cos; b2 = 1 - alpha * a;
-            a0 = 1 + alpha / a; a1 = -2 * cos; a2 = 1 - alpha / a;
-        }
+        double alpha = sin / (2 * Width);
+        double b0 = 1 + alpha * a, b1 = -2 * cos, b2 = 1 - alpha * a, a0 = 1 + alpha / a, a1 = -2 * cos, a2 = 1 - alpha / a;
         c[k, 0] = b0 / a0; c[k, 1] = b1 / a0; c[k, 2] = b2 / a0; c[k, 3] = a1 / a0; c[k, 4] = a2 / a0;
     }
 
@@ -58,11 +43,11 @@ sealed class Equalizer
         }
     }
 
-    /// <summary>A little headroom when bands are raised, so that loud songs do not break.</summary>
+    /// <summary>A little headroom when bands are raised, so that loud songs do not break. Every band also lifts its neighbours.</summary>
     public float Headroom()
     {
         float up = 0;
-        for (int k = 0; k < Bands; k++) up = Math.Max(up, this[k]);
+        for (int k = 0; k < Bands; k++) up = Math.Max(up, this[k] + .27f * ((k > 0 ? this[k - 1] : 0) + (k < Bands - 1 ? this[k + 1] : 0)));
         return MathF.Pow(10, -up * .6f / 20);
     }
 }
