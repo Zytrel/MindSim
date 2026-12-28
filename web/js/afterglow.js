@@ -829,6 +829,8 @@ function newsInSky(){
  }
  return [0];
 }
+// The piece stands a little above the other quiet sounds (the same in SymphonyView.cs).
+const TUNE_PRESENCE=1.6;
 function stepTune(dt){
  if(!tune.playing)return;
  if(tune.light>0&&(tune.light-=dt/1.5)<=0){$('tuneWho').classList.remove('lit');for(const n of nodes)n.btn.classList.remove('tune')}
@@ -838,7 +840,7 @@ function stepTune(dt){
  if(tune.motif<0){
    // The movement begins with its chord: the same breath as in the simulation, in minor if its lives ended dark.
    const chord=Sfx.PadI+2*chordAt(tune.at)+(moodOf(m)<-.1?1:0);
-   if(audio.buffers?.[chord])audio.play(chord,.85);
+   if(audio.buffers?.[chord])audio.play(chord,.85*TUNE_PRESENCE);
    tune.motif=0;tune.note=0;tune.wait=1.1;
    syncTune();
    return;
@@ -865,11 +867,11 @@ function stepTune(dt){
  }
  const most=Math.max(1,...tones.map(x=>x.insight)),weight=.6+.4*clamp(t.insight/most,0,1);
  const pan=nodes[tune.star]?clamp(nodes[tune.star].p.x/17,-.5,.5):(tune.motif%2===0?-.22:.22);
- audio.play(Sfx.Signature,weight*(1-.14*tune.note),pan,pitchOf(t,tune.note));
+ audio.play(Sfx.Signature,TUNE_PRESENCE*weight*(1-.14*tune.note),pan,pitchOf(t,tune.note));
  // Harmony, an ability of the Mind: the life before it in the movement sings along, quietly (see abilities.js).
  if(view.book?.abilities.awake('harmony')&&tune.motif>0){
    const own=pitchOf(t,tune.note),other=pitchOf(tones[tune.motif-1],tune.note);
-   audio.play(Sfx.Signature,.3*weight*(1-.14*tune.note),-pan*.6,Math.abs(other-own)<.01?other/2:other);
+   audio.play(Sfx.Signature,.3*TUNE_PRESENCE*weight*(1-.14*tune.note),-pan*.6,Math.abs(other-own)<.01?other/2:other);
  }
  tune.light=1;
  if(++tune.note<3)tune.wait=dark?.74:.56;

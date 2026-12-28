@@ -10,6 +10,7 @@ partial class View
     // never the outcome of an echo that already has its own quantum link.
     (Bubble A, Bubble B, float Start)? kinship;
     float nextKinship, unison, heartbeat;
+    bool? together;   // whether there are enough realities, settled for each breath as it begins
 
     void RememberSimilarity(Bubble b, Entry e)
     {
@@ -41,6 +42,9 @@ partial class View
             kinship=null;
         float offset = (viewTime+150)%300-150;
         unison = viewTime < 294 ? 0 : Ramp((6-Abs(offset))/3.5f);
+        // Only three or more realities breathe together; one born or gone during a breath does not cut it short.
+        if (unison <= 0) together = null;
+        else if (!(together ??= bubbles.Values.Count(b => !b.Returning) >= 3)) unison = 0;
         heartbeat = unison*(.5f+.5f*Cos(offset*Tau/4.5f));
         mindPulse = Max(mindPulse,.52f*heartbeat);
     }

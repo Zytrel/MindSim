@@ -30,6 +30,9 @@ export function updateResonance(v) {
   if (pair && (v.viewTime-pair.start>4.8 || pair.a.returning || pair.b.returning)) v.kinship=null;
   const offset=(v.viewTime+150)%300-150;
   v.unison=v.viewTime<294 || v.reducedTour ? 0 : ramp((6-Math.abs(offset))/3.5);
+  // Only three or more realities breathe together; one born or gone during a breath does not cut it short.
+  if (v.unison<=0) v.together=null;
+  else if (!(v.together??=[...v.bubbles.values()].filter(b=>!b.returning).length>=3)) v.unison=0;
   v.heartbeat=v.unison*(.5+.5*Math.cos(offset*tau/4.5));
   v.mindPulse=Math.max(v.mindPulse,.52*v.heartbeat);
 }

@@ -36,6 +36,9 @@ partial class View
     int StarOf(Tones t) =>
         tunePlaces.TryGetValue(t.Life, out int i) && i < Tracks.Count && Tracks[i].Voice == t.Voice && Tracks[i].Life.SubjectiveTime == t.Cycles ? i : -1;
 
+    /// <summary>The piece stands a little above the other quiet sounds (the same in js/afterglow.js).</summary>
+    const float Presence = 1.6f;
+
     void UpdateSymphony(float dt)
     {
         tuneFade = settled ? (tunePlaying ? 1 : 0) : Approach(tuneFade, tunePlaying, dt / .5f);
@@ -49,7 +52,7 @@ partial class View
         {
             // The movement begins with its chord: the same breath as in the simulation, in minor if its lives ended dark.
             var chord = Sfx.PadI + 2 * Synth.ChordAt(tuneAt) + (m.Mood < -.1f ? 1 : 0);
-            if (audio.Loaded(chord)) audio.Play(chord, .85f);
+            if (audio.Loaded(chord)) audio.Play(chord, .85f * Presence);
             tuneMotif = 0; tuneNote = 0; tuneWait = 1.1f;
             return;
         }
@@ -71,12 +74,12 @@ partial class View
         float most = Max(1, tones.Max(x => x.Insight)), weight = .6f + .4f * Math.Clamp(t.Insight / most, 0, 1);
         float pan = tuneStar >= 0 && tuneStar < starPoints.Length && starPoints[tuneStar] != Vector2.Zero
             ? Math.Clamp(starPoints[tuneStar].X / LogicalWidth - .5f, -.5f, .5f) : (tuneMotif % 2 == 0 ? -.22f : .22f);
-        audio.Play(Sfx.Signature, weight * (1 - .14f * tuneNote), pan, Symphony.Pitch(t, tuneNote));
+        audio.Play(Sfx.Signature, Presence * weight * (1 - .14f * tuneNote), pan, Symphony.Pitch(t, tuneNote));
         // Harmony, an ability of the Mind: the life before it in the movement sings along, quietly (see Abilities.cs).
         if (Harmony && tuneMotif > 0)
         {
             float own = Symphony.Pitch(t, tuneNote), other = Symphony.Pitch(tones[tuneMotif - 1], tuneNote);
-            audio.Play(Sfx.Signature, .3f * weight * (1 - .14f * tuneNote), -pan * .6f, MathF.Abs(other - own) < .01f ? other / 2 : other);
+            audio.Play(Sfx.Signature, .3f * Presence * weight * (1 - .14f * tuneNote), -pan * .6f, MathF.Abs(other - own) < .01f ? other / 2 : other);
         }
         tuneLight = 1;
         if (++tuneNote < 3) tuneWait = dark ? .74f : .56f;
