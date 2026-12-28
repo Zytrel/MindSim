@@ -25,6 +25,7 @@ sealed partial class HelpArt
             case "mindset": Mindset(t); return true;
             case "overview": Overview(t); return true;
             case "tour": Tour(t); return true;
+            case "music": Music(t); return true;
             case "hide": Hide(t); return true;
             case "theses": ThesesAndProof(t); return true;
             case "birth": Birth(t); return true;
@@ -646,6 +647,32 @@ sealed partial class HelpArt
             Bubble(x, y, 10.5f * (1 + .13f * beat), k * 72, 4, t, 1, 0, 1);
         }
         Core(0, 0, 11 * (1 + .16f * beat), t, 1);
+    }
+
+    void Music(float t)
+    {
+        // Two beats a second and a half: rings run outwards, the realities hop by turns.
+        float beats = t / .75f, step = Frac(beats), kick = Exp(-step * 4);
+        int odd = (int)Floor(beats) % 2;
+        for (int k = 0; k < 3; k++)
+        {
+            float u = (step + k) / 3;
+            R(0, 4, 12 + 58 * u, 1.3f, H(Floor(beats - k) * 47 % 360, .45f, 1), .5f * (1 - u) * (1 - u));
+        }
+        Core(0, 4, 10 * (1 + .18f * kick), t, 1);
+        for (int k = 0; k < 4; k++)
+        {
+            float x = -57 + k * 38 + Sin((beats + k) * 3.1416f) * 3, hop = k % 2 == odd ? Sin(3.1416f * step) * 13 : 0;
+            if (k == 1 || k == 2) x = x * 1.75f;
+            Bubble(x, (k == 0 || k == 3 ? 8 : -12) - hop, 10 * (1 + .1f * kick), k * 85, 4, t, 1, 0, 1);
+        }
+        // A pair of notes.
+        float nx = 0, ny = -29 - 3 * kick;
+        L(nx - 4, ny + 6, nx - 4, ny - 6, 1.6f, Aqua, .95f);
+        L(nx + 5, ny + 4, nx + 5, ny - 8, 1.6f, Aqua, .95f);
+        L(nx - 4, ny - 6, nx + 5, ny - 8, 2.2f, Aqua, .95f);
+        D(nx - 6, ny + 6, 2.6f, Aqua, .95f);
+        D(nx + 3, ny + 4, 2.6f, Aqua, .95f);
     }
 
     void Rare(float t)

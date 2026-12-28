@@ -178,7 +178,7 @@ export function drawParticles(scene, b) {
       } else scale*=1-gather;
     }
     if(scale<=.02)continue;
-    point.multiplyScalar(b.size).add(P);
+    point.multiplyScalar(b.size * scene.view.music.swell).add(P);
     drawParticle(scene, b, k, point, dot * b.size * scale, tint, active && k * 2 < b.figure.length, gather);
   }
 }

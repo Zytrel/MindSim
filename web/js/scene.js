@@ -165,13 +165,14 @@ export class Scene {
     const starLight = clamp(v.introTime / 1.2, 0, 1);
     // When the camera flies out through the star shell (tour, Overview → Infinity), stars close to it fade away.
     // Otherwise a star right beside the lens becomes a huge disc, which phones draw as a flickering blob at the edge.
-    const eye = cam.position;
+    const eye = cam.position, spark = Math.min(1, v.music.high) * .7;   // the high notes of the person's music make the stars glitter
     for (const s of this.starData) {
       const near = clamp((Math.hypot(s.d.x - eye.x, s.d.y - eye.y, s.d.z - eye.z) - 12) / 18, 0, 1);
-      if (near > 0) this.stars.add(s.d.x, s.d.y, s.d.z, s.size * .65, .92, .92, .96, near * starLight * (.55 + .3 * Math.sin(t + s.d.x)));
+      if (near > 0) this.stars.add(s.d.x, s.d.y, s.d.z, s.size * .65, .92, .92, .96, near * starLight * (.55 + .3 * Math.sin(t + s.d.x)) * (1 + spark * Math.sin(t * 9 + s.d.y * 3.1 + s.d.z)));
     }
     drawInfinity(this);
     this.drawLightBalls(); this.drawMind(); this.drawSupernova();
+    v.music.draw(this);
 
     const cv = cam.position;
     for (const b of v.bubbles.values()) {
@@ -232,7 +233,7 @@ export class Scene {
         continue;
       }
       const breath = v.breath(b) * (b.sleep+(1-b.sleep)*v.unison);
-      const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05);
+      const rad = R * b.size * (1 + b.pulse * 0.04 + breath * 0.05) * v.music.swell;
       const colour = i.colour;
       const aura = pale(mix(mindsetColor(i.mindset), c255(120, 140, 255), b.sleep * 0.7), colour);
       this.shells.add(P.x, P.y, P.z, rad, mix(brighten(hsv(i.physics.hue, 0.5 * colour, 0.6), b.light), [.03,.06,.15],b.shadow), 0.10 + 0.10 * b.light + .5*b.shadow);
@@ -426,7 +427,7 @@ export class Scene {
       const flash = v.ballFlash[i], size = 0.35 + 0.65 * smooth(arrived), seen = clamp((v.introTime - v.ballArrivalAt[i]) / 1.5, 0, 1);
       if (arrived < 1) this.drawArrivalTrail(i, color, seen);
       const phase = t * .68 + i * 2.4, spin = phase * Math.PI / 180;
-      const radius = (1.5 + flash * .4) * size * (1 + .035 * Math.sin(phase));
+      const radius = (1.5 + flash * .4) * size * (1 + .035 * Math.sin(phase)) * (1 + v.music.kick * (.1 + .1 * v.music.dance));
       const light = mix(color, WHITE, .78), sky = this.atmosphere;
       this.solid.add(pos.x, pos.y, pos.z, radius * .32, light, seen);
       sky.glow(sky.pearl, pos, radius * 6.4, color, seen, spin * 14);

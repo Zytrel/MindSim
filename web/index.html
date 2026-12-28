@@ -82,6 +82,27 @@
 
   <div id="right" class="column">
     <section id="side" class="panel"></section>
+    <section id="music" class="panel off">
+      <header><h3 id="musicTitle"></h3><button id="musicClose" class="icon-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></header>
+      <div class="music-row"><button id="musicChoose" class="btn"></button><button id="musicFolder" class="btn"></button></div>
+      <p id="musicDrop"></p>
+      <p id="musicSong"></p>
+      <p id="musicFacts"><span id="musicState"></span><span id="musicTime"></span></p>
+      <input id="musicPlace" type="range" min="0" max="1000" value="0" aria-label="Position">
+      <div class="music-row keys">
+        <button id="musicShuffle" class="btn"></button>
+        <span>
+          <button id="musicBack" class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg></button>
+          <button id="musicPlay" class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 19 12 8 19Z"/></svg></button>
+          <button id="musicNext" class="round"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5l7 7-7 7"/></svg></button>
+        </span>
+        <button id="musicStop" class="btn"></button>
+      </div>
+      <div class="music-row"><label id="musicMove" for="musicStrength"></label><input id="musicStrength" type="range" min="0" max="150" step="5" value="100"><span id="musicPercent"></span></div>
+      <div class="music-row tone"><div><span id="musicTone"></span><button id="musicFlat" class="btn"></button></div><div id="musicTones"></div></div>
+      <input id="musicFiles" type="file" multiple accept="audio/*,.mp3,.flac,.wav,.ogg" hidden>
+      <input id="musicFolderInput" type="file" webkitdirectory hidden>
+    </section>
     <section id="buttons" class="panel">
       <div class="row speed">
         <button id="bPause" class="icon-btn pause" aria-label="Pause"></button>
@@ -107,6 +128,7 @@
         <button id="bLang" class="btn">Deutsch</button>
         <button id="bFontMinus" class="btn">Font −</button>
         <button id="bFontPlus" class="btn">Font +</button>
+        <button id="bMusic" class="btn">Music</button>
         <button id="bHelp" class="btn">Help</button>
       </div>
     </section>

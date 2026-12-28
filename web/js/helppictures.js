@@ -18,6 +18,7 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
           case "mindset": Mindset(t); return true;
           case "overview": Overview(t); return true;
           case "tour": Tour(t); return true;
+          case "music": Music(t); return true;
           case "hide": Hide(t); return true;
           case "theses": ThesesAndProof(t); return true;
           case "birth": Birth(t); return true;
@@ -639,6 +640,32 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
           Bubble(x, y, 10.5 * (1 + .13 * beat), k * 72, 4, t, 1, 0, 1);
       }
       Core(0, 0, 11 * (1 + .16 * beat), t, 1);
+  }
+
+  function Music(t)
+  {
+      // Two beats a second and a half: rings run outwards, the realities hop by turns.
+      let beats = t / .75, step = Frac(beats), kick = Exp(-step * 4);
+      let odd = Floor(beats) % 2;
+      for (let k = 0; k < 3; k++)
+      {
+          let u = (step + k) / 3;
+          R(0, 4, 12 + 58 * u, 1.3, H(Floor(beats - k) * 47 % 360, .45, 1), .5 * (1 - u) * (1 - u));
+      }
+      Core(0, 4, 10 * (1 + .18 * kick), t, 1);
+      for (let k = 0; k < 4; k++)
+      {
+          let x = -57 + k * 38 + Sin((beats + k) * 3.1416) * 3, hop = k % 2 === odd ? Sin(3.1416 * step) * 13 : 0;
+          if (k === 1 || k === 2) x = x * 1.75;
+          Bubble(x, (k === 0 || k === 3 ? 8 : -12) - hop, 10 * (1 + .1 * kick), k * 85, 4, t, 1, 0, 1);
+      }
+      // A pair of notes.
+      let nx = 0, ny = -29 - 3 * kick;
+      L(nx - 4, ny + 6, nx - 4, ny - 6, 1.6, Aqua, .95);
+      L(nx + 5, ny + 4, nx + 5, ny - 8, 1.6, Aqua, .95);
+      L(nx - 4, ny - 6, nx + 5, ny - 8, 2.2, Aqua, .95);
+      D(nx - 6, ny + 6, 2.6, Aqua, .95);
+      D(nx + 3, ny + 4, 2.6, Aqua, .95);
   }
 
   function Rare(t)

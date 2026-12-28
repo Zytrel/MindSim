@@ -24,6 +24,9 @@ sealed unsafe class Audio
     public bool Ready { get; private set; }
     public bool Muted { get; set; }
     public float Level { get; set; } = .5f;
+    /// <summary>The person's own music (see Music.cs). While it plays, the app's own sounds step back.</summary>
+    public MusicTrack? Track { set => mixer.Track = value; }
+    public Equalizer Tone => mixer.Tone;
     public bool Reading { get => mixer.Reading; set => mixer.Reading = value; }
     public bool Loaded(Sfx s) => Volatile.Read(ref sounds[(int)s]) != null;
     public bool PreparingScore => Ready && !Loaded(Sfx.Glass);
@@ -164,6 +167,7 @@ sealed unsafe class Audio
     {
         if (!Ready) return;
         mixer.Level = Muted ? 0 : .8f * Level;
+        mixer.MusicLevel = Muted ? 0 : Math.Min(1, 1.5f * Level);
         if (pendingStrings > 0 && Loaded(Sfx.Strings))
         {
             if (Reading) Play(Sfx.Strings, 1, 0, pendingStrings);
@@ -195,6 +199,10 @@ sealed class StereoMixer
     public volatile float Level = .4f;
     public volatile bool Reading;
     public volatile int Chapter;
+    public volatile MusicTrack? Track;
+    public volatile float MusicLevel;
+    public readonly Equalizer Tone = new();
+    float duck = 1, musicGain, headroom = 1;
     volatile float oceanTarget, spaceTarget;
     float dreamSpace;
     int oceanAt;
@@ -277,6 +285,11 @@ sealed class StereoMixer
     public void Render(Span<float> output)
     {
         output.Clear();
+        var track = Track;
+        float own = track != null && !track.Paused ? 0 : 1;
+        // Everything of the app's own fades out under the music (only the clicks of the buttons stay).
+        duck += (own - duck) * (float)(1 - Math.Exp(-output.Length / 2 / (.35 * Synth.Rate)));
+        float rest = duck;
         foreach (var o in oscillators)
         {
             float gain = o.Gain, target = o.Target, pan = o.TargetPan;
@@ -287,8 +300,8 @@ sealed class StereoMixer
                 o.Lfo += o.Drift;
                 o.Phase += o.Step * (1 + .00095f * MathF.Sin(o.Lfo));
                 float sample = (MathF.Sin(o.Phase) + .075f * MathF.Sin(2 * o.Phase) + .012f * MathF.Sin(3 * o.Phase)) * gain;
-                output[n] += sample;
-                output[n+1] += sample * o.Pan;
+                output[n] += sample * rest;
+                output[n+1] += sample * o.Pan * rest;
             }
             o.Phase %= MathF.Tau;
             o.Lfo %= MathF.Tau;
@@ -301,8 +314,8 @@ sealed class StereoMixer
             dreamSpace += (spaceTarget - dreamSpace) * Move;
             room.Run(mid * (1 + .38f*dreamSpace));
             oceanGain += (sea - oceanGain) * Move;
-            output[n] = (mid - side) * .58f + room.L * .49f + Ocean[oceanAt++] * oceanGain;
-            output[n+1] = (mid + side) * .58f + room.R * .49f + Ocean[oceanAt++] * oceanGain;
+            output[n] = (mid - side) * .58f + room.L * .49f + Ocean[oceanAt++] * oceanGain * rest;
+            output[n+1] = (mid + side) * .58f + room.R * .49f + Ocean[oceanAt++] * oceanGain * rest;
             if (oceanAt == Ocean.Length) oceanAt = 0;
         }
 
@@ -325,7 +338,7 @@ sealed class StereoMixer
                 float l = float.Lerp(data[j], data[j+2], f), r = float.Lerp(data[j+1], data[j+3], f);
                 v.At += v.Rate;
                 v.Envelope += (target - v.Envelope) * glide;
-                float gain = v.Envelope * v.Gain;
+                float gain = v.Envelope * v.Gain * (v.Kind == Sfx.Click ? 1 : rest);
                 output[n] += gain * (v.Cross < 0 ? l - r * v.Cross : l * v.Pan);
                 output[n+1] += gain * (v.Cross < 0 ? r * v.Pan : r + l * v.Cross);
             }
@@ -339,5 +352,32 @@ sealed class StereoMixer
             output[n] = Math.Clamp(master * output[n], -1, 1);
             output[n+1] = Math.Clamp(master * output[n+1], -1, 1);
         }
+        if (track != null) Play(track, output);
+    }
+
+    /// <summary>The song on top of everything, at the rate of the device.</summary>
+    void Play(MusicTrack t, Span<float> output)
+    {
+        double seek = Interlocked.Exchange(ref t.Seek, -1);
+        if (seek >= 0) { t.At = seek; musicGain = 0; }
+        float goal = t.Paused ? 0 : MusicLevel;
+        if (goal == 0 && musicGain < .001f) return;
+        double at = t.At, rate = t.Rate / (double)Synth.Rate;
+        var data = t.Data;
+        int last = t.Frames - 1;
+        float room = Tone.Headroom();
+        for (int n = 0; n < output.Length && at < last; n += 2)
+        {
+            headroom += (room - headroom) * Volume;
+            musicGain += (goal - musicGain) * Volume;
+            int j = 2 * (int)at;
+            float f = (float)(at - (int)at), g = 1f / 32768;
+            float left = g * float.Lerp(data[j], data[j + 2], f), right = g * float.Lerp(data[j + 1], data[j + 3], f);
+            Tone.Run(ref left, ref right);
+            output[n] = Math.Clamp(output[n] + left * musicGain * headroom, -1, 1);
+            output[n+1] = Math.Clamp(output[n+1] + right * musicGain * headroom, -1, 1);
+            at += rate;
+        }
+        Volatile.Write(ref t.At, at >= last ? t.Frames : at);
     }
 }

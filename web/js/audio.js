@@ -28,21 +28,23 @@ export class Audio {
     try {
       const ctx = this.ctx = new AC({ sampleRate: S.RATE });
       this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : this.level * .8; this.master.connect(ctx.destination);
-      this.world = ctx.createGain(); this.world.connect(this.master);
-      this.score = ctx.createGain(); this.score.connect(this.master);
+      // The app's own sounds pass here; while the person's own music plays, they step back (see music.js).
+      this.own = ctx.createGain(); this.own.connect(this.master);
+      this.world = ctx.createGain(); this.world.connect(this.own);
+      this.score = ctx.createGain(); this.score.connect(this.own);
       this.world.gain.value = this.reading ? .07 : 1;
       this.score.gain.value = this.reading ? 1 : 0;
       this.buffers = MAKERS.map(() => null);
       // The background: the notes of the realities, dry and through the echo of the room.
-      this.bed = ctx.createGain(); this.bed.gain.value = DRY; this.bed.connect(this.master);
+      this.bed = ctx.createGain(); this.bed.gain.value = DRY; this.bed.connect(this.own);
       this.sing = ctx.createGain();
       this.sing.connect(this.bed);
       const echo = this.echo = ctx.createConvolver(); echo.normalize = false;   // its room arrives from the worker
       const wet = ctx.createGain(); wet.gain.value = WET;
-      this.space = ctx.createGain(); this.sing.connect(this.space); this.space.connect(echo); echo.connect(wet); wet.connect(this.master);
+      this.space = ctx.createGain(); this.sing.connect(this.space); this.space.connect(echo); echo.connect(wet); wet.connect(this.own);
       this.voiceWave = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .075, .012]), { disableNormalization: true });
       // The sea far below, over and over.
-      this.sea = ctx.createGain(); this.sea.gain.value = 0; this.sea.connect(this.master);
+      this.sea = ctx.createGain(); this.sea.gain.value = 0; this.sea.connect(this.own);
       this.ready = true;
       this.compute();
     } catch (e) { this.ready = false; }
@@ -101,6 +103,12 @@ export class Audio {
     this.level = value;
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : value * .8, this.ctx.currentTime, .03);
   }
+  /** While the person's own music plays, everything but the clicks of the buttons fades out. */
+  stepBack(away) {
+    if (!this.ready || !!this.away === away) return;
+    this.away = away;
+    this.own.gain.setTargetAtTime(away ? 0 : 1, this.ctx.currentTime, .35);
+  }
   setReading(active) {
     this.reading = active;
     if (!this.ready) return;
@@ -120,7 +128,7 @@ export class Audio {
       this.playing[kind].clear();
     }
     this.score = this.ctx.createGain();
-    this.score.connect(this.master);
+    this.score.connect(this.own);
   }
 
   /** Plays an effect. pan: −1 left … 1 right; pitch: 1 = as computed. */

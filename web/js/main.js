@@ -19,6 +19,8 @@ import { emitSparks } from './sparks.js';
 import { Overlay } from './overlay.js';
 import { Details, stepOf } from './details.js';
 import { Sfx } from './audio.js';
+import { Music } from './music.js';
+import { MusicView } from './musicview.js';
 import { watchForHelp } from './helpseen.js';
 import { Journal, Witness, giftOf } from './gift.js';
 import { Book, Scout, STARS } from './book.js';
@@ -41,6 +43,7 @@ const rnd = Math.random;
 const PICK = { ndc: new THREE.Vector2(), caster: new THREE.Raycaster(), sphere: new THREE.Sphere(), point: new THREE.Vector3(), center: new THREE.Vector3() };
 const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0);
 
+const ORIGIN = { x: 0, y: 0, z: 0 };
 class Bubble {
   constructor(reality) {
     this.reality = reality;
@@ -123,6 +126,7 @@ export class View {
     this.readCount = 0; this.fixed = null;
     this.details = new Details(this);
     this.audio = this.details.audio;
+    this.music = new Music(this);
 
     this.newMind();
     // "There is not only me, but many others. They appeared to me as bright balls of light."
@@ -155,6 +159,7 @@ export class View {
     this.sights = new SightView(this);   // what the camera tour names out there (see sightview.js)
     this.expanses = new ExpanseView(this);   // what has arisen far out in the infinity (see expanseview.js)
     this.panels = new UI(this);
+    this.musicView = new MusicView(this);
     this.wingView = new WingView(this);   // the small decisions (see wingview.js)
     this.autoScale();
     this.bindInput();
@@ -452,7 +457,7 @@ export class View {
 
   // ---------------------------------------------------------------- light balls
 
-  ballPos(i) { return this.ballPlace[i].clone().add(this.wobble[i]); }
+  ballPos(i) { const p = this.ballPlace[i].clone().add(this.wobble[i]); p.y += this.music.balls[i]; return p; }
 
   /** The minds in the distance buzz around slowly: wide, leisurely orbits with small loops. */
   moveLightBalls(dt) {
@@ -581,8 +586,8 @@ export class View {
     // A selected reality or mind is the exact centre of rotation.
     const narrow = innerWidth / this.ui < 940 && innerHeight / this.ui >= 500;
     if (this.focusBubble && !this.bubbles.has(this.focusBubble.reality)) this.focusBubble = null;
-    const target = this.touring ? this.tourGoal() : this.focusBubble ? this.focusBubble.position.clone()
-      : this.focusBall != null ? this.ballPos(this.focusBall) : this.focusFar ? this.focusFar.clone() : new THREE.Vector3();
+    const target = this.touring ? this.tourGoal() : this.focusBubble ? this.focusBubble.position.clone().sub(this.focusBubble.dance ?? ORIGIN)
+      : this.focusBall != null ? this.ballPos(this.focusBall).setY(this.ballPlace[this.focusBall].y + this.wobble[this.focusBall].y) : this.focusFar ? this.focusFar.clone() : new THREE.Vector3();
     for (const axis of ['x', 'y', 'z']) [this.camTarget[axis], this.targetSpeed[axis]] = glide(this.camTarget[axis], this.targetSpeed[axis], target[axis], 3.2, dt);
     const cam = this.scene.camera;
     // Keep the focus in the visible area above the bottom controls on phones.
@@ -592,6 +597,9 @@ export class View {
     else if (cam.view?.enabled) cam.clearViewOffset();
     cam.position.set(Math.cos(this.pitch) * Math.sin(this.yaw), Math.sin(this.pitch), Math.cos(this.pitch) * Math.cos(this.yaw)).multiplyScalar(this.distance).add(this.camTarget);
     cam.lookAt(this.camTarget);
+    // The view leans in very slightly on the beat of lively music (see music.js).
+    const fov = 45 * (1 - .016 * this.music.kick * this.music.dance);
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
 
     this.sparks = this.sparks.filter(f => this.viewTime - f.start < f.duration);
@@ -680,6 +688,8 @@ export class View {
     b.position.set(Math.cos(b.angle) * b.orbitRadius, 0, Math.sin(b.angle) * b.orbitRadius)
       .applyAxisAngle(X_AXIS, b.tilt).applyAxisAngle(Y_AXIS, b.node);
 
+    this.music.move3(b, dt);
+
     // The new orbit grows from the returning light without delaying the simulation.
     if (b.rebirth >= 0) {
       b.rebirth+=dt;
@@ -750,7 +760,8 @@ export class View {
   }
 
   get mainRadius() {
-    return this.mindScale * (2 + Math.sin(this.viewTime * 1.3) * .08 + this.mindPulse * .35);
+    return this.mindScale * (2 + Math.sin(this.viewTime * 1.3) * .08 + this.mindPulse * .35)
+      * (1 + this.music.bass * .08 + this.music.kick * (.04 + .09 * this.music.dance));
   }
 
   // Compare surface hits, not centre distances. Hover uses the same ray as a click.
@@ -767,7 +778,7 @@ export class View {
     for (const b of this.bubbles.values())
       if (!b.returning && b.size > .01 && nearer(b.position, R * b.size)) bubble = b;
     for (let i = 0; i < this.ballPlace.length; i++) {
-      if (this.community.balls[i].present && nearer(place.copy(this.ballPlace[i]).add(this.wobble[i]), i === 0 ? this.mainRadius : 2.6)) {
+      if (this.community.balls[i].present && nearer(place.copy(this.ballPos(i)), i === 0 ? this.mainRadius : 2.6)) {
         ball = i;
         bubble = null;
       }
@@ -1153,6 +1164,7 @@ export class View {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now;
     try {
       this.audio.stepSignature(dt);
+      this.music.update(dt);
       if (this.afterglow?.open) { this.afterglow.frame(now); return; }
       this.update(dt);
       this.scene.draw();
@@ -1164,6 +1176,7 @@ export class View {
       this.bookView.update(dt);
       this.syncChrome();
       this.panels.update(dt);
+      this.musicView.update();
     } catch (e) {
       if (now - (this.lastError ?? -1e9) > 2000) { this.lastError = now; console.error(e); }
     }

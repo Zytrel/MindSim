@@ -318,7 +318,7 @@ partial class View
                 else scale *= 1-gather;
             }
             if (scale <= .02f) continue;
-            var center = b.Position + p * b.Size;
+            var center = b.Position + p * b.Size * Swell;
             float diameter = 2 * dot * b.Size * scale;
             // Like the particles in the thesis pictures: a pale, bright core, a soft glow in its own color and a short
             // fading trail behind it along its way (no trail while it sleeps or forms a picture).

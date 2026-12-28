@@ -21,6 +21,9 @@ for (int i = 0; i < args.Length - 1; i++)
 // Windows only: "--ai-test [seconds] [fetch] [live] [remove]" tries the local AI without a window, "--ai-filters" checks its filters (see LocalAi.cs), "--ai-rest" when it rests (see LocalAiSupply.cs), "--ai-needs" what the lives need of it (see LocalAiNeeds.cs).
 if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-rest") || args.Contains("--ai-needs") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
+// "--music-test file …" reads songs and listens for their beat (see Music.cs), without a window.
+if (args.Contains("--music-test")) return MindSim.Music.SelfTest(args.SkipWhile(a => a != "--music-test").Skip(1).ToArray());
+
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
 if (args.Contains("--gift-test")) return MindSim.Gift.SelfTest();
 // "--ages-test" checks what the ages of a life say and draw (see Ages.cs), without a window.
@@ -74,7 +77,7 @@ namespace MindSim
         public float StreamRest;       // how long the short feedback stream keeps flowing (seconds)
         public int NoteStep;           // which chord tone the next arriving light point of the stream sounds
         public float MarkTimer;     // until the next rising "z" during sleep
-        public Vector3 Position;
+        public Vector3 Position, Dance;   // Dance: how far the music has moved it from its path (see MusicView.cs)
         public Vector3[] Particles = new Vector3[Reality.MaxPoints];
         public Vector3[] Velocity = new Vector3[Reality.MaxPoints];
         public Vector3[] RestPlace = new Vector3[Reality.MaxPoints];   // where the particles lie down during sleep
@@ -340,6 +343,13 @@ namespace MindSim
                 if (focus is "afterglow" or "afterglow-gift" or "afterglow-tune" or "afterglow-kin" or "afterglow-words" or "afterglow-words-late" or "afterglow-rare" or "afterglow-info" or "afterglow-childhood" or "afterglow-far" or "afterglow-near" or "afterglow-old" or "farewell" or "speed" or "book" or "book-card" or "book-light" or "light" or "gallery" or "gallery-first" or "gallery-mid" or "gallery-ai" || focus != null && (focus.StartsWith("afterglow-rare") || focus.StartsWith("afterglow-wing") || focus == "afterglow-story")) speed = SpeedMax;
                 if (focus == "bluescreen") Reality.AbortChance = 0.05;   // only for the preview image
                 if (focus is "ai-live" or "ai-log" or "ai-only" or "ai-book" or "debug" or "gift-ai" or "ai-rest" or "ai-rest-grown" or "ai-stock" or "manner") LocalAi.Preview(focus is not ("ai-live" or "gift-ai" or "ai-rest" or "ai-stock" or "manner"));   // the kept lines count as just written
+                // "music" (with MINDSIM_PREVIEW_MUSIC, a song): the world moving along; "music-window" with its window.
+                if (focus?.StartsWith("music") == true && Environment.GetEnvironmentVariable("MINDSIM_PREVIEW_MUSIC") is { Length: > 0 } song)
+                {
+                    music.Open(song.Split(';'));
+                    while (music.Loading) { Thread.Sleep(20); music.Update(); }
+                    musicOpen = focus == "music-window";
+                }
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
@@ -512,7 +522,7 @@ namespace MindSim
                 if (focus is "ai-rest" or "ai-rest-grown" or "ai-stock") LocalAi.PreviewStock(focus != "ai-stock", focus == "ai-rest-grown");
                 ai = focus is "ai" or "ai-live" or "ai-only" or "ai-book" or "ai-rest" or "ai-rest-grown" or "ai-stock";
                 aiBook = focus == "ai-book";
-                if (help || ai || focus is "theses" or "theses-de") selected = null;
+                if (help || ai || focus?.StartsWith("music") == true || focus is "theses" or "theses-de") selected = null;
                 proof = focus == "proof";
                 // The book of discoveries with what the warm-up found; "book-card" also shows the card of a star,
                 // "book-light" that of a quiet light. "light": the sky at the height of its glow for a quiet light.
@@ -791,6 +801,7 @@ namespace MindSim
         void Input()
         {
             DebugKey();
+            TakeDroppedSongs();
             if (Raylib.GetMouseDelta() != Vector2.Zero || Raylib.GetMouseWheelMove() != 0 || Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Right))
             {
                 // Back after a long while with nobody at the mouse: the Mind tells what happened meanwhile (see MorningGift.cs).
@@ -810,6 +821,7 @@ namespace MindSim
                 else if (proof) proof = false;
                 else if (help) help = false;
                 else if (ai) ai = false;
+                else if (musicOpen) musicOpen = false;
                 else if (cleanView) cleanView = false;
                 else exitRequested = true;
                 return;
@@ -836,7 +848,7 @@ namespace MindSim
                 pitchGoal = Math.Clamp(pitchGoal + d.Y * 0.005f, -1.3f, 1.3f);
             }
             // The mouse wheel scrolls the list of realities when the mouse is over it, otherwise it zooms.
-            float wheel = giftOpen || bookOpen || ((help || ai) && !cleanView) ? 0 : Raylib.GetMouseWheelMove();
+            float wheel = giftOpen || bookOpen || ((help || ai) && !cleanView) || musicOpen && !cleanView && Raylib.CheckCollisionPointRec(Mouse, MusicFrame) ? 0 : Raylib.GetMouseWheelMove();
             if (!proof && !theses && !cleanView && Raylib.CheckCollisionPointRec(Mouse, listArea)) listScroll -= wheel * 40;
             else if (!proof && !theses && wheel != 0) { InterruptTour(); zoomTarget = Math.Clamp(zoomTarget * MathF.Pow(.9f, wheel), 6, 430); zoomByHand = true; }
             // A click during the supernova skips it.
@@ -873,7 +885,7 @@ namespace MindSim
             if (i > 0 && zoomTarget >= 95) { zoomTarget = 30; zoomByHand = false; }
         }
 
-        float MainRadius => MindScale * (2 + MathF.Sin(viewTime * 1.3f) * .08f + mindPulse * .35f);
+        float MainRadius => MindScale * (2 + MathF.Sin(viewTime * 1.3f) * .08f + mindPulse * .35f) * (1 + mBass * .08f + mKick * (.04f + .09f * mDance));
 
         // A single depth comparison for hover and click, including the Mind.
         (Bubble? Bubble, int? Mind) PickAt(Ray ray)
@@ -908,7 +920,7 @@ namespace MindSim
             else SelectReality(bubble == selected ? null : bubble);
         }
 
-        Vector3 BallPos(int i) => ballPlace[i] + wobble[i];
+        Vector3 BallPos(int i) => ballPlace[i] + wobble[i] + Vector3.UnitY * ballDance[i];
 
         void StartFlight(Interaction s)
         {
@@ -1003,6 +1015,7 @@ namespace MindSim
         void Update(float dt)
         {
             audio.StepSignature(dt);
+            UpdateMusic(dt);
             if (inMemory || memoryFade > 0)
             {
                 if (!stillSky) { skyTime += dt; echoAge += dt; }
@@ -1071,7 +1084,7 @@ namespace MindSim
             // The camera follows after everything has moved, so a followed reality sits still on the screen even when frame times vary.
             // A selected reality or mind is the exact centre of rotation.
             if (focusBubble != null && !bubbles.ContainsKey(focusBubble.Reality)) focusBubble = null;
-            var target = Touring ? TourTarget() : focusBubble?.Position ?? (focusBall is int gb ? BallPos(gb) : focusFar ?? Vector3.Zero);
+            var target = Touring ? TourTarget() : (focusBubble != null ? focusBubble.Position - focusBubble.Dance : (Vector3?)null) ?? (focusBall is int gb ? BallPos(gb) - Vector3.UnitY * ballDance[gb] : focusFar ?? Vector3.Zero);
             var focusPoint = camera.Target;
             Glide(ref focusPoint, ref targetSpeed, target, 3.2f, dt);
             camera.Target = focusPoint;
@@ -1186,13 +1199,14 @@ namespace MindSim
             b.Angle += (targetAngle - b.Angle) * MathF.Min(1, dt * 1.5f);
             var p = new Vector3(MathF.Cos(b.Angle) * b.OrbitRadius, 0, MathF.Sin(b.Angle) * b.OrbitRadius);
             p = Vector3.Transform(p, Quaternion.CreateFromAxisAngle(Vector3.UnitX, b.Tilt) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Node));
-            b.Position = p;
+            var dance = DanceOf(b, p, dt);
+            b.Position = p + dance;
             // Presentation follows the returning light. The model keeps its own clock.
             if (b.Rebirth >= 0)
             {
                 b.Rebirth += dt;
                 float u = Smooth(Math.Clamp((b.Rebirth-3.1f)/3,0,1));
-                b.Position = Vector3.Lerp(wobble[0],p,u);
+                b.Position = Vector3.Lerp(wobble[0],p,u) + dance*u;
                 b.Size = MathF.Min(b.Size, .24f + .76f*u);
                 if (b.Rebirth >= 7) { b.Rebirth = -1; b.Heirloom = null; }
             }
@@ -1314,6 +1328,7 @@ namespace MindSim
             DrawLightBalls();
             frameWatch.Lap("minds in the distance");
             DrawSupernova();
+            DrawMusic3D();
 
             foreach (var b in bubbles.Values)
             {
@@ -1430,7 +1445,7 @@ namespace MindSim
                 }
                 // During sleep the shell rises and falls gently with the breath.
                 float breath = Breath(b) * (b.Sleep + (1-b.Sleep)*unison);
-                float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f);
+                float rad = Bubble.Radius * b.Size * (1 + b.Pulse * 0.04f + breath * 0.05f) * Swell;
                 // A rare reality that knows no colours yet is grey, and gains them as it discovers them (see Rare.cs).
                 float colour = (float)i.Colour;
                 var aura = Pale(Mix(MindsetColor(i.Mindset), new Color(120, 140, 255, 255), b.Sleep * 0.7f), colour);
@@ -1696,7 +1711,7 @@ namespace MindSim
                 float flash = ballFlash[i], size = 0.35f + 0.65f * Smooth(arrived), seen = Math.Clamp((introTime - ballArrivalAt[i]) / 1.5f, 0, 1);
                 if (arrived < 1) DrawArrivalTrail(i, color, seen);
                 float phase = viewTime * .68f + i * 2.4f;
-                float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase));
+                float radius = (1.5f + flash * .4f) * size * (1 + .035f * MathF.Sin(phase)) * (1 + mKick * (.1f + .1f * mDance));
                 var light = Mix(color, Color.White, .78f);
                 Ball(pos, radius * (pearl.Id == 0 ? 1 : .32f), 20, 24, Alpha(light, seen));
                 Rlgl.DrawRenderBatchActive();   // the ball writes depth before the mask goes off (see DrawMind)
@@ -2043,7 +2058,9 @@ namespace MindSim
             int viewWidth = LogicalWidth, viewHeight = LogicalHeight;
             hoverCard = null;
             bool under = inputOff;
-            inputOff = under || help || ai;
+            if (help || ai) musicOpen = false;
+            bool overMusic = musicOpen && Raylib.CheckCollisionPointRec(Raylib.GetMousePosition() / ui, MusicFrame);
+            inputOff = under || help || ai || overMusic;
             float belowMind = DrawMindPanel(Margin, Margin, LeftWidth);
             DrawStatus(Margin, belowMind + Gap, LeftWidth, viewHeight - Margin - (belowMind + Gap));
 
@@ -2089,6 +2106,15 @@ namespace MindSim
             if (hoverCard != null && (!swapping || cardFade==0)) shownCard=hoverCard;
             if (shownCard is var (ri, at)) Faded(Smooth(cardFade), () => DrawRealityCard(ri, at.X, at.Y));
             inputOff = under;
+            // The window of the person's own music.
+            musicFade = Approach(musicFade, musicOpen, MathF.Min(Raylib.GetFrameTime(), .1f) / .23f);
+            if (musicFade > 0)
+            {
+                drawFade = Smooth(musicFade); inputOff = under || !musicOpen;
+                if (musicOpen) uiAreasNew.Add(MusicFrame);
+                DrawMusic();
+                drawFade = 1; inputOff = under;
+            }
             // The help lies over the panels and fades in and out.
             if (helpFade > 0)
             {
@@ -2410,12 +2436,14 @@ namespace MindSim
             if (DockButton("bBook", x + 323, y + 74, 95, bookLabel, false, placeFont)) ToggleBook();
             BookMark(x + 323 + 95 - 9, y + 74 + 7);
 
-            // The language button names the language you switch to.
-            if (DockButton("bLang", x + 14, y + 110, 96, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
-            if (DockButton("bFontMinus", x + 117, y + 110, 96, L("Schrift −", "Font −"))) preferredUi = MathF.Max(0.6f, ui - FontStep);
-            if (DockButton("bFontPlus", x + 220, y + 110, 96, L("Schrift +", "Font +"))) preferredUi = MathF.Min(3f, ui + FontStep);
-            if (DockButton("bHelp", x + 323, y + 110, 95, L("Hilfe", "Help"), help)) { help = !help; helpPress = false; ai = false; helpBook = null; }
-            HelpMark(x + 323 + 95 - 9, y + 110 + 7);
+            // The language button names the language you switch to. Beside it the text size, the person's own music and the help.
+            string music_ = L("Musik", "Music");
+            if (DockButton("bLang", x + 14, y + 110, 90, Lang.English ? "Deutsch" : "English")) Lang.English = !Lang.English;
+            if (DockButton("bFontMinus", x + 109, y + 110, 77, L("Schrift −", "Font −"), false, 13)) preferredUi = MathF.Max(0.6f, ui - FontStep);
+            if (DockButton("bFontPlus", x + 191, y + 110, 77, L("Schrift +", "Font +"), false, 13)) preferredUi = MathF.Min(3f, ui + FontStep);
+            if (DockButton("bMusic", x + 273, y + 110, 74, music_, musicOpen, 13)) ToggleMusic();
+            if (DockButton("bHelp", x + 352, y + 110, 66, L("Hilfe", "Help"), help, 13)) { help = !help; helpPress = false; ai = false; helpBook = null; }
+            HelpMark(x + 352 + 66 - 9, y + 110 + 7);
 
             // What the local AI is doing, in words (see Dock.cs).
             AiLine(x + 14, y + 144, ButtonWidth - 28);

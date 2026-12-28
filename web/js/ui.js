@@ -169,6 +169,7 @@ export class UI {
     $('bLang').textContent = lang.english ? 'Deutsch' : 'English';
     $('bFontMinus').textContent = L('Schrift −', 'Font −');
     $('bFontPlus').textContent = L('Schrift +', 'Font +');
+    this.view.musicView?.relabel();
     $('bHelp').textContent = L('Hilfe', 'Help');
     $('bTheses').textContent = L('Die Thesen', 'The theses');
     $('bProof').textContent = L('Der Beweis', 'The proof');
