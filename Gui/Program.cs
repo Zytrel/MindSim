@@ -22,6 +22,7 @@ for (int i = 0; i < args.Length - 1; i++)
 if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains("--ai-collections") || args.Contains("--ai-world") || args.Contains("--ai-belief") || args.Contains("--ai-stories") || args.Contains("--ai-memory") || args.Contains("--ai-rest") || args.Contains("--ai-needs") || args.Contains("--ai-sketch")) return LocalAi.SelfTest(args);
 
 // "--music-test file …" reads songs and listens for their beat (see Music.cs), without a window.
+if (args.Contains("--listen-test")) return SystemSound.SelfTest(args.SkipWhile(a => a != "--listen-test").Skip(1).ToArray());
 if (args.Contains("--music-test")) return MindSim.Music.SelfTest(args.SkipWhile(a => a != "--music-test").Skip(1).ToArray());
 
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.
@@ -351,6 +352,12 @@ namespace MindSim
                     musicOpen = focus == "music-window";
                 }
                 for (int f = 0; f < warmup * 60; f++) Update(1 / 60f);
+                // "music-listen" (with MINDSIM_LISTEN_FILE, taken for the sound of the computer) listens for ten real seconds.
+                if (focus == "music-listen")
+                {
+                    listens = musicOpen = true;
+                    for (int f = 0; f < 600; f++) { Thread.Sleep(16); Update(1 / 60f); }
+                }
                 if (focus != "intro") selected = bubbles.Values.FirstOrDefault(b => b.Reality.IsThis);
                 // If requested, keep computing until a reality is just reporting back or sleeping, and show it.
                 var rareKind = focus != null && focus.StartsWith("rare-") ? Rare.Of(focus[5..]) : null;
@@ -703,6 +710,7 @@ namespace MindSim
             if (WorldKept) SaveWorld();
             CloseBook();
             LocalAi.Close();
+            system?.Dispose();
             audio.Close();
             CloseAtmosphere();
             Raylib.CloseWindow();

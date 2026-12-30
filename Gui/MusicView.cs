@@ -32,12 +32,12 @@ partial class View
         {
             musicRecalled = true;
             var kept = MusicSettings.Read();
-            music.Shuffle = kept.Shuffle; musicStrength = kept.Movement;
+            music.Shuffle = kept.Shuffle; musicStrength = kept.Movement; listens = kept.Listen;
             for (int k = 0; k < Equalizer.Bands; k++) audio.Tone[k] = kept.Tone[k];
         }
         if (!musicChanged || Raylib.IsMouseButtonDown(MouseButton.Left)) return;
         musicChanged = false;
-        var now = new MusicSettings { Shuffle = music.Shuffle, Movement = musicStrength };
+        var now = new MusicSettings { Shuffle = music.Shuffle, Listen = listens, Movement = musicStrength };
         for (int k = 0; k < Equalizer.Bands; k++) now.Tone[k] = audio.Tone[k];
         now.Write();
     }
@@ -85,7 +85,10 @@ partial class View
             if (seek >= 0) track.At = seek;
             if (!track.Paused) track.At = Math.Min(track.Frames, track.At + dt * track.Rate);
         }
-        bool playing = track != null && !track.Paused;
+        bool playing = track != null && !track.Paused, own = playing;
+        var (outside, moment) = ListenAlong();
+        if (!own && outside.Sounding) playing = true;   // the person's own songs go first
+        audio.Outside = !own && outside.Sounding;
         musicOn = Math.Clamp(musicOn + dt * (playing ? 1.2f : -1.2f), 0, 1);
         float strength = Smooth(musicOn) * musicStrength;
         float kick = 0, bass = 0, high = 0, loud = 0, dance = 0;
@@ -94,10 +97,10 @@ partial class View
             // The sound device reports its place in small steps: the picture runs on its own clock beside it.
             double at = track.Position;
             if (track != clockFor) { clockFor = track; musicClock = at; mBeat = -1; }
-            if (playing) musicClock += dt;
+            if (own) musicClock += dt;
             if (Math.Abs(musicClock - at) > .2) musicClock = at;
             else musicClock += (at - musicClock) * Math.Min(1, dt * 2);
-            if (playing)
+            if (own)
             {
                 var a = track.Analysis;
                 double t = musicClock;
@@ -115,6 +118,23 @@ partial class View
                 }
                 mBeat = beat >= 0 && beat < a.Beats.Length && mFrac < 1 ? beat : -1;
             }
+        }
+        if (playing && !own)
+        {
+            (loud, bass, high, dance) = (outside.Loud, outside.Bass, outside.High, outside.Dance);
+            if (outside.Period > 0)
+            {
+                // The beat is told in advance from the last seconds; between two looks it simply runs on.
+                double place = Math.Max(0, (moment - outside.BeatAt) / outside.Period);
+                int beat = outside.Beat + (int)place;
+                mFrac = (float)(place - (int)place);
+                float since = mFrac * (float)outside.Period;
+                kick = MusicAnalysis.Pulse(outside.Strength, outside.Strength, (float)outside.Period, since);
+                if (beat != mBeat && mBeat >= 0 && since < .15f && strength > .1f && (dance > .25f || beat % 4 == 0) && outside.Strength > .2f)
+                    musicRings.Add((0, beat * 47 % 360, outside.Strength * strength * (.35f + .65f * dance)));
+                mBeat = beat;
+            }
+            else mBeat = -1;
         }
         static float Follow(float v, float goal, float dt) => v + (goal - v) * (1 - MathF.Exp(-dt / (goal > v ? .05f : .2f)));
         mKick = playing ? kick * strength : mKick * MathF.Exp(-dt / .12f);
@@ -138,6 +158,24 @@ partial class View
             ballDance[i] += (goal - ballDance[i]) * (1 - MathF.Exp(-6 * dt));
         }
         camera.FovY = 45 * (1 - .016f * mKick * mDance);
+    }
+
+    // ---------------------------------------------------------------- Along with what the computer plays
+
+    bool listens;
+    SystemSound? system;
+
+    /// <summary>Opens or closes the ear as the person wishes, and says what it hears.</summary>
+    (LiveMusic.State, double) ListenAlong()
+    {
+        if (!listens || !SystemSound.Possible)
+        {
+            system?.Dispose();
+            system = null;
+            return default;
+        }
+        system ??= new SystemSound(() => audio.OwnLoudness);
+        return system.Now;
     }
 
     /// <summary>A reality dances: it hops on every other beat and sways over two, the livelier the music the more.</summary>
@@ -213,7 +251,8 @@ partial class View
         musicOpen = true; help = false; ai = false;
     }
 
-    const float MusicHeight = 386;
+    static readonly float ListenRow = SystemSound.Possible ? 46 : 0;   // only Windows gives the sound of the computer away
+    static readonly float MusicHeight = 386 + ListenRow;
     Rectangle MusicFrame => new(LogicalWidth - Margin - ButtonWidth, LogicalHeight - Margin - ButtonHeight - Gap - MusicHeight, ButtonWidth, MusicHeight);
 
     /// <summary>The title in the letters the app has: others lose their accents, or become a question mark.</summary>
@@ -239,8 +278,15 @@ partial class View
         var frame = MusicFrame;
         float x = frame.X, y = frame.Y, w = frame.Width;
         Panel(x, y, w, frame.Height);
-        Text(L("Eigene Musik", "Your own music"), x + 16, y + 14, 18, Ivory);
+        Text(ListenRow > 0 ? L("Musik", "Music") : L("Eigene Musik", "Your own music"), x + 16, y + 14, 18, Ivory);
         if (RoundButton(x + w - 28, y + 26, Glyph.Close, L("Schließen", "Close"), true, 30)) musicOpen = false;
+        if (ListenRow > 0)
+        {
+            if (Button(x + 16, y + 46, 96, 28, L("Mithören", "Listen"), listens)) { listens = !listens; musicChanged = true; }
+            Text(Shorten(Listening(), 12.5f, w - 138), x + 122, y + 53, 12.5f, listens ? Aqua : Gray);
+            Raylib.DrawRectangleRec(new Rectangle(x + 16, y + 82, w - 32, 1), Faded(Frame));
+            y += ListenRow;
+        }
 
         float half = (w - 32 - 8) / 2;
         if (Button(x + 16, y + 46, half, 28, L("Lieder wählen …", "Choose songs …")) && FileDialog.Possible && choosing == null)
@@ -288,6 +334,18 @@ partial class View
         string percent = (musicStrength * 100).ToString("0", CultureInfo.InvariantCulture) + " %";
         Text(percent, x + w - 16 - TextWidth(percent, 13), y + 214, 13, Gray);
         DrawTone(x, y + 240, w);
+    }
+
+    /// <summary>In a few words: what is heard of the sound of the computer.</summary>
+    string Listening()
+    {
+        if (!listens || system == null) return L("Die Welt tanzt zu dem, was der PC spielt", "The world dances to what the PC plays");
+        if (music.Track is { Paused: false }) return L("Dein eigenes Lied geht vor", "Your own song goes first");
+        if (system.Failed) return L("Windows gibt gerade keinen Ton weiter", "Windows passes no sound on just now");
+        var heard = system.Now.State;
+        return !heard.Sounding ? L("Gerade ist es still", "It is quiet just now")
+            : heard.Tempo > 0 ? L($"Musik, etwa {heard.Tempo:0} Schläge pro Minute", $"Music, about {heard.Tempo:0} beats a minute")
+            : L("Hört zu, noch ohne Takt", "Listening, no beat yet");
     }
 
     /// <summary>The ten tone controls, each pulled up or down.</summary>

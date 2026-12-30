@@ -26,6 +26,7 @@ sealed partial class HelpArt
             case "overview": Overview(t); return true;
             case "tour": Tour(t); return true;
             case "music": Music(t); return true;
+            case "listen": Listen(t); return true;
             case "hide": Hide(t); return true;
             case "theses": ThesesAndProof(t); return true;
             case "birth": Birth(t); return true;
@@ -673,6 +674,28 @@ sealed partial class HelpArt
         L(nx - 4, ny - 6, nx + 5, ny - 8, 2.2f, Aqua, .95f);
         D(nx - 6, ny + 6, 2.6f, Aqua, .95f);
         D(nx + 3, ny + 4, 2.6f, Aqua, .95f);
+    }
+
+    void Listen(float t)
+    {
+        // A loudspeaker on the left, its sound runs to the Mind, and the world moves along.
+        float beats = t / .75f, step = Frac(beats), kick = Exp(-step * 4);
+        int odd = (int)Floor(beats) % 2;
+        Q(-71, -29, 30, 54, 5, Panel0, .95f); O(-71, -29, 30, 54, 5, Edge0, 1);
+        R(-56, 6, 9 + 1.5f * kick, 1.8f, Aqua, .95f);
+        D(-56, 6, 3.5f + kick, Aqua, .9f);
+        D(-56, -15, 3, Aqua, .8f);
+        for (int k = 0; k < 3; k++)
+        {
+            float u = Frac(beats * .5f + k / 3f);
+            A(-56, 4, 24 + 34 * u, 1.6f, -26, 26, Aqua, .8f * Sin(3.1416f * u));
+        }
+        Core(20, 0, 10 * (1 + .18f * kick), t, 1);
+        for (int k = 0; k < 3; k++)
+        {
+            float hop = k % 2 == odd ? Sin(3.1416f * step) * 12 : 0;
+            Bubble(k == 0 ? 0 : k == 1 ? 42 : 62, (k == 0 ? 30 : k == 1 ? 24 : -4) - hop, 9 * (1 + .1f * kick), 40 + k * 95, 4, t, 1, 0, 1);
+        }
     }
 
     void Rare(float t)

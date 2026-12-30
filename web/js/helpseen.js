@@ -6,7 +6,7 @@
 import content from '../help.json' with { type: 'json' };
 
 /** What belongs to the Windows version only (the local AI) is left out here. */
-export const chapters = content.chapters.filter((c) => !c.windows);
+export const chapters = content.chapters.filter((c) => !c.windows).map((c) => ({ ...c, cards: c.cards.filter((k) => !k.windows) }));
 const cards = chapters.flatMap((c) => c.cards);
 
 export class HelpBook {

@@ -27,6 +27,10 @@ sealed unsafe class Audio
     /// <summary>The person's own music (see Music.cs). While it plays, the app's own sounds step back.</summary>
     public MusicTrack? Track { set => mixer.Track = value; }
     public Equalizer Tone => mixer.Tone;
+    /// <summary>Music from elsewhere is playing (see SystemSound.cs): the app's own sounds withdraw gently and come back slowly.</summary>
+    public bool Outside { set => mixer.Outside = value; }
+    /// <summary>How loud the app itself was in the last moments (0 to 1).</summary>
+    public float OwnLoudness => Ready ? mixer.Loudness : 0;
     public bool Reading { get => mixer.Reading; set => mixer.Reading = value; }
     public bool Loaded(Sfx s) => Volatile.Read(ref sounds[(int)s]) != null;
     public bool PreparingScore => Ready && !Loaded(Sfx.Glass);
@@ -202,7 +206,10 @@ sealed class StereoMixer
     public volatile MusicTrack? Track;
     public volatile float MusicLevel;
     public readonly Equalizer Tone = new();
+    public volatile bool Outside;
+    public volatile float Loudness;
     float duck = 1, musicGain, headroom = 1;
+    bool returning;
     volatile float oceanTarget, spaceTarget;
     float dreamSpace;
     int oceanAt;
@@ -286,9 +293,13 @@ sealed class StereoMixer
     {
         output.Clear();
         var track = Track;
-        float own = track != null && !track.Paused ? 0 : 1;
-        // Everything of the app's own fades out under the music (only the clicks of the buttons stay).
-        duck += (own - duck) * (float)(1 - Math.Exp(-output.Length / 2 / (.35 * Synth.Rate)));
+        bool song = track != null && !track.Paused, outside = Outside;
+        float own = song || outside ? 0 : 1;
+        // Everything of the app's own fades out under the music (only the clicks of the buttons stay). Under music
+        // from elsewhere it withdraws gently, and once that is silent it comes back over about ten seconds.
+        if (outside) returning = true; else if (song || duck > .98f) returning = false;
+        double seconds = song ? .35 : outside ? 1.2 : returning ? 4 : .35;
+        duck += (own - duck) * (float)(1 - Math.Exp(-output.Length / 2 / (seconds * Synth.Rate)));
         float rest = duck;
         foreach (var o in oscillators)
         {
@@ -353,6 +364,11 @@ sealed class StereoMixer
             output[n+1] = Math.Clamp(master * output[n+1], -1, 1);
         }
         if (track != null) Play(track, output);
+        // The loudest of the last moments, fading within about a fifth of a second.
+        float power = 0;
+        foreach (float x in output) power += x * x;
+        float held = Loudness * MathF.Exp(-output.Length / 2 / (.2f * Synth.Rate));
+        Loudness = MathF.Max(held, MathF.Sqrt(power / Math.Max(1, output.Length)));
     }
 
     /// <summary>The song on top of everything, at the rate of the device.</summary>

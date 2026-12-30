@@ -19,6 +19,7 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
           case "overview": Overview(t); return true;
           case "tour": Tour(t); return true;
           case "music": Music(t); return true;
+          case "listen": Listen(t); return true;
           case "hide": Hide(t); return true;
           case "theses": ThesesAndProof(t); return true;
           case "birth": Birth(t); return true;
@@ -666,6 +667,28 @@ export function pictures({ D, G, R, A, L, V, Q, O, Oval, W, Touch, X, Whole, H, 
       L(nx - 4, ny - 6, nx + 5, ny - 8, 2.2, Aqua, .95);
       D(nx - 6, ny + 6, 2.6, Aqua, .95);
       D(nx + 3, ny + 4, 2.6, Aqua, .95);
+  }
+
+  function Listen(t)
+  {
+      // A loudspeaker on the left, its sound runs to the Mind, and the world moves along.
+      let beats = t / .75, step = Frac(beats), kick = Exp(-step * 4);
+      let odd = Floor(beats) % 2;
+      Q(-71, -29, 30, 54, 5, Panel0, .95); O(-71, -29, 30, 54, 5, Edge0, 1);
+      R(-56, 6, 9 + 1.5 * kick, 1.8, Aqua, .95);
+      D(-56, 6, 3.5 + kick, Aqua, .9);
+      D(-56, -15, 3, Aqua, .8);
+      for (let k = 0; k < 3; k++)
+      {
+          let u = Frac(beats * .5 + k / 3);
+          A(-56, 4, 24 + 34 * u, 1.6, -26, 26, Aqua, .8 * Sin(3.1416 * u));
+      }
+      Core(20, 0, 10 * (1 + .18 * kick), t, 1);
+      for (let k = 0; k < 3; k++)
+      {
+          let hop = k % 2 === odd ? Sin(3.1416 * step) * 12 : 0;
+          Bubble(k === 0 ? 0 : k === 1 ? 42 : 62, (k === 0 ? 30 : k === 1 ? 24 : -4) - hop, 9 * (1 + .1 * kick), 40 + k * 95, 4, t, 1, 0, 1);
+      }
   }
 
   function Rare(t)

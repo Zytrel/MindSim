@@ -11,6 +11,7 @@ sealed class MusicAnalysis
     public double Step;                       // seconds from one slice to the next
     public float[] Loud = Array.Empty<float>(), Bass = Array.Empty<float>(), High = Array.Empty<float>(), Dance = Array.Empty<float>();
     public float[] Beats = Array.Empty<float>(), Strength = Array.Empty<float>();   // seconds, 0 to 1
+    public double Clear;                      // how clear the beat is, 0 to 1
     public double Tempo;                      // beats a minute; 0 where the music has no clear beat
 
     /// <param name="stereo">Interleaved left and right.</param>
@@ -37,28 +38,51 @@ sealed class MusicAnalysis
         }
         Array.Sort(levels);
         float gain = .25f / Math.Max(.02f, levels[(int)((n - 1) * .95)]);
-        // Beats are looked for in bands as wide as the ear hears them, the basses counting most.
-        var bands = new List<int> { 1 };
-        while (bands[^1] < Size / 2) bands.Add(Math.Min(Size / 2, Math.Max(bands[^1] + 1, (int)(bands[^1] * 1.3))));
-        var before = new float[bands.Count];
+        var ear = new Ear(sr);
+        float[] now = new float[ear.Bands], before = new float[ear.Bands];
         var a = new MusicAnalysis { Step = Hop / sr, Loud = new float[n], Bass = new float[n], High = new float[n], Dance = new float[n] };
         var flux = new float[n];
-        var window = new float[Size];
-        for (int i = 0; i < Size; i++) window[i] = .5f - .5f * MathF.Cos(MathF.Tau * i / Size);
-        float[] re = new float[Size], im = new float[Size];
-        int Bin(double hz) => Math.Clamp((int)Math.Round(hz * Size / sr), 1, Size / 2 - 1);
-        int low0 = Bin(30), low1 = Bin(180), high0 = Bin(4000), high1 = Bin(10500);
         for (int f = 0; f < n; f++)
+        {
+            (a.Loud[f], a.Bass[f], a.High[f]) = ear.Listen(mono.AsSpan(f * Hop, Size), now);
+            float rise = ear.Rise(now, before, gain);
+            flux[f] = f > 0 ? rise : 0;
+        }
+        // Everything relative to the song itself; near silence stays silent.
+        Normalize(a.Loud, .02f); Normalize(a.Bass, .02f); Normalize(a.High, .008f);
+        a.FindBeats(flux);
+        return a;
+    }
+
+    /// <summary>Listens to one slice after another: the same ear for a whole song and for what is playing just now.</summary>
+    internal sealed class Ear
+    {
+        readonly List<int> bands = new() { 1 };
+        readonly float[] window = new float[Size], re = new float[Size], im = new float[Size];
+        readonly int low0, low1, high0, high1;
+        public int Bands => bands.Count - 1;
+
+        public Ear(double sr)
+        {
+            // Beats are looked for in bands as wide as the ear hears them, the basses counting most.
+            while (bands[^1] < Size / 2) bands.Add(Math.Min(Size / 2, Math.Max(bands[^1] + 1, (int)(bands[^1] * 1.3))));
+            for (int i = 0; i < Size; i++) window[i] = .5f - .5f * MathF.Cos(MathF.Tau * i / Size);
+            int Bin(double hz) => Math.Clamp((int)Math.Round(hz * Size / sr), 1, Size / 2 - 1);
+            low0 = Bin(30); low1 = Bin(180); high0 = Bin(4000); high1 = Bin(10500);
+        }
+
+        /// <param name="strong">Takes how strong every band is.</param>
+        public (float Loud, float Bass, float High) Listen(ReadOnlySpan<float> mono, Span<float> strong)
         {
             double power = 0;
             for (int i = 0; i < Size; i++)
             {
-                float s = mono[f * Hop + i];
+                float s = mono[i];
                 power += s * s;
                 re[i] = s * window[i]; im[i] = 0;
             }
             Fft(re, im);
-            float bass = 0, high = 0, rise = 0;
+            float bass = 0, high = 0;
             for (int k = 1; k < Size / 2; k++)
             {
                 float mag = MathF.Sqrt(re[k] * re[k] + im[k] * im[k]) / (Size / 4);
@@ -69,19 +93,23 @@ sealed class MusicAnalysis
             {
                 float sum = 0;
                 for (int k = bands[b]; k < bands[b + 1]; k++) sum += re[k] * re[k] + im[k] * im[k];
-                float level = MathF.Log(1 + 100 * gain * MathF.Sqrt(sum) / (Size / 4));
+                strong[b] = MathF.Sqrt(sum);
+            }
+            return ((float)Math.Sqrt(power / Size), MathF.Sqrt(bass), MathF.Sqrt(high));
+        }
+
+        /// <summary>How much louder the bands have become since the slice before; "before" takes the new levels.</summary>
+        public float Rise(ReadOnlySpan<float> strong, Span<float> before, float gain)
+        {
+            float rise = 0;
+            for (int b = 0; b + 1 < bands.Count; b++)
+            {
+                float level = MathF.Log(1 + 100 * gain * strong[b] / (Size / 4));
                 if (level > before[b]) rise += (level - before[b]) * (bands[b] <= low1 ? 2.5f : 1);
                 before[b] = level;
             }
-            a.Loud[f] = (float)Math.Sqrt(power / Size);
-            a.Bass[f] = MathF.Sqrt(bass);
-            a.High[f] = MathF.Sqrt(high);
-            flux[f] = f > 0 ? rise : 0;
+            return rise;
         }
-        // Everything relative to the song itself; near silence stays silent.
-        Normalize(a.Loud, .02f); Normalize(a.Bass, .02f); Normalize(a.High, .008f);
-        a.FindBeats(flux);
-        return a;
     }
 
     static void Normalize(float[] v, float floor)
@@ -92,7 +120,8 @@ sealed class MusicAnalysis
         for (int i = 0; i < v.Length; i++) v[i] = Math.Min(1, v[i] / top);
     }
 
-    void FindBeats(float[] flux)
+    /// <summary>From the rises of all slices (and Loud) to tempo, beats and liveliness.</summary>
+    internal void FindBeats(float[] flux)
     {
         int n = flux.Length;
         // Onsets: what rises above its surroundings.
@@ -142,7 +171,7 @@ sealed class MusicAnalysis
                 if (difference < .08 * energy) period = shorter;
             }
         }
-        double clear = period > 0 ? Math.Clamp((Alike(period) / zero - .08) / .17, 0, 1) * Math.Clamp((scale - 1.5) / 2.5, 0, 1) : 0;   // soft pads and hiss have no beat
+        double clear = Clear = period > 0 ? Math.Clamp((Alike(period) / zero - .08) / .17, 0, 1) * Math.Clamp((scale - 1.5) / 2.5, 0, 1) : 0;   // soft pads and hiss have no beat
 
         // Lively music: fast beats or many onsets, and loud enough. Judged over about six seconds.
         var peaks = new double[n + 1];
@@ -227,11 +256,17 @@ sealed class MusicAnalysis
     /// <summary>Carry the previous pulse through the attack instead of dropping to zero on every beat.</summary>
     public float Pulse(int beat, float since)
     {
+        return beat == 0 ? Pulse(0, Strength[0], 1, since) : Pulse(Strength[beat - 1], Strength[beat], Beats[beat] - Beats[beat - 1], since);
+    }
+
+    /// <param name="before">Strength of the beat before.</param>
+    /// <param name="apart">Seconds between the two.</param>
+    public static float Pulse(float before, float strength, float apart, float since)
+    {
         const float attack = .06f, decay = .17f;
-        if (since >= attack) return Strength[beat] * MathF.Exp(-(since - attack) / decay);
-        float tail = beat == 0 ? 0 : Strength[beat - 1] * MathF.Exp(-(Beats[beat] - Beats[beat - 1] + since - attack) / decay);
+        if (since >= attack) return strength * MathF.Exp(-(since - attack) / decay);
         float t = since / attack;
-        return float.Lerp(tail, Strength[beat], t * t * (3 - 2 * t));
+        return float.Lerp(before * MathF.Exp(-(apart + since - attack) / decay), strength, t * t * (3 - 2 * t));
     }
 
     /// <summary>A value between the slices at this second.</summary>

@@ -23,7 +23,7 @@ sealed class MusicTrack
 sealed class MusicSettings
 {
     public const float MostMovement = 1.5f;
-    public bool Shuffle;
+    public bool Shuffle, Listen;       // Listen: along with what the computer is playing (SystemSound.cs)
     public float Movement = 1;
     public readonly float[] Tone = new float[Equalizer.Bands];
 
@@ -41,6 +41,7 @@ sealed class MusicSettings
                 var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (words.Length < 2) continue;
                 if (words[0] == "shuffle") kept.Shuffle = words[1] == "on";
+                else if (words[0] == "listen") kept.Listen = words[1] == "on";
                 else if (words[0] == "movement" && Number(words[1]) is { } much) kept.Movement = Math.Clamp(much, 0, MostMovement);
                 else if (words[0] == "tone" && words.Length == Equalizer.Bands + 1)
                     for (int k = 0; k < Equalizer.Bands; k++) kept.Tone[k] = Math.Clamp(Number(words[k + 1]) ?? 0, -Equalizer.Most, Equalizer.Most);
@@ -57,7 +58,7 @@ sealed class MusicSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Place)!);
-            File.WriteAllText(Place, FormattableString.Invariant($"shuffle {(Shuffle ? "on" : "off")}\nmovement {Movement}\ntone ")
+            File.WriteAllText(Place, FormattableString.Invariant($"shuffle {(Shuffle ? "on" : "off")}\nlisten {(Listen ? "on" : "off")}\nmovement {Movement}\ntone ")
                 + string.Join(" ", Tone.Select(db => db.ToString(System.Globalization.CultureInfo.InvariantCulture))) + "\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* then they last until the app closes */ }
@@ -66,15 +67,15 @@ sealed class MusicSettings
     /// <summary>Written and read again they are the same; a damaged file is no harm.</summary>
     public static bool Test()
     {
-        var one = new MusicSettings { Shuffle = true, Movement = 1.25f };
+        var one = new MusicSettings { Shuffle = true, Listen = true, Movement = 1.25f };
         one.Tone[0] = 7; one.Tone[9] = -12;
         one.Write();
         var two = Read();
-        bool same = two.Shuffle && two.Movement == 1.25f && two.Tone.SequenceEqual(one.Tone);
+        bool same = two.Shuffle && two.Listen && two.Movement == 1.25f && two.Tone.SequenceEqual(one.Tone);
         File.WriteAllText(Place, "shuffle\nmovement NaN\ntone 1 2\nnonsense");
         var three = Read();
         File.Delete(Place);
-        return same && !three.Shuffle && three.Movement == 1 && three.Tone.All(db => db == 0);
+        return same && !three.Shuffle && !three.Listen && three.Movement == 1 && three.Tone.All(db => db == 0);
     }
 }
 
@@ -406,6 +407,7 @@ sealed class Music
     public static int SelfTest(string[] files)
     {
         int bad = SyncTest() ? 0 : 1;
+        if (!LiveMusicTest.Test()) bad++;
         if (files.Length == 0) return bad;
         foreach (var file in files)
         {
@@ -417,6 +419,7 @@ sealed class Music
             Console.WriteLine(FormattableString.Invariant(
                 $"{Path.GetFileName(file)}: {t.Seconds:0.00} s at {t.Rate}, tempo {a.Tempo:0.0}, {a.Beats.Length} beats, dance {a.Dance.Average():0.00}, loud {a.Loud.Average():0.00}, bass {a.Bass.Average():0.00}, high {a.High.Average():0.00}, sum {sum:x16}, read in {clock.ElapsedMilliseconds} ms"));
             Console.WriteLine("  beats " + string.Join(" ", a.Beats.Skip(8).Take(8).Select(b => b.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
+            LiveMusicTest.Compare(Path.GetFileName(file), t);
             // Through the mixer as the sound device would ask for it: the song must come out as it went in, then the pause must be silent.
             var mixer = new StereoMixer { Ocean = new float[Synth.Rate * 2], Track = t, MusicLevel = 1 };
             t.Seek = t.Frames * .4;
