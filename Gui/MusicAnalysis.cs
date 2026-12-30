@@ -120,8 +120,13 @@ sealed class MusicAnalysis
         for (int i = 0; i < v.Length; i++) v[i] = Math.Min(1, v[i] / top);
     }
 
+    static readonly double[] W = { 1, 1, 1, 2 };   // how much one, two, three and four beats later count: four are most often a bar
+
     /// <summary>From the rises of all slices (and Loud) to tempo, beats and liveliness.</summary>
-    internal void FindBeats(float[] flux)
+    /// <param name="near">Slices from beat to beat that are already trusted: held on to where another tempo fits only a little better.</param>
+    /// <param name="around">Seconds to each side over which the liveliness is judged.</param>
+    /// <param name="evenly">Look whether even hits were taken for every other one (a few seconds are too little to tell).</param>
+    internal void FindBeats(float[] flux, double near = 0, double around = 3, bool evenly = true)
     {
         int n = flux.Length;
         // Onsets: what rises above its surroundings.
@@ -144,18 +149,31 @@ sealed class MusicAnalysis
         for (int i = 0; i < n; i++) soft[i] = .5f * onset[i] + .25f * (onset[Math.Max(0, i - 1)] + onset[Math.Min(n - 1, i + 1)]);
         float mean = soft.Average();
         double Alike(int lag) { double s = 0; for (int i = lag; i < n; i++) s += (soft[i] - mean) * (soft[i - lag] - mean); return s / Math.Max(1, n - lag); }
-        int shortest = (int)(60 / 190.0 / Step), longest = (int)Math.Ceiling(60 / 60.0 / Step), period = 0;
-        double zero = Alike(0), best = 0;
-        for (int lag = shortest; lag <= longest && lag < n / 3; lag++)
+        double shortest = 60 / 190.0 / Step, longest = 60 / 60.0 / Step;
+        int period = 0;
+        var alike = new double[Math.Min(n / 2, (int)(W.Length * longest) + 2) + 1];
+        for (int lag = 0; lag < alike.Length; lag++) alike[lag] = Alike(lag);
+        double zero = alike[0], best = 0;
+        // A true beat fits again after two, three and four beats; a rhythm that only happens to repeat does not.
+        for (double p = shortest; p <= longest && 2 * p < alike.Length - 1; p += .1)
         {
-            double octaves = Math.Log2(60 / (lag * Step) / 120);
-            double value = (Alike(lag) + .5 * Alike(2 * lag)) * Math.Exp(-.5 * octaves * octaves / (.9 * .9));
-            if (value > best) { best = value; period = lag; }
+            double fits = 0, weight = 0;
+            for (int m = 1; m <= W.Length && m * p < alike.Length - 1; m++)
+            {
+                double x = m * p, w = W[m - 1];
+                int i = (int)x;
+                fits += w * (alike[i] + (alike[i + 1] - alike[i]) * (x - i));
+                weight += w;
+            }
+            double octaves = Math.Log2(60 / (p * Step) / 110);
+            double value = fits / weight * Math.Exp(-.5 * octaves * octaves / (.9 * .9));
+            if (near > 0 && Math.Abs(p / near - 1) < .04) value *= 1.15;
+            if (value > best) { best = value; period = (int)(p + .5); }
         }
         // A beat between two slices can line up better every second time. Count the
         // intervening hits only if both their timing and their loudness agree. Only for hits as hard as drums:
         // an evenly picked guitar looks the same but is calm, and at twice the tempo the world would dance wildly to it.
-        if (scale > 6 && period >= Math.Round(120 / 190.0 / Step))
+        if (evenly && scale > 6 && period >= Math.Round(120 / 190.0 / Step))
         {
             int shorter = period / 2;
             if (period % 2 != 0 && Alike(shorter + 1) > Alike(shorter)) shorter++;
@@ -168,7 +186,7 @@ sealed class MusicAnalysis
                     difference += (x - y) * (x - y);
                     energy += x * x + y * y;
                 }
-                if (difference < .08 * energy) period = shorter;
+                if (difference < .04 * energy) period = shorter;
             }
         }
         double clear = Clear = period > 0 ? Math.Clamp((Alike(period) / zero - .08) / .17, 0, 1) * Math.Clamp((scale - 1.5) / 2.5, 0, 1) : 0;   // soft pads and hiss have no beat
@@ -183,7 +201,7 @@ sealed class MusicAnalysis
         var loudness = new double[n + 1];
         for (int i = 0; i < n; i++) loudness[i + 1] = loudness[i] + Loud[i];
         double fast = period > 0 ? Math.Clamp((60 / (period * Step) - 75) / 45, 0, 1) : 0;
-        int half = (int)(3 / Step);
+        int half = (int)(around / Step);
         for (int i = 0; i < n; i++)
         {
             int from = Math.Max(0, i - half), to = Math.Min(n, i + half + 1);

@@ -23,6 +23,7 @@ if (args.Contains("--ai-test") || args.Contains("--ai-filters") || args.Contains
 
 // "--music-test file …" reads songs and listens for their beat (see Music.cs), without a window.
 if (args.Contains("--listen-test")) return SystemSound.SelfTest(args.SkipWhile(a => a != "--listen-test").Skip(1).ToArray());
+if (args.Contains("--listen-compare")) return LiveMusicTest.CompareAll(args.SkipWhile(a => a != "--listen-compare").Skip(1).ToArray());
 if (args.Contains("--music-test")) return MindSim.Music.SelfTest(args.SkipWhile(a => a != "--music-test").Skip(1).ToArray());
 
 // "--gift-test" checks the look back "the gift of the morning" (see MorningGift.cs), without a window.

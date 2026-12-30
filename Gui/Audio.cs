@@ -289,18 +289,23 @@ sealed class StereoMixer
     static float Glide(float seconds) => (float)(1 - Math.Exp(-1.0 / (seconds * Synth.Rate)));
     static readonly float Move = Glide(.4f), Page = Glide(.43f), End = Glide(.25f), Volume = Glide(.03f);
 
+    const float UnderMusic = .4f;              // how loud the sounds of events remain while music plays
+    /// <summary>The breathing chords and what lies under a book belong to the background, like the sea and the held tones.</summary>
+    static bool Background(Sfx kind) => kind is >= Sfx.PadI and <= Sfx.PadVMinor or Sfx.Glass or Sfx.Strings;
+
     public void Render(Span<float> output)
     {
         output.Clear();
         var track = Track;
         bool song = track != null && !track.Paused, outside = Outside;
         float own = song || outside ? 0 : 1;
-        // Everything of the app's own fades out under the music (only the clicks of the buttons stay). Under music
-        // from elsewhere it withdraws gently, and once that is silent it comes back over about ten seconds.
+        // The app's own background falls silent under the music; what happens in the world stays to be heard, softly
+        // (Tobias's wish), and the clicks of the buttons as ever. Under music from elsewhere all of it withdraws gently,
+        // and once that is silent it comes back over about ten seconds.
         if (outside) returning = true; else if (song || duck > .98f) returning = false;
         double seconds = song ? .35 : outside ? 1.2 : returning ? 4 : .35;
         duck += (own - duck) * (float)(1 - Math.Exp(-output.Length / 2 / (seconds * Synth.Rate)));
-        float rest = duck;
+        float rest = duck, events = UnderMusic + (1 - UnderMusic) * duck;
         foreach (var o in oscillators)
         {
             float gain = o.Gain, target = o.Target, pan = o.TargetPan;
@@ -349,7 +354,7 @@ sealed class StereoMixer
                 float l = float.Lerp(data[j], data[j+2], f), r = float.Lerp(data[j+1], data[j+3], f);
                 v.At += v.Rate;
                 v.Envelope += (target - v.Envelope) * glide;
-                float gain = v.Envelope * v.Gain * (v.Kind == Sfx.Click ? 1 : rest);
+                float gain = v.Envelope * v.Gain * (v.Kind == Sfx.Click ? 1 : Background(v.Kind) ? rest : events);
                 output[n] += gain * (v.Cross < 0 ? l - r * v.Cross : l * v.Pan);
                 output[n+1] += gain * (v.Cross < 0 ? r * v.Pan : r + l * v.Cross);
             }

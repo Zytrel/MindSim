@@ -14,7 +14,7 @@ sealed class LiveMusic
         double Tempo,           // beats a minute; 0 as long as no beat is certain
         double BeatAt, int Beat, double Period, float Strength);
 
-    const double Window = 9, Enough = 3.5, Look = .28;
+    const double Window = 12, Enough = 2.6, Look = .23;
     const float Silence = .0006f;               // about -64 dB: below this nothing plays
 
     readonly double step;
@@ -34,8 +34,8 @@ sealed class LiveMusic
     // The beat that runs along.
     double beatAt, period;
     int beat, against;
-    float trust, strength, dance, steady;
-    bool sounding;
+    float trust, strength, dance, steady, recent;
+    bool sounding, looked;
 
     readonly object gate = new();
     State state;
@@ -104,7 +104,7 @@ sealed class LiveMusic
         // The gaps between the hits of a drum belong to it.
         active = still < .5 ? Math.Min(4, active + step) : Math.Max(0, active - step);
         // One notification is not music; and the pause between two songs is not the end of it.
-        if (active >= 3) sounding = true;
+        if (active >= 2) sounding = true;
         if (still > 2.5) { sounding = false; active = 0; }
         if (still > .7) Forget();
 
@@ -116,17 +116,18 @@ sealed class LiveMusic
         while (period > 0 && beatAt + period <= slices * step) { beatAt += period; beat++; }
         float much = MathF.Max(steady, trust);
         float level = still > .1 ? 0 : MathF.Min(1, l / (MathF.Max(topLoud, .002f) * .8f));
+        recent = MathF.Max(level, recent * (float)Math.Exp(-step / .5));
         bool sure = trust > .3f && period > 0;
         lock (gate)
             state = new State(sounding, still > .3, level * much, still > .1 ? 0 : much * MathF.Min(1, b / (MathF.Max(topBass, .002f) * .8f)),
                 still > .1 ? 0 : much * MathF.Min(1, h / (MathF.Max(topHigh, .0008f) * .8f)), still > .3 ? 0 : dance * trust,
-                sure ? 60 / period : 0, beatAt, beat, sure ? period : 0, sure ? strength * trust * MathF.Min(1, level * 2.5f) : 0);
+                sure ? 60 / period : 0, beatAt, beat, sure ? period : 0, sure ? strength * trust * MathF.Min(1, recent * 2.5f) : 0);
     }
 
     /// <summary>After silence something new begins: the old beat says nothing about it.</summary>
     void Forget()
     {
-        count = 0; period = 0; trust = 0; steady = 0; dance = 0; against = 0; sinceLook = 0;
+        count = 0; period = 0; trust = 0; steady = 0; dance = 0; against = 0; sinceLook = 0; newer = 0; known = 0; looked = false;
         topLoud = topBass = topHigh = 0;
     }
 
@@ -144,7 +145,8 @@ sealed class LiveMusic
         int gaps = 0;
         for (int i = from; i < n; i++) if (loud[i] < .4f * around) gaps++;
         float even = Math.Clamp((.2f - gaps / (float)(n - from)) / .12f, 0, 1);
-        steady += (even - steady) * .12f;
+        steady = looked ? steady + (even - steady) * .2f : even;
+        looked = true;
 
         Array.Sort(sorted);
         float top = MathF.Max(.0015f, sorted[(int)((n - 1) * .95)]);
@@ -156,75 +158,120 @@ sealed class LiveMusic
             float rise = ear.Rise(strong[i], before, .25f / top);
             flux[i] = i > 0 ? rise : 0;
         }
-        a.FindBeats(flux);
-        Follow(a, n);
+        a.FindBeats(flux, trust > .5f ? period / step : 0, 1.2, evenly: false);
+        var whole = Line(a, n);
+
+        // The last few seconds alone: they tell first that another song has begun, and that the music rests.
+        int few = Math.Min(n, (int)(Few / step));
+        if (period > 0 && n > few * 1.3)
+        {
+            var b = new MusicAnalysis { Step = step, Loud = a.Loud[^few..], Dance = new float[few] };
+            b.FindBeats(flux[^few..], 0, 1.2, evenly: false);
+            var late = Line(b, few);
+            double times = late.Period / period;
+            bool other = late.Period > 0 && Alien(times);
+            // Again and again the same foreign tempo: the old seconds are thrown away, they belong to another song.
+            newer = !other ? 0 : Math.Abs(late.Period / newPeriod - 1) < .05 ? newer + 1 : 1;
+            newPeriod = late.Period;
+            if (newer >= 5 && !(whole.Period > 0 && Math.Abs(whole.Period / period - 1) < .04 && whole.Clear > late.Clear + .2))
+            {
+                Cut(few);
+                Start(late, .5f);
+                return;
+            }
+        }
+        Follow(whole);
+    }
+
+    const double Few = 4.5;
+    int newer;
+    double newPeriod;
+
+    /// <summary>Not the same tempo, and not the same one counted in halves, thirds or doubles either.</summary>
+    static bool Alien(double times)
+    {
+        foreach (double same in new[] { 1, 2, .5, 1.5, 2 / 3.0, 4 / 3.0, .75, 3, 1 / 3.0 }) if (Math.Abs(times / same - 1) < .035) return false;
+        return true;
+    }
+
+    /// <summary>Only the last slices stay.</summary>
+    void Cut(int keep)
+    {
+        int gone = count - keep;
+        Array.Copy(loud, gone, loud, 0, keep); Array.Copy(bass, gone, bass, 0, keep); Array.Copy(high, gone, high, 0, keep);
+        for (int i = 0; i < keep; i++) (strong[i], strong[i + gone]) = (strong[i + gone], strong[i]);
+        count = keep; newer = 0;
+    }
+
+    /// <summary>A beat as found: seconds from one to the next (0: none), where the last one was, how clear, how strong and how lively.</summary>
+    readonly record struct Found(double Period, double Place, double Clear, float Hit, float Lively);
+
+    Found Line(MusicAnalysis a, int n)
+    {
+        int beats = a.Beats.Length;
+        float lively = 0, hit = 0;
+        int last = Math.Max(0, n - (int)(1 / step));
+        for (int i = last; i < n; i++) lively += a.Dance[i] / (n - last);
+        if (a.Tempo <= 0 || beats < (steady > .5f ? 4 : 7) || a.Clear < .15) return new(0, 0, 0, 0, 0);
+        for (int i = Math.Max(0, beats - 6); i < beats; i++) hit += a.Strength[i] / Math.Min(6, beats);
+        // The line through the last beats: finer than one slice.
+        int first = Math.Max(0, beats - 12);
+        double rough = 60 / a.Tempo, x = 0, y = 0, xx = 0, xy = 0, wide = 0;
+        int m = beats - first;
+        var at = new int[m];
+        for (int i = 0; i < m; i++)
+        {
+            if (i > 0) at[i] = at[i - 1] + Math.Max(1, (int)Math.Round((a.Beats[first + i] - a.Beats[first + i - 1]) / rough));
+            double b = a.Beats[first + i];
+            x += at[i]; y += b; xx += (double)at[i] * at[i]; xy += at[i] * b;
+        }
+        double found = (m * xy - x * y) / (m * xx - x * x), begin = (y - found * x) / m;
+        for (int i = 0; i < m; i++) { double miss = a.Beats[first + i] - begin - found * at[i]; wide += miss * miss / m; }
+        // Machines and drummers keep time; the beats found in speech stumble. Where a sound is as even as music
+        // (see LookBack), a player may be freer.
+        if (Math.Sqrt(wide) / found > .022 + .045 * steady || Math.Abs(found / rough - 1) > .08) return new(0, 0, 0, 0, 0);
+        return new(found, begin + found * at[^1] + (slices - n) * step, a.Clear, hit, lively);
     }
 
     /// <summary>
     /// The running beat is drawn towards the newly found one. Only when several looks in a row agree is it trusted
     /// (speech and noise give another beat every time), and only when several disagree is it given up.
     /// </summary>
-    void Follow(MusicAnalysis a, int n)
+    void Follow(Found f)
     {
-        double found = 0, place = 0;
-        int beats = a.Beats.Length;
-        if (a.Tempo > 0 && beats >= 5)
-        {
-            // The line through the last beats: finer than one slice.
-            int first = Math.Max(0, beats - 14);
-            double rough = 60 / a.Tempo, x = 0, y = 0, xx = 0, xy = 0;
-            int m = beats - first, at = 0;
-            for (int i = first; i < beats; i++)
-            {
-                if (i > first) at += Math.Max(1, (int)Math.Round((a.Beats[i] - a.Beats[i - 1]) / rough));
-                x += at; y += a.Beats[i]; xx += (double)at * at; xy += at * (double)a.Beats[i];
-            }
-            found = (m * xy - x * y) / (m * xx - x * x);
-            place = (y - found * x) / m + found * at + (slices - n) * step;
-            double wide = 0;
-            at = 0;
-            for (int i = first; i < beats; i++)
-            {
-                if (i > first) at += Math.Max(1, (int)Math.Round((a.Beats[i] - a.Beats[i - 1]) / rough));
-                double miss = a.Beats[i] - (y - found * x) / m - found * at;
-                wide += miss * miss / m;
-            }
-            // Machines and drummers keep time; the beats found in speech stumble. Where a sound is as even as music
-            // (see LookBack), a player may be freer.
-            if (Math.Sqrt(wide) / found > .022 + .045 * steady || a.Clear < .15) found = 0;
-            else if (Math.Abs(found / rough - 1) > .08) found = 0;
-        }
-        float lively = 0, hit = 0;
-        int last = Math.Max(0, n - (int)(2 / step));
-        for (int i = last; i < n; i++) lively += a.Dance[i] / (n - last);
-        for (int i = Math.Max(0, beats - 8); i < beats; i++) hit += a.Strength[i] / Math.Min(8, beats);
-
-        if (found <= 0) { Doubt(); return; }
+        if (f.Period <= 0) { Doubt(); return; }
         if (period > 0)
         {
-            double off = (place - beatAt) / period;
+            double off = (f.Place - beatAt) / period;
             off -= Math.Round(off);
-            if (Math.Abs(found / period - 1) < .05 && Math.Abs(off) < .18)
+            if (Math.Abs(f.Period / period - 1) < .05 && Math.Abs(off) < .18)
             {
-                period += (found - period) * .3;
-                beatAt += off * period * .35;
-                trust = MathF.Min(1, trust + .22f); against = 0;
-                strength += (hit - strength) * .3f; dance += (lively - dance) * .3f;
+                period += (f.Period - period) * .35;
+                beatAt += off * period * .4;
+                trust = MathF.Min(1, trust + .25f); against = 0; known += Look;
+                strength += (f.Hit - strength) * .4f; dance += (f.Lively - dance) * .5f;
                 return;
             }
             // Half or double the tempo is another way of counting the same beat: no reason to change quickly.
-            double times = found / period;
+            double times = f.Period / period;
             bool other = Math.Abs(times - 2) < .12 || Math.Abs(times - .5) < .03;
-            if (++against < (other ? 18 : 4)) { if (!other) Doubt(); return; }
+            if (++against < (other ? 18 : trust > .9f ? 6 : 3)) { if (!other) Doubt(); return; }
         }
-        period = found; beatAt = place; against = 0; beat++;
-        while (beatAt > slices * step) beatAt -= period;
-        trust = MathF.Min(trust, .15f); strength = hit; dance = lively;
+        Start(f, .1f + .25f * (float)f.Clear);
+    }
 
-        void Doubt()
-        {
-            trust = MathF.Max(0, trust - .12f);
-            if (trust <= 0) period = 0;
-        }
+    void Start(Found f, float sure)
+    {
+        period = f.Period; beatAt = f.Place; against = 0; beat++; known = 0;
+        while (beatAt > slices * step) beatAt -= period;
+        trust = sure; strength = f.Hit; dance = f.Lively;
+    }
+
+    /// <summary>A beat that has run for long is not lost in a quiet passage: it goes on, and so does the dance when it is loud again.</summary>
+    double known;
+    void Doubt()
+    {
+        trust = MathF.Max(0, trust - (known > 6 ? .035f : .12f));
+        if (trust <= 0) period = 0;
     }
 }

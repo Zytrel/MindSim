@@ -28,9 +28,12 @@ export class Audio {
     try {
       const ctx = this.ctx = new AC({ sampleRate: S.RATE });
       this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : this.level * .8; this.master.connect(ctx.destination);
-      // The app's own sounds pass here; while the person's own music plays, they step back (see music.js).
+      // The app's own background passes here; while the person's own music plays, it falls silent (see music.js).
       this.own = ctx.createGain(); this.own.connect(this.master);
-      this.world = ctx.createGain(); this.world.connect(this.own);
+      // What happens in the world stays to be heard then, softly.
+      this.events = ctx.createGain(); this.events.connect(this.master);
+      this.world = ctx.createGain(); this.world.connect(this.events);
+      this.chords = ctx.createGain(); this.chords.connect(this.world);   // the breathing chords: background
       this.score = ctx.createGain(); this.score.connect(this.own);
       this.world.gain.value = this.reading ? .07 : 1;
       this.score.gain.value = this.reading ? 1 : 0;
@@ -103,11 +106,12 @@ export class Audio {
     this.level = value;
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : value * .8, this.ctx.currentTime, .03);
   }
-  /** While the person's own music plays, everything but the clicks of the buttons fades out. */
+  /** While the person's own music plays, the background falls silent and the sounds of events become soft (like Audio.cs). */
   stepBack(away) {
     if (!this.ready || !!this.away === away) return;
     this.away = away;
-    this.own.gain.setTargetAtTime(away ? 0 : 1, this.ctx.currentTime, .35);
+    for (const bus of [this.own, this.chords]) bus.gain.setTargetAtTime(away ? 0 : 1, this.ctx.currentTime, .35);
+    this.events.gain.setTargetAtTime(away ? .4 : 1, this.ctx.currentTime, .35);
   }
   setReading(active) {
     this.reading = active;
@@ -147,10 +151,13 @@ export class Audio {
     }
     this.last[s] = now;
     if (this.playing[s].size >= (s === Sfx.Glass ? 16 : 7)) return;
-    const bus = s === Sfx.Click ? this.master : s >= Sfx.Glass ? this.score : this.world;
+    const alone = s === Sfx.Feedback || s === Sfx.Light;   // heard with and without a book, as in Audio.cs
+    const bus = s === Sfx.Click ? this.master : alone ? this.events : s >= Sfx.Glass ? this.score
+      : s >= Sfx.PadI && s <= Sfx.PadVMinor ? this.chords : this.world;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = this.buffers[s]; src.playbackRate.value = pitch;
     g.gain.value = Math.min(1, Math.max(0, VOLUME[s] * volume));
+    if (alone && !this.reading) g.gain.setTargetAtTime(0, now, .43);
     src.connect(g);
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-.55, Math.min(.55, pan)); g.connect(p); p.connect(bus); }
     else g.connect(bus);

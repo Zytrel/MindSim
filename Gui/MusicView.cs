@@ -125,7 +125,8 @@ partial class View
             if (outside.Period > 0)
             {
                 // The beat is told in advance from the last seconds; between two looks it simply runs on.
-                double place = Math.Max(0, (moment - outside.BeatAt) / outside.Period);
+                // (A little early: the picture needs a moment to be seen, as with songs of one's own.)
+                double place = Math.Max(0, (moment + .03 - outside.BeatAt) / outside.Period);
                 int beat = outside.Beat + (int)place;
                 mFrac = (float)(place - (int)place);
                 float since = mFrac * (float)outside.Period;

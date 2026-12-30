@@ -95,6 +95,8 @@ export async function analyse(left, right, rate) {
   return a;
 }
 
+const WEIGHTS = [1, 1, 1, 2];   // how much one, two, three and four beats later count: four are most often a bar
+
 async function findBeats(a, flux, rest) {
   const n = flux.length, step = a.step;
   let wait;
@@ -116,13 +118,22 @@ async function findBeats(a, flux, rest) {
   let mean = 0;
   for (let i = 0; i < n; i++) { soft[i] = .5 * onset[i] + .25 * (onset[Math.max(0, i - 1)] + onset[Math.min(n - 1, i + 1)]); mean += soft[i] / n; }
   const alike = (lag) => { let s = 0; for (let i = lag; i < n; i++) s += (soft[i] - mean) * (soft[i - lag] - mean); return s / Math.max(1, n - lag); };
-  const shortest = Math.floor(60 / 190 / step), longest = Math.ceil(60 / 60 / step), zero = alike(0);
+  const shortest = 60 / 190 / step, longest = 60 / 60 / step;
+  const likes = new Float64Array(Math.min(Math.floor(n / 2), Math.floor(WEIGHTS.length * longest) + 2) + 1);
+  for (let lag = 0; lag < likes.length; lag++) { likes[lag] = alike(lag); if ((wait = rest())) await wait; }
+  const zero = likes[0];
   let period = 0, best = 0;
-  for (let lag = shortest; lag <= longest && lag < n / 3; lag++) {
-    const octaves = Math.log2(60 / (lag * step) / 120);
-    const value = (alike(lag) + .5 * alike(2 * lag)) * Math.exp(-.5 * octaves * octaves / (.9 * .9));
-    if (value > best) { best = value; period = lag; }
-    if ((wait = rest())) await wait;
+  // A true beat fits again after two, three and four beats; a rhythm that only happens to repeat does not.
+  for (let p = shortest; p <= longest && 2 * p < likes.length - 1; p += .1) {
+    let fits = 0, weight = 0;
+    for (let m = 1; m <= WEIGHTS.length && m * p < likes.length - 1; m++) {
+      const x = m * p, w = WEIGHTS[m - 1], i = Math.floor(x);
+      fits += w * (likes[i] + (likes[i + 1] - likes[i]) * (x - i));
+      weight += w;
+    }
+    const octaves = Math.log2(60 / (p * step) / 110);
+    const value = fits / weight * Math.exp(-.5 * octaves * octaves / (.9 * .9));
+    if (value > best) { best = value; period = Math.floor(p + .5); }
   }
   // A beat between two slices can line up better every second time. Count the
   // intervening hits only if both their timing and their loudness agree. Only for hits as hard as drums:
@@ -137,7 +148,7 @@ async function findBeats(a, flux, rest) {
         difference += (x - y) ** 2;
         energy += x * x + y * y;
       }
-      if (difference < .08 * energy) period = shorter;
+      if (difference < .04 * energy) period = shorter;
     }
   }
   const clear = period > 0 ? clamp((alike(period) / zero - .08) / .17, 0, 1) * clamp((scale - 1.5) / 2.5, 0, 1) : 0;   // soft pads and hiss have no beat
